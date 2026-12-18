@@ -861,7 +861,7 @@ namespace IndustrialRaft.Items
             baseCol.size = new Vector3(0.45f, 0.09f, 0.45f);
 
             BoxCollider poleCol = bodyColObj.AddComponent<BoxCollider>();
-            poleCol.center = new Vector3(0f, 0.82f, 0.075f);
+            poleCol.center = new Vector3(0f, 0.82f, -0.075f);
             poleCol.size = new Vector3(0.11f, 1.50f, 0.11f);
 
             GameObject overlapObj = new GameObject("LampOverlapBox");

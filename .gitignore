@@ -59,6 +59,7 @@ unity/sysinfo.txt
 # Logs & OS files
 *.log
 *.tmp
+*.blend1
 .DS_Store
 Thumbs.db
 Desktop.ini
