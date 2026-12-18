@@ -26,6 +26,11 @@ namespace IndustrialRaft.Items
         private static Item_Base _cableConnectorItem;
         private static Item_Base _batteryBankItem;
         private static Item_Base _industrialLampItem;
+        private static Item_Base _electricEngineItem;
+        private static Item_Base _electricKnifeItem;
+        private static Item_Base _electricBowItem;
+        private static Item_Base _electricAxeItem;
+        private static Item_Base _electricShovelItem;
         private static bool _initialized;
 
         // 自定义建筑 UniqueIndex -> 对应的原版放置规则模板列表（支持同时代理地板/墙面等多表面）
@@ -90,6 +95,31 @@ namespace IndustrialRaft.Items
             get { return _industrialLampItem; }
         }
 
+        public static Item_Base ElectricEngineItem
+        {
+            get { return _electricEngineItem; }
+        }
+
+        public static Item_Base ElectricKnifeItem
+        {
+            get { return _electricKnifeItem; }
+        }
+
+        public static Item_Base ElectricBowItem
+        {
+            get { return _electricBowItem; }
+        }
+
+        public static Item_Base ElectricAxeItem
+        {
+            get { return _electricAxeItem; }
+        }
+
+        public static Item_Base ElectricShovelItem
+        {
+            get { return _electricShovelItem; }
+        }
+
         public static void EnsureRegistered()
         {
             if (AllAvailableItemsField == null)
@@ -115,6 +145,11 @@ namespace IndustrialRaft.Items
             InjectItemIfMissing(allItems, _cableConnectorItem);
             InjectItemIfMissing(allItems, _batteryBankItem);
             InjectItemIfMissing(allItems, _industrialLampItem);
+            InjectItemIfMissing(allItems, _electricEngineItem);
+            InjectItemIfMissing(allItems, _electricKnifeItem);
+            InjectItemIfMissing(allItems, _electricBowItem);
+            InjectItemIfMissing(allItems, _electricAxeItem);
+            InjectItemIfMissing(allItems, _electricShovelItem);
             RefreshLocalization();
         }
 
@@ -154,6 +189,36 @@ namespace IndustrialRaft.Items
             {
                 _industrialLampItem.settings_Inventory.DisplayName = "航海工业电灯";
                 _industrialLampItem.settings_Inventory.Description = "废土航海风鹅颈搪瓷铁笼立灯（额定 15W）。紧邻甲板电缆自动并网，也可使用电缆连接头接入底座红/蓝接线柱；按 E 开关照明。";
+            }
+
+            if (_electricEngineItem != null && _electricEngineItem.settings_Inventory != null)
+            {
+                _electricEngineItem.settings_Inventory.DisplayName = "重型电动推进引擎";
+                _electricEngineItem.settings_Inventory.Description = "3x3 甲板中央大明轮电动船用引擎（额定 180W，承重 250 地基）。接入电网后按 E 启停，按 R 或扳手左键切换前进/倒船，可与原版引擎叠加推力。";
+            }
+
+            if (_electricKnifeItem != null && _electricKnifeItem.settings_Inventory != null)
+            {
+                _electricKnifeItem.settings_Inventory.DisplayName = "电动高频刀";
+                _electricKnifeItem.settings_Inventory.Description = "高效率电动近战与劈砍工具（高伤害、快攻速、广攻击距离，可砍断任务藤蔓）。使用时消耗电量，耗尽不损毁，可对准工业蓄电池组按 E 或按 R 消耗背包电池充电。";
+            }
+
+            if (_electricBowItem != null && _electricBowItem.settings_Inventory != null)
+            {
+                _electricBowItem.settings_Inventory.DisplayName = "电磁复合弓";
+                _electricBowItem.settings_Inventory.Description = "高效率电动助推复合弓（2.6 倍蓄力速度、1.45 倍高初速弹道）。使用时消耗电量与箭矢，耗尽不损毁，可在工业蓄电池组或按 R 用电池充电。";
+            }
+
+            if (_electricAxeItem != null && _electricAxeItem.settings_Inventory != null)
+            {
+                _electricAxeItem.settings_Inventory.DisplayName = "电动链锯斧";
+                _electricAxeItem.settings_Inventory.Description = "高效率电动伐木与拆解斧（4.4 倍速拆除建筑、双倍砍树效率）。使用时消耗电量，耗尽不损毁，可在工业蓄电池组或按 R 用电池充电。";
+            }
+
+            if (_electricShovelItem != null && _electricShovelItem.settings_Inventory != null)
+            {
+                _electricShovelItem.settings_Inventory.DisplayName = "电动震动铲";
+                _electricShovelItem.settings_Inventory.Description = "高效率电动挖掘铲（3 倍速挖土堆、双倍挖宝进度、更长作业距离）。使用时消耗电量，耗尽不损毁，可在工业蓄电池组或按 R 用电池充电。";
             }
         }
 
@@ -308,17 +373,55 @@ namespace IndustrialRaft.Items
             _cableConnectorItem = BuildCableConnectorItem(thatch, copperIngot);
             _batteryBankItem = BuildBatteryBankItem(allItems, plastic, copperIngot);
             _industrialLampItem = BuildIndustrialLampItem(allItems, plank, plastic, copperIngot, glass);
+            _electricEngineItem = BuildElectricEngineItem(allItems, plank, plastic, copperIngot);
+
+            _electricKnifeItem = ElectricToolSystem.BuildElectricToolItem(
+                allItems, ElectricToolKind.Knife,
+                PluginInfo.ItemIndexElectricKnife, PluginInfo.ItemNameElectricKnife,
+                "电动高频刀",
+                "高效率电动近战与劈砍工具（高伤害、快攻速、广攻击距离，可砍断任务藤蔓）。使用时消耗电量，耗尽不损毁，可对准工业蓄电池组按 E 或按 R 消耗背包电池充电。",
+                ElectricToolSystem.KnifeMaxCharge,
+                new[] { "Machete" }, 0.62f,
+                ElectricToolSystem.BuildToolRecipe(allItems, 2, 1, 1, 1));
+
+            _electricBowItem = ElectricToolSystem.BuildElectricToolItem(
+                allItems, ElectricToolKind.Bow,
+                PluginInfo.ItemIndexElectricBow, PluginInfo.ItemNameElectricBow,
+                "电磁复合弓",
+                "高效率电动助推复合弓（2.6 倍蓄力速度、1.45 倍高初速弹道）。使用时消耗电量与箭矢，耗尽不损毁，可在工业蓄电池组或按 R 用电池充电。",
+                ElectricToolSystem.BowMaxCharge,
+                new[] { "Bow" }, 0.65f,
+                ElectricToolSystem.BuildToolRecipe(allItems, 2, 2, 1, 1));
+
+            _electricAxeItem = ElectricToolSystem.BuildElectricToolItem(
+                allItems, ElectricToolKind.Axe,
+                PluginInfo.ItemIndexElectricAxe, PluginInfo.ItemNameElectricAxe,
+                "电动链锯斧",
+                "高效率电动伐木与拆解斧（4.4 倍速拆除建筑、双倍砍树效率）。使用时消耗电量，耗尽不损毁，可在工业蓄电池组或按 R 用电池充电。",
+                ElectricToolSystem.AxeMaxCharge,
+                new[] { "Axe", "Axe_Stone" }, 0.65f,
+                ElectricToolSystem.BuildToolRecipe(allItems, 3, 2, 1, 1));
+
+            _electricShovelItem = ElectricToolSystem.BuildElectricToolItem(
+                allItems, ElectricToolKind.Shovel,
+                PluginInfo.ItemIndexElectricShovel, PluginInfo.ItemNameElectricShovel,
+                "电动震动铲",
+                "高效率电动挖掘铲（3 倍速挖土堆、双倍挖宝进度、更长作业距离）。使用时消耗电量，耗尽不损毁，可在工业蓄电池组或按 R 用电池充电。",
+                ElectricToolSystem.ShovelMaxCharge,
+                new[] { "Shovel" }, 0.65f,
+                ElectricToolSystem.BuildToolRecipe(allItems, 2, 2, 1, 1));
 
             if (IndustrialRaftPlugin.Log != null)
             {
                 IndustrialRaftPlugin.Log.LogInfo(
-                    string.Format("[IndustrialRaft] Registered custom items: {0} ({1}), {2} ({3}), {4} ({5}), {6} ({7}), {8} ({9}), {10} ({11})",
+                    string.Format("[IndustrialRaft] Registered custom items: {0} ({1}), {2} ({3}), {4} ({5}), {6} ({7}), {8} ({9}), {10} ({11}), {12} ({13})",
                         PluginInfo.ItemNameWrench, PluginInfo.ItemIndexWrench,
                         PluginInfo.ItemNamePrototypeGenerator, PluginInfo.ItemIndexPrototypeGenerator,
                         PluginInfo.ItemNamePowerCable, PluginInfo.ItemIndexPowerCable,
                         PluginInfo.ItemNameCableConnector, PluginInfo.ItemIndexCableConnector,
                         PluginInfo.ItemNameBatteryBank, PluginInfo.ItemIndexBatteryBank,
-                        PluginInfo.ItemNameIndustrialLamp, PluginInfo.ItemIndexIndustrialLamp));
+                        PluginInfo.ItemNameIndustrialLamp, PluginInfo.ItemIndexIndustrialLamp,
+                        PluginInfo.ItemNameElectricEngine, PluginInfo.ItemIndexElectricEngine));
             }
         }
 
@@ -843,9 +946,10 @@ namespace IndustrialRaft.Items
             pointLight.type = LightType.Point;
             pointLight.color = new Color(1.0f, 0.82f, 0.48f, 1f);
             pointLight.range = 14f;
-            pointLight.intensity = 2.4f;
+            pointLight.intensity = 0f;
             pointLight.shadows = LightShadows.Soft;
             pointLight.enabled = false;
+            lightObj.SetActive(false);
 
             // 分段低干涉物理碰撞体（木底座 + 立柱），避免无形空气墙
             GameObject bodyColObj = new GameObject("LampBodyCollider");
@@ -918,6 +1022,280 @@ namespace IndustrialRaft.Items
             {
                 IndustrialRaftPlugin.Log.LogInfo(string.Format(
                     "[IndustrialRaft] Built IndustrialLamp prefab (template={0}, dpsType={1}, meshParts={2})",
+                    template != null ? template.name : "none",
+                    block.dpsType,
+                    parts.Count));
+            }
+
+            return block;
+        }
+
+        private static Item_Base BuildElectricEngineItem(
+            List<Item_Base> allItems,
+            Item_Base plank,
+            Item_Base plastic,
+            Item_Base copperIngot)
+        {
+            Item_Base item = ScriptableObject.CreateInstance<Item_Base>();
+            item.name = PluginInfo.ItemNameElectricEngine;
+            item.Initialize(PluginInfo.ItemIndexElectricEngine, PluginInfo.ItemNameElectricEngine, 1);
+
+            InitDefaultEmptySettings(item);
+
+            Sprite icon = ProceduralAssetFactory.CreateElectricEngineIcon();
+            item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/ElectricEngine", 2);
+            item.settings_Inventory.DisplayName = "重型电动推进引擎";
+            item.settings_Inventory.Description = "3x3 甲板中央大明轮电动船用引擎（额定 180W，承重 250 地基）。接入电网后按 E 启停，按 R 或扳手左键切换前进/倒船，可与原版引擎叠加推力。";
+
+            Item_Base templateItem;
+            Block template = FindCleanPlaceableTemplate(allItems, out templateItem);
+            if (templateItem != null)
+            {
+                RegisterPlacementTemplate(item.UniqueIndex, templateItem);
+            }
+            Block customPrefab = CreateElectricEnginePrefab(template, item);
+
+            item.settings_buildable = new ItemInstance_Buildable(customPrefab, true, true, false);
+            item.settings_usable = new ItemInstance_Usable(
+                "LMB",
+                0.2f,
+                0,
+                true,
+                false,
+                PlayerAnimation.Index_1_Point,
+                PlayerAnimation.None,
+                false,
+                false,
+                false,
+                string.Empty);
+
+            List<CostMultiple> costs = new List<CostMultiple>();
+            if (plank != null) costs.Add(new CostMultiple(new Item_Base[] { plank }, 12));
+            if (plastic != null) costs.Add(new CostMultiple(new Item_Base[] { plastic }, 8));
+            if (copperIngot != null) costs.Add(new CostMultiple(new Item_Base[] { copperIngot }, 8));
+
+            ItemInstance_Recipe recipe = new ItemInstance_Recipe(CraftingCategory.Resources, true, true, string.Empty, 0);
+            recipe.NewCost = costs.ToArray();
+            item.settings_recipe = recipe;
+
+            return item;
+        }
+
+        private static Block CreateElectricEnginePrefab(Block template, Item_Base item)
+        {
+            GameObject rootObj;
+            Block block;
+
+            if (template != null)
+            {
+                rootObj = UnityEngine.Object.Instantiate(template.gameObject, _prefabVault.transform);
+                rootObj.name = "IR_Prefab_ElectricEngine";
+                block = rootObj.GetComponent<Block>();
+                StripTemplateVisuals(rootObj);
+            }
+            else
+            {
+                rootObj = new GameObject("IR_Prefab_ElectricEngine");
+                rootObj.transform.SetParent(_prefabVault.transform, false);
+                rootObj.AddComponent<OccupyingComponent>();
+                block = rootObj.AddComponent<Block>();
+            }
+
+            block.buildableItem = item;
+            block.itemToReturnOnDestroy = item;
+            block.networkType = NetworkType.None;
+            block.networkedBehaviour = null;
+            block.networkedIDBehaviour = null;
+            block.canBeRemoved = true;
+            block.snapsToQuads = true;
+            block.isRotateable = true;
+            block.canRotateFreely = false;
+            block.rotateAmount = 90f;
+            block.dpsType = DPS.Floor;
+
+            int overlapLayer;
+            StripTemplateColliders(rootObj, block, out overlapLayer);
+            EnsureFallbackStability(rootObj, block, rootObj.transform);
+            block.colliderPrefab = null;
+
+            // Blender OBJ 导出 forward_axis='-Z'，绕 Y 旋转 180° 使引擎正面控制台与接线盒朝向 +Z；
+            // 放置锚点位于左侧支撑甲板 (0,0,0)，整机向右偏移 CenterLocalOffset (+1.5m) 让中央大明轮悬伸入水池
+            GameObject visualRoot = new GameObject("VisualRoot");
+            visualRoot.transform.SetParent(rootObj.transform, false);
+            visualRoot.transform.localPosition = ElectricEngineNode.CenterLocalOffset;
+            visualRoot.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+
+            Dictionary<string, Material> matMap = new Dictionary<string, Material>(StringComparer.OrdinalIgnoreCase);
+            Material matWoodFrame = ProceduralAssetFactory.CreateSolidMaterial("IR_EE_WoodFrame", new Color(0.42f, 0.27f, 0.16f, 1f), 0.05f, 0.24f, Color.black);
+            Material matWoodPaddle = ProceduralAssetFactory.CreateSolidMaterial("IR_EE_WoodPaddle", new Color(0.54f, 0.36f, 0.20f, 1f), 0.05f, 0.28f, Color.black);
+            Material matCastIron = ProceduralAssetFactory.CreateSolidMaterial("IR_EE_CastIron", new Color(0.19f, 0.21f, 0.24f, 1f), 0.72f, 0.45f, Color.black);
+            Material matSteel = ProceduralAssetFactory.CreateSolidMaterial("IR_EE_WeatheredSteel", new Color(0.36f, 0.40f, 0.44f, 1f), 0.78f, 0.55f, Color.black);
+            Material matTeal = ProceduralAssetFactory.CreateSolidMaterial("IR_EE_EnamelTeal", new Color(0.14f, 0.42f, 0.46f, 1f), 0.28f, 0.65f, Color.black);
+            Material matCopper = ProceduralAssetFactory.CreateSolidMaterial("IR_EE_CopperCoil", new Color(0.82f, 0.45f, 0.20f, 1f), 0.85f, 0.68f, Color.black);
+            Material matBrass = ProceduralAssetFactory.CreateSolidMaterial("IR_EE_Brass", new Color(0.80f, 0.62f, 0.24f, 1f), 0.84f, 0.68f, Color.black);
+            Material matHazard = ProceduralAssetFactory.CreateSolidMaterial("IR_EE_HazardYellow", new Color(0.92f, 0.70f, 0.14f, 1f), 0.15f, 0.48f, Color.black);
+            Material matRed = ProceduralAssetFactory.CreateSolidMaterial("IR_EE_RedPaint", new Color(0.82f, 0.18f, 0.15f, 1f), 0.25f, 0.58f, Color.black);
+            Material matBlue = ProceduralAssetFactory.CreateSolidMaterial("IR_EE_BlueTerminal", new Color(0.16f, 0.44f, 0.88f, 1f), 0.35f, 0.60f, Color.black);
+            Material matGauge = ProceduralAssetFactory.CreateSolidMaterial("IR_EE_GaugeDial", new Color(0.92f, 0.90f, 0.82f, 1f), 0.05f, 0.75f, Color.black);
+            Material matLed = ProceduralAssetFactory.CreateSolidMaterial("IR_EE_IndicatorLed", new Color(0.55f, 0.14f, 0.14f, 1f), 0.10f, 0.85f, new Color(0.16f, 0.04f, 0.04f, 1f));
+
+            matMap["Mat_WoodFrame"] = matWoodFrame;
+            matMap["Mat_WoodPaddle"] = matWoodPaddle;
+            matMap["Mat_CastIron"] = matCastIron;
+            matMap["Mat_WeatheredSteel"] = matSteel;
+            matMap["Mat_EnamelTeal"] = matTeal;
+            matMap["Mat_CopperCoil"] = matCopper;
+            matMap["Mat_Brass"] = matBrass;
+            matMap["Mat_HazardYellow"] = matHazard;
+            matMap["Mat_RedPaint"] = matRed;
+            matMap["Mat_BlueTerminal"] = matBlue;
+            matMap["Mat_GaugeDial"] = matGauge;
+            matMap["Mat_IndicatorLed"] = matLed;
+
+            Dictionary<string, Renderer> parts = ObjMeshLoader.InstantiateParts(
+                "IndustrialRaft.Assets.electric_engine.obj",
+                visualRoot.transform,
+                matMap,
+                matCastIron);
+
+            // 为 OBJ 静态世界顶点创建动画枢轴（VisualRoot 本地空间中 Blender (X,Y,Z) -> (-X, Z, -Y)）
+            GameObject paddlePivot = new GameObject("PaddleWheelPivot");
+            paddlePivot.transform.SetParent(visualRoot.transform, false);
+            paddlePivot.transform.localPosition = new Vector3(0f, 0.74f, 0f);
+            paddlePivot.transform.localRotation = Quaternion.identity;
+
+            Renderer tmpRend;
+            if (parts.TryGetValue("Engine_PaddleWheel_Metal", out tmpRend) && tmpRend != null)
+            {
+                tmpRend.transform.SetParent(paddlePivot.transform, false);
+                tmpRend.transform.localPosition = new Vector3(0f, -0.74f, 0f);
+            }
+            if (parts.TryGetValue("Engine_PaddleWheel_Blades", out tmpRend) && tmpRend != null)
+            {
+                tmpRend.transform.SetParent(paddlePivot.transform, false);
+                tmpRend.transform.localPosition = new Vector3(0f, -0.74f, 0f);
+            }
+            if (parts.TryGetValue("Engine_BullGears", out tmpRend) && tmpRend != null)
+            {
+                tmpRend.transform.SetParent(paddlePivot.transform, false);
+                tmpRend.transform.localPosition = new Vector3(0f, -0.74f, 0f);
+            }
+
+            // 小齿轮与水平驱动轴枢轴（Blender (0, -0.515, 0.74) -> VisualRoot (0, 0.74, +0.515)）
+            GameObject pinionPivot = new GameObject("PinionGearPivot");
+            pinionPivot.transform.SetParent(visualRoot.transform, false);
+            pinionPivot.transform.localPosition = new Vector3(0f, 0.74f, 0.515f);
+            pinionPivot.transform.localRotation = Quaternion.identity;
+            if (parts.TryGetValue("Engine_PinionGears", out tmpRend) && tmpRend != null)
+            {
+                tmpRend.transform.SetParent(pinionPivot.transform, false);
+                tmpRend.transform.localPosition = new Vector3(0f, -0.74f, -0.515f);
+            }
+
+            GameObject throttlePivot = new GameObject("ThrottleLeverPivot");
+            throttlePivot.transform.SetParent(visualRoot.transform, false);
+            throttlePivot.transform.localPosition = new Vector3(1.80f, 1.10f, -1.24f);
+            throttlePivot.transform.localRotation = Quaternion.identity;
+            if (parts.TryGetValue("Engine_ThrottleLever", out tmpRend) && tmpRend != null)
+            {
+                tmpRend.transform.SetParent(throttlePivot.transform, false);
+                tmpRend.transform.localPosition = new Vector3(-1.80f, -1.10f, 1.24f);
+            }
+
+            GameObject dirPivot = new GameObject("DirectionLeverPivot");
+            dirPivot.transform.SetParent(visualRoot.transform, false);
+            dirPivot.transform.localPosition = new Vector3(1.36f, 1.10f, -1.24f);
+            dirPivot.transform.localRotation = Quaternion.identity;
+            if (parts.TryGetValue("Engine_DirectionLever", out tmpRend) && tmpRend != null)
+            {
+                tmpRend.transform.SetParent(dirPivot.transform, false);
+                tmpRend.transform.localPosition = new Vector3(-1.36f, -1.10f, 1.24f);
+            }
+
+            // 分段低干涉物理碰撞体（左/右电机舱、前/后甲板桥、中央明轮罩）
+            GameObject bodyColObj = new GameObject("EngineBodyCollider");
+            bodyColObj.transform.SetParent(rootObj.transform, false);
+            bodyColObj.transform.localPosition = ElectricEngineNode.CenterLocalOffset;
+            int blockLayer = LayerMask.NameToLayer("Block");
+            if (blockLayer >= 0)
+            {
+                bodyColObj.layer = blockLayer;
+            }
+
+            BoxCollider leftPodCol = bodyColObj.AddComponent<BoxCollider>();
+            leftPodCol.center = new Vector3(-1.62f, 0.56f, 0f);
+            leftPodCol.size = new Vector3(1.06f, 1.12f, 4.30f);
+
+            BoxCollider rightPodCol = bodyColObj.AddComponent<BoxCollider>();
+            rightPodCol.center = new Vector3(1.62f, 0.56f, 0f);
+            rightPodCol.size = new Vector3(1.06f, 1.12f, 4.30f);
+
+            BoxCollider foreBridgeCol = bodyColObj.AddComponent<BoxCollider>();
+            foreBridgeCol.center = new Vector3(0f, 0.14f, 1.72f);
+            foreBridgeCol.size = new Vector3(2.20f, 0.28f, 0.96f);
+
+            BoxCollider aftBridgeCol = bodyColObj.AddComponent<BoxCollider>();
+            aftBridgeCol.center = new Vector3(0f, 0.14f, -1.72f);
+            aftBridgeCol.size = new Vector3(2.20f, 0.28f, 0.96f);
+
+            BoxCollider wheelGuardCol = bodyColObj.AddComponent<BoxCollider>();
+            wheelGuardCol.center = new Vector3(0f, 0.88f, 0f);
+            wheelGuardCol.size = new Vector3(1.96f, 1.30f, 1.96f);
+
+            // 放置重叠检测盒（略内缩于 4.5m，允许相邻地块紧贴放置甲板电缆或墙体）
+            GameObject overlapObj = new GameObject("EngineOverlapBox");
+            overlapObj.transform.SetParent(rootObj.transform, false);
+            overlapObj.transform.localPosition = ElectricEngineNode.CenterLocalOffset;
+            overlapObj.layer = overlapLayer;
+            BoxCollider overlapCol = overlapObj.AddComponent<BoxCollider>();
+            overlapCol.isTrigger = true;
+            overlapCol.center = new Vector3(0f, 0.55f, 0f);
+            overlapCol.size = new Vector3(4.10f, 1.10f, 4.10f);
+            overlapObj.AddComponent<AdvancedCollision>();
+
+            ElectricEngineNode engineNode = rootObj.AddComponent<ElectricEngineNode>();
+            engineNode.paddleWheelPivot = paddlePivot.transform;
+            engineNode.pinionGearPivot = pinionPivot.transform;
+            engineNode.throttleLeverPivot = throttlePivot.transform;
+            engineNode.directionLeverPivot = dirPivot.transform;
+            if (parts.TryGetValue("Engine_IndicatorLed", out tmpRend)) engineNode.indicatorRenderer = tmpRend;
+
+            RaycastInteractable raycast = rootObj.GetComponent<RaycastInteractable>();
+            if (raycast == null)
+            {
+                raycast = rootObj.AddComponent<RaycastInteractable>();
+            }
+            raycast.InitRaycastables();
+
+            GameObject interactObj = new GameObject("EngineInteractTrigger");
+            interactObj.transform.SetParent(rootObj.transform, false);
+            interactObj.transform.localPosition = ElectricEngineNode.CenterLocalOffset;
+            int interactLayer = LayerMask.NameToLayer("RaycastInteractable");
+            if (interactLayer >= 0)
+            {
+                interactObj.layer = interactLayer;
+            }
+            BoxCollider interactCol = interactObj.AddComponent<BoxCollider>();
+            interactCol.isTrigger = true;
+            interactCol.center = new Vector3(0f, 0.85f, 0f);
+            interactCol.size = new Vector3(4.35f, 1.70f, 4.35f);
+            RaycastInteractable_Redirect redirect = interactObj.AddComponent<RaycastInteractable_Redirect>();
+            redirect.SetRaycastInteractableTarget(raycast);
+            engineNode.interactTriggerObject = interactObj;
+
+            block.onoffColliders = new Collider[] { leftPodCol, rightPodCol, foreBridgeCol, aftBridgeCol, wheelGuardCol, interactCol };
+            block.blockColliders = new BoxCollider[] { leftPodCol, rightPodCol, foreBridgeCol, aftBridgeCol, wheelGuardCol };
+
+            OccupyingComponent occ = rootObj.GetComponent<OccupyingComponent>();
+            if (occ != null)
+            {
+                occ.FindRenderers();
+            }
+
+            if (IndustrialRaftPlugin.Log != null)
+            {
+                IndustrialRaftPlugin.Log.LogInfo(string.Format(
+                    "[IndustrialRaft] Built ElectricEngine prefab (template={0}, dpsType={1}, meshParts={2})",
                     template != null ? template.name : "none",
                     block.dpsType,
                     parts.Count));

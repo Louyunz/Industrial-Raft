@@ -25,12 +25,14 @@ $refs = @(
     (Join-Path $managed 'System.dll'),
     (Join-Path $managed 'System.Core.dll'),
     (Join-Path $managed 'Assembly-CSharp.dll'),
+    (Join-Path $managed 'com.rlabrecque.steamworks.net.dll'),
     (Join-Path $managed 'UnityEngine.dll'),
     (Join-Path $managed 'UnityEngine.CoreModule.dll'),
     (Join-Path $managed 'UnityEngine.PhysicsModule.dll'),
     (Join-Path $managed 'UnityEngine.AnimationModule.dll'),
     (Join-Path $managed 'UnityEngine.InputLegacyModule.dll'),
     (Join-Path $managed 'UnityEngine.UI.dll'),
+    (Join-Path $managed 'FMODUnity.dll'),
     (Join-Path $bepCore 'BepInEx.dll'),
     (Join-Path $bepCore '0Harmony.dll')
 )
@@ -65,6 +67,38 @@ foreach ($r in $refs) {
 $lampObj = Join-Path $repoRoot 'assets\models\industrial_lamp\industrial_lamp.obj'
 if (Test-Path -LiteralPath $lampObj) {
     $argsList += "/resource:$lampObj,IndustrialRaft.Assets.industrial_lamp.obj"
+}
+
+$engineObj = Join-Path $repoRoot 'assets\models\electric_engine\electric_engine.obj'
+if (Test-Path -LiteralPath $engineObj) {
+    $argsList += "/resource:$engineObj,IndustrialRaft.Assets.electric_engine.obj"
+}
+
+$toolsObjDir = Join-Path $repoRoot 'assets\models\electric_tools'
+$toolObjMap = @{
+    'electric_knife.obj'  = 'IndustrialRaft.Assets.electric_knife.obj'
+    'electric_axe.obj'    = 'IndustrialRaft.Assets.electric_axe.obj'
+    'electric_shovel.obj' = 'IndustrialRaft.Assets.electric_shovel.obj'
+    'electric_bow.obj'    = 'IndustrialRaft.Assets.electric_bow.obj'
+}
+foreach ($kv in $toolObjMap.GetEnumerator()) {
+    $objPath = Join-Path $toolsObjDir $kv.Key
+    if (Test-Path -LiteralPath $objPath) {
+        $argsList += "/resource:$objPath,$($kv.Value)"
+    }
+}
+
+$audioGenDir = Join-Path $repoRoot 'assets\audio\generated'
+$engineWavMap = @{
+    'A_start_nautical.wav' = 'IndustrialRaft.Assets.electric_engine_start.wav'
+    'A_loop_nautical.wav'  = 'IndustrialRaft.Assets.electric_engine_loop.wav'
+    'A_stop_nautical.wav'  = 'IndustrialRaft.Assets.electric_engine_stop.wav'
+}
+foreach ($kv in $engineWavMap.GetEnumerator()) {
+    $wavPath = Join-Path $audioGenDir $kv.Key
+    if (Test-Path -LiteralPath $wavPath) {
+        $argsList += "/resource:$wavPath,$($kv.Value)"
+    }
 }
 
 $argsList += $sourceFiles

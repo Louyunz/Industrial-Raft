@@ -13,6 +13,11 @@ namespace IndustrialRaft.Core
         public const int ItemIndexCableConnector = 90004;
         public const int ItemIndexBatteryBank = 90005;
         public const int ItemIndexIndustrialLamp = 90006;
+        public const int ItemIndexElectricEngine = 90007;
+        public const int ItemIndexElectricKnife = 90008;
+        public const int ItemIndexElectricBow = 90009;
+        public const int ItemIndexElectricAxe = 90010;
+        public const int ItemIndexElectricShovel = 90011;
 
         public const string ItemNameWrench = "IR_IndustrialWrench";
         public const string ItemNamePrototypeGenerator = "IR_Placeable_PrototypeGenerator";
@@ -20,5 +25,10 @@ namespace IndustrialRaft.Core
         public const string ItemNameCableConnector = "IR_CableConnector";
         public const string ItemNameBatteryBank = "IR_Placeable_BatteryBank";
         public const string ItemNameIndustrialLamp = "IR_Placeable_IndustrialLamp";
+        public const string ItemNameElectricEngine = "IR_Placeable_ElectricEngine";
+        public const string ItemNameElectricKnife = "IR_Tool_ElectricKnife";
+        public const string ItemNameElectricBow = "IR_Tool_ElectricBow";
+        public const string ItemNameElectricAxe = "IR_Tool_ElectricAxe";
+        public const string ItemNameElectricShovel = "IR_Tool_ElectricShovel";
     }
 }

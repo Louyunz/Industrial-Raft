@@ -219,6 +219,9 @@ namespace IndustrialRaft.Patches
                     IndustrialRaftPlugin.Log.LogInfo("[IndustrialRaft] Registered CableConnector hand connection on UseItemController.");
                 }
             }
+
+            // 3. 注册电动工具套装（电动刀、电动弓、电动斧、电动铲）
+            ElectricToolSystem.RegisterElectricToolsOnController(__instance, dict);
         }
     }
 }

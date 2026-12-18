@@ -379,6 +379,90 @@ namespace IndustrialRaft.Utils
             return Sprite.Create(tex, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), 100f);
         }
 
+        public static Sprite CreateElectricEngineIcon()
+        {
+            const int size = 128;
+            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.name = "IR_Icon_ElectricEngine";
+            Color bg = new Color(0.09f, 0.14f, 0.18f, 0.92f);
+            Color border = new Color(0.24f, 0.72f, 0.76f, 1f);
+            Color wood = new Color(0.48f, 0.31f, 0.18f, 1f);
+            Color iron = new Color(0.22f, 0.25f, 0.28f, 1f);
+            Color teal = new Color(0.14f, 0.44f, 0.48f, 1f);
+            Color copper = new Color(0.84f, 0.46f, 0.20f, 1f);
+            Color brass = new Color(0.86f, 0.68f, 0.28f, 1f);
+            Color hazard = new Color(0.95f, 0.74f, 0.16f, 1f);
+
+            Vector2 wheelCenter = new Vector2(64f, 66f);
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    bool isBorder = x < 5 || x >= size - 5 || y < 5 || y >= size - 5;
+                    Color c = isBorder ? border : bg;
+
+                    // 3x3 木质重型底座框架
+                    if (x >= 14 && x <= 114 && y >= 18 && y <= 34)
+                    {
+                        c = wood;
+                    }
+                    // 底部安全黄警示条
+                    if (x >= 18 && x <= 110 && y >= 34 && y <= 40)
+                    {
+                        c = ((x / 8) % 2 == 0) ? hazard : iron;
+                    }
+
+                    // 左/右对称青绿双电机舱
+                    if (((x >= 16 && x <= 40) || (x >= 88 && x <= 112)) && y >= 40 && y <= 84)
+                    {
+                        c = teal;
+                        // 铜线圈散热条纹
+                        if (y >= 54 && y <= 70 && ((y % 6) < 3))
+                        {
+                            c = copper;
+                        }
+                    }
+
+                    // 中央大明轮（圆环 + 8 辐条 + 木桨叶）
+                    Vector2 p = new Vector2(x, y) - wheelCenter;
+                    float dist = p.magnitude;
+                    if (dist >= 22f && dist <= 32f)
+                    {
+                        c = iron;
+                    }
+                    if (dist <= 36f && dist >= 10f)
+                    {
+                        float ang = Mathf.Atan2(p.y, p.x);
+                        float sector = Mathf.Abs(Mathf.Sin(ang * 4f));
+                        if (sector < 0.22f)
+                        {
+                            c = dist > 26f ? wood : iron;
+                        }
+                    }
+                    // 明轮中央黄铜轴毂
+                    if (dist <= 10f)
+                    {
+                        c = brass;
+                    }
+
+                    // 顶部闪电徽标
+                    if (x >= 58 && x <= 70 && y >= 100 && y <= 116)
+                    {
+                        if ((y >= 108 && x >= 60 && x <= 68) || (y < 108 && x >= 58 && x <= 66))
+                        {
+                            c = hazard;
+                        }
+                    }
+
+                    tex.SetPixel(x, y, c);
+                }
+            }
+
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), 100f);
+        }
+
         public static Material CreateLineMaterial(string name, Color color)
         {
             Shader shader = Shader.Find("Sprites/Default");

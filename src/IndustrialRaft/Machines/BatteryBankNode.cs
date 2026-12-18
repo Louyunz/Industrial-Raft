@@ -1,4 +1,6 @@
+using System.Collections.Generic;
 using IndustrialRaft.Core;
+using IndustrialRaft.Items;
 using IndustrialRaft.Systems;
 using UnityEngine;
 
@@ -18,8 +20,9 @@ namespace IndustrialRaft.Machines
     /// 3. 电网联动：接入甲板电缆/电机邻接后参与子网充放电调度，按 E 切换工作模式（自动 / 仅充电 / 仅放电）；
     /// 4. 视觉反馈：顶部多段电量灯条 + 实时状态指示灯（充电青绿 / 放电亮蓝 / 自放电待机琥珀 / 空电暗红）。
     /// </summary>
-    public class BatteryBankNode : MonoBehaviour, IRaycastable
+    public class BatteryBankNode : MonoBehaviour, IRaycastable, IStatefulMachine
     {
+        public const string TypeId = "BANK";
         public const float DefaultCapacityWh = 3600f;
         public const float DefaultMaxChargeW = 240f;
         public const float DefaultMaxDischargeW = 360f;
@@ -181,6 +184,7 @@ namespace IndustrialRaft.Machines
 
             EnsureInteractTriggerLayer();
             PowerGridManager.RegisterBatteryBank(this);
+            MachineStateRegistry.Register(this);
             UpdateVisuals(0f);
 
             if (IndustrialRaftPlugin.Log != null)
@@ -193,6 +197,7 @@ namespace IndustrialRaft.Machines
         {
             if (_isPlaced)
             {
+                MachineStateRegistry.Unregister(this);
                 PowerGridManager.UnregisterBatteryBank(this);
             }
         }
@@ -234,6 +239,57 @@ namespace IndustrialRaft.Machines
             _mode = (BatteryBankMode)next;
             PowerGridManager.RecalculatePowerGrid(0f);
             UpdateVisuals(Time.time);
+        }
+
+        public void RestoreState(float storedWh, BatteryBankMode mode)
+        {
+            _storedWh = Mathf.Clamp(storedWh, 0f, capacityWh);
+            _mode = mode;
+            UpdateVisuals(Time.time);
+        }
+
+        public string MachineTypeId { get { return TypeId; } }
+
+        public Transform MachineTransform { get { return transform; } }
+
+        public void WriteState(Dictionary<string, string> data)
+        {
+            data["wh"] = StateCodec.FormatFloat(_storedWh);
+            data["mode"] = StateCodec.FormatInt((int)_mode);
+        }
+
+        public void ApplyState(Dictionary<string, string> data)
+        {
+            float wh = StateCodec.GetFloat(data, "wh", _storedWh);
+            int modeInt = StateCodec.GetInt(data, "mode", (int)_mode);
+            BatteryBankMode mode = (modeInt >= 0 && modeInt <= 2) ? (BatteryBankMode)modeInt : BatteryBankMode.Auto;
+            RestoreState(wh, mode);
+        }
+
+        public bool ExecuteHostCommand(string command, Dictionary<string, string> args, out string feedback)
+        {
+            feedback = string.Empty;
+            if (command == "cycle_mode")
+            {
+                CycleMode();
+                feedback = "已切换为 [" + GetModeLabel() + "] 模式";
+                return true;
+            }
+            if (command == "drain_wh")
+            {
+                float reqWh = StateCodec.GetFloat(args, "wh", 0f);
+                if (reqWh > 0f && _storedWh > 0.01f)
+                {
+                    float actual = Mathf.Min(_storedWh, reqWh);
+                    _storedWh = Mathf.Max(0f, _storedWh - actual);
+                    UpdateVisuals(Time.time);
+                    feedback = string.Format("⚡ 已为电动工具充能（消耗 {0:0.0} Wh）", actual);
+                    return true;
+                }
+                feedback = "蓄电池组储能不足，无法充电";
+                return false;
+            }
+            return false;
         }
 
         public string GetModeLabel()
@@ -379,17 +435,64 @@ namespace IndustrialRaft.Machines
                 return;
             }
 
-            string prompt = !string.IsNullOrEmpty(_feedbackMessage)
-                ? _feedbackMessage
-                : GetStatusLabel() + " - 按 E 切换模式";
+            Slot heldToolSlot;
+            ItemInstance heldTool = ElectricToolSystem.GetHeldElectricTool(localPlayer, out heldToolSlot);
+            bool canChargeTool = heldTool != null && ElectricToolSystem.NeedsCharge(heldTool);
+
+            string prompt;
+            if (!string.IsNullOrEmpty(_feedbackMessage))
+            {
+                prompt = _feedbackMessage;
+            }
+            else if (canChargeTool)
+            {
+                int toolPct = ElectricToolSystem.GetChargePercent(heldTool);
+                float missingRatio = Mathf.Clamp01((heldTool.baseItem.MaxUses - heldTool.Uses) / (float)Mathf.Max(1, heldTool.baseItem.MaxUses - 1));
+                float needWh = Mathf.Max(0.5f, missingRatio * ElectricToolSystem.FullChargeEnergyWh);
+                prompt = string.Format("{0} | ⚡ 手持工具电量 {1}% - 按 E 充能（需 {2:0.0} Wh）",
+                    GetStatusLabel(), toolPct, needWh);
+            }
+            else
+            {
+                prompt = GetStatusLabel() + " - 按 E 切换模式";
+            }
 
             localPlayer.canvas.displayTextManager.ShowText(prompt, MyInput.Keybinds["Interact"].MainKey, 0, 0, true);
 
             if (MyInput.GetButtonDown("Interact"))
             {
-                CycleMode();
-                _feedbackMessage = "已切换为 [" + GetModeLabel() + "] 模式";
-                _feedbackTimer = 2.0f;
+                if (canChargeTool)
+                {
+                    if (_storedWh <= 0.1f)
+                    {
+                        _feedbackMessage = "蓄电池组储能耗尽，请先并网充电";
+                        _feedbackTimer = 2.0f;
+                    }
+                    else
+                    {
+                        int missingUses = heldTool.baseItem.MaxUses - heldTool.Uses;
+                        float missingRatio = Mathf.Clamp01(missingUses / (float)Mathf.Max(1, heldTool.baseItem.MaxUses - 1));
+                        float needWh = Mathf.Max(0.5f, missingRatio * ElectricToolSystem.FullChargeEnergyWh);
+                        float takeWh = Mathf.Min(_storedWh, needWh);
+                        int addUses = Mathf.Clamp(Mathf.CeilToInt(missingUses * (takeWh / needWh)), 1, missingUses);
+
+                        Dictionary<string, string> args = new Dictionary<string, string>();
+                        args["wh"] = StateCodec.FormatFloat(takeWh);
+                        string fb;
+                        IndustrialNetworkSync.RequestMachineCommand(this, "drain_wh", args, out fb);
+                        heldToolSlot.IncrementUses(addUses);
+                        _feedbackMessage = string.Format("⚡ 工具已充能至 {0}%（消耗 {1:0.0} Wh）",
+                            ElectricToolSystem.GetChargePercent(heldTool), takeWh);
+                        _feedbackTimer = 2.2f;
+                    }
+                }
+                else
+                {
+                    string fb;
+                    IndustrialNetworkSync.RequestMachineCommand(this, "cycle_mode", null, out fb);
+                    _feedbackMessage = !string.IsNullOrEmpty(fb) ? fb : "已请求切换模式";
+                    _feedbackTimer = 2.0f;
+                }
             }
         }
 
