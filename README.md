@@ -32,6 +32,11 @@ Industrial Raft/
 └── README.md
 ```
 
+## 文档索引
+
+- [系统架构说明](docs/architecture/overview.md)：模块分层、自定义物品清单、电网能量结算与 Blender 嵌入式 OBJ 管线。
+- [变更记录](CHANGELOG.md)：各阶段功能迭代历史。
+
 ## Git 与分支规范建议
 
 - `main`：保持可编译、可运行的稳定主干分支
