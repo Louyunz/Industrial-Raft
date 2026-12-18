@@ -52,6 +52,19 @@ namespace IndustrialRaft.Patches
             return true;
         }
 
+        [HarmonyPatch(typeof(Battery), "AddBatteryUsesNetworked")]
+        [HarmonyPrefix]
+        private static bool Battery_AddBatteryUsesNetworked_Prefix(Battery __instance, int usesToAdd, ref bool __result)
+        {
+            // Electric_Purifier 等原版设备通过传入负数调用 AddBatteryUsesNetworked 扣电；由电网供电时直接放行避免空槽报错
+            if (usesToAdd < 0 && PowerGridManager.IsBatteryPowered(__instance))
+            {
+                __result = true;
+                return false;
+            }
+            return true;
+        }
+
         [HarmonyPatch(typeof(Battery), "Update", new System.Type[0])]
         [HarmonyPrefix]
         private static bool Battery_Update_Prefix(Battery __instance)

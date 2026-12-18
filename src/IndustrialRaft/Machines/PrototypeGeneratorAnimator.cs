@@ -5,11 +5,12 @@ using UnityEngine;
 namespace IndustrialRaft.Machines
 {
     /// <summary>
-    /// 工业原型电机燃料、动画与交互控制器：
+    /// 工业原型电机燃料、发电功率、动画与交互控制器：
     /// 1. 放置预览（Ghost）阶段保持静止；
-    /// 2. 放置后默认无燃料处于静止状态，仅当内部有燃料且处于开启挡位时才会运转；
-    /// 3. 按 E 添加燃料（优先生物燃料 +90s，其次木板 +30s），手持工业扳手左键切换转速挡位（1x/2x/3x/暂停）；
-    /// 4. 预留 Unity Animator 驱动接口，后续替换为 AssetBundle 动画模型时可直接复用。
+    /// 2. 放置后默认无燃料处于静止状态，仅当内部有燃料且处于开启挡位时才会运转与发电；
+    /// 3. 额定功率：1x = 120W、2x = 240W、3x = 360W；接入电网后按实际负载比例消耗燃料；
+    /// 4. 按 E 添加燃料（优先生物燃料 +90s，其次木板 +30s）；电网跳闸时对准电机按 E 可直接合闸复位；
+    /// 5. 手持工业扳手左键切换转速挡位（1x/2x/3x/暂停）。
     /// </summary>
     public class PrototypeGeneratorAnimator : MonoBehaviour, IRaycastable
     {
@@ -18,8 +19,6 @@ namespace IndustrialRaft.Machines
         public Renderer indicatorRenderer;
         public Animator customAnimator;
         public GameObject interactTriggerObject;
-        public Transform positiveTerminal;
-        public Transform negativeTerminal;
 
         public float baseRotorSpeed = 180f;
         public float pistonAmplitude = 0.14f;
@@ -36,6 +35,12 @@ namespace IndustrialRaft.Machines
         private bool _isHovered;
         private string _feedbackMessage;
         private float _feedbackTimer;
+
+        // 电网实时负载遥测
+        private bool _isConnectedToGrid;
+        private float _assignedOutputW;
+        private float _gridLoadRatio;
+        private bool _gridTripped;
 
         private static readonly float[] GearMultipliers = new float[] { 0f, 1f, 2f, 3f };
 
@@ -62,6 +67,29 @@ namespace IndustrialRaft.Machines
         public float SpeedMultiplier
         {
             get { return IsRunning ? GearMultipliers[_speedGear] : 0f; }
+        }
+
+        public float RatedOutputW
+        {
+            get { return IsRunning ? (PowerRatings.PrototypeGeneratorBaseW * SpeedMultiplier) : 0f; }
+        }
+
+        public float CurrentOutputW
+        {
+            get { return (IsRunning && !_gridTripped) ? _assignedOutputW : 0f; }
+        }
+
+        public bool IsGridTripped
+        {
+            get { return _gridTripped; }
+        }
+
+        public void SetGridLoadTelemetry(bool connectedToGrid, float assignedOutputW, float loadRatio, bool isTripped)
+        {
+            _isConnectedToGrid = connectedToGrid;
+            _assignedOutputW = assignedOutputW;
+            _gridLoadRatio = Mathf.Clamp01(loadRatio);
+            _gridTripped = isTripped;
         }
 
         private void Awake()
@@ -235,7 +263,17 @@ namespace IndustrialRaft.Machines
             {
                 return string.Format("工业原型电机 [已暂停] (燃料 {0}/{1}s)", curFuel, maxFuel);
             }
-            return string.Format("工业原型电机 [运行中 {0}x] (燃料 {1}/{2}s)", _speedGear, curFuel, maxFuel);
+            if (_gridTripped)
+            {
+                return string.Format("工业原型电机 [⚡电路跳闸 | 额定 {0:0}W] (燃料 {1}/{2}s)", RatedOutputW, curFuel, maxFuel);
+            }
+            if (_isConnectedToGrid)
+            {
+                return string.Format("工业原型电机 [{0}x | 输出 {1:0}/{2:0}W] (燃料 {3}/{4}s)",
+                    _speedGear, _assignedOutputW, RatedOutputW, curFuel, maxFuel);
+            }
+            return string.Format("工业原型电机 [空载 {0}x | 额定 {1:0}W] (燃料 {2}/{3}s)",
+                _speedGear, RatedOutputW, curFuel, maxFuel);
         }
 
         private void Update()
@@ -254,15 +292,18 @@ namespace IndustrialRaft.Machines
                 return;
             }
 
-            if (IsRunning)
+            if (IsRunning && !_gridTripped)
             {
                 float speed = SpeedMultiplier;
-                _fuelSeconds -= Time.deltaTime * speed;
+                // 接入电网后，实际耗油速率随真实用电负载比例动态变化（空载维持 20% 怠速，满载 100% 消耗）
+                float burnFactor = _isConnectedToGrid ? (0.20f + 0.80f * _gridLoadRatio) : 0.35f;
+                _fuelSeconds -= Time.deltaTime * speed * burnFactor;
                 if (_fuelSeconds <= 0f)
                 {
                     _fuelSeconds = 0f;
                     ApplyAnimatorState();
                     UpdateIndicatorVisual(0f);
+                    PowerGridManager.RecalculatePowerGrid();
                     return;
                 }
 
@@ -283,7 +324,7 @@ namespace IndustrialRaft.Machines
             }
             else
             {
-                UpdateIndicatorVisual(0f);
+                UpdateIndicatorVisual(Time.time);
             }
         }
 
@@ -291,8 +332,8 @@ namespace IndustrialRaft.Machines
         {
             if (customAnimator != null && customAnimator.runtimeAnimatorController != null)
             {
-                customAnimator.SetBool("IsRunning", IsRunning);
-                customAnimator.SetFloat("Speed", SpeedMultiplier);
+                customAnimator.SetBool("IsRunning", IsRunning && !_gridTripped);
+                customAnimator.SetFloat("Speed", _gridTripped ? 0f : SpeedMultiplier);
             }
         }
 
@@ -305,21 +346,25 @@ namespace IndustrialRaft.Machines
 
             Color baseColor;
             float emissionScale;
-            if (!HasFuel)
+            if (_gridTripped)
             {
-                // 无燃料：暗红色静止警示
+                // 电路跳闸：红橙高频警示闪烁
+                bool flashOn = Mathf.Sin(time * 14f) > 0f;
+                baseColor = flashOn ? new Color(1.0f, 0.16f, 0.06f, 1f) : new Color(0.25f, 0.04f, 0.02f, 1f);
+                emissionScale = flashOn ? 2.2f : 0.2f;
+            }
+            else if (!HasFuel)
+            {
                 baseColor = new Color(0.75f, 0.14f, 0.14f, 1f);
                 emissionScale = 0.35f;
             }
             else if (_speedGear == 0)
             {
-                // 有燃料但暂停：琥珀黄色待机
                 baseColor = new Color(0.95f, 0.70f, 0.12f, 1f);
                 emissionScale = 0.70f;
             }
             else
             {
-                // 运行中：绿色脉冲发光
                 float pulse = 0.65f + 0.35f * Mathf.Sin(time * 6f);
                 baseColor = new Color(0.15f * pulse, 1.0f * pulse, 0.45f * pulse, 1f);
                 emissionScale = 1.5f;
@@ -356,13 +401,17 @@ namespace IndustrialRaft.Machines
             {
                 prompt = _feedbackMessage;
             }
+            else if (_gridTripped)
+            {
+                prompt = GetStatusLabel() + " - 按 E 合闸复位 / 扳手左键升挡";
+            }
             else if (!HasFuel)
             {
                 prompt = GetStatusLabel() + " - 按 E 添加木板/生物燃料";
             }
             else
             {
-                prompt = GetStatusLabel() + " - 按 E 加燃料 / 扳手左键调速启停";
+                prompt = GetStatusLabel() + " - 按 E 加燃料 / 扳手左键调速";
             }
 
             localPlayer.canvas.displayTextManager.ShowText(prompt, MyInput.Keybinds["Interact"].MainKey, 0, 0, true);
@@ -370,11 +419,19 @@ namespace IndustrialRaft.Machines
             if (MyInput.GetButtonDown("Interact"))
             {
                 string msg;
-                TryAddFuelFromPlayer(localPlayer, out msg);
+                if (_gridTripped && HasFuel)
+                {
+                    PowerGridManager.TryResetBreaker(PowerEndpoint.FromGenerator(this), out msg);
+                }
+                else
+                {
+                    TryAddFuelFromPlayer(localPlayer, out msg);
+                }
+
                 if (!string.IsNullOrEmpty(msg))
                 {
                     _feedbackMessage = msg;
-                    _feedbackTimer = 2.0f;
+                    _feedbackTimer = 2.2f;
                 }
             }
         }

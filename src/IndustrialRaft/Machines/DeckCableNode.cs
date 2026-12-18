@@ -5,14 +5,23 @@ using UnityEngine;
 
 namespace IndustrialRaft.Machines
 {
+    public enum CablePowerState
+    {
+        Unpowered = 0,
+        Powered = 1,
+        HighLoad = 2,
+        Tripped = 3
+    }
+
     /// <summary>
     /// 固定在木筏甲板或墙面上的工业电缆节点：
     /// 1. 整体压低贴紧表面（电缆中心仅离安装面 1.7cm，接线盒总高 3.8cm）；
     /// 2. 动态生成指向相邻节点（水平/垂直/跨层/贴墙）的 3D 管段，支持半层 1.21m 与全层 2.42m 垂直贯通；
     /// 3. 仅在开头/结尾（邻居 ≤ 1）、分支连接处（邻居 ≥ 3）或安装有末端连接头时显示接线盒，
-    ///    中间直通段自动隐藏接线盒保持平滑直管，90° 拐角仅显示紧凑圆角弯头。
+    ///    中间直通段自动隐藏接线盒保持平滑直管，90° 拐角仅显示紧凑圆角弯头；
+    /// 4. 瞄准电缆接线盒可实时查看所属电网发/用电功率与负载率，跳闸时按 E 可直接合闸复位。
     /// </summary>
-    public class DeckCableNode : MonoBehaviour
+    public class DeckCableNode : MonoBehaviour, IRaycastable
     {
         public const float CableCenterHeight = 0.017f;
         public const float CableDiameter = 0.032f;
@@ -26,8 +35,11 @@ namespace IndustrialRaft.Machines
         public GameObject interactTriggerObject;
 
         private bool _isPlaced;
-        private bool _isPowered;
+        private CablePowerState _powerState = CablePowerState.Unpowered;
         private Material _indicatorMatInstance;
+        private bool _isHovered;
+        private string _feedbackMessage;
+        private float _feedbackTimer;
 
         private readonly List<Transform> _armRoots = new List<Transform>();
         private readonly List<Transform> _armTubes = new List<Transform>();
@@ -43,7 +55,12 @@ namespace IndustrialRaft.Machines
 
         public bool IsPowered
         {
-            get { return _isPowered; }
+            get { return _powerState == CablePowerState.Powered || _powerState == CablePowerState.HighLoad; }
+        }
+
+        public CablePowerState PowerState
+        {
+            get { return _powerState; }
         }
 
         public Vector3 GetSurfaceUpWorld()
@@ -79,7 +96,7 @@ namespace IndustrialRaft.Machines
             EnsureArmPool();
             EnsureInteractTriggerLayer();
             PowerGridManager.RegisterCableNode(this);
-            UpdateIndicatorVisual();
+            UpdateIndicatorVisual(0f);
         }
 
         private void OnDestroy()
@@ -90,14 +107,31 @@ namespace IndustrialRaft.Machines
             }
         }
 
-        public void SetPowered(bool powered)
+        private void Update()
         {
-            if (_isPowered == powered && _indicatorMatInstance != null)
+            if (_feedbackTimer > 0f)
+            {
+                _feedbackTimer -= Time.deltaTime;
+                if (_feedbackTimer <= 0f)
+                {
+                    _feedbackMessage = null;
+                }
+            }
+
+            if (_isPlaced && (_powerState == CablePowerState.Tripped || _powerState == CablePowerState.HighLoad))
+            {
+                UpdateIndicatorVisual(Time.time);
+            }
+        }
+
+        public void SetGridVisualState(CablePowerState state)
+        {
+            if (_powerState == state && _indicatorMatInstance != null && state != CablePowerState.Tripped && state != CablePowerState.HighLoad)
             {
                 return;
             }
-            _isPowered = powered;
-            UpdateIndicatorVisual();
+            _powerState = state;
+            UpdateIndicatorVisual(Time.time);
         }
 
         /// <summary>
@@ -137,7 +171,6 @@ namespace IndustrialRaft.Machines
                 Vector3 dirWorld = deltaWorld / dist;
                 unitDirs.Add(dirWorld);
 
-                // 每个节点向相邻节点伸出一半长度 + 1.2cm 搭接，严丝合缝且兼容任意水平/垂直跨层距离
                 float armLen = dist * 0.5f + 0.012f;
 
                 Vector3 localStart = transform.InverseTransformPoint(myCenter);
@@ -148,16 +181,13 @@ namespace IndustrialRaft.Machines
                 armRoot.localPosition = localStart;
                 armRoot.localRotation = Quaternion.FromToRotation(Vector3.up, localDir);
 
-                // Unity Cylinder 默认高 2、直径 1，沿局部 +Y 伸出 armLen
                 Transform tube = _armTubes[i];
                 tube.localPosition = new Vector3(0f, armLen * 0.5f, 0f);
                 tube.localScale = new Vector3(CableDiameter, armLen * 0.5f, CableDiameter);
 
-                // 贴面金属固定卡扣（距离中心约 52% 处）
                 Transform clamp = _armClamps[i];
                 if (clamp != null)
                 {
-                    // 若该臂基本平行于安装面（贴地/贴墙），显示扁平卡扣；若为跨层悬空立管则显示圆环箍
                     bool isParallelToSurface = Mathf.Abs(Vector3.Dot(dirWorld, GetSurfaceUpWorld())) < 0.35f;
                     clamp.gameObject.SetActive(armLen > 0.30f);
                     clamp.localPosition = new Vector3(0f, armLen * 0.52f, 0f);
@@ -172,10 +202,6 @@ namespace IndustrialRaft.Machines
                 }
             }
 
-            // 规则：
-            // - 开头/结尾（count <= 1）、多路分支（count >= 3）、或外接末端连接头 -> 显示接线盒（连接头）
-            // - 恰好 2 根反向共线且无外接连接头 -> 纯直通管，隐藏接线盒与弯头
-            // - 恰好 2 根非共线拐角且无外接连接头 -> 隐藏方块接线盒，仅显示紧凑圆角弯头
             bool isStraightThrough = false;
             bool isElbowTurn = false;
 
@@ -261,22 +287,45 @@ namespace IndustrialRaft.Machines
             }
         }
 
-        private void UpdateIndicatorVisual()
+        private void UpdateIndicatorVisual(float time)
         {
             if (_indicatorMatInstance == null)
             {
                 return;
             }
 
-            Color c = _isPowered
-                ? new Color(0.12f, 0.96f, 0.62f, 1f)
-                : new Color(0.60f, 0.14f, 0.14f, 1f);
+            Color c;
+            float emissionScale;
+
+            switch (_powerState)
+            {
+                case CablePowerState.Tripped:
+                    // 过载跳闸：红橙高频警报闪烁
+                    bool flashOn = Mathf.Sin(time * 14f) > 0f;
+                    c = flashOn ? new Color(1.0f, 0.16f, 0.08f, 1f) : new Color(0.28f, 0.04f, 0.02f, 1f);
+                    emissionScale = flashOn ? 2.2f : 0.2f;
+                    break;
+                case CablePowerState.HighLoad:
+                    // 高负载预警：琥珀黄脉冲
+                    float pulse = 0.7f + 0.3f * Mathf.Sin(time * 6f);
+                    c = new Color(0.98f * pulse, 0.76f * pulse, 0.12f * pulse, 1f);
+                    emissionScale = 1.5f;
+                    break;
+                case CablePowerState.Powered:
+                    c = new Color(0.12f, 0.96f, 0.62f, 1f);
+                    emissionScale = 1.4f;
+                    break;
+                default:
+                    c = new Color(0.55f, 0.14f, 0.14f, 1f);
+                    emissionScale = 0.3f;
+                    break;
+            }
 
             _indicatorMatInstance.color = c;
             if (_indicatorMatInstance.HasProperty("_EmissionColor"))
             {
                 _indicatorMatInstance.EnableKeyword("_EMISSION");
-                _indicatorMatInstance.SetColor("_EmissionColor", c * (_isPowered ? 1.4f : 0.3f));
+                _indicatorMatInstance.SetColor("_EmissionColor", c * emissionScale);
             }
         }
 
@@ -297,6 +346,86 @@ namespace IndustrialRaft.Machines
                         return;
                     }
                 }
+            }
+        }
+
+        public void OnRayEnter()
+        {
+            _isHovered = true;
+        }
+
+        public void OnIsRayed()
+        {
+            if (!_isPlaced || CanvasHelper.ActiveMenu != MenuType.None)
+            {
+                return;
+            }
+
+            Network_Player localPlayer = ComponentManager<Network_Player>.Value;
+            if (localPlayer == null || localPlayer.canvas == null || localPlayer.canvas.displayTextManager == null)
+            {
+                return;
+            }
+
+            // 手持电缆连接头时，优先把底部提示区留给 WireToolBehaviour，避免文字覆盖
+            if (localPlayer.PlayerItemManager != null && localPlayer.PlayerItemManager.useItemController != null)
+            {
+                Item_Base inHand = localPlayer.PlayerItemManager.useItemController.GetCurrentItemInHand();
+                if (inHand != null && inHand.UniqueName == Core.PluginInfo.ItemNameCableConnector)
+                {
+                    return;
+                }
+            }
+
+            PowerEndpoint ep = PowerEndpoint.FromCableNode(this);
+            PowerGridNetworkState state = PowerGridManager.GetNetworkState(ep);
+
+            string prompt;
+            if (!string.IsNullOrEmpty(_feedbackMessage))
+            {
+                prompt = _feedbackMessage;
+            }
+            else if (state != null && state.IsTripped)
+            {
+                prompt = string.Format(
+                    "⚡ 电路过载跳闸 [需求 {0:0}W > 发电 {1:0}W] - 按 E 合闸复位",
+                    state.DemandW, state.GenerationW);
+            }
+            else if (state != null && state.GenerationW > 0f)
+            {
+                int loadPct = Mathf.RoundToInt(Mathf.Clamp01(state.LoadRatio) * 100f);
+                prompt = string.Format(
+                    "电网 [正常] 发电 {0:0}W | 耗电 {1:0}W ({2}%)",
+                    state.GenerationW, state.ConsumedW, loadPct);
+            }
+            else
+            {
+                float demand = state != null ? state.DemandW : 0f;
+                prompt = string.Format("电网 [无电] 发电 0W | 待机需求 {0:0}W", demand);
+            }
+
+            localPlayer.canvas.displayTextManager.ShowText(prompt, MyInput.Keybinds["Interact"].MainKey, 0, 0, true);
+
+            if (state != null && state.IsTripped && MyInput.GetButtonDown("Interact"))
+            {
+                string resetMsg;
+                PowerGridManager.TryResetBreaker(ep, out resetMsg);
+                _feedbackMessage = resetMsg;
+                _feedbackTimer = 2.5f;
+            }
+        }
+
+        public void OnRayExit()
+        {
+            if (!_isHovered)
+            {
+                return;
+            }
+            _isHovered = false;
+            Network_Player localPlayer = ComponentManager<Network_Player>.Value;
+            if (localPlayer != null && localPlayer.canvas != null && localPlayer.canvas.displayTextManager != null)
+            {
+                localPlayer.canvas.displayTextManager.HideDisplayTexts();
             }
         }
     }

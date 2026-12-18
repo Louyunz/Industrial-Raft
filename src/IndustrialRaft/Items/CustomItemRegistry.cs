@@ -628,6 +628,16 @@ namespace IndustrialRaft.Items
             cableNode.indicatorRenderer = ledObj.GetComponent<Renderer>();
             cableNode.interactTriggerObject = interactObj;
 
+            RaycastInteractable cableRaycast = rootObj.GetComponent<RaycastInteractable>();
+            if (cableRaycast == null)
+            {
+                cableRaycast = rootObj.AddComponent<RaycastInteractable>();
+            }
+            cableRaycast.InitRaycastables();
+
+            RaycastInteractable_Redirect cableRedirect = interactObj.AddComponent<RaycastInteractable_Redirect>();
+            cableRedirect.SetRaycastInteractableTarget(cableRaycast);
+
             OccupyingComponent occ = rootObj.GetComponent<OccupyingComponent>();
             if (occ != null)
             {

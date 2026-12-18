@@ -70,23 +70,51 @@ namespace IndustrialRaft.Items
             RaycastHit[] hits = Physics.RaycastAll(ray, 5.5f, hitMask, QueryTriggerInteraction.Collide);
 
             PrototypeGeneratorAnimator nearestMachine = null;
+            DeckCableNode nearestCable = null;
+            Battery nearestBattery = null;
             float nearestDist = float.MaxValue;
+            int nearestKind = 0; // 1=Generator, 2=Cable, 3=Battery
+
             for (int i = 0; i < hits.Length; i++)
             {
                 Collider col = hits[i].collider;
-                if (col == null)
+                if (col == null || hits[i].distance >= nearestDist)
                 {
                     continue;
                 }
+
                 PrototypeGeneratorAnimator machine = col.GetComponentInParent<PrototypeGeneratorAnimator>();
-                if (machine != null && hits[i].distance < nearestDist)
+                if (machine != null)
                 {
                     nearestDist = hits[i].distance;
                     nearestMachine = machine;
+                    nearestKind = 1;
+                    continue;
+                }
+
+                DeckCableNode cable = col.GetComponentInParent<DeckCableNode>();
+                if (cable != null && cable.IsPlaced)
+                {
+                    nearestDist = hits[i].distance;
+                    nearestCable = cable;
+                    nearestKind = 2;
+                    continue;
+                }
+
+                Battery bat = col.GetComponent<Battery>();
+                if (bat == null)
+                {
+                    bat = col.GetComponentInParent<Battery>();
+                }
+                if (bat != null)
+                {
+                    nearestDist = hits[i].distance;
+                    nearestBattery = bat;
+                    nearestKind = 3;
                 }
             }
 
-            if (nearestMachine != null)
+            if (nearestKind == 1 && nearestMachine != null)
             {
                 if (!nearestMachine.HasFuel)
                 {
@@ -103,7 +131,32 @@ namespace IndustrialRaft.Items
                 return;
             }
 
-            ShowToast("工业扳手：左键调速启停 / 右键拆除设备上的电线");
+            if (nearestKind == 2 && nearestCable != null)
+            {
+                string msg;
+                PowerGridManager.TryResetBreaker(PowerEndpoint.FromCableNode(nearestCable), out msg);
+                ShowToast(msg);
+                return;
+            }
+
+            if (nearestKind == 3 && nearestBattery != null)
+            {
+                PowerEndpoint batEp = PowerEndpoint.FromBattery(nearestBattery);
+                PowerGridNetworkState state = PowerGridManager.GetNetworkState(batEp);
+                if (state != null)
+                {
+                    string msg;
+                    PowerGridManager.TryResetBreaker(batEp, out msg);
+                    ShowToast(batEp.GetDisplayName() + " | " + msg);
+                }
+                else
+                {
+                    ShowToast(batEp.GetDisplayName() + "（未接入电网）");
+                }
+                return;
+            }
+
+            ShowToast("工业扳手：左键调速/查电网/合闸复位 / 右键拆除连接头");
         }
 
         private void TryDisconnectWiresAtCursor()
