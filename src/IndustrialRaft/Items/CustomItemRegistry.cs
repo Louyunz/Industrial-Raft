@@ -538,6 +538,9 @@ namespace IndustrialRaft.Items
             block.canRotateFreely = false;
             block.dpsType = targetDps;
 
+            int overlapLayer;
+            StripTemplateColliders(rootObj, block, out overlapLayer);
+
             // 保持模板原有 perpendicularAxis（以免破坏 StableComponent / GizmoBox），用子级 SurfaceFrame 对齐表面法线
             GameObject surfaceFrame = new GameObject("SurfaceFrame");
             surfaceFrame.transform.SetParent(rootObj.transform, false);
@@ -545,6 +548,10 @@ namespace IndustrialRaft.Items
             surfaceFrame.transform.localRotation = (targetDps == DPS.Wall)
                 ? GetSurfaceUpRotationForAxis(block.perpendicularAxis)
                 : Quaternion.identity;
+
+            // 确保断绝原版小方桌 colliderPrefab 后依然保留有效稳定性检测
+            EnsureFallbackStability(rootObj, block, surfaceFrame.transform);
+            block.colliderPrefab = null;
 
             Material boxMat = ProceduralAssetFactory.CreateSolidMaterial("IR_DeckCable_Box", new Color(0.18f, 0.20f, 0.24f, 1f), 0.55f, 0.45f, Color.black);
             Material cableMat = ProceduralAssetFactory.CreateSolidMaterial("IR_DeckCable_Rubber", new Color(0.09f, 0.10f, 0.11f, 1f), 0.10f, 0.35f, Color.black);
@@ -573,16 +580,31 @@ namespace IndustrialRaft.Items
                 cableMat);
             elbowJoint.SetActive(false);
 
-            // 低矮主碰撞体与独立交互碰撞体（放在 SurfaceFrame 下确保墙面/地板朝向一致）
-            BoxCollider rootCol = rootObj.GetComponent<BoxCollider>();
-            if (rootCol != null)
+            // 1. 仅 3.8cm 高的 Block 层主碰撞体（精确控制 X 移除与物理高度，绝不把物品顶到半空）
+            GameObject bodyColObj = new GameObject("CableBodyCollider");
+            bodyColObj.transform.SetParent(surfaceFrame.transform, false);
+            bodyColObj.transform.localPosition = Vector3.zero;
+            int blockLayer = LayerMask.NameToLayer("Block");
+            if (blockLayer >= 0)
             {
-                UnityEngine.Object.DestroyImmediate(rootCol);
+                bodyColObj.layer = blockLayer;
             }
-            BoxCollider mainCollider = surfaceFrame.AddComponent<BoxCollider>();
-            mainCollider.center = new Vector3(0f, 0.025f, 0f);
-            mainCollider.size = new Vector3(0.24f, 0.05f, 0.24f);
+            BoxCollider mainCollider = bodyColObj.AddComponent<BoxCollider>();
+            mainCollider.center = new Vector3(0f, 0.019f, 0f);
+            mainCollider.size = new Vector3(0.20f, 0.038f, 0.20f);
 
+            // 2. 仅 4cm 高的放置重叠检测盒（替代模板原本近 1m 高的小方桌 AdvancedCollision）
+            GameObject overlapObj = new GameObject("CableOverlapBox");
+            overlapObj.transform.SetParent(surfaceFrame.transform, false);
+            overlapObj.transform.localPosition = Vector3.zero;
+            overlapObj.layer = overlapLayer;
+            BoxCollider overlapCol = overlapObj.AddComponent<BoxCollider>();
+            overlapCol.isTrigger = true;
+            overlapCol.center = new Vector3(0f, 0.020f, 0f);
+            overlapCol.size = new Vector3(0.20f, 0.040f, 0.20f);
+            overlapObj.AddComponent<AdvancedCollision>();
+
+            // 3. 仅 4.8cm 高的独立交互触发器（供电缆连接头射线瞄准）
             GameObject interactObj = new GameObject("CableInteractTrigger");
             interactObj.transform.SetParent(surfaceFrame.transform, false);
             interactObj.transform.localPosition = Vector3.zero;
@@ -593,8 +615,8 @@ namespace IndustrialRaft.Items
             }
             BoxCollider interactCol = interactObj.AddComponent<BoxCollider>();
             interactCol.isTrigger = true;
-            interactCol.center = new Vector3(0f, 0.045f, 0f);
-            interactCol.size = new Vector3(0.32f, 0.11f, 0.32f);
+            interactCol.center = new Vector3(0f, 0.024f, 0f);
+            interactCol.size = new Vector3(0.24f, 0.048f, 0.24f);
 
             block.onoffColliders = new Collider[] { mainCollider, interactCol };
             block.blockColliders = new BoxCollider[] { mainCollider };
@@ -656,6 +678,11 @@ namespace IndustrialRaft.Items
             // 必须设为 DPS.Floor，否则瞄准木筏地板/地基（DPS.Floor）时 GetBlockPrefab 会返回 null 导致虚影隐藏且无法放置
             block.dpsType = DPS.Floor;
 
+            int genOverlapLayer;
+            StripTemplateColliders(rootObj, block, out genOverlapLayer);
+            EnsureFallbackStability(rootObj, block, rootObj.transform);
+            block.colliderPrefab = null;
+
             // 构建工业原型电机多部件模型与动画节点
             GameObject visualRoot = new GameObject("VisualRoot");
             visualRoot.transform.SetParent(rootObj.transform, false);
@@ -704,14 +731,28 @@ namespace IndustrialRaft.Items
             GameObject ledObj = CreateVisualPart("StatusIndicator", PrimitiveType.Sphere, visualRoot.transform,
                 new Vector3(0.32f, 0.94f, 0.32f), new Vector3(0.16f, 0.16f, 0.16f), Quaternion.identity, ledMat);
 
-            // 配置交互与主物理碰撞体
-            BoxCollider mainCollider = rootObj.GetComponent<BoxCollider>();
-            if (mainCollider == null)
+            // 配置交互与主物理碰撞体（位于 Block 层，与电机本体尺寸一致）
+            GameObject genBodyObj = new GameObject("GeneratorBodyCollider");
+            genBodyObj.transform.SetParent(rootObj.transform, false);
+            genBodyObj.transform.localPosition = Vector3.zero;
+            int genBlockLayer = LayerMask.NameToLayer("Block");
+            if (genBlockLayer >= 0)
             {
-                mainCollider = rootObj.AddComponent<BoxCollider>();
+                genBodyObj.layer = genBlockLayer;
             }
+            BoxCollider mainCollider = genBodyObj.AddComponent<BoxCollider>();
             mainCollider.center = new Vector3(0f, 0.62f, 0f);
             mainCollider.size = new Vector3(1.10f, 1.24f, 1.10f);
+
+            GameObject genOverlapObj = new GameObject("GeneratorOverlapBox");
+            genOverlapObj.transform.SetParent(rootObj.transform, false);
+            genOverlapObj.transform.localPosition = Vector3.zero;
+            genOverlapObj.layer = genOverlapLayer;
+            BoxCollider genOverlapCol = genOverlapObj.AddComponent<BoxCollider>();
+            genOverlapCol.isTrigger = true;
+            genOverlapCol.center = new Vector3(0f, 0.62f, 0f);
+            genOverlapCol.size = new Vector3(1.10f, 1.24f, 1.10f);
+            genOverlapObj.AddComponent<AdvancedCollision>();
 
             // 挂载动画与射线交互组件
             PrototypeGeneratorAnimator animator = rootObj.GetComponent<PrototypeGeneratorAnimator>();
@@ -816,6 +857,94 @@ namespace IndustrialRaft.Items
             {
                 UnityEngine.Object.DestroyImmediate(toDestroy[i]);
             }
+        }
+
+        /// <summary>
+        /// 彻底清除原版模板（如小方桌）残留的所有 Collider 与 AdvancedCollision，
+        /// 避免出现看不见的超高碰撞盒托起掉落物或误触发 X 移除提示。
+        /// </summary>
+        private static void StripTemplateColliders(GameObject rootObj, Block block, out int overlapLayer)
+        {
+            int fallbackLayer = LayerMask.NameToLayer("Block");
+            if (fallbackLayer < 0)
+            {
+                fallbackLayer = rootObj.layer;
+            }
+            overlapLayer = fallbackLayer;
+
+            AdvancedCollision[] oldOverlaps = rootObj.GetComponentsInChildren<AdvancedCollision>(true);
+            for (int i = 0; i < oldOverlaps.Length; i++)
+            {
+                if (oldOverlaps[i] != null)
+                {
+                    overlapLayer = oldOverlaps[i].gameObject.layer;
+                    UnityEngine.Object.DestroyImmediate(oldOverlaps[i]);
+                }
+            }
+
+            Collider[] oldColliders = rootObj.GetComponentsInChildren<Collider>(true);
+            for (int i = 0; i < oldColliders.Length; i++)
+            {
+                if (oldColliders[i] != null)
+                {
+                    UnityEngine.Object.DestroyImmediate(oldColliders[i]);
+                }
+            }
+
+            if (block != null)
+            {
+                block.onoffColliders = new Collider[0];
+                block.blockColliders = new BoxCollider[0];
+            }
+        }
+
+        /// <summary>
+        /// 若原版模板原本把 StableComponent 放在 colliderPrefab 里，置空 colliderPrefab 前补一个贴底 GizmoBox，
+        /// 保证放置与拆地基时的稳定性检测依然正常。
+        /// </summary>
+        private static void EnsureFallbackStability(GameObject rootObj, Block block, Transform surfaceFrame)
+        {
+            if (rootObj == null || block == null)
+            {
+                return;
+            }
+
+            StableComponent existing = rootObj.GetComponentInChildren<StableComponent>(true);
+            if (existing != null && existing.requiredGizmoColliders != null && existing.requiredGizmoColliders.Length > 0)
+            {
+                bool hasValidGizmo = false;
+                for (int i = 0; i < existing.requiredGizmoColliders.Length; i++)
+                {
+                    if (existing.requiredGizmoColliders[i] != null)
+                    {
+                        hasValidGizmo = true;
+                        break;
+                    }
+                }
+                if (hasValidGizmo)
+                {
+                    block.stableComponent = existing;
+                    return;
+                }
+            }
+
+            if (existing == null)
+            {
+                existing = rootObj.AddComponent<StableComponent>();
+            }
+
+            GameObject gizmoObj = new GameObject("FallbackStableGizmo");
+            gizmoObj.transform.SetParent(surfaceFrame != null ? surfaceFrame : rootObj.transform, false);
+            gizmoObj.transform.localPosition = new Vector3(0f, -0.05f, 0f);
+            gizmoObj.transform.localRotation = Quaternion.identity;
+
+            GizmoBox gizmo = gizmoObj.AddComponent<GizmoBox>();
+            gizmo.size = new Vector3(0.22f, 0.12f, 0.22f);
+
+            existing.requireAll = true;
+            existing.requiredHitCount = 1;
+            existing.requiredGizmoColliders = new GizmoBox[] { gizmo };
+            block.stableComponent = existing;
         }
 
         private static GameObject CreateVisualPart(
