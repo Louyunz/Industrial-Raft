@@ -70,10 +70,11 @@ namespace IndustrialRaft.Patches
                 return;
             }
 
-            Transform handParent = __instance.transform;
-            int handLayer = __instance.gameObject.layer;
+            Transform logicParent = __instance.transform;
+            int fallbackLayer = __instance.gameObject.layer;
+            ItemConnection hammerConn = null;
 
-            // 复用已有手持物品（如锤子或第一个连接）的父节点与渲染层，确保在手部相机中正常显示
+            // 查找 Hammer（或 Axe）的连接，以复用角色手部骨骼上的工具挂点（objs）
             if (__instance.allConnections != null)
             {
                 for (int i = 0; i < __instance.allConnections.Count; i++)
@@ -81,21 +82,46 @@ namespace IndustrialRaft.Patches
                     ItemConnection existing = __instance.allConnections[i];
                     if (existing != null && existing.obj != null)
                     {
-                        handParent = existing.obj.transform.parent != null ? existing.obj.transform.parent : __instance.transform;
-                        handLayer = existing.obj.layer;
+                        logicParent = existing.obj.transform.parent != null ? existing.obj.transform.parent : __instance.transform;
+                        fallbackLayer = existing.obj.layer;
                         if (existing.inventoryItem != null && existing.inventoryItem.UniqueName == "Hammer")
                         {
+                            hammerConn = existing;
                             break;
+                        }
+                        if (hammerConn == null && existing.inventoryItem != null && existing.inventoryItem.UniqueName == "Axe")
+                        {
+                            hammerConn = existing;
                         }
                     }
                 }
             }
 
-            GameObject handObj = CustomItemRegistry.CreateWrenchHandObject(handParent, handLayer);
+            List<GameObject> attachedVisuals = new List<GameObject>();
+            if (hammerConn != null && hammerConn.objs != null && hammerConn.objs.Count > 0)
+            {
+                for (int i = 0; i < hammerConn.objs.Count; i++)
+                {
+                    GameObject refVisual = hammerConn.objs[i];
+                    if (refVisual != null && refVisual.transform.parent != null)
+                    {
+                        GameObject wrenchVisual = CustomItemRegistry.CreateWrenchVisualModel(
+                            refVisual.transform.parent,
+                            refVisual.transform.localPosition,
+                            refVisual.transform.localRotation,
+                            refVisual.layer);
+                        attachedVisuals.Add(wrenchVisual);
+                    }
+                }
+            }
+
+            bool needFallbackVisual = attachedVisuals.Count == 0;
+            GameObject handObj = CustomItemRegistry.CreateWrenchHandObject(logicParent, fallbackLayer, needFallbackVisual);
             ItemConnection conn = new ItemConnection();
             conn.name = wrench.UniqueName;
             conn.inventoryItem = wrench;
             conn.obj = handObj;
+            conn.objs = attachedVisuals;
 
             __instance.allConnections.Add(conn);
             dict[wrench.UniqueName] = conn;

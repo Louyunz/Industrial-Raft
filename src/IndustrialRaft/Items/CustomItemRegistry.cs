@@ -210,16 +210,16 @@ namespace IndustrialRaft.Items
 
             item.settings_usable = new ItemInstance_Usable(
                 "LeftClick",
-                0.28f,
+                0.35f,
                 0,
                 true,
                 false,
-                PlayerAnimation.None,
-                PlayerAnimation.None,
+                PlayerAnimation.Index_4_HammerAxe,
+                PlayerAnimation.Trigger_ItemHitTrigger,
                 false,
                 false,
                 false,
-                string.Empty);
+                "ItemHitTrigger");
 
             ItemInstance_Recipe recipe = new ItemInstance_Recipe(CraftingCategory.Tools, true, true, string.Empty, 0);
             recipe.NewCost = BuildSimpleCost(plank, 1, plastic, 1);
@@ -252,7 +252,7 @@ namespace IndustrialRaft.Items
                 0,
                 true,
                 false,
-                PlayerAnimation.None,
+                PlayerAnimation.Index_1_Point,
                 PlayerAnimation.None,
                 false,
                 false,
@@ -452,7 +452,39 @@ namespace IndustrialRaft.Items
             return part;
         }
 
-        public static GameObject CreateWrenchHandObject(Transform parent, int layer)
+        public static GameObject CreateWrenchVisualModel(Transform parent, Vector3 localPos, Quaternion localRot, int layer)
+        {
+            GameObject visualRoot = new GameObject("IR_WrenchVisual");
+            visualRoot.transform.SetParent(parent, false);
+            visualRoot.transform.localPosition = localPos;
+            visualRoot.transform.localRotation = localRot;
+            visualRoot.transform.localScale = Vector3.one;
+
+            Material handleMat = ProceduralAssetFactory.CreateSolidMaterial("IR_Wrench_Handle", new Color(0.88f, 0.40f, 0.12f, 1f), 0.15f, 0.45f, Color.black);
+            Material steelMat = ProceduralAssetFactory.CreateSolidMaterial("IR_Wrench_Steel", new Color(0.76f, 0.82f, 0.88f, 1f), 0.80f, 0.65f, Color.black);
+
+            // 握把
+            CreateVisualPart("Handle", PrimitiveType.Cube, visualRoot.transform,
+                new Vector3(0f, -0.08f, 0f), new Vector3(0.045f, 0.24f, 0.032f), Quaternion.identity, handleMat);
+
+            // 金属颈部
+            CreateVisualPart("Shaft", PrimitiveType.Cube, visualRoot.transform,
+                new Vector3(0f, 0.12f, 0f), new Vector3(0.036f, 0.22f, 0.022f), Quaternion.identity, steelMat);
+
+            // C 型钳头（底梁 + 左右钳爪）
+            CreateVisualPart("JawBase", PrimitiveType.Cube, visualRoot.transform,
+                new Vector3(0f, 0.24f, 0f), new Vector3(0.12f, 0.04f, 0.028f), Quaternion.identity, steelMat);
+            CreateVisualPart("JawLeft", PrimitiveType.Cube, visualRoot.transform,
+                new Vector3(-0.045f, 0.29f, 0f), new Vector3(0.032f, 0.09f, 0.028f), Quaternion.identity, steelMat);
+            CreateVisualPart("JawRight", PrimitiveType.Cube, visualRoot.transform,
+                new Vector3(0.045f, 0.29f, 0f), new Vector3(0.032f, 0.09f, 0.028f), Quaternion.identity, steelMat);
+
+            ProceduralAssetFactory.SetLayerRecursively(visualRoot, layer);
+            visualRoot.SetActive(false);
+            return visualRoot;
+        }
+
+        public static GameObject CreateWrenchHandObject(Transform parent, int layer, bool includeFallbackVisual)
         {
             GameObject root = new GameObject("IR_Hand_IndustrialWrench");
             root.transform.SetParent(parent, false);
@@ -460,33 +492,18 @@ namespace IndustrialRaft.Items
             root.transform.localRotation = Quaternion.identity;
             root.transform.localScale = Vector3.one;
 
-            GameObject visualRoot = new GameObject("WrenchVisual");
-            visualRoot.transform.SetParent(root.transform, false);
-            // 适配第一人称手部相机的右下角视角位置
-            visualRoot.transform.localPosition = new Vector3(0.32f, -0.26f, 0.58f);
-            visualRoot.transform.localRotation = Quaternion.Euler(14f, -22f, 18f);
-
-            Material handleMat = ProceduralAssetFactory.CreateSolidMaterial("IR_Wrench_Handle", new Color(0.88f, 0.40f, 0.12f, 1f), 0.15f, 0.45f, Color.black);
-            Material steelMat = ProceduralAssetFactory.CreateSolidMaterial("IR_Wrench_Steel", new Color(0.76f, 0.82f, 0.88f, 1f), 0.80f, 0.65f, Color.black);
-
-            // 握把
-            CreateVisualPart("Handle", PrimitiveType.Cube, visualRoot.transform,
-                new Vector3(0f, -0.10f, 0f), new Vector3(0.045f, 0.24f, 0.032f), Quaternion.identity, handleMat);
-
-            // 金属颈部
-            CreateVisualPart("Shaft", PrimitiveType.Cube, visualRoot.transform,
-                new Vector3(0f, 0.10f, 0f), new Vector3(0.036f, 0.22f, 0.022f), Quaternion.identity, steelMat);
-
-            // C 型钳头（底梁 + 左右钳爪）
-            CreateVisualPart("JawBase", PrimitiveType.Cube, visualRoot.transform,
-                new Vector3(0f, 0.22f, 0f), new Vector3(0.12f, 0.04f, 0.028f), Quaternion.identity, steelMat);
-            CreateVisualPart("JawLeft", PrimitiveType.Cube, visualRoot.transform,
-                new Vector3(-0.045f, 0.27f, 0f), new Vector3(0.032f, 0.09f, 0.028f), Quaternion.identity, steelMat);
-            CreateVisualPart("JawRight", PrimitiveType.Cube, visualRoot.transform,
-                new Vector3(0.045f, 0.27f, 0f), new Vector3(0.032f, 0.09f, 0.028f), Quaternion.identity, steelMat);
-
             IndustrialWrenchBehaviour behaviour = root.AddComponent<IndustrialWrenchBehaviour>();
-            behaviour.visualRoot = visualRoot.transform;
+
+            if (includeFallbackVisual)
+            {
+                GameObject visualRoot = CreateWrenchVisualModel(
+                    root.transform,
+                    new Vector3(0.32f, -0.26f, 0.58f),
+                    Quaternion.Euler(14f, -22f, 18f),
+                    layer);
+                visualRoot.SetActive(true);
+                behaviour.visualRoot = visualRoot.transform;
+            }
 
             ProceduralAssetFactory.SetLayerRecursively(root, layer);
             root.SetActive(false);
