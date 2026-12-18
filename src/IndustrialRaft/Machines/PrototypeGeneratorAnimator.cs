@@ -4,10 +4,11 @@ using UnityEngine;
 namespace IndustrialRaft.Machines
 {
     /// <summary>
-    /// 工业原型电机动画与交互控制器：
+    /// 工业原型电机燃料、动画与交互控制器：
     /// 1. 放置预览（Ghost）阶段保持静止；
-    /// 2. 放置完成后自动启动程序化动画（旋转转子 + 往复活塞 + 发光指示灯）；
-    /// 3. 预留 Unity Animator 驱动接口，后续替换为 AssetBundle 动画模型时可直接复用。
+    /// 2. 放置后默认无燃料处于静止状态，仅当内部有燃料且处于开启挡位时才会运转；
+    /// 3. 按 E 添加燃料（优先生物燃料 +90s，其次木板 +30s），手持工业扳手左键切换转速挡位（1x/2x/3x/暂停）；
+    /// 4. 预留 Unity Animator 驱动接口，后续替换为 AssetBundle 动画模型时可直接复用。
     /// </summary>
     public class PrototypeGeneratorAnimator : MonoBehaviour, IRaycastable
     {
@@ -15,24 +16,39 @@ namespace IndustrialRaft.Machines
         public Transform pistonTransform;
         public Renderer indicatorRenderer;
         public Animator customAnimator;
+        public GameObject interactTriggerObject;
 
         public float baseRotorSpeed = 180f;
         public float pistonAmplitude = 0.14f;
         public float pistonFrequency = 4.5f;
+        public float maxFuelSeconds = 180f;
 
         private bool _isPlaced;
-        private int _speedGear = 1; // 0=停止, 1=1x, 2=2x, 3=3x
+        private int _speedGear = 1; // 0=暂停, 1=1x, 2=2x, 3=3x
+        private float _fuelSeconds = 0f;
         private float _animTime;
         private Vector3 _pistonBaseLocalPos;
         private bool _pistonPosCaptured;
         private Material _indicatorMatInstance;
         private bool _isHovered;
+        private string _feedbackMessage;
+        private float _feedbackTimer;
 
         private static readonly float[] GearMultipliers = new float[] { 0f, 1f, 2f, 3f };
 
+        public bool HasFuel
+        {
+            get { return _fuelSeconds > 0.01f; }
+        }
+
+        public float FuelSeconds
+        {
+            get { return _fuelSeconds; }
+        }
+
         public bool IsRunning
         {
-            get { return _isPlaced && _speedGear > 0; }
+            get { return _isPlaced && HasFuel && _speedGear > 0; }
         }
 
         public int SpeedGear
@@ -42,7 +58,7 @@ namespace IndustrialRaft.Machines
 
         public float SpeedMultiplier
         {
-            get { return GearMultipliers[_speedGear]; }
+            get { return IsRunning ? GearMultipliers[_speedGear] : 0f; }
         }
 
         private void Awake()
@@ -84,24 +100,102 @@ namespace IndustrialRaft.Machines
             {
                 _indicatorMatInstance = indicatorRenderer.material;
             }
+
+            EnsureInteractTriggerLayer();
             ApplyAnimatorState();
             UpdateIndicatorVisual(0f);
 
             if (IndustrialRaftPlugin.Log != null)
             {
-                IndustrialRaftPlugin.Log.LogInfo("[IndustrialRaft] PrototypeGenerator placed and animation started.");
+                IndustrialRaftPlugin.Log.LogInfo("[IndustrialRaft] PrototypeGenerator placed (idle until fueled).");
             }
         }
 
-        public void TogglePower()
+        private void EnsureInteractTriggerLayer()
         {
-            if (!_isPlaced)
+            if (interactTriggerObject == null)
             {
                 return;
             }
-            _speedGear = _speedGear == 0 ? 1 : 0;
-            ApplyAnimatorState();
-            UpdateIndicatorVisual(0f);
+
+            int targetLayer = FindInteractableLayer();
+            if (targetLayer >= 0)
+            {
+                interactTriggerObject.layer = targetLayer;
+            }
+        }
+
+        private static int FindInteractableLayer()
+        {
+            int mask = LayerMasks.MASK_RaycastInteractable.value;
+            if (mask != 0)
+            {
+                for (int layer = 0; layer < 32; layer++)
+                {
+                    if ((mask & (1 << layer)) != 0)
+                    {
+                        return layer;
+                    }
+                }
+            }
+
+            string[] names = new string[] { "RaycastInteractable", "Interactable", "Default" };
+            for (int i = 0; i < names.Length; i++)
+            {
+                int l = LayerMask.NameToLayer(names[i]);
+                if (l >= 0)
+                {
+                    return l;
+                }
+            }
+            return 0;
+        }
+
+        public bool TryAddFuelFromPlayer(Network_Player player, out string resultMessage)
+        {
+            resultMessage = string.Empty;
+            if (!_isPlaced || player == null || player.Inventory == null)
+            {
+                return false;
+            }
+
+            if (_fuelSeconds >= maxFuelSeconds - 0.5f)
+            {
+                resultMessage = "燃料已满，无需继续添加";
+                return false;
+            }
+
+            PlayerInventory inv = player.Inventory;
+            if (inv.GetItemCount("BioFuel") > 0)
+            {
+                inv.RemoveItem("BioFuel", 1);
+                _fuelSeconds = Mathf.Min(maxFuelSeconds, _fuelSeconds + 90f);
+                if (_speedGear == 0)
+                {
+                    _speedGear = 1;
+                }
+                ApplyAnimatorState();
+                UpdateIndicatorVisual(_animTime);
+                resultMessage = string.Format("已添加生物燃料 (+90s)，当前燃料 {0}s/{1}s", Mathf.CeilToInt(_fuelSeconds), Mathf.RoundToInt(maxFuelSeconds));
+                return true;
+            }
+
+            if (inv.GetItemCount("Plank") > 0)
+            {
+                inv.RemoveItem("Plank", 1);
+                _fuelSeconds = Mathf.Min(maxFuelSeconds, _fuelSeconds + 30f);
+                if (_speedGear == 0)
+                {
+                    _speedGear = 1;
+                }
+                ApplyAnimatorState();
+                UpdateIndicatorVisual(_animTime);
+                resultMessage = string.Format("已添加木板 (+30s)，当前燃料 {0}s/{1}s", Mathf.CeilToInt(_fuelSeconds), Mathf.RoundToInt(maxFuelSeconds));
+                return true;
+            }
+
+            resultMessage = "背包缺少可用燃料（需要木板或生物燃料）";
+            return false;
         }
 
         public int CycleSpeedGear()
@@ -112,29 +206,54 @@ namespace IndustrialRaft.Machines
             }
             _speedGear = (_speedGear + 1) % GearMultipliers.Length;
             ApplyAnimatorState();
-            UpdateIndicatorVisual(0f);
+            UpdateIndicatorVisual(_animTime);
             return _speedGear;
         }
 
         public string GetStatusLabel()
         {
+            int curFuel = Mathf.CeilToInt(_fuelSeconds);
+            int maxFuel = Mathf.RoundToInt(maxFuelSeconds);
+
+            if (!HasFuel)
+            {
+                return string.Format("工业原型电机 [无燃料-静止] ({0}/{1}s)", curFuel, maxFuel);
+            }
             if (_speedGear == 0)
             {
-                return "工业原型电机 [已停止]";
+                return string.Format("工业原型电机 [已暂停] (燃料 {0}/{1}s)", curFuel, maxFuel);
             }
-            return string.Format("工业原型电机 [运行中 {0}x]", _speedGear);
+            return string.Format("工业原型电机 [运行中 {0}x] (燃料 {1}/{2}s)", _speedGear, curFuel, maxFuel);
         }
 
         private void Update()
         {
+            if (_feedbackTimer > 0f)
+            {
+                _feedbackTimer -= Time.deltaTime;
+                if (_feedbackTimer <= 0f)
+                {
+                    _feedbackMessage = null;
+                }
+            }
+
             if (!_isPlaced)
             {
                 return;
             }
 
-            float speed = SpeedMultiplier;
-            if (speed > 0f)
+            if (IsRunning)
             {
+                float speed = SpeedMultiplier;
+                _fuelSeconds -= Time.deltaTime * speed;
+                if (_fuelSeconds <= 0f)
+                {
+                    _fuelSeconds = 0f;
+                    ApplyAnimatorState();
+                    UpdateIndicatorVisual(0f);
+                    return;
+                }
+
                 _animTime += Time.deltaTime * speed;
 
                 if (rotorTransform != null)
@@ -150,13 +269,17 @@ namespace IndustrialRaft.Machines
 
                 UpdateIndicatorVisual(_animTime);
             }
+            else
+            {
+                UpdateIndicatorVisual(0f);
+            }
         }
 
         private void ApplyAnimatorState()
         {
             if (customAnimator != null && customAnimator.runtimeAnimatorController != null)
             {
-                customAnimator.SetBool("IsRunning", _speedGear > 0);
+                customAnimator.SetBool("IsRunning", IsRunning);
                 customAnimator.SetFloat("Speed", SpeedMultiplier);
             }
         }
@@ -167,22 +290,34 @@ namespace IndustrialRaft.Machines
             {
                 return;
             }
+
             Color baseColor;
-            if (_speedGear == 0)
+            float emissionScale;
+            if (!HasFuel)
             {
-                baseColor = new Color(0.75f, 0.16f, 0.16f, 1f);
+                // 无燃料：暗红色静止警示
+                baseColor = new Color(0.75f, 0.14f, 0.14f, 1f);
+                emissionScale = 0.35f;
+            }
+            else if (_speedGear == 0)
+            {
+                // 有燃料但暂停：琥珀黄色待机
+                baseColor = new Color(0.95f, 0.70f, 0.12f, 1f);
+                emissionScale = 0.70f;
             }
             else
             {
+                // 运行中：绿色脉冲发光
                 float pulse = 0.65f + 0.35f * Mathf.Sin(time * 6f);
                 baseColor = new Color(0.15f * pulse, 1.0f * pulse, 0.45f * pulse, 1f);
+                emissionScale = 1.5f;
             }
 
             _indicatorMatInstance.color = baseColor;
             if (_indicatorMatInstance.HasProperty("_EmissionColor"))
             {
                 _indicatorMatInstance.EnableKeyword("_EMISSION");
-                _indicatorMatInstance.SetColor("_EmissionColor", baseColor * (_speedGear == 0 ? 0.4f : 1.5f));
+                _indicatorMatInstance.SetColor("_EmissionColor", baseColor * emissionScale);
             }
         }
 
@@ -204,12 +339,31 @@ namespace IndustrialRaft.Machines
                 return;
             }
 
-            string prompt = GetStatusLabel() + " - 按 E 启停 / 扳手左键调速";
+            string prompt;
+            if (!string.IsNullOrEmpty(_feedbackMessage))
+            {
+                prompt = _feedbackMessage;
+            }
+            else if (!HasFuel)
+            {
+                prompt = GetStatusLabel() + " - 按 E 添加木板/生物燃料";
+            }
+            else
+            {
+                prompt = GetStatusLabel() + " - 按 E 加燃料 / 扳手左键调速启停";
+            }
+
             localPlayer.canvas.displayTextManager.ShowText(prompt, MyInput.Keybinds["Interact"].MainKey, 0, 0, true);
 
             if (MyInput.GetButtonDown("Interact"))
             {
-                TogglePower();
+                string msg;
+                TryAddFuelFromPlayer(localPlayer, out msg);
+                if (!string.IsNullOrEmpty(msg))
+                {
+                    _feedbackMessage = msg;
+                    _feedbackTimer = 2.0f;
+                }
             }
         }
 

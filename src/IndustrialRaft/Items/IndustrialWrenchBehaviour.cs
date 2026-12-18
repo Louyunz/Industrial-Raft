@@ -58,27 +58,48 @@ namespace IndustrialRaft.Items
                 return;
             }
 
-            Camera cam = _playerNetwork.Camera != null ? _playerNetwork.Camera : Camera.main;
+            Camera cam = _playerNetwork.Camera != null ? _playerNetwork.Camera : Helper.MainCamera;
             if (cam == null)
             {
                 return;
             }
 
-            Ray ray = new Ray(cam.transform.position, cam.transform.forward);
-            RaycastHit hit;
-            if (Physics.Raycast(ray, out hit, 5f))
+            Ray ray = cam.ScreenPointToRay(new Vector3(Screen.width * 0.5f, Screen.height * 0.5f, 0f));
+            int hitMask = LayerMasks.MASK_Block.value | LayerMasks.MASK_RaycastInteractable.value | (1 << 0);
+            RaycastHit[] hits = Physics.RaycastAll(ray, 5.5f, hitMask, QueryTriggerInteraction.Collide);
+
+            PrototypeGeneratorAnimator nearestMachine = null;
+            float nearestDist = float.MaxValue;
+            for (int i = 0; i < hits.Length; i++)
             {
-                PrototypeGeneratorAnimator machine = hit.collider.GetComponentInParent<PrototypeGeneratorAnimator>();
-                if (machine != null)
+                Collider col = hits[i].collider;
+                if (col == null)
                 {
-                    machine.CycleSpeedGear();
-                    ShowToast(machine.GetStatusLabel());
-                    if (IndustrialRaftPlugin.Log != null)
-                    {
-                        IndustrialRaftPlugin.Log.LogInfo("[IndustrialRaft] Wrench toggled machine: " + machine.GetStatusLabel());
-                    }
+                    continue;
+                }
+                PrototypeGeneratorAnimator machine = col.GetComponentInParent<PrototypeGeneratorAnimator>();
+                if (machine != null && hits[i].distance < nearestDist)
+                {
+                    nearestDist = hits[i].distance;
+                    nearestMachine = machine;
+                }
+            }
+
+            if (nearestMachine != null)
+            {
+                if (!nearestMachine.HasFuel)
+                {
+                    ShowToast("工业原型电机无燃料，请先对准按 E 添加木板或生物燃料");
                     return;
                 }
+
+                nearestMachine.CycleSpeedGear();
+                ShowToast(nearestMachine.GetStatusLabel());
+                if (IndustrialRaftPlugin.Log != null)
+                {
+                    IndustrialRaftPlugin.Log.LogInfo("[IndustrialRaft] Wrench toggled machine: " + nearestMachine.GetStatusLabel());
+                }
+                return;
             }
 
             ShowToast("工业扳手：对准工业机器左键可切换转速与启停");
@@ -87,7 +108,7 @@ namespace IndustrialRaft.Items
         private void ShowToast(string text)
         {
             _toastText = text;
-            _toastTimer = 2.0f;
+            _toastTimer = 2.2f;
             if (_playerNetwork != null && _playerNetwork.canvas != null && _playerNetwork.canvas.displayTextManager != null)
             {
                 _playerNetwork.canvas.displayTextManager.ShowText(_toastText, 2, false, 0);

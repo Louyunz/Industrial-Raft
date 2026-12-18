@@ -80,7 +80,7 @@ namespace IndustrialRaft.Items
             if (_generatorItem != null && _generatorItem.settings_Inventory != null)
             {
                 _generatorItem.settings_Inventory.DisplayName = "工业原型电机";
-                _generatorItem.settings_Inventory.Description = "带实时运转动画的测试用工业建筑。放置后自动运转，按 E 启停，用工业扳手左键调速。";
+                _generatorItem.settings_Inventory.Description = "需要燃料驱动的工业发电机原型。放置后默认静止，按 E 添加木板或生物燃料启动，用工业扳手左键调速启停。";
             }
         }
 
@@ -229,7 +229,7 @@ namespace IndustrialRaft.Items
             item.settings_Inventory.Description = "工业化基础工具。手持后对准工业机器左键可切换转速挡位与启停。";
 
             item.settings_usable = new ItemInstance_Usable(
-                "LeftClick",
+                "LMB",
                 0.35f,
                 0,
                 true,
@@ -272,7 +272,7 @@ namespace IndustrialRaft.Items
             item.settings_buildable = new ItemInstance_Buildable(customPrefab, true, true, false);
 
             item.settings_usable = new ItemInstance_Usable(
-                "LeftClick",
+                "LMB",
                 0.2f,
                 0,
                 true,
@@ -379,8 +379,6 @@ namespace IndustrialRaft.Items
             }
             mainCollider.center = new Vector3(0f, 0.62f, 0f);
             mainCollider.size = new Vector3(1.10f, 1.24f, 1.10f);
-            block.onoffColliders = new Collider[] { mainCollider };
-            block.blockColliders = new BoxCollider[] { mainCollider };
 
             // 挂载动画与射线交互组件
             PrototypeGeneratorAnimator animator = rootObj.GetComponent<PrototypeGeneratorAnimator>();
@@ -398,6 +396,27 @@ namespace IndustrialRaft.Items
                 raycast = rootObj.AddComponent<RaycastInteractable>();
             }
             raycast.InitRaycastables();
+
+            // 创建位于 RaycastInteractable 层的独立交互碰撞体，确保 Helper.FindInteractable 能稳定命中
+            GameObject interactObj = new GameObject("InteractTrigger");
+            interactObj.transform.SetParent(rootObj.transform, false);
+            interactObj.transform.localPosition = Vector3.zero;
+            interactObj.transform.localRotation = Quaternion.identity;
+            int interactLayer = LayerMask.NameToLayer("RaycastInteractable");
+            if (interactLayer >= 0)
+            {
+                interactObj.layer = interactLayer;
+            }
+            BoxCollider interactCol = interactObj.AddComponent<BoxCollider>();
+            interactCol.isTrigger = true;
+            interactCol.center = new Vector3(0f, 0.62f, 0f);
+            interactCol.size = new Vector3(1.16f, 1.30f, 1.16f);
+            RaycastInteractable_Redirect redirect = interactObj.AddComponent<RaycastInteractable_Redirect>();
+            redirect.SetRaycastInteractableTarget(raycast);
+            animator.interactTriggerObject = interactObj;
+
+            block.onoffColliders = new Collider[] { mainCollider, interactCol };
+            block.blockColliders = new BoxCollider[] { mainCollider };
 
             OccupyingComponent occ = rootObj.GetComponent<OccupyingComponent>();
             if (occ != null)
