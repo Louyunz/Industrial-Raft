@@ -51,6 +51,38 @@ namespace IndustrialRaft.Patches
             CustomItemRegistry.RefreshLocalization();
         }
 
+        [HarmonyPatch(typeof(SO_BlockQuadType), "AcceptsBlock")]
+        [HarmonyPostfix]
+        private static void SO_BlockQuadType_AcceptsBlock_Postfix(SO_BlockQuadType __instance, Item_Base block, ref bool __result)
+        {
+            if (__result || __instance == null || block == null)
+            {
+                return;
+            }
+
+            Item_Base templateItem;
+            if (CustomItemRegistry.TryGetPlacementTemplate(block, out templateItem))
+            {
+                __result = __instance.AcceptsBlock(templateItem);
+            }
+        }
+
+        [HarmonyPatch(typeof(SO_BlockCollisionMask), "IgnoresBlock")]
+        [HarmonyPostfix]
+        private static void SO_BlockCollisionMask_IgnoresBlock_Postfix(SO_BlockCollisionMask __instance, Item_Base itemToCheck, ref bool __result)
+        {
+            if (__result || __instance == null || itemToCheck == null)
+            {
+                return;
+            }
+
+            Item_Base templateItem;
+            if (CustomItemRegistry.TryGetPlacementTemplate(itemToCheck, out templateItem))
+            {
+                __result = __instance.IgnoresBlock(templateItem);
+            }
+        }
+
         [HarmonyPatch(typeof(UseItemController), "Awake")]
         [HarmonyPostfix]
         private static void UseItemController_Awake_Postfix(UseItemController __instance)

@@ -22,6 +22,19 @@ namespace IndustrialRaft.Items
         private static Item_Base _generatorItem;
         private static bool _initialized;
 
+        // 自定义建筑 UniqueIndex -> 对应的原版放置规则模板 Item_Base（用于 SO_BlockQuadType / SO_BlockCollisionMask 白名单代理）
+        private static readonly Dictionary<int, Item_Base> PlacementTemplateByIndex = new Dictionary<int, Item_Base>();
+
+        public static bool TryGetPlacementTemplate(Item_Base customItem, out Item_Base templateItem)
+        {
+            templateItem = null;
+            if (customItem == null)
+            {
+                return false;
+            }
+            return PlacementTemplateByIndex.TryGetValue(customItem.UniqueIndex, out templateItem) && templateItem != null;
+        }
+
         public static Item_Base WrenchItem
         {
             get { return _wrenchItem; }
@@ -110,8 +123,9 @@ namespace IndustrialRaft.Items
             return null;
         }
 
-        private static Block FindCleanPlaceableTemplate(List<Item_Base> allItems)
+        private static Block FindCleanPlaceableTemplate(List<Item_Base> allItems, out Item_Base templateItem)
         {
+            templateItem = null;
             string[] preferred = new string[]
             {
                 "Placeable_Table_Square_Small",
@@ -133,6 +147,7 @@ namespace IndustrialRaft.Items
                     }
                     if (prefab != null && prefab.GetType() == typeof(Block) && prefab.dpsType == DPS.Floor)
                     {
+                        templateItem = candidate;
                         return prefab;
                     }
                 }
@@ -149,6 +164,7 @@ namespace IndustrialRaft.Items
                     Block prefab = candidate.settings_buildable.GetBlockPrefab(DPS.Floor);
                     if (prefab != null && prefab.GetType() == typeof(Block))
                     {
+                        templateItem = candidate;
                         return prefab;
                     }
                 }
@@ -245,7 +261,12 @@ namespace IndustrialRaft.Items
             item.settings_Inventory.DisplayName = "工业原型电机";
             item.settings_Inventory.Description = "带实时运转动画的测试用工业建筑。放置后自动运转，按 E 启停，用工业扳手左键调速。";
 
-            Block template = FindCleanPlaceableTemplate(allItems);
+            Item_Base templateItem;
+            Block template = FindCleanPlaceableTemplate(allItems, out templateItem);
+            if (templateItem != null)
+            {
+                PlacementTemplateByIndex[item.UniqueIndex] = templateItem;
+            }
             Block customPrefab = CreatePrototypeGeneratorPrefab(template, item);
 
             item.settings_buildable = new ItemInstance_Buildable(customPrefab, true, true, false);
