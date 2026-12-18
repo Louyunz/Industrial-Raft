@@ -1,0 +1,496 @@
+using System;
+using System.Collections.Generic;
+using System.Reflection;
+using IndustrialRaft.Core;
+using IndustrialRaft.Machines;
+using IndustrialRaft.Utils;
+using UnityEngine;
+
+namespace IndustrialRaft.Items
+{
+    /// <summary>
+    /// 自定义物品与建筑注册中心：
+    /// 负责创建、缓存并将自定义 Item_Base 注入到 ItemManager.allAvailableItems 中。
+    /// </summary>
+    public static class CustomItemRegistry
+    {
+        private static readonly FieldInfo AllAvailableItemsField =
+            typeof(ItemManager).GetField("allAvailableItems", BindingFlags.Static | BindingFlags.NonPublic);
+
+        private static GameObject _prefabVault;
+        private static Item_Base _wrenchItem;
+        private static Item_Base _generatorItem;
+        private static bool _initialized;
+
+        public static Item_Base WrenchItem
+        {
+            get { return _wrenchItem; }
+        }
+
+        public static Item_Base GeneratorItem
+        {
+            get { return _generatorItem; }
+        }
+
+        public static void EnsureRegistered()
+        {
+            if (AllAvailableItemsField == null)
+            {
+                return;
+            }
+
+            List<Item_Base> allItems = AllAvailableItemsField.GetValue(null) as List<Item_Base>;
+            if (allItems == null || allItems.Count == 0)
+            {
+                return;
+            }
+
+            if (!_initialized)
+            {
+                CreateCustomItems(allItems);
+                _initialized = true;
+            }
+
+            InjectItemIfMissing(allItems, _wrenchItem);
+            InjectItemIfMissing(allItems, _generatorItem);
+            RefreshLocalization();
+        }
+
+        public static void RefreshLocalization()
+        {
+            if (_wrenchItem != null && _wrenchItem.settings_Inventory != null)
+            {
+                _wrenchItem.settings_Inventory.DisplayName = "工业扳手";
+                _wrenchItem.settings_Inventory.Description = "工业化基础工具。手持后对准工业机器左键可切换转速挡位与启停。";
+            }
+
+            if (_generatorItem != null && _generatorItem.settings_Inventory != null)
+            {
+                _generatorItem.settings_Inventory.DisplayName = "工业原型电机";
+                _generatorItem.settings_Inventory.Description = "带实时运转动画的测试用工业建筑。放置后自动运转，按 E 启停，用工业扳手左键调速。";
+            }
+        }
+
+        private static void InjectItemIfMissing(List<Item_Base> list, Item_Base item)
+        {
+            if (item == null)
+            {
+                return;
+            }
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (list[i] != null && list[i].UniqueIndex == item.UniqueIndex)
+                {
+                    return;
+                }
+            }
+            list.Add(item);
+        }
+
+        private static void EnsurePrefabVault()
+        {
+            if (_prefabVault != null)
+            {
+                return;
+            }
+            _prefabVault = new GameObject("IndustrialRaft_PrefabVault");
+            _prefabVault.SetActive(false);
+            UnityEngine.Object.DontDestroyOnLoad(_prefabVault);
+        }
+
+        private static Item_Base FindVanillaItem(List<Item_Base> allItems, string uniqueName)
+        {
+            for (int i = 0; i < allItems.Count; i++)
+            {
+                if (allItems[i] != null && allItems[i].UniqueName == uniqueName)
+                {
+                    return allItems[i];
+                }
+            }
+            return null;
+        }
+
+        private static Block FindCleanPlaceableTemplate(List<Item_Base> allItems)
+        {
+            string[] preferred = new string[]
+            {
+                "Placeable_Table_Square_Small",
+                "Placeable_Table_Basic",
+                "Placeable_Chair_Stool_Small",
+                "Placeable_Bookpile",
+                "Placeable_Clock_Basic"
+            };
+
+            for (int i = 0; i < preferred.Length; i++)
+            {
+                Item_Base candidate = FindVanillaItem(allItems, preferred[i]);
+                if (candidate != null && candidate.settings_buildable != null && candidate.settings_buildable.HasBuildablePrefabs)
+                {
+                    Block prefab = candidate.settings_buildable.GetBlockPrefab(0);
+                    if (prefab != null && prefab.GetType() == typeof(Block))
+                    {
+                        return prefab;
+                    }
+                }
+            }
+
+            for (int i = 0; i < allItems.Count; i++)
+            {
+                Item_Base candidate = allItems[i];
+                if (candidate != null
+                    && candidate.settings_buildable != null
+                    && candidate.settings_buildable.Placeable
+                    && candidate.settings_buildable.HasBuildablePrefabs)
+                {
+                    Block prefab = candidate.settings_buildable.GetBlockPrefab(0);
+                    if (prefab != null && prefab.GetType() == typeof(Block))
+                    {
+                        return prefab;
+                    }
+                }
+            }
+
+            return null;
+        }
+
+        private static void CreateCustomItems(List<Item_Base> allItems)
+        {
+            EnsurePrefabVault();
+
+            Item_Base plank = FindVanillaItem(allItems, "Plank");
+            Item_Base plastic = FindVanillaItem(allItems, "Plastic");
+
+            _wrenchItem = BuildWrenchItem(plank, plastic);
+            _generatorItem = BuildPrototypeGeneratorItem(allItems, plank, plastic);
+
+            if (IndustrialRaftPlugin.Log != null)
+            {
+                IndustrialRaftPlugin.Log.LogInfo(
+                    string.Format("[IndustrialRaft] Registered custom items: {0} ({1}), {2} ({3})",
+                        PluginInfo.ItemNameWrench, PluginInfo.ItemIndexWrench,
+                        PluginInfo.ItemNamePrototypeGenerator, PluginInfo.ItemIndexPrototypeGenerator));
+            }
+        }
+
+        private static CostMultiple[] BuildSimpleCost(Item_Base plank, int plankCount, Item_Base plastic, int plasticCount)
+        {
+            List<CostMultiple> costs = new List<CostMultiple>();
+            if (plank != null && plankCount > 0)
+            {
+                costs.Add(new CostMultiple(new Item_Base[] { plank }, plankCount));
+            }
+            if (plastic != null && plasticCount > 0)
+            {
+                costs.Add(new CostMultiple(new Item_Base[] { plastic }, plasticCount));
+            }
+            return costs.ToArray();
+        }
+
+        private static void InitDefaultEmptySettings(Item_Base item)
+        {
+            item.settings_cookable = new ItemInstance_Cookable(1, 1f, new Cost());
+            item.settings_consumeable = new ItemInstance_Consumeable(0f, 0f, 0f, 0f, false, new Cost(), FoodType.None, FoodForm.None);
+            item.settings_equipment = new ItemInstance_Equipment(EquipSlotType.None);
+            item.settings_buildable = new ItemInstance_Buildable(null, false, false, false);
+            item.settings_usable = new ItemInstance_Usable(string.Empty, 0.25f, 0, false, false, PlayerAnimation.None, PlayerAnimation.None, false, false, false, string.Empty);
+        }
+
+        private static Item_Base BuildWrenchItem(Item_Base plank, Item_Base plastic)
+        {
+            Item_Base item = ScriptableObject.CreateInstance<Item_Base>();
+            item.name = PluginInfo.ItemNameWrench;
+            item.Initialize(PluginInfo.ItemIndexWrench, PluginInfo.ItemNameWrench, 1);
+
+            InitDefaultEmptySettings(item);
+
+            Sprite icon = ProceduralAssetFactory.CreateWrenchIcon();
+            item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/IndustrialWrench", 1);
+            item.settings_Inventory.DisplayName = "工业扳手";
+            item.settings_Inventory.Description = "工业化基础工具。手持后对准工业机器左键可切换转速挡位与启停。";
+
+            item.settings_usable = new ItemInstance_Usable(
+                "LeftClick",
+                0.28f,
+                0,
+                true,
+                false,
+                PlayerAnimation.None,
+                PlayerAnimation.None,
+                false,
+                false,
+                false,
+                string.Empty);
+
+            ItemInstance_Recipe recipe = new ItemInstance_Recipe(CraftingCategory.Tools, true, true, string.Empty, 0);
+            recipe.NewCost = BuildSimpleCost(plank, 1, plastic, 1);
+            item.settings_recipe = recipe;
+
+            return item;
+        }
+
+        private static Item_Base BuildPrototypeGeneratorItem(List<Item_Base> allItems, Item_Base plank, Item_Base plastic)
+        {
+            Item_Base item = ScriptableObject.CreateInstance<Item_Base>();
+            item.name = PluginInfo.ItemNamePrototypeGenerator;
+            item.Initialize(PluginInfo.ItemIndexPrototypeGenerator, PluginInfo.ItemNamePrototypeGenerator, 1);
+
+            InitDefaultEmptySettings(item);
+
+            Sprite icon = ProceduralAssetFactory.CreateGeneratorIcon();
+            item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/PrototypeGenerator", 5);
+            item.settings_Inventory.DisplayName = "工业原型电机";
+            item.settings_Inventory.Description = "带实时运转动画的测试用工业建筑。放置后自动运转，按 E 启停，用工业扳手左键调速。";
+
+            Block template = FindCleanPlaceableTemplate(allItems);
+            Block customPrefab = CreatePrototypeGeneratorPrefab(template, item);
+
+            item.settings_buildable = new ItemInstance_Buildable(customPrefab, true, true, false);
+
+            item.settings_usable = new ItemInstance_Usable(
+                "LeftClick",
+                0.2f,
+                0,
+                true,
+                false,
+                PlayerAnimation.None,
+                PlayerAnimation.None,
+                false,
+                false,
+                false,
+                string.Empty);
+
+            ItemInstance_Recipe recipe = new ItemInstance_Recipe(CraftingCategory.Resources, true, true, string.Empty, 0);
+            recipe.NewCost = BuildSimpleCost(plank, 2, plastic, 2);
+            item.settings_recipe = recipe;
+
+            return item;
+        }
+
+        private static Block CreatePrototypeGeneratorPrefab(Block template, Item_Base item)
+        {
+            GameObject rootObj;
+            Block block;
+
+            if (template != null)
+            {
+                rootObj = UnityEngine.Object.Instantiate(template.gameObject, _prefabVault.transform);
+                rootObj.name = "IR_Prefab_PrototypeGenerator";
+                block = rootObj.GetComponent<Block>();
+                StripTemplateVisuals(rootObj);
+            }
+            else
+            {
+                rootObj = new GameObject("IR_Prefab_PrototypeGenerator");
+                rootObj.transform.SetParent(_prefabVault.transform, false);
+                rootObj.AddComponent<OccupyingComponent>();
+                block = rootObj.AddComponent<Block>();
+            }
+
+            block.buildableItem = item;
+            block.itemToReturnOnDestroy = item;
+            block.networkType = NetworkType.None;
+            block.networkedBehaviour = null;
+            block.networkedIDBehaviour = null;
+            block.canBeRemoved = true;
+            block.isRotateable = true;
+            block.canRotateFreely = false;
+            block.rotateAmount = 90f;
+            block.dpsType = DPS.Default;
+
+            // 构建工业原型电机多部件模型与动画节点
+            GameObject visualRoot = new GameObject("VisualRoot");
+            visualRoot.transform.SetParent(rootObj.transform, false);
+            visualRoot.transform.localPosition = Vector3.zero;
+
+            Material baseMat = ProceduralAssetFactory.CreateSolidMaterial("IR_Mat_Base", new Color(0.20f, 0.23f, 0.27f, 1f), 0.55f, 0.45f, Color.black);
+            Material bodyMat = ProceduralAssetFactory.CreateSolidMaterial("IR_Mat_Body", new Color(0.24f, 0.44f, 0.58f, 1f), 0.45f, 0.55f, Color.black);
+            Material rotorMat = ProceduralAssetFactory.CreateSolidMaterial("IR_Mat_Rotor", new Color(0.95f, 0.62f, 0.12f, 1f), 0.65f, 0.60f, Color.black);
+            Material pistonMat = ProceduralAssetFactory.CreateSolidMaterial("IR_Mat_Piston", new Color(0.78f, 0.82f, 0.86f, 1f), 0.75f, 0.70f, Color.black);
+            Material ledMat = ProceduralAssetFactory.CreateSolidMaterial("IR_Mat_Led", new Color(0.18f, 0.96f, 0.44f, 1f), 0.10f, 0.85f, new Color(0.18f, 0.96f, 0.44f, 1f));
+
+            // 1. 底座
+            CreateVisualPart("BasePlate", PrimitiveType.Cube, visualRoot.transform,
+                new Vector3(0f, 0.08f, 0f), new Vector3(1.15f, 0.16f, 1.15f), Quaternion.identity, baseMat);
+
+            // 2. 主机箱
+            CreateVisualPart("MainHousing", PrimitiveType.Cube, visualRoot.transform,
+                new Vector3(0f, 0.52f, 0f), new Vector3(0.86f, 0.72f, 0.86f), Quaternion.identity, bodyMat);
+
+            // 3. 旋转转子（安装在正面，围绕局部 Z 轴高速旋转）
+            GameObject rotorPivot = new GameObject("RotorPivot");
+            rotorPivot.transform.SetParent(visualRoot.transform, false);
+            rotorPivot.transform.localPosition = new Vector3(0f, 0.54f, 0.48f);
+
+            CreateVisualPart("RotorHub", PrimitiveType.Cylinder, rotorPivot.transform,
+                Vector3.zero, new Vector3(0.24f, 0.08f, 0.24f), Quaternion.Euler(90f, 0f, 0f), baseMat);
+
+            CreateVisualPart("RotorBladeHorizontal", PrimitiveType.Cube, rotorPivot.transform,
+                Vector3.zero, new Vector3(0.68f, 0.12f, 0.06f), Quaternion.identity, rotorMat);
+
+            CreateVisualPart("RotorBladeVertical", PrimitiveType.Cube, rotorPivot.transform,
+                Vector3.zero, new Vector3(0.12f, 0.68f, 0.06f), Quaternion.identity, rotorMat);
+
+            // 4. 顶部往复活塞
+            GameObject pistonPivot = new GameObject("PistonPivot");
+            pistonPivot.transform.SetParent(visualRoot.transform, false);
+            pistonPivot.transform.localPosition = new Vector3(0f, 1.02f, 0f);
+
+            CreateVisualPart("PistonRod", PrimitiveType.Cylinder, pistonPivot.transform,
+                Vector3.zero, new Vector3(0.16f, 0.24f, 0.16f), Quaternion.identity, pistonMat);
+
+            CreateVisualPart("PistonCap", PrimitiveType.Cube, pistonPivot.transform,
+                new Vector3(0f, 0.24f, 0f), new Vector3(0.46f, 0.10f, 0.46f), Quaternion.identity, rotorMat);
+
+            // 5. 运行状态指示灯
+            GameObject ledObj = CreateVisualPart("StatusIndicator", PrimitiveType.Sphere, visualRoot.transform,
+                new Vector3(0.32f, 0.94f, 0.32f), new Vector3(0.16f, 0.16f, 0.16f), Quaternion.identity, ledMat);
+
+            // 配置交互与主物理碰撞体
+            BoxCollider mainCollider = rootObj.GetComponent<BoxCollider>();
+            if (mainCollider == null)
+            {
+                mainCollider = rootObj.AddComponent<BoxCollider>();
+            }
+            mainCollider.center = new Vector3(0f, 0.62f, 0f);
+            mainCollider.size = new Vector3(1.10f, 1.24f, 1.10f);
+            block.onoffColliders = new Collider[] { mainCollider };
+            block.blockColliders = new BoxCollider[] { mainCollider };
+
+            // 挂载动画与射线交互组件
+            PrototypeGeneratorAnimator animator = rootObj.GetComponent<PrototypeGeneratorAnimator>();
+            if (animator == null)
+            {
+                animator = rootObj.AddComponent<PrototypeGeneratorAnimator>();
+            }
+            animator.rotorTransform = rotorPivot.transform;
+            animator.pistonTransform = pistonPivot.transform;
+            animator.indicatorRenderer = ledObj.GetComponent<Renderer>();
+
+            RaycastInteractable raycast = rootObj.GetComponent<RaycastInteractable>();
+            if (raycast == null)
+            {
+                raycast = rootObj.AddComponent<RaycastInteractable>();
+            }
+            raycast.InitRaycastables();
+
+            OccupyingComponent occ = rootObj.GetComponent<OccupyingComponent>();
+            if (occ != null)
+            {
+                occ.FindRenderers();
+            }
+
+            return block;
+        }
+
+        private static void StripTemplateVisuals(GameObject rootObj)
+        {
+            // 移除根节点上原有 MeshRenderer / MeshFilter，保留 Block 与框架组件
+            MeshRenderer rootMr = rootObj.GetComponent<MeshRenderer>();
+            if (rootMr != null)
+            {
+                UnityEngine.Object.DestroyImmediate(rootMr);
+            }
+            MeshFilter rootMf = rootObj.GetComponent<MeshFilter>();
+            if (rootMf != null)
+            {
+                UnityEngine.Object.DestroyImmediate(rootMf);
+            }
+
+            // 仅保留挂有 AdvancedCollision 的碰撞检测子节点，清理旧模型子节点
+            List<GameObject> toDestroy = new List<GameObject>();
+            for (int i = 0; i < rootObj.transform.childCount; i++)
+            {
+                Transform child = rootObj.transform.GetChild(i);
+                if (child.GetComponentInChildren<AdvancedCollision>(true) == null)
+                {
+                    toDestroy.Add(child.gameObject);
+                }
+                else
+                {
+                    // 如果碰撞节点本身带有渲染器，移除渲染器但保留碰撞器
+                    Renderer[] childRends = child.GetComponentsInChildren<Renderer>(true);
+                    for (int r = 0; r < childRends.Length; r++)
+                    {
+                        UnityEngine.Object.DestroyImmediate(childRends[r]);
+                    }
+                }
+            }
+
+            for (int i = 0; i < toDestroy.Count; i++)
+            {
+                UnityEngine.Object.DestroyImmediate(toDestroy[i]);
+            }
+        }
+
+        private static GameObject CreateVisualPart(
+            string name,
+            PrimitiveType primitiveType,
+            Transform parent,
+            Vector3 localPos,
+            Vector3 localScale,
+            Quaternion localRot,
+            Material material)
+        {
+            GameObject part = GameObject.CreatePrimitive(primitiveType);
+            part.name = name;
+            part.transform.SetParent(parent, false);
+            part.transform.localPosition = localPos;
+            part.transform.localRotation = localRot;
+            part.transform.localScale = localScale;
+
+            Collider col = part.GetComponent<Collider>();
+            if (col != null)
+            {
+                UnityEngine.Object.DestroyImmediate(col);
+            }
+
+            Renderer rend = part.GetComponent<Renderer>();
+            if (rend != null && material != null)
+            {
+                rend.sharedMaterial = material;
+            }
+            return part;
+        }
+
+        public static GameObject CreateWrenchHandObject(Transform parent, int layer)
+        {
+            GameObject root = new GameObject("IR_Hand_IndustrialWrench");
+            root.transform.SetParent(parent, false);
+            root.transform.localPosition = Vector3.zero;
+            root.transform.localRotation = Quaternion.identity;
+            root.transform.localScale = Vector3.one;
+
+            GameObject visualRoot = new GameObject("WrenchVisual");
+            visualRoot.transform.SetParent(root.transform, false);
+            // 适配第一人称手部相机的右下角视角位置
+            visualRoot.transform.localPosition = new Vector3(0.32f, -0.26f, 0.58f);
+            visualRoot.transform.localRotation = Quaternion.Euler(14f, -22f, 18f);
+
+            Material handleMat = ProceduralAssetFactory.CreateSolidMaterial("IR_Wrench_Handle", new Color(0.88f, 0.40f, 0.12f, 1f), 0.15f, 0.45f, Color.black);
+            Material steelMat = ProceduralAssetFactory.CreateSolidMaterial("IR_Wrench_Steel", new Color(0.76f, 0.82f, 0.88f, 1f), 0.80f, 0.65f, Color.black);
+
+            // 握把
+            CreateVisualPart("Handle", PrimitiveType.Cube, visualRoot.transform,
+                new Vector3(0f, -0.10f, 0f), new Vector3(0.045f, 0.24f, 0.032f), Quaternion.identity, handleMat);
+
+            // 金属颈部
+            CreateVisualPart("Shaft", PrimitiveType.Cube, visualRoot.transform,
+                new Vector3(0f, 0.10f, 0f), new Vector3(0.036f, 0.22f, 0.022f), Quaternion.identity, steelMat);
+
+            // C 型钳头（底梁 + 左右钳爪）
+            CreateVisualPart("JawBase", PrimitiveType.Cube, visualRoot.transform,
+                new Vector3(0f, 0.22f, 0f), new Vector3(0.12f, 0.04f, 0.028f), Quaternion.identity, steelMat);
+            CreateVisualPart("JawLeft", PrimitiveType.Cube, visualRoot.transform,
+                new Vector3(-0.045f, 0.27f, 0f), new Vector3(0.032f, 0.09f, 0.028f), Quaternion.identity, steelMat);
+            CreateVisualPart("JawRight", PrimitiveType.Cube, visualRoot.transform,
+                new Vector3(0.045f, 0.27f, 0f), new Vector3(0.032f, 0.09f, 0.028f), Quaternion.identity, steelMat);
+
+            IndustrialWrenchBehaviour behaviour = root.AddComponent<IndustrialWrenchBehaviour>();
+            behaviour.visualRoot = visualRoot.transform;
+
+            ProceduralAssetFactory.SetLayerRecursively(root, layer);
+            root.SetActive(false);
+            return root;
+        }
+    }
+}
