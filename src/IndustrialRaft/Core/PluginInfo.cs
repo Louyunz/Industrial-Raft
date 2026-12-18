@@ -4,7 +4,7 @@ namespace IndustrialRaft.Core
     {
         public const string Guid = "com.industrialraft.core";
         public const string Name = "Industrial Raft";
-        public const string Version = "0.4.0";
+        public const string Version = "0.5.0";
 
         // 预留 90000+ 号段作为 Industrial Raft 自定义物品与建筑 UniqueIndex，避免与原版冲突
         public const int ItemIndexWrench = 90001;
@@ -12,11 +12,13 @@ namespace IndustrialRaft.Core
         public const int ItemIndexPowerCable = 90003;
         public const int ItemIndexCableConnector = 90004;
         public const int ItemIndexBatteryBank = 90005;
+        public const int ItemIndexIndustrialLamp = 90006;
 
         public const string ItemNameWrench = "IR_IndustrialWrench";
         public const string ItemNamePrototypeGenerator = "IR_Placeable_PrototypeGenerator";
         public const string ItemNamePowerCable = "IR_Placeable_PowerCable";
         public const string ItemNameCableConnector = "IR_CableConnector";
         public const string ItemNameBatteryBank = "IR_Placeable_BatteryBank";
+        public const string ItemNameIndustrialLamp = "IR_Placeable_IndustrialLamp";
     }
 }

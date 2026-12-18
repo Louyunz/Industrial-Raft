@@ -62,6 +62,11 @@ foreach ($r in $refs) {
     $argsList += "/reference:$r"
 }
 
+$lampObj = Join-Path $repoRoot 'assets\models\industrial_lamp\industrial_lamp.obj'
+if (Test-Path -LiteralPath $lampObj) {
+    $argsList += "/resource:$lampObj,IndustrialRaft.Assets.industrial_lamp.obj"
+}
+
 $argsList += $sourceFiles
 
 Write-Host "Compiling $($sourceFiles.Count) source files..."

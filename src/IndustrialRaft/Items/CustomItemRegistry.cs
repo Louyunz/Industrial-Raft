@@ -25,6 +25,7 @@ namespace IndustrialRaft.Items
         private static Item_Base _powerCableItem;
         private static Item_Base _cableConnectorItem;
         private static Item_Base _batteryBankItem;
+        private static Item_Base _industrialLampItem;
         private static bool _initialized;
 
         // 自定义建筑 UniqueIndex -> 对应的原版放置规则模板列表（支持同时代理地板/墙面等多表面）
@@ -84,6 +85,11 @@ namespace IndustrialRaft.Items
             get { return _batteryBankItem; }
         }
 
+        public static Item_Base IndustrialLampItem
+        {
+            get { return _industrialLampItem; }
+        }
+
         public static void EnsureRegistered()
         {
             if (AllAvailableItemsField == null)
@@ -108,6 +114,7 @@ namespace IndustrialRaft.Items
             InjectItemIfMissing(allItems, _powerCableItem);
             InjectItemIfMissing(allItems, _cableConnectorItem);
             InjectItemIfMissing(allItems, _batteryBankItem);
+            InjectItemIfMissing(allItems, _industrialLampItem);
             RefreshLocalization();
         }
 
@@ -141,6 +148,12 @@ namespace IndustrialRaft.Items
             {
                 _batteryBankItem.settings_Inventory.DisplayName = "工业储电模块";
                 _batteryBankItem.settings_Inventory.Description = "容量 3600Wh 的电网储能电池组。发电盈余时自动蓄电、发电不足时自动放电补足；储存电量会随时间少量自放电。紧邻甲板电缆自动并网，按 E 切换工作模式。";
+            }
+
+            if (_industrialLampItem != null && _industrialLampItem.settings_Inventory != null)
+            {
+                _industrialLampItem.settings_Inventory.DisplayName = "航海工业电灯";
+                _industrialLampItem.settings_Inventory.Description = "废土航海风鹅颈搪瓷铁笼立灯（额定 15W）。紧邻甲板电缆自动并网，也可使用电缆连接头接入底座红/蓝接线柱；按 E 开关照明。";
             }
         }
 
@@ -287,22 +300,25 @@ namespace IndustrialRaft.Items
             Item_Base plastic = FindVanillaItem(allItems, "Plastic");
             Item_Base thatch = FindVanillaItem(allItems, "Thatch");
             Item_Base copperIngot = FindVanillaItem(allItems, "CopperIngot");
+            Item_Base glass = FindVanillaItem(allItems, "Glass");
 
             _wrenchItem = BuildWrenchItem(plank, plastic);
             _generatorItem = BuildPrototypeGeneratorItem(allItems, plank, plastic);
             _powerCableItem = BuildPowerCableItem(allItems, thatch, copperIngot);
             _cableConnectorItem = BuildCableConnectorItem(thatch, copperIngot);
             _batteryBankItem = BuildBatteryBankItem(allItems, plastic, copperIngot);
+            _industrialLampItem = BuildIndustrialLampItem(allItems, plank, plastic, copperIngot, glass);
 
             if (IndustrialRaftPlugin.Log != null)
             {
                 IndustrialRaftPlugin.Log.LogInfo(
-                    string.Format("[IndustrialRaft] Registered custom items: {0} ({1}), {2} ({3}), {4} ({5}), {6} ({7}), {8} ({9})",
+                    string.Format("[IndustrialRaft] Registered custom items: {0} ({1}), {2} ({3}), {4} ({5}), {6} ({7}), {8} ({9}), {10} ({11})",
                         PluginInfo.ItemNameWrench, PluginInfo.ItemIndexWrench,
                         PluginInfo.ItemNamePrototypeGenerator, PluginInfo.ItemIndexPrototypeGenerator,
                         PluginInfo.ItemNamePowerCable, PluginInfo.ItemIndexPowerCable,
                         PluginInfo.ItemNameCableConnector, PluginInfo.ItemIndexCableConnector,
-                        PluginInfo.ItemNameBatteryBank, PluginInfo.ItemIndexBatteryBank));
+                        PluginInfo.ItemNameBatteryBank, PluginInfo.ItemIndexBatteryBank,
+                        PluginInfo.ItemNameIndustrialLamp, PluginInfo.ItemIndexIndustrialLamp));
             }
         }
 
@@ -688,6 +704,223 @@ namespace IndustrialRaft.Items
                     "[IndustrialRaft] Built BatteryBank prefab (template={0}, dpsType={1})",
                     template != null ? template.name : "none",
                     block.dpsType));
+            }
+
+            return block;
+        }
+
+        private static Item_Base BuildIndustrialLampItem(
+            List<Item_Base> allItems,
+            Item_Base plank,
+            Item_Base plastic,
+            Item_Base copperIngot,
+            Item_Base glass)
+        {
+            Item_Base item = ScriptableObject.CreateInstance<Item_Base>();
+            item.name = PluginInfo.ItemNameIndustrialLamp;
+            item.Initialize(PluginInfo.ItemIndexIndustrialLamp, PluginInfo.ItemNameIndustrialLamp, 1);
+
+            InitDefaultEmptySettings(item);
+
+            Sprite icon = ProceduralAssetFactory.CreateIndustrialLampIcon();
+            item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/IndustrialLamp", 10);
+            item.settings_Inventory.DisplayName = "航海工业电灯";
+            item.settings_Inventory.Description = "废土航海风鹅颈搪瓷铁笼立灯（额定 15W）。紧邻甲板电缆自动并网，也可使用电缆连接头接入底座红/蓝接线柱；按 E 开关照明。";
+
+            Item_Base templateItem;
+            Block template = FindCleanPlaceableTemplate(allItems, out templateItem);
+            if (templateItem != null)
+            {
+                RegisterPlacementTemplate(item.UniqueIndex, templateItem);
+            }
+            Block customPrefab = CreateIndustrialLampPrefab(template, item);
+
+            item.settings_buildable = new ItemInstance_Buildable(customPrefab, true, true, false);
+            item.settings_usable = new ItemInstance_Usable(
+                "LMB",
+                0.2f,
+                0,
+                true,
+                false,
+                PlayerAnimation.Index_1_Point,
+                PlayerAnimation.None,
+                false,
+                false,
+                false,
+                string.Empty);
+
+            List<CostMultiple> costs = new List<CostMultiple>();
+            if (plank != null) costs.Add(new CostMultiple(new Item_Base[] { plank }, 2));
+            if (plastic != null) costs.Add(new CostMultiple(new Item_Base[] { plastic }, 1));
+            if (copperIngot != null) costs.Add(new CostMultiple(new Item_Base[] { copperIngot }, 1));
+            if (glass != null) costs.Add(new CostMultiple(new Item_Base[] { glass }, 1));
+
+            ItemInstance_Recipe recipe = new ItemInstance_Recipe(CraftingCategory.Resources, true, true, string.Empty, 0);
+            recipe.NewCost = costs.ToArray();
+            item.settings_recipe = recipe;
+
+            return item;
+        }
+
+        private static Block CreateIndustrialLampPrefab(Block template, Item_Base item)
+        {
+            GameObject rootObj;
+            Block block;
+
+            if (template != null)
+            {
+                rootObj = UnityEngine.Object.Instantiate(template.gameObject, _prefabVault.transform);
+                rootObj.name = "IR_Prefab_IndustrialLamp";
+                block = rootObj.GetComponent<Block>();
+                StripTemplateVisuals(rootObj);
+            }
+            else
+            {
+                rootObj = new GameObject("IR_Prefab_IndustrialLamp");
+                rootObj.transform.SetParent(_prefabVault.transform, false);
+                rootObj.AddComponent<OccupyingComponent>();
+                block = rootObj.AddComponent<Block>();
+            }
+
+            block.buildableItem = item;
+            block.itemToReturnOnDestroy = item;
+            block.networkType = NetworkType.None;
+            block.networkedBehaviour = null;
+            block.networkedIDBehaviour = null;
+            block.canBeRemoved = true;
+            block.isRotateable = true;
+            block.canRotateFreely = false;
+            block.rotateAmount = 90f;
+            block.dpsType = DPS.Floor;
+
+            int overlapLayer;
+            StripTemplateColliders(rootObj, block, out overlapLayer);
+            EnsureFallbackStability(rootObj, block, rootObj.transform);
+            block.colliderPrefab = null;
+
+            // Blender OBJ 导出 forward_axis='-Z'，绕 Y 旋转 180° 使灯具正面、鹅颈与接线柱朝向 +Z
+            GameObject visualRoot = new GameObject("VisualRoot");
+            visualRoot.transform.SetParent(rootObj.transform, false);
+            visualRoot.transform.localPosition = Vector3.zero;
+            visualRoot.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+
+            Dictionary<string, Material> matMap = new Dictionary<string, Material>(StringComparer.OrdinalIgnoreCase);
+            Material matWood = ProceduralAssetFactory.CreateSolidMaterial("IR_Lamp_WoodBase", new Color(0.42f, 0.27f, 0.16f, 1f), 0.05f, 0.22f, Color.black);
+            Material matIron = ProceduralAssetFactory.CreateSolidMaterial("IR_Lamp_CastIron", new Color(0.20f, 0.22f, 0.25f, 1f), 0.72f, 0.48f, Color.black);
+            Material matBrass = ProceduralAssetFactory.CreateSolidMaterial("IR_Lamp_Brass", new Color(0.76f, 0.56f, 0.24f, 1f), 0.82f, 0.65f, Color.black);
+            Material matEnamelOut = ProceduralAssetFactory.CreateSolidMaterial("IR_Lamp_EnamelOuter", new Color(0.16f, 0.44f, 0.48f, 1f), 0.30f, 0.70f, Color.black);
+            Material matEnamelIn = ProceduralAssetFactory.CreateSolidMaterial("IR_Lamp_EnamelInner", new Color(0.93f, 0.89f, 0.78f, 1f), 0.05f, 0.75f, Color.black);
+            Material matCage = ProceduralAssetFactory.CreateSolidMaterial("IR_Lamp_SteelCage", new Color(0.30f, 0.32f, 0.34f, 1f), 0.80f, 0.58f, Color.black);
+            Material matGlass = ProceduralAssetFactory.CreateTransparentMaterial("IR_Lamp_GlassBulb", new Color(0.75f, 0.80f, 0.82f, 0.32f), 0.88f, Color.black);
+            Material matFilament = ProceduralAssetFactory.CreateSolidMaterial("IR_Lamp_Filament", new Color(0.28f, 0.24f, 0.20f, 1f), 0.20f, 0.60f, Color.black);
+            Material matLed = ProceduralAssetFactory.CreateSolidMaterial("IR_Lamp_IndicatorLed", new Color(0.55f, 0.14f, 0.14f, 1f), 0.10f, 0.85f, new Color(0.16f, 0.04f, 0.04f, 1f));
+            Material matRed = ProceduralAssetFactory.CreateSolidMaterial("IR_Lamp_RedTerminal", new Color(0.86f, 0.18f, 0.15f, 1f), 0.40f, 0.60f, Color.black);
+            Material matBlue = ProceduralAssetFactory.CreateSolidMaterial("IR_Lamp_BlueTerminal", new Color(0.16f, 0.44f, 0.88f, 1f), 0.40f, 0.60f, Color.black);
+
+            matMap["Mat_WoodBase"] = matWood;
+            matMap["Mat_CastIron"] = matIron;
+            matMap["Mat_Brass"] = matBrass;
+            matMap["Mat_EnamelOuter"] = matEnamelOut;
+            matMap["Mat_EnamelInner"] = matEnamelIn;
+            matMap["Mat_SteelCage"] = matCage;
+            matMap["Mat_GlassBulb"] = matGlass;
+            matMap["Mat_Filament"] = matFilament;
+            matMap["Mat_IndicatorLed"] = matLed;
+            matMap["Mat_RedTerminal"] = matRed;
+            matMap["Mat_BlueTerminal"] = matBlue;
+
+            Dictionary<string, Renderer> parts = ObjMeshLoader.InstantiateParts(
+                "IndustrialRaft.Assets.industrial_lamp.obj",
+                visualRoot.transform,
+                matMap,
+                matIron);
+
+            // 暖金色爱迪生点光源（位于旋转后的灯泡中心 (0, 1.165, 0.205)）
+            GameObject lightObj = new GameObject("LampPointLight");
+            lightObj.transform.SetParent(rootObj.transform, false);
+            lightObj.transform.localPosition = new Vector3(0f, 1.165f, 0.205f);
+            Light pointLight = lightObj.AddComponent<Light>();
+            pointLight.type = LightType.Point;
+            pointLight.color = new Color(1.0f, 0.82f, 0.48f, 1f);
+            pointLight.range = 14f;
+            pointLight.intensity = 2.4f;
+            pointLight.shadows = LightShadows.Soft;
+            pointLight.enabled = false;
+
+            // 分段低干涉物理碰撞体（木底座 + 立柱），避免无形空气墙
+            GameObject bodyColObj = new GameObject("LampBodyCollider");
+            bodyColObj.transform.SetParent(rootObj.transform, false);
+            bodyColObj.transform.localPosition = Vector3.zero;
+            int blockLayer = LayerMask.NameToLayer("Block");
+            if (blockLayer >= 0)
+            {
+                bodyColObj.layer = blockLayer;
+            }
+            BoxCollider baseCol = bodyColObj.AddComponent<BoxCollider>();
+            baseCol.center = new Vector3(0f, 0.045f, 0f);
+            baseCol.size = new Vector3(0.45f, 0.09f, 0.45f);
+
+            BoxCollider poleCol = bodyColObj.AddComponent<BoxCollider>();
+            poleCol.center = new Vector3(0f, 0.82f, 0.075f);
+            poleCol.size = new Vector3(0.11f, 1.50f, 0.11f);
+
+            GameObject overlapObj = new GameObject("LampOverlapBox");
+            overlapObj.transform.SetParent(rootObj.transform, false);
+            overlapObj.transform.localPosition = Vector3.zero;
+            overlapObj.layer = overlapLayer;
+            BoxCollider overlapCol = overlapObj.AddComponent<BoxCollider>();
+            overlapCol.isTrigger = true;
+            overlapCol.center = new Vector3(0f, 0.28f, 0f);
+            overlapCol.size = new Vector3(0.42f, 0.56f, 0.42f);
+            overlapObj.AddComponent<AdvancedCollision>();
+
+            IndustrialLampNode lampNode = rootObj.AddComponent<IndustrialLampNode>();
+            lampNode.pointLight = pointLight;
+            Renderer tmpRend;
+            if (parts.TryGetValue("Lamp_GlassBulb", out tmpRend)) lampNode.bulbRenderer = tmpRend;
+            if (parts.TryGetValue("Lamp_Filament", out tmpRend)) lampNode.filamentRenderer = tmpRend;
+            if (parts.TryGetValue("Lamp_EnamelShadeInner", out tmpRend)) lampNode.shadeInnerRenderer = tmpRend;
+            if (parts.TryGetValue("Lamp_IndicatorLed", out tmpRend)) lampNode.indicatorRenderer = tmpRend;
+
+            RaycastInteractable raycast = rootObj.GetComponent<RaycastInteractable>();
+            if (raycast == null)
+            {
+                raycast = rootObj.AddComponent<RaycastInteractable>();
+            }
+            raycast.InitRaycastables();
+
+            GameObject interactObj = new GameObject("LampInteractTrigger");
+            interactObj.transform.SetParent(rootObj.transform, false);
+            interactObj.transform.localPosition = Vector3.zero;
+            int interactLayer = LayerMask.NameToLayer("RaycastInteractable");
+            if (interactLayer >= 0)
+            {
+                interactObj.layer = interactLayer;
+            }
+            BoxCollider interactCol = interactObj.AddComponent<BoxCollider>();
+            interactCol.isTrigger = true;
+            interactCol.center = new Vector3(0f, 0.76f, 0.06f);
+            interactCol.size = new Vector3(0.48f, 1.52f, 0.56f);
+            RaycastInteractable_Redirect redirect = interactObj.AddComponent<RaycastInteractable_Redirect>();
+            redirect.SetRaycastInteractableTarget(raycast);
+            lampNode.interactTriggerObject = interactObj;
+
+            block.onoffColliders = new Collider[] { baseCol, poleCol, interactCol };
+            block.blockColliders = new BoxCollider[] { baseCol, poleCol };
+
+            OccupyingComponent occ = rootObj.GetComponent<OccupyingComponent>();
+            if (occ != null)
+            {
+                occ.FindRenderers();
+            }
+
+            if (IndustrialRaftPlugin.Log != null)
+            {
+                IndustrialRaftPlugin.Log.LogInfo(string.Format(
+                    "[IndustrialRaft] Built IndustrialLamp prefab (template={0}, dpsType={1}, meshParts={2})",
+                    template != null ? template.name : "none",
+                    block.dpsType,
+                    parts.Count));
             }
 
             return block;

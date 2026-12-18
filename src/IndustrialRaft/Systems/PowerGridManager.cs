@@ -13,7 +13,8 @@ namespace IndustrialRaft.Systems
         Battery = 1,
         PrototypeGenerator = 2,
         DeckCable = 3,
-        BatteryBank = 4
+        BatteryBank = 4,
+        IndustrialLamp = 5
     }
 
     public class PowerGridNetworkState
@@ -40,6 +41,7 @@ namespace IndustrialRaft.Systems
         public PrototypeGeneratorAnimator Generator;
         public DeckCableNode CableNode;
         public BatteryBankNode BatteryBank;
+        public IndustrialLampNode IndustrialLamp;
 
         public bool IsValid
         {
@@ -61,6 +63,10 @@ namespace IndustrialRaft.Systems
                 {
                     return BatteryBank != null;
                 }
+                if (Kind == PowerEndpointKind.IndustrialLamp)
+                {
+                    return IndustrialLamp != null;
+                }
                 return false;
             }
         }
@@ -71,7 +77,8 @@ namespace IndustrialRaft.Systems
             {
                 return Kind == PowerEndpointKind.Battery
                     || Kind == PowerEndpointKind.PrototypeGenerator
-                    || Kind == PowerEndpointKind.BatteryBank;
+                    || Kind == PowerEndpointKind.BatteryBank
+                    || Kind == PowerEndpointKind.IndustrialLamp;
             }
         }
 
@@ -104,6 +111,14 @@ namespace IndustrialRaft.Systems
             PowerEndpoint ep = new PowerEndpoint();
             ep.Kind = PowerEndpointKind.BatteryBank;
             ep.BatteryBank = bank;
+            return ep;
+        }
+
+        public static PowerEndpoint FromIndustrialLamp(IndustrialLampNode lamp)
+        {
+            PowerEndpoint ep = new PowerEndpoint();
+            ep.Kind = PowerEndpointKind.IndustrialLamp;
+            ep.IndustrialLamp = lamp;
             return ep;
         }
 
@@ -151,6 +166,10 @@ namespace IndustrialRaft.Systems
             if (Kind == PowerEndpointKind.BatteryBank && BatteryBank != null)
             {
                 return BatteryBank.transform.position + Vector3.up * 0.25f;
+            }
+            if (Kind == PowerEndpointKind.IndustrialLamp && IndustrialLamp != null)
+            {
+                return IndustrialLamp.transform.position + Vector3.up * 0.14f;
             }
             return Vector3.zero;
         }
@@ -233,6 +252,18 @@ namespace IndustrialRaft.Systems
                 return;
             }
 
+            if (Kind == PowerEndpointKind.IndustrialLamp && IndustrialLamp != null)
+            {
+                Transform t = IndustrialLamp.transform;
+                // VisualRoot 绕 Y 旋转 180° 使灯具正面朝向 +Z；精准对齐底座前方接线盒上的红(-X)/蓝(+X)接线柱
+                Vector3 baseOrigin = t.position + t.up * 0.070f + t.forward * 0.175f;
+                posRed = baseOrigin - t.right * 0.036f;
+                posBlue = baseOrigin + t.right * 0.036f;
+                posJunction = baseOrigin + t.forward * 0.085f - t.up * 0.015f;
+                exitDir = (t.forward - t.up * 0.20f).normalized;
+                return;
+            }
+
             posRed = Vector3.zero;
             posBlue = Vector3.zero;
             posJunction = Vector3.zero;
@@ -254,6 +285,11 @@ namespace IndustrialRaft.Systems
             {
                 int pct = Mathf.RoundToInt(BatteryBank.ChargeRatio * 100f);
                 return string.Format("储电模块 [{0}] ({1}%)", BatteryBank.GetModeLabel(), pct);
+            }
+
+            if (Kind == PowerEndpointKind.IndustrialLamp && IndustrialLamp != null)
+            {
+                return string.Format("航海工业电灯 ({0:0}W)", IndustrialLampNode.RatedPowerW);
             }
 
             if (Kind == PowerEndpointKind.PrototypeGenerator && Generator != null)
@@ -313,6 +349,10 @@ namespace IndustrialRaft.Systems
             {
                 return BatteryBank == other.BatteryBank;
             }
+            if (Kind == PowerEndpointKind.IndustrialLamp)
+            {
+                return IndustrialLamp == other.IndustrialLamp;
+            }
             return true;
         }
 
@@ -342,6 +382,10 @@ namespace IndustrialRaft.Systems
             if (Kind == PowerEndpointKind.BatteryBank && BatteryBank != null)
             {
                 return BatteryBank.GetInstanceID();
+            }
+            if (Kind == PowerEndpointKind.IndustrialLamp && IndustrialLamp != null)
+            {
+                return IndustrialLamp.GetInstanceID();
             }
             return 0;
         }
@@ -379,6 +423,7 @@ namespace IndustrialRaft.Systems
         private static readonly List<DeckCableNode> CableNodes = new List<DeckCableNode>();
         private static readonly List<PrototypeGeneratorAnimator> Generators = new List<PrototypeGeneratorAnimator>();
         private static readonly List<BatteryBankNode> BatteryBanks = new List<BatteryBankNode>();
+        private static readonly List<IndustrialLampNode> IndustrialLamps = new List<IndustrialLampNode>();
         private static readonly List<PowerWireLink> Links = new List<PowerWireLink>();
 
         private static readonly HashSet<Battery> PoweredBatteries = new HashSet<Battery>();
@@ -534,6 +579,31 @@ namespace IndustrialRaft.Systems
             }
             BatteryBanks.Remove(bank);
             PowerEndpoint ep = PowerEndpoint.FromBatteryBank(bank);
+            TrippedEndpoints.Remove(ep);
+            DisconnectAllFrom(ep);
+            RefreshAllCableVisuals();
+            RecalculatePowerGrid(0f);
+        }
+
+        public static void RegisterIndustrialLamp(IndustrialLampNode lamp)
+        {
+            if (lamp == null || IndustrialLamps.Contains(lamp))
+            {
+                return;
+            }
+            IndustrialLamps.Add(lamp);
+            RefreshAllCableVisuals();
+            RecalculatePowerGrid(0f);
+        }
+
+        public static void UnregisterIndustrialLamp(IndustrialLampNode lamp)
+        {
+            if (lamp == null)
+            {
+                return;
+            }
+            IndustrialLamps.Remove(lamp);
+            PowerEndpoint ep = PowerEndpoint.FromIndustrialLamp(lamp);
             TrippedEndpoints.Remove(ep);
             DisconnectAllFrom(ep);
             RefreshAllCableVisuals();
@@ -713,6 +783,7 @@ namespace IndustrialRaft.Systems
             CableNodes.Clear();
             Generators.Clear();
             BatteryBanks.Clear();
+            IndustrialLamps.Clear();
             PoweredBatteries.Clear();
             TrippedBatteries.Clear();
             PreviouslyLitBatteries.Clear();
@@ -758,6 +829,14 @@ namespace IndustrialRaft.Systems
                 if (BatteryBanks[i] == null)
                 {
                     BatteryBanks.RemoveAt(i);
+                    pruned = true;
+                }
+            }
+            for (int i = IndustrialLamps.Count - 1; i >= 0; i--)
+            {
+                if (IndustrialLamps[i] == null)
+                {
+                    IndustrialLamps.RemoveAt(i);
                     pruned = true;
                 }
             }
@@ -873,6 +952,19 @@ namespace IndustrialRaft.Systems
                     }
                 }
 
+                for (int l = 0; l < IndustrialLamps.Count; l++)
+                {
+                    if (IndustrialLamps[l] == null || !IndustrialLamps[l].IsPlaced)
+                    {
+                        continue;
+                    }
+                    Vector3 lampBasePos = IndustrialLamps[l].transform.position + Vector3.up * DeckCableNode.CableCenterHeight;
+                    if (AreRaftNeighbors(myPos, lampBasePos, true))
+                    {
+                        neighborCenters.Add(lampBasePos);
+                    }
+                }
+
                 bool hasConnector = HasAnyWire(PowerEndpoint.FromCableNode(node));
                 node.ApplyNeighborTopology(neighborCenters, hasConnector);
             }
@@ -925,6 +1017,19 @@ namespace IndustrialRaft.Systems
                         PowerEndpoint epBank = PowerEndpoint.FromBatteryBank(bank);
                         AddEdge(adj, epA, epBank);
                         AddEdge(adj, epBank, epA);
+                    }
+                }
+
+                for (int l = 0; l < IndustrialLamps.Count; l++)
+                {
+                    IndustrialLampNode lamp = IndustrialLamps[l];
+                    if (lamp == null || !lamp.IsPlaced) continue;
+                    Vector3 lampPos = lamp.transform.position + Vector3.up * DeckCableNode.CableCenterHeight;
+                    if (AreRaftNeighbors(posA, lampPos, true))
+                    {
+                        PowerEndpoint epLamp = PowerEndpoint.FromIndustrialLamp(lamp);
+                        AddEdge(adj, epA, epLamp);
+                        AddEdge(adj, epLamp, epA);
                     }
                 }
             }
@@ -996,6 +1101,7 @@ namespace IndustrialRaft.Systems
             HashSet<PowerEndpoint> globalVisited = new HashSet<PowerEndpoint>();
             HashSet<PrototypeGeneratorAnimator> handledGenerators = new HashSet<PrototypeGeneratorAnimator>();
             HashSet<BatteryBankNode> handledBanks = new HashSet<BatteryBankNode>();
+            HashSet<IndustrialLampNode> handledLamps = new HashSet<IndustrialLampNode>();
 
             foreach (PowerEndpoint root in adj.Keys)
             {
@@ -1026,7 +1132,7 @@ namespace IndustrialRaft.Systems
                     }
                 }
 
-                EvaluateSubnetwork(comp, dt, handledGenerators, handledBanks);
+                EvaluateSubnetwork(comp, dt, handledGenerators, handledBanks, handledLamps);
             }
 
             // 未连接任何电网的独立发电机，恢复单机遥测
@@ -1049,6 +1155,16 @@ namespace IndustrialRaft.Systems
                 }
             }
 
+            // 未连接任何电网的独立电灯，保持无电状态
+            for (int i = 0; i < IndustrialLamps.Count; i++)
+            {
+                IndustrialLampNode lamp = IndustrialLamps[i];
+                if (lamp != null && !handledLamps.Contains(lamp))
+                {
+                    lamp.SetGridState(false, false);
+                }
+            }
+
             // 若某个之前由电网供电的空电池槽现在失去供电（断电或跳闸），立即强制关停其开关状态
             foreach (Battery bat in prevPowered)
             {
@@ -1065,7 +1181,8 @@ namespace IndustrialRaft.Systems
             List<PowerEndpoint> comp,
             float dt,
             HashSet<PrototypeGeneratorAnimator> handledGenerators,
-            HashSet<BatteryBankNode> handledBanks)
+            HashSet<BatteryBankNode> handledBanks,
+            HashSet<IndustrialLampNode> handledLamps)
         {
             PowerGridNetworkState state = new PowerGridNetworkState();
             List<PowerEndpoint> generatorEndpoints = new List<PowerEndpoint>();
@@ -1073,6 +1190,7 @@ namespace IndustrialRaft.Systems
             List<Battery> consumerBatteries = new List<Battery>();
             List<DeckCableNode> cableNodes = new List<DeckCableNode>();
             List<BatteryBankNode> batteryBanks = new List<BatteryBankNode>();
+            List<IndustrialLampNode> industrialLamps = new List<IndustrialLampNode>();
 
             float totalMaxDischargeW = 0f;
             float totalMaxChargeW = 0f;
@@ -1100,6 +1218,19 @@ namespace IndustrialRaft.Systems
                     state.TotalCapacityWh += bank.capacityWh;
                     totalMaxDischargeW += bank.GetAvailableDischargeW();
                     totalMaxChargeW += bank.GetRequestedChargeW();
+                    continue;
+                }
+
+                if (ep.Kind == PowerEndpointKind.IndustrialLamp && ep.IndustrialLamp != null && ep.IndustrialLamp.IsPlaced)
+                {
+                    IndustrialLampNode lamp = ep.IndustrialLamp;
+                    industrialLamps.Add(lamp);
+                    state.TotalConsumerCount++;
+                    if (lamp.IsDemandingPower)
+                    {
+                        state.DemandW += IndustrialLampNode.RatedPowerW;
+                        state.ActiveConsumerCount++;
+                    }
                     continue;
                 }
 
@@ -1195,6 +1326,13 @@ namespace IndustrialRaft.Systems
                     handledBanks.Add(bank);
                     bank.SetTelemetry(true, true, 0f, 0f, bank.StoredWh > 0.01f ? bank.selfDischargeW : 0f);
                     bank.ApplyEnergyStep(0f, 0f, dt);
+                }
+
+                for (int i = 0; i < industrialLamps.Count; i++)
+                {
+                    IndustrialLampNode lamp = industrialLamps[i];
+                    handledLamps.Add(lamp);
+                    lamp.SetGridState(false, true);
                 }
 
                 if (newlyTripped)
@@ -1294,6 +1432,13 @@ namespace IndustrialRaft.Systems
                     bank.SetTelemetry(true, false, bankChargeW, bankDischargeW, bank.StoredWh > 0.01f ? bank.selfDischargeW : 0f);
                     bank.ApplyEnergyStep(bankChargeW, bankDischargeW, dt);
                 }
+
+                for (int i = 0; i < industrialLamps.Count; i++)
+                {
+                    IndustrialLampNode lamp = industrialLamps[i];
+                    handledLamps.Add(lamp);
+                    lamp.SetGridState(true, false);
+                }
             }
             else
             {
@@ -1321,6 +1466,13 @@ namespace IndustrialRaft.Systems
                     handledBanks.Add(bank);
                     bank.SetTelemetry(true, false, 0f, 0f, bank.StoredWh > 0.01f ? bank.selfDischargeW : 0f);
                     bank.ApplyEnergyStep(0f, 0f, dt);
+                }
+
+                for (int i = 0; i < industrialLamps.Count; i++)
+                {
+                    IndustrialLampNode lamp = industrialLamps[i];
+                    handledLamps.Add(lamp);
+                    lamp.SetGridState(false, false);
                 }
             }
         }

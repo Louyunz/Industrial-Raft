@@ -73,8 +73,9 @@ namespace IndustrialRaft.Items
             DeckCableNode nearestCable = null;
             Battery nearestBattery = null;
             BatteryBankNode nearestBank = null;
+            IndustrialLampNode nearestLamp = null;
             float nearestDist = float.MaxValue;
-            int nearestKind = 0; // 1=Generator, 2=Cable, 3=Battery, 4=BatteryBank
+            int nearestKind = 0; // 1=Generator, 2=Cable, 3=Battery, 4=BatteryBank, 5=IndustrialLamp
 
             for (int i = 0; i < hits.Length; i++)
             {
@@ -108,6 +109,15 @@ namespace IndustrialRaft.Items
                     nearestDist = hits[i].distance;
                     nearestBank = bank;
                     nearestKind = 4;
+                    continue;
+                }
+
+                IndustrialLampNode lamp = col.GetComponentInParent<IndustrialLampNode>();
+                if (lamp != null && lamp.IsPlaced)
+                {
+                    nearestDist = hits[i].distance;
+                    nearestLamp = lamp;
+                    nearestKind = 5;
                     continue;
                 }
 
@@ -179,6 +189,24 @@ namespace IndustrialRaft.Items
                 else
                 {
                     ShowToast(nearestBank.GetStatusLabel());
+                }
+                return;
+            }
+
+            if (nearestKind == 5 && nearestLamp != null)
+            {
+                PowerEndpoint lampEp = PowerEndpoint.FromIndustrialLamp(nearestLamp);
+                PowerGridNetworkState state = PowerGridManager.GetNetworkState(lampEp);
+                if (state != null && state.IsTripped)
+                {
+                    string msg;
+                    PowerGridManager.TryResetBreaker(lampEp, out msg);
+                    ShowToast(msg);
+                }
+                else
+                {
+                    nearestLamp.ToggleSwitch();
+                    ShowToast(nearestLamp.GetStatusLabel());
                 }
                 return;
             }
@@ -256,6 +284,18 @@ namespace IndustrialRaft.Items
                     {
                         bestDist = hits[i].distance;
                         targetEndpoint = bankEp;
+                        foundTarget = true;
+                        continue;
+                    }
+                }
+                IndustrialLampNode lamp = col.GetComponentInParent<IndustrialLampNode>();
+                if (lamp != null && lamp.IsPlaced)
+                {
+                    PowerEndpoint lampEp = PowerEndpoint.FromIndustrialLamp(lamp);
+                    if (PowerGridManager.HasAnyWire(lampEp) && hits[i].distance < bestDist)
+                    {
+                        bestDist = hits[i].distance;
+                        targetEndpoint = lampEp;
                         foundTarget = true;
                     }
                 }

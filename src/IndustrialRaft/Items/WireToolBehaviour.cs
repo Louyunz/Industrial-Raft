@@ -331,6 +331,15 @@ namespace IndustrialRaft.Items
                     bestDist = hits[i].distance;
                     best = PowerEndpoint.FromBatteryBank(bank);
                     found = true;
+                    continue;
+                }
+
+                IndustrialLampNode lamp = col.GetComponentInParent<IndustrialLampNode>();
+                if (lamp != null && lamp.IsPlaced && hits[i].distance < bestDist)
+                {
+                    bestDist = hits[i].distance;
+                    best = PowerEndpoint.FromIndustrialLamp(lamp);
+                    found = true;
                 }
             }
 

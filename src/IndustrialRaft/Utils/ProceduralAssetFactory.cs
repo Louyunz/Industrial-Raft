@@ -65,6 +65,32 @@ namespace IndustrialRaft.Utils
             return mat;
         }
 
+        public static Material CreateTransparentMaterial(string name, Color color, float smoothness, Color emission)
+        {
+            Material mat = CreateSolidMaterial(name, color, 0.05f, smoothness, emission);
+            if (mat.HasProperty("_Mode"))
+            {
+                mat.SetFloat("_Mode", 3f); // Standard Transparent
+            }
+            if (mat.HasProperty("_SrcBlend"))
+            {
+                mat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            }
+            if (mat.HasProperty("_DstBlend"))
+            {
+                mat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            }
+            if (mat.HasProperty("_ZWrite"))
+            {
+                mat.SetInt("_ZWrite", 0);
+            }
+            mat.DisableKeyword("_ALPHATEST_ON");
+            mat.EnableKeyword("_ALPHABLEND_ON");
+            mat.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+            mat.renderQueue = 3000;
+            return mat;
+        }
+
         public static void SetLayerRecursively(GameObject root, int layer)
         {
             if (root == null)
@@ -275,6 +301,74 @@ namespace IndustrialRaft.Utils
                                 c = barDim;
                             }
                         }
+                    }
+
+                    tex.SetPixel(x, y, c);
+                }
+            }
+
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), 100f);
+        }
+
+        public static Sprite CreateIndustrialLampIcon()
+        {
+            const int size = 128;
+            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.name = "IR_Icon_IndustrialLamp";
+            Color bg = new Color(0.10f, 0.14f, 0.19f, 0.92f);
+            Color border = new Color(0.98f, 0.78f, 0.28f, 1f);
+            Color wood = new Color(0.46f, 0.30f, 0.18f, 1f);
+            Color iron = new Color(0.24f, 0.27f, 0.30f, 1f);
+            Color enamel = new Color(0.16f, 0.48f, 0.52f, 1f);
+            Color glow = new Color(1.0f, 0.86f, 0.42f, 1f);
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    bool isBorder = x < 5 || x >= size - 5 || y < 5 || y >= size - 5;
+                    Color c = isBorder ? border : bg;
+
+                    // 灯泡暖光晕
+                    float glowDist = Vector2.Distance(new Vector2(x, y), new Vector2(78f, 76f));
+                    if (!isBorder && glowDist < 34f)
+                    {
+                        float k = Mathf.Pow(1f - glowDist / 34f, 2f) * 0.55f;
+                        c = Color.Lerp(c, glow, k);
+                    }
+
+                    // 底部木座
+                    if (x >= 26 && x <= 74 && y >= 18 && y <= 30)
+                    {
+                        c = wood;
+                    }
+                    // 铸铁立柱
+                    if (x >= 40 && x <= 48 && y >= 30 && y <= 100)
+                    {
+                        c = iron;
+                    }
+                    // 顶部鹅颈弯管
+                    float arcDist = Vector2.Distance(new Vector2(x, y), new Vector2(61f, 96f));
+                    if (y >= 94 && arcDist >= 12f && arcDist <= 20f)
+                    {
+                        c = iron;
+                    }
+                    // 复古搪瓷宽檐灯罩
+                    if (y >= 82 && y <= 96)
+                    {
+                        float t = (96f - y) / 14f;
+                        float halfW = Mathf.Lerp(8f, 24f, t);
+                        if (Mathf.Abs(x - 78f) <= halfW)
+                        {
+                            c = enamel;
+                        }
+                    }
+                    // 发光爱迪生灯泡
+                    float bulbDist = Vector2.Distance(new Vector2(x, y), new Vector2(78f, 74f));
+                    if (bulbDist < 10f)
+                    {
+                        c = glow;
                     }
 
                     tex.SetPixel(x, y, c);
