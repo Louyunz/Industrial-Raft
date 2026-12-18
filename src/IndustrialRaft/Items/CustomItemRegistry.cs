@@ -126,8 +126,12 @@ namespace IndustrialRaft.Items
                 Item_Base candidate = FindVanillaItem(allItems, preferred[i]);
                 if (candidate != null && candidate.settings_buildable != null && candidate.settings_buildable.HasBuildablePrefabs)
                 {
-                    Block prefab = candidate.settings_buildable.GetBlockPrefab(0);
-                    if (prefab != null && prefab.GetType() == typeof(Block))
+                    Block prefab = candidate.settings_buildable.GetBlockPrefab(DPS.Floor);
+                    if (prefab == null)
+                    {
+                        prefab = candidate.settings_buildable.GetBlockPrefab(0);
+                    }
+                    if (prefab != null && prefab.GetType() == typeof(Block) && prefab.dpsType == DPS.Floor)
                     {
                         return prefab;
                     }
@@ -142,7 +146,7 @@ namespace IndustrialRaft.Items
                     && candidate.settings_buildable.Placeable
                     && candidate.settings_buildable.HasBuildablePrefabs)
                 {
-                    Block prefab = candidate.settings_buildable.GetBlockPrefab(0);
+                    Block prefab = candidate.settings_buildable.GetBlockPrefab(DPS.Floor);
                     if (prefab != null && prefab.GetType() == typeof(Block))
                     {
                         return prefab;
@@ -295,7 +299,8 @@ namespace IndustrialRaft.Items
             block.isRotateable = true;
             block.canRotateFreely = false;
             block.rotateAmount = 90f;
-            block.dpsType = DPS.Default;
+            // 必须设为 DPS.Floor，否则瞄准木筏地板/地基（DPS.Floor）时 GetBlockPrefab 会返回 null 导致虚影隐藏且无法放置
+            block.dpsType = DPS.Floor;
 
             // 构建工业原型电机多部件模型与动画节点
             GameObject visualRoot = new GameObject("VisualRoot");
@@ -379,6 +384,15 @@ namespace IndustrialRaft.Items
                 occ.FindRenderers();
             }
 
+            if (IndustrialRaftPlugin.Log != null)
+            {
+                IndustrialRaftPlugin.Log.LogInfo(string.Format(
+                    "[IndustrialRaft] Built PrototypeGenerator prefab (template={0}, dpsType={1}, renderers={2})",
+                    template != null ? template.name : "none",
+                    block.dpsType,
+                    occ != null && occ.renderers != null ? occ.renderers.Length : 0));
+            }
+
             return block;
         }
 
@@ -396,18 +410,21 @@ namespace IndustrialRaft.Items
                 UnityEngine.Object.DestroyImmediate(rootMf);
             }
 
-            // 仅保留挂有 AdvancedCollision 的碰撞检测子节点，清理旧模型子节点
+            // 保留挂有 AdvancedCollision 或 StableComponent 的子节点，清理其余旧模型子节点
             List<GameObject> toDestroy = new List<GameObject>();
             for (int i = 0; i < rootObj.transform.childCount; i++)
             {
                 Transform child = rootObj.transform.GetChild(i);
-                if (child.GetComponentInChildren<AdvancedCollision>(true) == null)
+                bool keepChild = child.GetComponentInChildren<AdvancedCollision>(true) != null
+                    || child.GetComponentInChildren<StableComponent>(true) != null;
+
+                if (!keepChild)
                 {
                     toDestroy.Add(child.gameObject);
                 }
                 else
                 {
-                    // 如果碰撞节点本身带有渲染器，移除渲染器但保留碰撞器
+                    // 如果保留节点本身带有渲染器，移除渲染器但保留碰撞/稳定性组件
                     Renderer[] childRends = child.GetComponentsInChildren<Renderer>(true);
                     for (int r = 0; r < childRends.Length; r++)
                     {
