@@ -1,5 +1,6 @@
 using IndustrialRaft.Core;
 using IndustrialRaft.Machines;
+using IndustrialRaft.Systems;
 using UnityEngine;
 
 namespace IndustrialRaft.Items
@@ -102,7 +103,73 @@ namespace IndustrialRaft.Items
                 return;
             }
 
-            ShowToast("工业扳手：对准工业机器左键可切换转速与启停");
+            ShowToast("工业扳手：左键调速启停 / 右键拆除设备上的电线");
+        }
+
+        private void TryDisconnectWiresAtCursor()
+        {
+            Camera cam = _playerNetwork != null && _playerNetwork.Camera != null ? _playerNetwork.Camera : Helper.MainCamera;
+            if (cam == null)
+            {
+                return;
+            }
+
+            Ray ray = cam.ScreenPointToRay(new Vector3(Screen.width * 0.5f, Screen.height * 0.5f, 0f));
+            int hitMask = LayerMasks.MASK_RaycastInteractable.value | LayerMasks.MASK_Block.value | (1 << 0);
+            RaycastHit[] hits = Physics.RaycastAll(ray, 5.5f, hitMask, QueryTriggerInteraction.Collide);
+
+            PowerEndpoint targetEndpoint = default(PowerEndpoint);
+            bool foundTarget = false;
+            float bestDist = float.MaxValue;
+            for (int i = 0; i < hits.Length; i++)
+            {
+                Collider col = hits[i].collider;
+                if (col == null)
+                {
+                    continue;
+                }
+                Battery bat = col.GetComponent<Battery>();
+                if (bat == null)
+                {
+                    bat = col.GetComponentInParent<Battery>();
+                }
+                if (bat != null)
+                {
+                    PowerEndpoint batEp = PowerEndpoint.FromBattery(bat);
+                    if (PowerGridManager.HasAnyWire(batEp) && hits[i].distance < bestDist)
+                    {
+                        bestDist = hits[i].distance;
+                        targetEndpoint = batEp;
+                        foundTarget = true;
+                        continue;
+                    }
+                }
+                PrototypeGeneratorAnimator gen = col.GetComponentInParent<PrototypeGeneratorAnimator>();
+                if (gen != null)
+                {
+                    PowerEndpoint genEp = PowerEndpoint.FromGenerator(gen);
+                    if (PowerGridManager.HasAnyWire(genEp) && hits[i].distance < bestDist)
+                    {
+                        bestDist = hits[i].distance;
+                        targetEndpoint = genEp;
+                        foundTarget = true;
+                    }
+                }
+            }
+
+            if (foundTarget)
+            {
+                int removed = PowerGridManager.DisconnectAllFrom(targetEndpoint);
+                if (removed > 0)
+                {
+                    _swingTimer = SwingDuration;
+                    if (_playerNetwork != null && _playerNetwork.Inventory != null)
+                    {
+                        _playerNetwork.Inventory.AddItem(PluginInfo.ItemNameCopperWire, removed);
+                    }
+                    ShowToast(string.Format("已拆除 {0} 根电线并回收到背包", removed));
+                }
+            }
         }
 
         private void ShowToast(string text)
@@ -117,6 +184,10 @@ namespace IndustrialRaft.Items
 
         private void Update()
         {
+            if (_playerNetwork != null && _playerNetwork.IsLocalPlayer && CanvasHelper.ActiveMenu == MenuType.None && MyInput.GetButtonDown("RMB"))
+            {
+                TryDisconnectWiresAtCursor();
+            }
             if (visualRoot != null)
             {
                 if (_swingTimer > 0f)

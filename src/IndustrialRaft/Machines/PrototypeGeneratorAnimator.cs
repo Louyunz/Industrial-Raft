@@ -1,4 +1,5 @@
 using IndustrialRaft.Core;
+using IndustrialRaft.Systems;
 using UnityEngine;
 
 namespace IndustrialRaft.Machines
@@ -17,6 +18,8 @@ namespace IndustrialRaft.Machines
         public Renderer indicatorRenderer;
         public Animator customAnimator;
         public GameObject interactTriggerObject;
+        public Transform positiveTerminal;
+        public Transform negativeTerminal;
 
         public float baseRotorSpeed = 180f;
         public float pistonAmplitude = 0.14f;
@@ -176,6 +179,7 @@ namespace IndustrialRaft.Machines
                 }
                 ApplyAnimatorState();
                 UpdateIndicatorVisual(_animTime);
+                PowerGridManager.RecalculatePowerGrid();
                 resultMessage = string.Format("已添加生物燃料 (+90s)，当前燃料 {0}s/{1}s", Mathf.CeilToInt(_fuelSeconds), Mathf.RoundToInt(maxFuelSeconds));
                 return true;
             }
@@ -190,6 +194,7 @@ namespace IndustrialRaft.Machines
                 }
                 ApplyAnimatorState();
                 UpdateIndicatorVisual(_animTime);
+                PowerGridManager.RecalculatePowerGrid();
                 resultMessage = string.Format("已添加木板 (+30s)，当前燃料 {0}s/{1}s", Mathf.CeilToInt(_fuelSeconds), Mathf.RoundToInt(maxFuelSeconds));
                 return true;
             }
@@ -207,7 +212,13 @@ namespace IndustrialRaft.Machines
             _speedGear = (_speedGear + 1) % GearMultipliers.Length;
             ApplyAnimatorState();
             UpdateIndicatorVisual(_animTime);
+            PowerGridManager.RecalculatePowerGrid();
             return _speedGear;
+        }
+
+        private void OnDestroy()
+        {
+            PowerGridManager.DisconnectAllFrom(PowerEndpoint.FromGenerator(this));
         }
 
         public string GetStatusLabel()

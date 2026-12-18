@@ -89,15 +89,14 @@ namespace IndustrialRaft.Patches
         {
             CustomItemRegistry.EnsureRegistered();
 
-            Item_Base wrench = CustomItemRegistry.WrenchItem;
-            if (wrench == null || __instance == null || ConnectionDictField == null)
+            if (__instance == null || ConnectionDictField == null)
             {
                 return;
             }
 
             Dictionary<string, ItemConnection> dict =
                 ConnectionDictField.GetValue(__instance) as Dictionary<string, ItemConnection>;
-            if (dict == null || dict.ContainsKey(wrench.UniqueName))
+            if (dict == null)
             {
                 return;
             }
@@ -129,38 +128,82 @@ namespace IndustrialRaft.Patches
                 }
             }
 
-            List<GameObject> attachedVisuals = new List<GameObject>();
-            if (hammerConn != null && hammerConn.objs != null && hammerConn.objs.Count > 0)
+            // 1. 注册工业扳手手持连接
+            Item_Base wrench = CustomItemRegistry.WrenchItem;
+            if (wrench != null && !dict.ContainsKey(wrench.UniqueName))
             {
-                for (int i = 0; i < hammerConn.objs.Count; i++)
+                List<GameObject> attachedVisuals = new List<GameObject>();
+                if (hammerConn != null && hammerConn.objs != null && hammerConn.objs.Count > 0)
                 {
-                    GameObject refVisual = hammerConn.objs[i];
-                    if (refVisual != null && refVisual.transform.parent != null)
+                    for (int i = 0; i < hammerConn.objs.Count; i++)
                     {
-                        GameObject wrenchVisual = CustomItemRegistry.CreateWrenchVisualModel(
-                            refVisual.transform.parent,
-                            refVisual.transform.localPosition,
-                            refVisual.transform.localRotation,
-                            refVisual.layer);
-                        attachedVisuals.Add(wrenchVisual);
+                        GameObject refVisual = hammerConn.objs[i];
+                        if (refVisual != null && refVisual.transform.parent != null)
+                        {
+                            GameObject wrenchVisual = CustomItemRegistry.CreateWrenchVisualModel(
+                                refVisual.transform.parent,
+                                refVisual.transform.localPosition,
+                                refVisual.transform.localRotation,
+                                refVisual.layer);
+                            attachedVisuals.Add(wrenchVisual);
+                        }
                     }
+                }
+
+                bool needFallbackVisual = attachedVisuals.Count == 0;
+                GameObject handObj = CustomItemRegistry.CreateWrenchHandObject(logicParent, fallbackLayer, needFallbackVisual);
+                ItemConnection conn = new ItemConnection();
+                conn.name = wrench.UniqueName;
+                conn.inventoryItem = wrench;
+                conn.obj = handObj;
+                conn.objs = attachedVisuals;
+
+                __instance.allConnections.Add(conn);
+                dict[wrench.UniqueName] = conn;
+
+                if (IndustrialRaftPlugin.Log != null)
+                {
+                    IndustrialRaftPlugin.Log.LogInfo("[IndustrialRaft] Registered IndustrialWrench hand connection on UseItemController.");
                 }
             }
 
-            bool needFallbackVisual = attachedVisuals.Count == 0;
-            GameObject handObj = CustomItemRegistry.CreateWrenchHandObject(logicParent, fallbackLayer, needFallbackVisual);
-            ItemConnection conn = new ItemConnection();
-            conn.name = wrench.UniqueName;
-            conn.inventoryItem = wrench;
-            conn.obj = handObj;
-            conn.objs = attachedVisuals;
-
-            __instance.allConnections.Add(conn);
-            dict[wrench.UniqueName] = conn;
-
-            if (IndustrialRaftPlugin.Log != null)
+            // 2. 注册铜质电线手持连接
+            Item_Base wire = CustomItemRegistry.CopperWireItem;
+            if (wire != null && !dict.ContainsKey(wire.UniqueName))
             {
-                IndustrialRaftPlugin.Log.LogInfo("[IndustrialRaft] Registered IndustrialWrench hand connection on UseItemController.");
+                List<GameObject> wireVisuals = new List<GameObject>();
+                if (hammerConn != null && hammerConn.objs != null && hammerConn.objs.Count > 0)
+                {
+                    for (int i = 0; i < hammerConn.objs.Count; i++)
+                    {
+                        GameObject refVisual = hammerConn.objs[i];
+                        if (refVisual != null && refVisual.transform.parent != null)
+                        {
+                            GameObject wireVisual = CustomItemRegistry.CreateWireVisualModel(
+                                refVisual.transform.parent,
+                                refVisual.transform.localPosition,
+                                refVisual.transform.localRotation,
+                                refVisual.layer);
+                            wireVisuals.Add(wireVisual);
+                        }
+                    }
+                }
+
+                bool needFallbackWireVisual = wireVisuals.Count == 0;
+                GameObject wireHandObj = CustomItemRegistry.CreateWireHandObject(logicParent, fallbackLayer, needFallbackWireVisual);
+                ItemConnection wireConn = new ItemConnection();
+                wireConn.name = wire.UniqueName;
+                wireConn.inventoryItem = wire;
+                wireConn.obj = wireHandObj;
+                wireConn.objs = wireVisuals;
+
+                __instance.allConnections.Add(wireConn);
+                dict[wire.UniqueName] = wireConn;
+
+                if (IndustrialRaftPlugin.Log != null)
+                {
+                    IndustrialRaftPlugin.Log.LogInfo("[IndustrialRaft] Registered CopperWire hand connection on UseItemController.");
+                }
             }
         }
     }

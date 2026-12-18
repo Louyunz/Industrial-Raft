@@ -20,6 +20,7 @@ namespace IndustrialRaft.Items
         private static GameObject _prefabVault;
         private static Item_Base _wrenchItem;
         private static Item_Base _generatorItem;
+        private static Item_Base _copperWireItem;
         private static bool _initialized;
 
         // 自定义建筑 UniqueIndex -> 对应的原版放置规则模板 Item_Base（用于 SO_BlockQuadType / SO_BlockCollisionMask 白名单代理）
@@ -45,6 +46,11 @@ namespace IndustrialRaft.Items
             get { return _generatorItem; }
         }
 
+        public static Item_Base CopperWireItem
+        {
+            get { return _copperWireItem; }
+        }
+
         public static void EnsureRegistered()
         {
             if (AllAvailableItemsField == null)
@@ -66,6 +72,7 @@ namespace IndustrialRaft.Items
 
             InjectItemIfMissing(allItems, _wrenchItem);
             InjectItemIfMissing(allItems, _generatorItem);
+            InjectItemIfMissing(allItems, _copperWireItem);
             RefreshLocalization();
         }
 
@@ -74,13 +81,19 @@ namespace IndustrialRaft.Items
             if (_wrenchItem != null && _wrenchItem.settings_Inventory != null)
             {
                 _wrenchItem.settings_Inventory.DisplayName = "工业扳手";
-                _wrenchItem.settings_Inventory.Description = "工业化基础工具。手持后对准工业机器左键可切换转速挡位与启停。";
+                _wrenchItem.settings_Inventory.Description = "工业化基础工具。左键切换工业机器转速与启停，右键拆除设备上的电线。";
             }
 
             if (_generatorItem != null && _generatorItem.settings_Inventory != null)
             {
                 _generatorItem.settings_Inventory.DisplayName = "工业原型电机";
-                _generatorItem.settings_Inventory.Description = "需要燃料驱动的工业发电机原型。放置后默认静止，按 E 添加木板或生物燃料启动，用工业扳手左键调速启停。";
+                _generatorItem.settings_Inventory.Description = "需要燃料驱动的工业发电机原型。放置后默认静止，按 E 添加木板或生物燃料启动，可用铜质电线连接到任意用电器供电。";
+            }
+
+            if (_copperWireItem != null && _copperWireItem.settings_Inventory != null)
+            {
+                _copperWireItem.settings_Inventory.DisplayName = "铜质电线";
+                _copperWireItem.settings_Inventory.Description = "由树叶绝缘层与铜锭制成的双极电缆。左键依次点击发电机和用电器电池槽即可接线供电，右键取消。";
             }
         }
 
@@ -179,16 +192,20 @@ namespace IndustrialRaft.Items
 
             Item_Base plank = FindVanillaItem(allItems, "Plank");
             Item_Base plastic = FindVanillaItem(allItems, "Plastic");
+            Item_Base thatch = FindVanillaItem(allItems, "Thatch");
+            Item_Base copperIngot = FindVanillaItem(allItems, "CopperIngot");
 
             _wrenchItem = BuildWrenchItem(plank, plastic);
             _generatorItem = BuildPrototypeGeneratorItem(allItems, plank, plastic);
+            _copperWireItem = BuildCopperWireItem(thatch, copperIngot);
 
             if (IndustrialRaftPlugin.Log != null)
             {
                 IndustrialRaftPlugin.Log.LogInfo(
-                    string.Format("[IndustrialRaft] Registered custom items: {0} ({1}), {2} ({3})",
+                    string.Format("[IndustrialRaft] Registered custom items: {0} ({1}), {2} ({3}), {4} ({5})",
                         PluginInfo.ItemNameWrench, PluginInfo.ItemIndexWrench,
-                        PluginInfo.ItemNamePrototypeGenerator, PluginInfo.ItemIndexPrototypeGenerator));
+                        PluginInfo.ItemNamePrototypeGenerator, PluginInfo.ItemIndexPrototypeGenerator,
+                        PluginInfo.ItemNameCopperWire, PluginInfo.ItemIndexCopperWire));
             }
         }
 
@@ -286,6 +303,39 @@ namespace IndustrialRaft.Items
 
             ItemInstance_Recipe recipe = new ItemInstance_Recipe(CraftingCategory.Resources, true, true, string.Empty, 0);
             recipe.NewCost = BuildSimpleCost(plank, 2, plastic, 2);
+            item.settings_recipe = recipe;
+
+            return item;
+        }
+
+        private static Item_Base BuildCopperWireItem(Item_Base thatch, Item_Base copperIngot)
+        {
+            Item_Base item = ScriptableObject.CreateInstance<Item_Base>();
+            item.name = PluginInfo.ItemNameCopperWire;
+            item.Initialize(PluginInfo.ItemIndexCopperWire, PluginInfo.ItemNameCopperWire, 1);
+
+            InitDefaultEmptySettings(item);
+
+            Sprite icon = ProceduralAssetFactory.CreateCopperWireIcon();
+            item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/CopperWire", 20);
+            item.settings_Inventory.DisplayName = "铜导线";
+            item.settings_Inventory.Description = "由棕榈叶绝缘层与铜锭制成的工业电线。手持后左键先后点击发电机与用电器电池槽即可连线供电，右键取消或拆线。";
+
+            item.settings_usable = new ItemInstance_Usable(
+                "LMB",
+                0.25f,
+                0,
+                true,
+                false,
+                PlayerAnimation.Index_5_HoldItem,
+                PlayerAnimation.None,
+                false,
+                false,
+                false,
+                string.Empty);
+
+            ItemInstance_Recipe recipe = new ItemInstance_Recipe(CraftingCategory.Resources, true, true, string.Empty, 0);
+            recipe.NewCost = BuildSimpleCost(thatch, 2, copperIngot, 1);
             item.settings_recipe = recipe;
 
             return item;
@@ -566,6 +616,61 @@ namespace IndustrialRaft.Items
                     layer);
                 visualRoot.SetActive(true);
                 behaviour.visualRoot = visualRoot.transform;
+            }
+
+            ProceduralAssetFactory.SetLayerRecursively(root, layer);
+            root.SetActive(false);
+            return root;
+        }
+
+        public static GameObject CreateWireVisualModel(Transform parent, Vector3 localPos, Quaternion localRot, int layer)
+        {
+            GameObject visualRoot = new GameObject("IR_WireVisual");
+            visualRoot.transform.SetParent(parent, false);
+            visualRoot.transform.localPosition = localPos;
+            visualRoot.transform.localRotation = localRot;
+            visualRoot.transform.localScale = Vector3.one;
+
+            Material blackMat = ProceduralAssetFactory.CreateSolidMaterial("IR_WireHand_Black", new Color(0.10f, 0.11f, 0.13f, 1f), 0.15f, 0.35f, Color.black);
+            Material copperMat = ProceduralAssetFactory.CreateSolidMaterial("IR_WireHand_Copper", new Color(0.88f, 0.50f, 0.22f, 1f), 0.85f, 0.70f, Color.black);
+            Material redMat = ProceduralAssetFactory.CreateSolidMaterial("IR_WireHand_Red", new Color(0.92f, 0.18f, 0.18f, 1f), 0.10f, 0.45f, Color.black);
+            Material blueMat = ProceduralAssetFactory.CreateSolidMaterial("IR_WireHand_Blue", new Color(0.18f, 0.48f, 0.96f, 1f), 0.10f, 0.45f, Color.black);
+
+            // 线圈主体
+            CreateVisualPart("SpoolCore", PrimitiveType.Cylinder, visualRoot.transform,
+                Vector3.zero, new Vector3(0.12f, 0.04f, 0.12f), Quaternion.Euler(90f, 0f, 0f), blackMat);
+            CreateVisualPart("CopperRing", PrimitiveType.Cylinder, visualRoot.transform,
+                Vector3.zero, new Vector3(0.08f, 0.045f, 0.08f), Quaternion.Euler(90f, 0f, 0f), copperMat);
+
+            // 伸出的红/蓝线头
+            CreateVisualPart("RedLead", PrimitiveType.Cube, visualRoot.transform,
+                new Vector3(-0.03f, 0.09f, 0f), new Vector3(0.016f, 0.10f, 0.016f), Quaternion.Euler(0f, 0f, 18f), redMat);
+            CreateVisualPart("BlueLead", PrimitiveType.Cube, visualRoot.transform,
+                new Vector3(0.03f, 0.09f, 0f), new Vector3(0.016f, 0.10f, 0.016f), Quaternion.Euler(0f, 0f, -18f), blueMat);
+
+            ProceduralAssetFactory.SetLayerRecursively(visualRoot, layer);
+            visualRoot.SetActive(false);
+            return visualRoot;
+        }
+
+        public static GameObject CreateWireHandObject(Transform parent, int layer, bool includeFallbackVisual)
+        {
+            GameObject root = new GameObject("IR_Hand_CopperWire");
+            root.transform.SetParent(parent, false);
+            root.transform.localPosition = Vector3.zero;
+            root.transform.localRotation = Quaternion.identity;
+            root.transform.localScale = Vector3.one;
+
+            root.AddComponent<WireToolBehaviour>();
+
+            if (includeFallbackVisual)
+            {
+                GameObject visualRoot = CreateWireVisualModel(
+                    root.transform,
+                    new Vector3(0.28f, -0.22f, 0.50f),
+                    Quaternion.Euler(10f, -15f, 0f),
+                    layer);
+                visualRoot.SetActive(true);
             }
 
             ProceduralAssetFactory.SetLayerRecursively(root, layer);

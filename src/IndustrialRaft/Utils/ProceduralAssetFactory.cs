@@ -183,5 +183,68 @@ namespace IndustrialRaft.Utils
             tex.Apply();
             return Sprite.Create(tex, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), 100f);
         }
+
+        public static Sprite CreateCopperWireIcon()
+        {
+            const int size = 128;
+            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.name = "IR_Icon_CopperWire";
+            Color bg = new Color(0.14f, 0.16f, 0.19f, 0.92f);
+            Color border = new Color(0.86f, 0.52f, 0.24f, 1f);
+            Color blackCable = new Color(0.09f, 0.10f, 0.12f, 1f);
+            Color copper = new Color(0.92f, 0.56f, 0.26f, 1f);
+            Color redLead = new Color(0.92f, 0.18f, 0.16f, 1f);
+            Color blueLead = new Color(0.18f, 0.48f, 0.96f, 1f);
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    bool isBorder = x < 5 || x >= size - 5 || y < 5 || y >= size - 5;
+                    Color c = isBorder ? border : bg;
+
+                    // 黑色电缆线圈
+                    float dist = Vector2.Distance(new Vector2(x, y), new Vector2(64f, 56f));
+                    if (dist < 38f && dist > 16f)
+                    {
+                        c = (dist > 25f && dist < 30f) ? copper : blackCable;
+                    }
+
+                    // 顶部伸出的红/蓝双极线头
+                    if (y >= 78 && y <= 108)
+                    {
+                        float t = (y - 78f) / 30f;
+                        float redX = Mathf.Lerp(56f, 38f, t);
+                        float blueX = Mathf.Lerp(72f, 90f, t);
+                        if (Mathf.Abs(x - redX) < 5f)
+                        {
+                            c = y > 100 ? copper : redLead;
+                        }
+                        else if (Mathf.Abs(x - blueX) < 5f)
+                        {
+                            c = y > 100 ? copper : blueLead;
+                        }
+                    }
+
+                    tex.SetPixel(x, y, c);
+                }
+            }
+
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), 100f);
+        }
+
+        public static Material CreateLineMaterial(string name, Color color)
+        {
+            Shader shader = Shader.Find("Sprites/Default");
+            if (shader == null)
+            {
+                shader = GetLitShader();
+            }
+            Material mat = new Material(shader);
+            mat.name = name;
+            mat.color = color;
+            return mat;
+        }
     }
 }

@@ -4,6 +4,7 @@ using BepInEx.Logging;
 using HarmonyLib;
 using IndustrialRaft.Items;
 using IndustrialRaft.Patches;
+using IndustrialRaft.Systems;
 using UnityEngine;
 
 namespace IndustrialRaft.Core
@@ -27,7 +28,7 @@ namespace IndustrialRaft.Core
                 "Debug",
                 "EnableDebugHotkey",
                 true,
-                "是否启用调试快捷键（一键发放测试用工业扳手与工业原型电机）");
+                "是否启用调试快捷键（一键发放测试用工业扳手、工业原型电机与铜质电线）");
 
             _debugGiveItemsKey = Config.Bind(
                 "Debug",
@@ -37,6 +38,7 @@ namespace IndustrialRaft.Core
 
             _harmony = new Harmony(PluginInfo.Guid);
             _harmony.PatchAll(typeof(ItemRegistrationPatches));
+            _harmony.PatchAll(typeof(BatteryPowerPatches));
 
             // 若 ItemManager 已经提前初始化，立即补注册
             CustomItemRegistry.EnsureRegistered();
@@ -47,6 +49,8 @@ namespace IndustrialRaft.Core
 
         private void Update()
         {
+            PowerGridManager.Tick();
+
             if (_enableDebugHotkey == null || !_enableDebugHotkey.Value)
             {
                 return;
@@ -74,10 +78,11 @@ namespace IndustrialRaft.Core
             CustomItemRegistry.EnsureRegistered();
             localPlayer.Inventory.AddItem(PluginInfo.ItemNameWrench, 1);
             localPlayer.Inventory.AddItem(PluginInfo.ItemNamePrototypeGenerator, 2);
+            localPlayer.Inventory.AddItem(PluginInfo.ItemNameCopperWire, 10);
 
             if (localPlayer.canvas != null && localPlayer.canvas.displayTextManager != null)
             {
-                localPlayer.canvas.displayTextManager.ShowText("已发放测试物品：工业扳手 x1、工业原型电机 x2", 2, false, 0);
+                localPlayer.canvas.displayTextManager.ShowText("已发放测试物品：工业扳手 x1、工业原型电机 x2、铜质电线 x10", 2, false, 0);
             }
 
             Log.LogInfo("[IndustrialRaft] Debug items granted to local player inventory.");
@@ -85,6 +90,7 @@ namespace IndustrialRaft.Core
 
         private void OnDestroy()
         {
+            PowerGridManager.ClearAll();
             if (_harmony != null)
             {
                 _harmony.UnpatchSelf();
