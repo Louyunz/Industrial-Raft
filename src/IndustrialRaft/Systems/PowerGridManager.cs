@@ -104,16 +104,13 @@ namespace IndustrialRaft.Systems
         {
             if (Kind == PowerEndpointKind.Battery && Battery != null)
             {
-                Collider col = Battery.GetComponent<Collider>();
-                if (col != null)
-                {
-                    return col.bounds.center;
-                }
-                return Battery.transform.position;
+                bool usedRenderer;
+                Bounds b = PowerGridManager.GetBatteryVisualBounds(Battery, out usedRenderer);
+                return b.center;
             }
             if (Kind == PowerEndpointKind.PrototypeGenerator && Generator != null)
             {
-                return Generator.transform.position + Vector3.up * 0.55f;
+                return Generator.transform.position + Vector3.up * 0.22f;
             }
             if (Kind == PowerEndpointKind.DeckCable && CableNode != null)
             {
@@ -123,18 +120,24 @@ namespace IndustrialRaft.Systems
         }
 
         /// <summary>
-        /// 计算电极红线起点（正极）、蓝线起点（负极）、汇合分线套管位置及主电缆伸出方向。
-        /// 传入 towardWorldPoint（另一端位置），使电池槽接线夹始终位于槽口上方并朝向电缆盒引出，彻底避免穿模。
+        /// 精确计算电极红线（+）、蓝线（-）、黑色分线套管与主缆伸出方向：
+        /// 电池座优先采用真实壳体 Renderer 包围盒，电极高度严格贴合电池槽内侧金属接触片，绝不悬浮在半空。
         /// </summary>
         public void GetTerminalPositions(Vector3 towardWorldPoint, out Vector3 posRed, out Vector3 posBlue, out Vector3 posJunction, out Vector3 exitDir)
         {
             if (Kind == PowerEndpointKind.Battery && Battery != null)
             {
-                Bounds bounds = GetBatteryWorldBounds(Battery);
-                Vector3 topCenter = new Vector3(bounds.center.x, bounds.max.y + 0.012f, bounds.center.z);
+                bool usedRenderer;
+                Bounds bounds = PowerGridManager.GetBatteryVisualBounds(Battery, out usedRenderer);
 
-                // 面向电缆盒的水平方向
-                Vector3 toTarget = towardWorldPoint - topCenter;
+                // 真实渲染器高度贴合槽壁中线；若只能拿到交互 BoxCollider，则大幅压低到槽底偏上避免悬浮
+                float contactY = usedRenderer
+                    ? (bounds.min.y + bounds.size.y * 0.45f)
+                    : (bounds.min.y + bounds.size.y * 0.22f);
+
+                Vector3 slotCenter = new Vector3(bounds.center.x, contactY, bounds.center.z);
+
+                Vector3 toTarget = towardWorldPoint - slotCenter;
                 toTarget.y = 0f;
                 Vector3 forwardDir = toTarget.sqrMagnitude > 0.0001f ? toTarget.normalized : Battery.transform.forward;
                 forwardDir.y = 0f;
@@ -146,27 +149,26 @@ namespace IndustrialRaft.Systems
 
                 Vector3 sideDir = Vector3.Cross(Vector3.up, forwardDir).normalized;
 
-                // 依据包围盒尺寸将红/蓝电极端子扣在电池槽顶部两侧边缘
-                float halfSpread = Mathf.Clamp(Mathf.Min(bounds.extents.x, bounds.extents.z) * 0.65f, 0.045f, 0.075f);
-                float edgeForward = Mathf.Clamp(Mathf.Max(bounds.extents.x, bounds.extents.z) * 0.55f, 0.045f, 0.09f);
+                float halfSpread = Mathf.Clamp(Mathf.Min(bounds.extents.x, bounds.extents.z) * 0.55f, 0.036f, 0.062f);
+                float edgeForward = Mathf.Clamp(Mathf.Max(bounds.extents.x, bounds.extents.z) * 0.48f, 0.035f, 0.075f);
 
-                posRed = topCenter - sideDir * halfSpread + forwardDir * edgeForward;
-                posBlue = topCenter + sideDir * halfSpread + forwardDir * edgeForward;
+                posRed = slotCenter - sideDir * halfSpread + forwardDir * edgeForward;
+                posBlue = slotCenter + sideDir * halfSpread + forwardDir * edgeForward;
 
-                // 分线套管位于槽口外侧并略微抬高（绝不向下插进桌子或地板）
-                posJunction = topCenter + forwardDir * (edgeForward + 0.11f) + Vector3.up * 0.035f;
-                exitDir = (forwardDir + Vector3.up * 0.15f).normalized;
+                // 分线套管紧贴槽口外侧并略微向下，顺势垂向甲板电缆盒
+                posJunction = slotCenter + forwardDir * (edgeForward + 0.085f) - Vector3.up * 0.015f;
+                exitDir = (forwardDir - Vector3.up * 0.22f).normalized;
                 return;
             }
 
             if (Kind == PowerEndpointKind.PrototypeGenerator && Generator != null)
             {
                 Transform t = Generator.transform;
-                Vector3 baseOrigin = t.position + t.up * 0.24f + t.forward * 0.46f;
-                posRed = baseOrigin - t.right * 0.10f;
-                posBlue = baseOrigin + t.right * 0.10f;
-                posJunction = baseOrigin + t.forward * 0.14f - t.up * 0.04f;
-                exitDir = t.forward.normalized;
+                Vector3 baseOrigin = t.position + t.up * 0.14f + t.forward * 0.45f;
+                posRed = baseOrigin - t.right * 0.08f;
+                posBlue = baseOrigin + t.right * 0.08f;
+                posJunction = baseOrigin + t.forward * 0.10f - t.up * 0.03f;
+                exitDir = (t.forward - t.up * 0.20f).normalized;
                 return;
             }
 
@@ -176,15 +178,12 @@ namespace IndustrialRaft.Systems
                 posRed = top;
                 posBlue = top;
                 posJunction = top;
-                Vector3 dir = towardWorldPoint - top;
-                if (dir.sqrMagnitude > 0.0001f)
-                {
-                    dir = (dir.normalized + Vector3.up * 0.75f).normalized;
-                }
-                else
-                {
-                    dir = Vector3.up;
-                }
+
+                Vector3 toTarget = towardWorldPoint - top;
+                Vector3 surfaceUp = CableNode.GetSurfaceUpWorld();
+                Vector3 dir = toTarget.sqrMagnitude > 0.0001f
+                    ? (toTarget.normalized * 0.7f + surfaceUp * 0.5f).normalized
+                    : surfaceUp;
                 exitDir = dir;
                 return;
             }
@@ -193,21 +192,6 @@ namespace IndustrialRaft.Systems
             posBlue = Vector3.zero;
             posJunction = Vector3.zero;
             exitDir = Vector3.up;
-        }
-
-        private static Bounds GetBatteryWorldBounds(Battery bat)
-        {
-            Collider col = bat.GetComponent<Collider>();
-            if (col != null)
-            {
-                return col.bounds;
-            }
-            Renderer rend = bat.GetComponentInChildren<Renderer>();
-            if (rend != null)
-            {
-                return rend.bounds;
-            }
-            return new Bounds(bat.transform.position, new Vector3(0.20f, 0.10f, 0.20f));
         }
 
         public string GetDisplayName()
@@ -308,13 +292,12 @@ namespace IndustrialRaft.Systems
 
     /// <summary>
     /// 工业电网管理器：
-    /// 1. 自动管理甲板电缆建筑之间的 6 方向相邻拼接与自动并网（含紧邻的工业原型电机）；
-    /// 2. 管理末端连接头（甲板电缆 -> 电池充电座 / 发电机）；
-    /// 3. 通过 BFS 连通分量实时计算供电状态，并同步电缆盒指示灯与原版电池槽指示灯。
+    /// 1. 自动管理甲板/墙面电缆之间的水平、垂直、跨层（1.21m/2.42m）与贴墙折角拼接；
+    /// 2. 仅在开头/结尾、多路分支及安装有末端连接头的电缆节点显示接线盒，中间直通段自动隐藏；
+    /// 3. 管理末端连接头（电缆 -> 电池充电座 / 发电机）与 BFS 连通供电计算。
     /// </summary>
     public static class PowerGridManager
     {
-        // 末端连接头最大连接距离（仅用于电缆末端连接附近的电池座或发电机）
         public const float MaxConnectorLength = 5.0f;
 
         private static readonly List<DeckCableNode> CableNodes = new List<DeckCableNode>();
@@ -331,6 +314,59 @@ namespace IndustrialRaft.Systems
             typeof(Battery).GetField("mpb", BindingFlags.Instance | BindingFlags.NonPublic);
 
         private static float _recalcTimer;
+
+        public static Bounds GetBatteryVisualBounds(Battery bat, out bool usedRenderer)
+        {
+            usedRenderer = false;
+            if (bat == null)
+            {
+                return new Bounds(Vector3.zero, new Vector3(0.16f, 0.08f, 0.16f));
+            }
+
+            if (BatteryRendererField != null)
+            {
+                Renderer holderRend = BatteryRendererField.GetValue(bat) as Renderer;
+                if (holderRend != null && holderRend.bounds.size.sqrMagnitude > 0.0001f)
+                {
+                    usedRenderer = true;
+                    return holderRend.bounds;
+                }
+            }
+
+            Renderer[] childRends = bat.GetComponentsInChildren<Renderer>(false);
+            if (childRends != null && childRends.Length > 0)
+            {
+                Bounds combined = childRends[0].bounds;
+                bool hasAny = combined.size.sqrMagnitude > 0.0001f;
+                for (int i = 1; i < childRends.Length; i++)
+                {
+                    if (childRends[i] != null && childRends[i].bounds.size.sqrMagnitude > 0.0001f)
+                    {
+                        if (!hasAny)
+                        {
+                            combined = childRends[i].bounds;
+                            hasAny = true;
+                        }
+                        else
+                        {
+                            combined.Encapsulate(childRends[i].bounds);
+                        }
+                    }
+                }
+                if (hasAny)
+                {
+                    usedRenderer = true;
+                    return combined;
+                }
+            }
+
+            Collider col = bat.GetComponent<Collider>();
+            if (col != null)
+            {
+                return col.bounds;
+            }
+            return new Bounds(bat.transform.position, new Vector3(0.18f, 0.08f, 0.18f));
+        }
 
         public static void RegisterCableNode(DeckCableNode node)
         {
@@ -412,7 +448,7 @@ namespace IndustrialRaft.Systems
             float dist = Vector3.Distance(a.GetWorldCenter(), b.GetWorldCenter());
             if (dist > MaxConnectorLength)
             {
-                message = string.Format("超出末端连接头长度（{0:0.1}m > {1:0}m），请先铺设甲板电缆靠近设备", dist, MaxConnectorLength);
+                message = string.Format("超出末端连接头长度（{0:0.1}m > {1:0}m），请先铺设电缆靠近设备", dist, MaxConnectorLength);
                 return false;
             }
 
@@ -438,6 +474,7 @@ namespace IndustrialRaft.Systems
             link.Visual = visual;
             Links.Add(link);
 
+            RefreshAllCableVisuals();
             RecalculatePowerGrid();
 
             message = string.Format("连接头已接入：{0} ↔ {1}", a.GetDisplayName(), b.GetDisplayName());
@@ -466,6 +503,7 @@ namespace IndustrialRaft.Systems
 
             if (removed > 0)
             {
+                RefreshAllCableVisuals();
                 RecalculatePowerGrid();
             }
             return removed;
@@ -523,6 +561,7 @@ namespace IndustrialRaft.Systems
                         UnityEngine.Object.Destroy(Links[i].Visual.gameObject);
                     }
                     Links.RemoveAt(i);
+                    pruned = true;
                 }
             }
 
@@ -534,8 +573,56 @@ namespace IndustrialRaft.Systems
             RecalculatePowerGrid();
         }
 
+        private static Vector3 WorldToRaftLocal(Vector3 worldPos)
+        {
+            if (SingletonGeneric<GameManager>.Singleton != null && SingletonGeneric<GameManager>.Singleton.lockedPivot != null)
+            {
+                return SingletonGeneric<GameManager>.Singleton.lockedPivot.InverseTransformPoint(worldPos);
+            }
+            return worldPos;
+        }
+
         /// <summary>
-        /// 根据每个甲板电缆节点的相对位置，自动点亮前后左右及上下层的拼接电缆段。
+        /// 判断两个电缆/发电机节点在木筏本地坐标系下是否相邻：
+        /// 1. 同层水平相邻（1.5m 网格）
+        /// 2. 同列垂直跨层相邻（半层 1.21m / 全层 2.42m / 墙面垂直走线）
+        /// 3. 地板 ↔ 紧邻墙面的 90° 折角过渡
+        /// </summary>
+        private static bool AreRaftNeighbors(Vector3 worldPosA, Vector3 worldPosB, bool isGeneratorLink)
+        {
+            Vector3 delta = WorldToRaftLocal(worldPosB) - WorldToRaftLocal(worldPosA);
+            float ax = Mathf.Abs(delta.x);
+            float ay = Mathf.Abs(delta.y);
+            float az = Mathf.Abs(delta.z);
+            float horizDist = Mathf.Sqrt(ax * ax + az * az);
+
+            // 1. 水平同层相邻（1.5m 网格）
+            if (ay < 0.55f)
+            {
+                if ((ax > 0.70f && ax < 1.95f && az < 0.55f)
+                    || (az > 0.70f && az < 1.95f && ax < 0.55f))
+                {
+                    return true;
+                }
+            }
+
+            // 2. 同列垂直相邻（支持半层 1.21m、全层 2.42m 以及墙面上下连续走线）
+            if (horizDist < 0.65f && ay > 0.55f && ay < 2.75f)
+            {
+                return true;
+            }
+
+            // 3. 地板 ↔ 紧邻墙面垂直折角过渡（仅限电缆之间）
+            if (!isGeneratorLink && horizDist > 0.35f && horizDist < 1.15f && ay > 0.20f && ay < 1.50f)
+            {
+                return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// 刷新所有电缆节点的动态拼接管段与接线盒显隐状态。
         /// </summary>
         public static void RefreshAllCableVisuals()
         {
@@ -547,68 +634,38 @@ namespace IndustrialRaft.Systems
                     continue;
                 }
 
-                bool posX = false, negX = false, posZ = false, negZ = false, posY = false, negY = false;
+                List<Vector3> neighborCenters = new List<Vector3>();
+                Vector3 myPos = node.GetCableCenterWorldPosition();
 
-                // 1. 与其他甲板电缆自动拼接
                 for (int j = 0; j < CableNodes.Count; j++)
                 {
                     if (i == j || CableNodes[j] == null || !CableNodes[j].IsPlaced)
                     {
                         continue;
                     }
-                    Vector3 localDelta = node.transform.InverseTransformPoint(CableNodes[j].transform.position);
-                    MarkDirectionFlags(localDelta, ref posX, ref negX, ref posZ, ref negZ, ref posY, ref negY);
+                    Vector3 otherPos = CableNodes[j].GetCableCenterWorldPosition();
+                    if (AreRaftNeighbors(myPos, otherPos, false))
+                    {
+                        neighborCenters.Add(otherPos);
+                    }
                 }
 
-                // 2. 与紧邻的工业原型电机自动并网拼接
                 for (int g = 0; g < Generators.Count; g++)
                 {
                     if (Generators[g] == null)
                     {
                         continue;
                     }
-                    Vector3 localDelta = node.transform.InverseTransformPoint(Generators[g].transform.position);
-                    MarkDirectionFlags(localDelta, ref posX, ref negX, ref posZ, ref negZ, ref posY, ref negY);
+                    Vector3 genBasePos = Generators[g].transform.position + Vector3.up * DeckCableNode.CableCenterHeight;
+                    if (AreRaftNeighbors(myPos, genBasePos, true))
+                    {
+                        neighborCenters.Add(genBasePos);
+                    }
                 }
 
-                node.RefreshConnections(posX, negX, posZ, negZ, posY, negY);
+                bool hasConnector = HasAnyWire(PowerEndpoint.FromCableNode(node));
+                node.ApplyNeighborTopology(neighborCenters, hasConnector);
             }
-        }
-
-        private static void MarkDirectionFlags(Vector3 localDelta, ref bool posX, ref bool negX, ref bool posZ, ref bool negZ, ref bool posY, ref bool negY)
-        {
-            float ax = Mathf.Abs(localDelta.x);
-            float ay = Mathf.Abs(localDelta.y);
-            float az = Mathf.Abs(localDelta.z);
-
-            // 同一层水平相邻（1.5m 格距，放宽至 0.45m 容差以兼容电机微偏移）
-            if (ay < 0.45f)
-            {
-                if (ax > 0.9f && ax < 2.0f && az < 0.55f)
-                {
-                    if (localDelta.x > 0f) posX = true;
-                    else negX = true;
-                }
-                else if (az > 0.9f && az < 2.0f && ax < 0.55f)
-                {
-                    if (localDelta.z > 0f) posZ = true;
-                    else negZ = true;
-                }
-            }
-            // 同列垂直相邻（半层 1.21m 或全层 2.42m）
-            else if (ax < 0.45f && az < 0.45f && ay > 0.8f && ay < 2.75f)
-            {
-                if (localDelta.y > 0f) posY = true;
-                else negY = true;
-            }
-        }
-
-        private static bool AreNeighbors(Vector3 worldPosA, Vector3 worldPosB, Transform refTransform)
-        {
-            Vector3 localDelta = refTransform.InverseTransformPoint(worldPosB);
-            bool px = false, nx = false, pz = false, nz = false, py = false, ny = false;
-            MarkDirectionFlags(localDelta, ref px, ref nx, ref pz, ref nz, ref py, ref ny);
-            return px || nx || pz || nz || py || ny;
         }
 
         public static void RecalculatePowerGrid()
@@ -618,18 +675,18 @@ namespace IndustrialRaft.Systems
 
             Dictionary<PowerEndpoint, List<PowerEndpoint>> adj = new Dictionary<PowerEndpoint, List<PowerEndpoint>>();
 
-            // 1. 添加甲板电缆之间的相邻连通边
             for (int i = 0; i < CableNodes.Count; i++)
             {
                 DeckCableNode nodeA = CableNodes[i];
                 if (nodeA == null || !nodeA.IsPlaced) continue;
                 PowerEndpoint epA = PowerEndpoint.FromCableNode(nodeA);
+                Vector3 posA = nodeA.GetCableCenterWorldPosition();
 
                 for (int j = i + 1; j < CableNodes.Count; j++)
                 {
                     DeckCableNode nodeB = CableNodes[j];
                     if (nodeB == null || !nodeB.IsPlaced) continue;
-                    if (AreNeighbors(nodeA.transform.position, nodeB.transform.position, nodeA.transform))
+                    if (AreRaftNeighbors(posA, nodeB.GetCableCenterWorldPosition(), false))
                     {
                         PowerEndpoint epB = PowerEndpoint.FromCableNode(nodeB);
                         AddEdge(adj, epA, epB);
@@ -637,12 +694,12 @@ namespace IndustrialRaft.Systems
                     }
                 }
 
-                // 2. 添加甲板电缆与紧邻发电机的自动并网边
                 for (int g = 0; g < Generators.Count; g++)
                 {
                     PrototypeGeneratorAnimator gen = Generators[g];
                     if (gen == null) continue;
-                    if (AreNeighbors(nodeA.transform.position, gen.transform.position, nodeA.transform))
+                    Vector3 genPos = gen.transform.position + Vector3.up * DeckCableNode.CableCenterHeight;
+                    if (AreRaftNeighbors(posA, genPos, true))
                     {
                         PowerEndpoint epGen = PowerEndpoint.FromGenerator(gen);
                         AddEdge(adj, epA, epGen);
@@ -651,7 +708,6 @@ namespace IndustrialRaft.Systems
                 }
             }
 
-            // 3. 添加手动安装的末端连接头边
             for (int i = 0; i < Links.Count; i++)
             {
                 PowerWireLink l = Links[i];
@@ -663,7 +719,6 @@ namespace IndustrialRaft.Systems
                 AddEdge(adj, l.EndpointB, l.EndpointA);
             }
 
-            // 4. 从所有正在发电的端点出发做 BFS
             Queue<PowerEndpoint> queue = new Queue<PowerEndpoint>();
             HashSet<PowerEndpoint> visited = new HashSet<PowerEndpoint>();
 
@@ -701,7 +756,6 @@ namespace IndustrialRaft.Systems
                 }
             }
 
-            // 同步电缆盒指示灯
             for (int i = 0; i < CableNodes.Count; i++)
             {
                 if (CableNodes[i] != null)

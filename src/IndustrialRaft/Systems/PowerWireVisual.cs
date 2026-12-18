@@ -16,10 +16,10 @@ namespace IndustrialRaft.Systems
         private const int LeadCurveSegments = 10;
         private const int MainCableSegments = 20;
 
-        private const float LeadRadius = 0.0095f;
-        private const float MainCableRadius = 0.0175f;
-        private const float SleeveRadius = 0.024f;
-        private const float SleeveLength = 0.070f;
+        private const float LeadRadius = 0.0075f;
+        private const float MainCableRadius = 0.0145f;
+        private const float SleeveRadius = 0.020f;
+        private const float SleeveLength = 0.056f;
 
         private static Material _blackMat;
         private static Material _sleeveMat;
@@ -390,10 +390,10 @@ namespace IndustrialRaft.Systems
             float len = Vector3.Distance(start, mergePoint);
             Vector3 p0 = start;
             Vector3 p3 = mergePoint;
-            // 控制点1：从电极向上略微拱起，避免擦到电池槽外壳
-            Vector3 p1 = Vector3.Lerp(start, mergePoint, 0.35f) + Vector3.up * 0.035f;
+            // 控制点1：紧贴槽口水平引出，避免向上拱高
+            Vector3 p1 = Vector3.Lerp(start, mergePoint, 0.35f) + Vector3.up * 0.008f;
             // 控制点2：严格对齐套管反向轴线，使红蓝线进入套管前贴合并拢
-            Vector3 p2 = mergePoint - sleeveDir * Mathf.Min(len * 0.45f, 0.08f);
+            Vector3 p2 = mergePoint - sleeveDir * Mathf.Min(len * 0.45f, 0.06f);
 
             for (int i = 0; i <= segments; i++)
             {
@@ -404,14 +404,14 @@ namespace IndustrialRaft.Systems
         }
 
         /// <summary>
-        /// 防穿板安全弧线：电缆从两端的分线套管自然伸出，中段走轻柔弧线，
-        /// 并且所有采样点的高度都不会低于两端的最低高度（绝不穿模到楼下甲板）。
+        /// 低矮贴合防穿板曲线：主缆平滑从电池座侧缘落向甲板电缆接线盒，
+        /// 绝不向上拱起悬浮，也不会掉破最低端所在的甲板高度。
         /// </summary>
         private static List<Vector3> SampleSafeBridgeCurve(Vector3 start, Vector3 startDir, Vector3 end, Vector3 endDir, int segments)
         {
             List<Vector3> pts = new List<Vector3>(segments + 1);
             float dist = Vector3.Distance(start, end);
-            float handleLen = Mathf.Clamp(dist * 0.25f, 0.08f, 0.42f);
+            float handleLen = Mathf.Clamp(dist * 0.18f, 0.05f, 0.25f);
             float floorY = Mathf.Min(start.y, end.y);
 
             Vector3 p0 = start;
@@ -419,17 +419,34 @@ namespace IndustrialRaft.Systems
             Vector3 p2 = end + endDir * handleLen;
             Vector3 p3 = end;
 
-            // 确保控制点也不低于安全平面
-            if (p1.y < floorY + 0.03f) p1.y = floorY + 0.03f;
-            if (p2.y < floorY + 0.03f) p2.y = floorY + 0.03f;
+            // 控制点只防穿板，不再人为抬高
+            if (p1.y < floorY) p1.y = floorY;
+            if (p2.y < floorY) p2.y = floorY;
+
+            // 若两端存在明显高度差，让中段呈自然垂落而不是向上拱起
+            float heightDiff = Mathf.Abs(start.y - end.y);
+            if (heightDiff > 0.20f)
+            {
+                float midLowY = floorY + heightDiff * 0.22f;
+                if (start.y > end.y)
+                {
+                    p1.y = Mathf.Min(p1.y, start.y - 0.02f);
+                    p2.y = Mathf.Min(p2.y, midLowY);
+                }
+                else
+                {
+                    p2.y = Mathf.Min(p2.y, end.y - 0.02f);
+                    p1.y = Mathf.Min(p1.y, midLowY);
+                }
+            }
 
             for (int i = 0; i <= segments; i++)
             {
                 float t = (float)i / segments;
                 Vector3 pt = EvaluateCubicBezier(p0, p1, p2, p3, t);
-                if (i > 0 && i < segments && pt.y < floorY + 0.015f)
+                if (i > 0 && i < segments && pt.y < floorY)
                 {
-                    pt.y = floorY + 0.015f;
+                    pt.y = floorY;
                 }
                 pts.Add(pt);
             }

@@ -16,6 +16,8 @@ namespace IndustrialRaft.Items
     {
         private static readonly FieldInfo AllAvailableItemsField =
             typeof(ItemManager).GetField("allAvailableItems", BindingFlags.Static | BindingFlags.NonPublic);
+        private static readonly FieldInfo BuildableBlockPrefabsField =
+            typeof(ItemInstance_Buildable).GetField("blockPrefabs", BindingFlags.Instance | BindingFlags.NonPublic);
 
         private static GameObject _prefabVault;
         private static Item_Base _wrenchItem;
@@ -24,17 +26,36 @@ namespace IndustrialRaft.Items
         private static Item_Base _cableConnectorItem;
         private static bool _initialized;
 
-        // 自定义建筑 UniqueIndex -> 对应的原版放置规则模板 Item_Base（用于 SO_BlockQuadType / SO_BlockCollisionMask 白名单代理）
-        private static readonly Dictionary<int, Item_Base> PlacementTemplateByIndex = new Dictionary<int, Item_Base>();
+        // 自定义建筑 UniqueIndex -> 对应的原版放置规则模板列表（支持同时代理地板/墙面等多表面）
+        private static readonly Dictionary<int, List<Item_Base>> PlacementTemplatesByIndex = new Dictionary<int, List<Item_Base>>();
 
-        public static bool TryGetPlacementTemplate(Item_Base customItem, out Item_Base templateItem)
+        private static void RegisterPlacementTemplate(int uniqueIndex, Item_Base templateItem)
         {
-            templateItem = null;
+            if (templateItem == null)
+            {
+                return;
+            }
+            List<Item_Base> list;
+            if (!PlacementTemplatesByIndex.TryGetValue(uniqueIndex, out list))
+            {
+                list = new List<Item_Base>();
+                PlacementTemplatesByIndex[uniqueIndex] = list;
+            }
+            if (!list.Contains(templateItem))
+            {
+                list.Add(templateItem);
+            }
+        }
+
+        public static bool TryGetPlacementTemplates(Item_Base customItem, out List<Item_Base> templateItems)
+        {
+            templateItems = null;
             if (customItem == null)
             {
                 return false;
             }
-            return PlacementTemplateByIndex.TryGetValue(customItem.UniqueIndex, out templateItem) && templateItem != null;
+            return PlacementTemplatesByIndex.TryGetValue(customItem.UniqueIndex, out templateItems)
+                && templateItems != null && templateItems.Count > 0;
         }
 
         public static Item_Base WrenchItem
@@ -199,6 +220,52 @@ namespace IndustrialRaft.Items
             return null;
         }
 
+        private static Block FindWallPlaceableTemplate(List<Item_Base> allItems, out Item_Base templateItem)
+        {
+            templateItem = null;
+            string[] preferred = new string[]
+            {
+                "Placeable_Painting_Crafted_1",
+                "Placeable_Clock_Basic",
+                "Placeable_Sign",
+                "Placeable_Shelf_Small_Basic",
+                "Placeable_Calendar"
+            };
+
+            for (int i = 0; i < preferred.Length; i++)
+            {
+                Item_Base candidate = FindVanillaItem(allItems, preferred[i]);
+                if (candidate != null && candidate.settings_buildable != null && candidate.settings_buildable.HasBuildablePrefabs)
+                {
+                    Block prefab = candidate.settings_buildable.GetBlockPrefab(DPS.Wall);
+                    if (prefab != null && prefab.GetType() == typeof(Block))
+                    {
+                        templateItem = candidate;
+                        return prefab;
+                    }
+                }
+            }
+
+            for (int i = 0; i < allItems.Count; i++)
+            {
+                Item_Base candidate = allItems[i];
+                if (candidate != null
+                    && candidate.settings_buildable != null
+                    && candidate.settings_buildable.Placeable
+                    && candidate.settings_buildable.HasBuildablePrefabs)
+                {
+                    Block prefab = candidate.settings_buildable.GetBlockPrefab(DPS.Wall);
+                    if (prefab != null && prefab.GetType() == typeof(Block))
+                    {
+                        templateItem = candidate;
+                        return prefab;
+                    }
+                }
+            }
+
+            return null;
+        }
+
         private static void CreateCustomItems(List<Item_Base> allItems)
         {
             EnsurePrefabVault();
@@ -297,7 +364,7 @@ namespace IndustrialRaft.Items
             Block template = FindCleanPlaceableTemplate(allItems, out templateItem);
             if (templateItem != null)
             {
-                PlacementTemplateByIndex[item.UniqueIndex] = templateItem;
+                RegisterPlacementTemplate(item.UniqueIndex, templateItem);
             }
             Block customPrefab = CreatePrototypeGeneratorPrefab(template, item);
 
@@ -334,17 +401,37 @@ namespace IndustrialRaft.Items
             Sprite icon = ProceduralAssetFactory.CreateCopperWireIcon();
             item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/PowerCable", 20);
             item.settings_Inventory.DisplayName = "甲板电缆";
-            item.settings_Inventory.Description = "固定在木筏甲板上的工业电缆建筑。相邻铺设会自动拼接成电网并自动接入紧邻的发电机，带实时通电指示灯。";
+            item.settings_Inventory.Description = "固定在木筏甲板或墙面上的低矮工业电缆。支持水平、垂直跨层与贴墙自动拼接，仅在首尾、分支及连接处显示接线盒。";
 
-            Item_Base templateItem;
-            Block template = FindCleanPlaceableTemplate(allItems, out templateItem);
-            if (templateItem != null)
+            Item_Base floorTemplateItem;
+            Block floorTemplate = FindCleanPlaceableTemplate(allItems, out floorTemplateItem);
+            if (floorTemplateItem != null)
             {
-                PlacementTemplateByIndex[item.UniqueIndex] = templateItem;
+                RegisterPlacementTemplate(item.UniqueIndex, floorTemplateItem);
             }
-            Block customPrefab = CreateDeckCablePrefab(template, item);
+            Block floorPrefab = CreateDeckCablePrefab(floorTemplate, item, DPS.Floor);
 
-            item.settings_buildable = new ItemInstance_Buildable(customPrefab, true, true, false);
+            List<Block> cablePrefabs = new List<Block>();
+            cablePrefabs.Add(floorPrefab);
+
+            Item_Base wallTemplateItem;
+            Block wallTemplate = FindWallPlaceableTemplate(allItems, out wallTemplateItem);
+            if (wallTemplate != null)
+            {
+                if (wallTemplateItem != null)
+                {
+                    RegisterPlacementTemplate(item.UniqueIndex, wallTemplateItem);
+                }
+                Block wallPrefab = CreateDeckCablePrefab(wallTemplate, item, DPS.Wall);
+                cablePrefabs.Add(wallPrefab);
+            }
+
+            item.settings_buildable = new ItemInstance_Buildable(floorPrefab, true, true, false);
+            if (BuildableBlockPrefabsField != null && cablePrefabs.Count > 1)
+            {
+                BuildableBlockPrefabsField.SetValue(item.settings_buildable, cablePrefabs.ToArray());
+            }
+
             item.settings_usable = new ItemInstance_Usable(
                 "LMB",
                 0.15f,
@@ -398,7 +485,28 @@ namespace IndustrialRaft.Items
             return item;
         }
 
-        private static Block CreateDeckCablePrefab(Block template, Item_Base item)
+        private static Quaternion GetSurfaceUpRotationForAxis(Axis axis)
+        {
+            switch (axis)
+            {
+                case Axis.Y:
+                    return Quaternion.identity;
+                case Axis.NY:
+                    return Quaternion.Euler(180f, 0f, 0f);
+                case Axis.Z:
+                    return Quaternion.FromToRotation(Vector3.up, Vector3.forward);
+                case Axis.NZ:
+                    return Quaternion.FromToRotation(Vector3.up, Vector3.back);
+                case Axis.X:
+                    return Quaternion.FromToRotation(Vector3.up, Vector3.right);
+                case Axis.NX:
+                    return Quaternion.FromToRotation(Vector3.up, Vector3.left);
+                default:
+                    return Quaternion.identity;
+            }
+        }
+
+        private static Block CreateDeckCablePrefab(Block template, Item_Base item, DPS targetDps)
         {
             GameObject rootObj;
             Block block;
@@ -406,13 +514,13 @@ namespace IndustrialRaft.Items
             if (template != null)
             {
                 rootObj = UnityEngine.Object.Instantiate(template.gameObject, _prefabVault.transform);
-                rootObj.name = "IR_Prefab_DeckCable";
+                rootObj.name = targetDps == DPS.Wall ? "IR_Prefab_WallCable" : "IR_Prefab_DeckCable";
                 block = rootObj.GetComponent<Block>();
                 StripTemplateVisuals(rootObj);
             }
             else
             {
-                rootObj = new GameObject("IR_Prefab_DeckCable");
+                rootObj = new GameObject(targetDps == DPS.Wall ? "IR_Prefab_WallCable" : "IR_Prefab_DeckCable");
                 rootObj.transform.SetParent(_prefabVault.transform, false);
                 rootObj.AddComponent<OccupyingComponent>();
                 block = rootObj.AddComponent<Block>();
@@ -424,56 +532,59 @@ namespace IndustrialRaft.Items
             block.networkedBehaviour = null;
             block.networkedIDBehaviour = null;
             block.canBeRemoved = true;
-            block.snapsToQuads = true;
+            // 地板电缆吸附 1.5m 网格保持规整，墙面电缆保留自由定位便于沿墙走线
+            block.snapsToQuads = (targetDps == DPS.Floor);
             block.isRotateable = false;
             block.canRotateFreely = false;
-            block.dpsType = DPS.Floor;
+            block.dpsType = targetDps;
 
-            GameObject visualRoot = new GameObject("VisualRoot");
-            visualRoot.transform.SetParent(rootObj.transform, false);
-            visualRoot.transform.localPosition = Vector3.zero;
+            // 保持模板原有 perpendicularAxis（以免破坏 StableComponent / GizmoBox），用子级 SurfaceFrame 对齐表面法线
+            GameObject surfaceFrame = new GameObject("SurfaceFrame");
+            surfaceFrame.transform.SetParent(rootObj.transform, false);
+            surfaceFrame.transform.localPosition = Vector3.zero;
+            surfaceFrame.transform.localRotation = (targetDps == DPS.Wall)
+                ? GetSurfaceUpRotationForAxis(block.perpendicularAxis)
+                : Quaternion.identity;
 
             Material boxMat = ProceduralAssetFactory.CreateSolidMaterial("IR_DeckCable_Box", new Color(0.18f, 0.20f, 0.24f, 1f), 0.55f, 0.45f, Color.black);
             Material cableMat = ProceduralAssetFactory.CreateSolidMaterial("IR_DeckCable_Rubber", new Color(0.09f, 0.10f, 0.11f, 1f), 0.10f, 0.35f, Color.black);
-            Material clampMat = ProceduralAssetFactory.CreateSolidMaterial("IR_DeckCable_Clamp", new Color(0.62f, 0.66f, 0.70f, 1f), 0.80f, 0.65f, Color.black);
+            Material clampMat = ProceduralAssetFactory.CreateSolidMaterial("IR_DeckCable_Clamp", new Color(0.58f, 0.62f, 0.66f, 1f), 0.78f, 0.62f, Color.black);
             Material ledMat = ProceduralAssetFactory.CreateSolidMaterial("IR_DeckCable_Led", new Color(0.60f, 0.14f, 0.14f, 1f), 0.10f, 0.80f, new Color(0.25f, 0.05f, 0.05f, 1f));
 
-            // 中心贴地接线盒与固定底板（高 0.075m，踩上去不卡脚，绝不穿模到楼下）
-            CreateVisualPart("BaseFlange", PrimitiveType.Cube, visualRoot.transform,
-                new Vector3(0f, 0.012f, 0f), new Vector3(0.32f, 0.024f, 0.32f), Quaternion.identity, clampMat);
-            CreateVisualPart("JunctionBox", PrimitiveType.Cube, visualRoot.transform,
-                new Vector3(0f, 0.042f, 0f), new Vector3(0.22f, 0.060f, 0.22f), Quaternion.identity, boxMat);
-            CreateVisualPart("TopGland", PrimitiveType.Cylinder, visualRoot.transform,
-                new Vector3(0f, 0.076f, 0f), new Vector3(0.075f, 0.016f, 0.075f), Quaternion.identity, cableMat);
-            GameObject ledObj = CreateVisualPart("PowerIndicator", PrimitiveType.Cube, visualRoot.transform,
-                new Vector3(0.065f, 0.076f, 0.065f), new Vector3(0.048f, 0.014f, 0.048f), Quaternion.identity, ledMat);
+            // 压低版接线盒（总高仅 3.8cm，紧贴表面，仅在首尾/分支/接有连接头时显示）
+            GameObject junctionBoxRoot = new GameObject("JunctionBoxRoot");
+            junctionBoxRoot.transform.SetParent(surfaceFrame.transform, false);
+            junctionBoxRoot.transform.localPosition = Vector3.zero;
 
-            // 6 方向自动拼接电缆臂（水平臂长 0.75m 刚好衔接 1.5m 格距，带金属压片卡扣）
-            GameObject armPosX = CreateHorizontalCableArm("Arm_PosX", visualRoot.transform, Vector3.right, cableMat, clampMat);
-            GameObject armNegX = CreateHorizontalCableArm("Arm_NegX", visualRoot.transform, Vector3.left, cableMat, clampMat);
-            GameObject armPosZ = CreateHorizontalCableArm("Arm_PosZ", visualRoot.transform, Vector3.forward, cableMat, clampMat);
-            GameObject armNegZ = CreateHorizontalCableArm("Arm_NegZ", visualRoot.transform, Vector3.back, cableMat, clampMat);
-            GameObject armPosY = CreateVerticalCableArm("Arm_PosY", visualRoot.transform, 1f, cableMat, clampMat);
-            GameObject armNegY = CreateVerticalCableArm("Arm_NegY", visualRoot.transform, -1f, cableMat, clampMat);
+            CreateVisualPart("BaseFlange", PrimitiveType.Cube, junctionBoxRoot.transform,
+                new Vector3(0f, 0.006f, 0f), new Vector3(0.21f, 0.012f, 0.21f), Quaternion.identity, clampMat);
+            CreateVisualPart("JunctionBox", PrimitiveType.Cube, junctionBoxRoot.transform,
+                new Vector3(0f, 0.022f, 0f), new Vector3(0.145f, 0.032f, 0.145f), Quaternion.identity, boxMat);
+            CreateVisualPart("TopGland", PrimitiveType.Cylinder, junctionBoxRoot.transform,
+                new Vector3(0f, 0.041f, 0f), new Vector3(0.046f, 0.008f, 0.046f), Quaternion.identity, cableMat);
+            GameObject ledObj = CreateVisualPart("PowerIndicator", PrimitiveType.Cube, junctionBoxRoot.transform,
+                new Vector3(0.042f, 0.040f, 0.042f), new Vector3(0.032f, 0.008f, 0.032f), Quaternion.identity, ledMat);
 
-            armPosX.SetActive(false);
-            armNegX.SetActive(false);
-            armPosZ.SetActive(false);
-            armNegZ.SetActive(false);
-            armPosY.SetActive(false);
-            armNegY.SetActive(false);
+            // 90° 拐角紧凑圆角弯头（默认隐藏，在中间拐角处替代大方块接线盒）
+            GameObject elbowJoint = CreateVisualPart("ElbowJoint", PrimitiveType.Sphere, surfaceFrame.transform,
+                new Vector3(0f, DeckCableNode.CableCenterHeight, 0f),
+                new Vector3(0.036f, 0.036f, 0.036f),
+                Quaternion.identity,
+                cableMat);
+            elbowJoint.SetActive(false);
 
-            // 低矮主碰撞体与独立交互碰撞体
-            BoxCollider mainCollider = rootObj.GetComponent<BoxCollider>();
-            if (mainCollider == null)
+            // 低矮主碰撞体与独立交互碰撞体（放在 SurfaceFrame 下确保墙面/地板朝向一致）
+            BoxCollider rootCol = rootObj.GetComponent<BoxCollider>();
+            if (rootCol != null)
             {
-                mainCollider = rootObj.AddComponent<BoxCollider>();
+                UnityEngine.Object.DestroyImmediate(rootCol);
             }
-            mainCollider.center = new Vector3(0f, 0.05f, 0f);
-            mainCollider.size = new Vector3(0.40f, 0.10f, 0.40f);
+            BoxCollider mainCollider = surfaceFrame.AddComponent<BoxCollider>();
+            mainCollider.center = new Vector3(0f, 0.025f, 0f);
+            mainCollider.size = new Vector3(0.24f, 0.05f, 0.24f);
 
             GameObject interactObj = new GameObject("CableInteractTrigger");
-            interactObj.transform.SetParent(rootObj.transform, false);
+            interactObj.transform.SetParent(surfaceFrame.transform, false);
             interactObj.transform.localPosition = Vector3.zero;
             int interactLayer = LayerMask.NameToLayer("RaycastInteractable");
             if (interactLayer >= 0)
@@ -482,19 +593,16 @@ namespace IndustrialRaft.Items
             }
             BoxCollider interactCol = interactObj.AddComponent<BoxCollider>();
             interactCol.isTrigger = true;
-            interactCol.center = new Vector3(0f, 0.08f, 0f);
-            interactCol.size = new Vector3(0.48f, 0.18f, 0.48f);
+            interactCol.center = new Vector3(0f, 0.045f, 0f);
+            interactCol.size = new Vector3(0.32f, 0.11f, 0.32f);
 
             block.onoffColliders = new Collider[] { mainCollider, interactCol };
             block.blockColliders = new BoxCollider[] { mainCollider };
 
             DeckCableNode cableNode = rootObj.AddComponent<DeckCableNode>();
-            cableNode.armPosX = armPosX;
-            cableNode.armNegX = armNegX;
-            cableNode.armPosZ = armPosZ;
-            cableNode.armNegZ = armNegZ;
-            cableNode.armPosY = armPosY;
-            cableNode.armNegY = armNegY;
+            cableNode.surfaceFrame = surfaceFrame.transform;
+            cableNode.junctionBoxRoot = junctionBoxRoot;
+            cableNode.elbowJoint = elbowJoint;
             cableNode.indicatorRenderer = ledObj.GetComponent<Renderer>();
             cableNode.interactTriggerObject = interactObj;
 
@@ -504,59 +612,16 @@ namespace IndustrialRaft.Items
                 occ.FindRenderers();
             }
 
+            if (IndustrialRaftPlugin.Log != null)
+            {
+                IndustrialRaftPlugin.Log.LogInfo(string.Format(
+                    "[IndustrialRaft] Built Cable prefab (dps={0}, template={1}, perpAxis={2})",
+                    targetDps,
+                    template != null ? template.name : "none",
+                    block.perpendicularAxis));
+            }
+
             return block;
-        }
-
-        private static GameObject CreateHorizontalCableArm(string name, Transform parent, Vector3 dir, Material cableMat, Material clampMat)
-        {
-            GameObject arm = new GameObject(name);
-            arm.transform.SetParent(parent, false);
-            arm.transform.localPosition = Vector3.zero;
-
-            // 电缆管长 0.76m（略多 1cm 防止接缝）
-            Quaternion cylRot = (Mathf.Abs(dir.x) > 0.5f)
-                ? Quaternion.Euler(0f, 0f, 90f)
-                : Quaternion.Euler(90f, 0f, 0f);
-
-            CreateVisualPart("CableTube", PrimitiveType.Cylinder, arm.transform,
-                dir * 0.38f + new Vector3(0f, 0.032f, 0f),
-                new Vector3(0.052f, 0.38f, 0.052f),
-                cylRot,
-                cableMat);
-
-            // 两个贴合甲板的金属压片固定卡扣
-            Vector3 clampScale = (Mathf.Abs(dir.x) > 0.5f)
-                ? new Vector3(0.045f, 0.068f, 0.11f)
-                : new Vector3(0.11f, 0.068f, 0.045f);
-
-            CreateVisualPart("Clamp_Inner", PrimitiveType.Cube, arm.transform,
-                dir * 0.28f + new Vector3(0f, 0.034f, 0f), clampScale, Quaternion.identity, clampMat);
-            CreateVisualPart("Clamp_Outer", PrimitiveType.Cube, arm.transform,
-                dir * 0.60f + new Vector3(0f, 0.034f, 0f), clampScale, Quaternion.identity, clampMat);
-
-            return arm;
-        }
-
-        private static GameObject CreateVerticalCableArm(string name, Transform parent, float signY, Material cableMat, Material clampMat)
-        {
-            GameObject arm = new GameObject(name);
-            arm.transform.SetParent(parent, false);
-            arm.transform.localPosition = Vector3.zero;
-
-            float halfLen = 0.62f;
-            CreateVisualPart("VerticalTube", PrimitiveType.Cylinder, arm.transform,
-                new Vector3(0f, signY * halfLen, 0f),
-                new Vector3(0.052f, halfLen, 0.052f),
-                Quaternion.identity,
-                cableMat);
-
-            CreateVisualPart("VerticalCollar", PrimitiveType.Cylinder, arm.transform,
-                new Vector3(0f, signY * 0.25f, 0f),
-                new Vector3(0.075f, 0.03f, 0.075f),
-                Quaternion.identity,
-                clampMat);
-
-            return arm;
         }
 
         private static Block CreatePrototypeGeneratorPrefab(Block template, Item_Base item)

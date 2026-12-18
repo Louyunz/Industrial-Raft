@@ -60,10 +60,17 @@ namespace IndustrialRaft.Patches
                 return;
             }
 
-            Item_Base templateItem;
-            if (CustomItemRegistry.TryGetPlacementTemplate(block, out templateItem))
+            List<Item_Base> templateItems;
+            if (CustomItemRegistry.TryGetPlacementTemplates(block, out templateItems))
             {
-                __result = __instance.AcceptsBlock(templateItem);
+                for (int i = 0; i < templateItems.Count; i++)
+                {
+                    if (__instance.AcceptsBlock(templateItems[i]))
+                    {
+                        __result = true;
+                        return;
+                    }
+                }
             }
         }
 
@@ -76,10 +83,17 @@ namespace IndustrialRaft.Patches
                 return;
             }
 
-            Item_Base templateItem;
-            if (CustomItemRegistry.TryGetPlacementTemplate(itemToCheck, out templateItem))
+            List<Item_Base> templateItems;
+            if (CustomItemRegistry.TryGetPlacementTemplates(itemToCheck, out templateItems))
             {
-                __result = __instance.IgnoresBlock(templateItem);
+                for (int i = 0; i < templateItems.Count; i++)
+                {
+                    if (__instance.IgnoresBlock(templateItems[i]))
+                    {
+                        __result = true;
+                        return;
+                    }
+                }
             }
         }
 
