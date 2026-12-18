@@ -112,7 +112,7 @@ namespace IndustrialRaft.Items
             }
 
             string msg;
-            if (PowerGridManager.Connect(_startEndpoint, aimed, out msg))
+            if (IndustrialNetworkSync.RequestConnectLink(_startEndpoint, aimed, out msg))
             {
                 if (!Cheat.UseGodMode && _playerNetwork.Inventory != null)
                 {
@@ -164,7 +164,7 @@ namespace IndustrialRaft.Items
                 }
                 else if (hasAimed)
                 {
-                    int removed = PowerGridManager.DisconnectAllFrom(aimed);
+                    int removed = IndustrialNetworkSync.RequestDisconnectAll(aimed);
                     if (removed > 0)
                     {
                         if (!Cheat.UseGodMode && _playerNetwork.Inventory != null)
@@ -339,6 +339,15 @@ namespace IndustrialRaft.Items
                 {
                     bestDist = hits[i].distance;
                     best = PowerEndpoint.FromIndustrialLamp(lamp);
+                    found = true;
+                    continue;
+                }
+
+                ElectricEngineNode engine = col.GetComponentInParent<ElectricEngineNode>();
+                if (engine != null && engine.IsPlaced && hits[i].distance < bestDist)
+                {
+                    bestDist = hits[i].distance;
+                    best = PowerEndpoint.FromElectricEngine(engine);
                     found = true;
                 }
             }

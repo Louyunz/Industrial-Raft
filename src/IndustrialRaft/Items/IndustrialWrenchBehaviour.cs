@@ -74,8 +74,9 @@ namespace IndustrialRaft.Items
             Battery nearestBattery = null;
             BatteryBankNode nearestBank = null;
             IndustrialLampNode nearestLamp = null;
+            ElectricEngineNode nearestEngine = null;
             float nearestDist = float.MaxValue;
-            int nearestKind = 0; // 1=Generator, 2=Cable, 3=Battery, 4=BatteryBank, 5=IndustrialLamp
+            int nearestKind = 0; // 1=Generator, 2=Cable, 3=Battery, 4=BatteryBank, 5=IndustrialLamp, 6=ElectricEngine
 
             for (int i = 0; i < hits.Length; i++)
             {
@@ -121,6 +122,15 @@ namespace IndustrialRaft.Items
                     continue;
                 }
 
+                ElectricEngineNode engine = col.GetComponentInParent<ElectricEngineNode>();
+                if (engine != null && engine.IsPlaced)
+                {
+                    nearestDist = hits[i].distance;
+                    nearestEngine = engine;
+                    nearestKind = 6;
+                    continue;
+                }
+
                 Battery bat = col.GetComponent<Battery>();
                 if (bat == null)
                 {
@@ -142,8 +152,9 @@ namespace IndustrialRaft.Items
                     return;
                 }
 
-                nearestMachine.CycleSpeedGear();
-                ShowToast(nearestMachine.GetStatusLabel());
+                string fb;
+                IndustrialNetworkSync.RequestMachineCommand(nearestMachine, "cycle_gear", null, out fb);
+                ShowToast(!string.IsNullOrEmpty(fb) ? fb : nearestMachine.GetStatusLabel());
                 if (IndustrialRaftPlugin.Log != null)
                 {
                     IndustrialRaftPlugin.Log.LogInfo("[IndustrialRaft] Wrench toggled machine: " + nearestMachine.GetStatusLabel());
@@ -154,7 +165,7 @@ namespace IndustrialRaft.Items
             if (nearestKind == 2 && nearestCable != null)
             {
                 string msg;
-                PowerGridManager.TryResetBreaker(PowerEndpoint.FromCableNode(nearestCable), out msg);
+                IndustrialNetworkSync.RequestBreakerReset(PowerEndpoint.FromCableNode(nearestCable), out msg);
                 ShowToast(msg);
                 return;
             }
@@ -166,7 +177,7 @@ namespace IndustrialRaft.Items
                 if (state != null)
                 {
                     string msg;
-                    PowerGridManager.TryResetBreaker(batEp, out msg);
+                    IndustrialNetworkSync.RequestBreakerReset(batEp, out msg);
                     ShowToast(batEp.GetDisplayName() + " | " + msg);
                 }
                 else
@@ -183,7 +194,7 @@ namespace IndustrialRaft.Items
                 if (state != null && state.IsTripped)
                 {
                     string msg;
-                    PowerGridManager.TryResetBreaker(bankEp, out msg);
+                    IndustrialNetworkSync.RequestBreakerReset(bankEp, out msg);
                     ShowToast(msg);
                 }
                 else
@@ -200,18 +211,38 @@ namespace IndustrialRaft.Items
                 if (state != null && state.IsTripped)
                 {
                     string msg;
-                    PowerGridManager.TryResetBreaker(lampEp, out msg);
+                    IndustrialNetworkSync.RequestBreakerReset(lampEp, out msg);
                     ShowToast(msg);
                 }
                 else
                 {
-                    nearestLamp.ToggleSwitch();
-                    ShowToast(nearestLamp.GetStatusLabel());
+                    string fb;
+                    IndustrialNetworkSync.RequestMachineCommand(nearestLamp, "toggle", null, out fb);
+                    ShowToast(!string.IsNullOrEmpty(fb) ? fb : nearestLamp.GetStatusLabel());
                 }
                 return;
             }
 
-            ShowToast("工业扳手：左键调速/查电网/合闸复位 / 右键拆除连接头");
+            if (nearestKind == 6 && nearestEngine != null)
+            {
+                PowerEndpoint engineEp = PowerEndpoint.FromElectricEngine(nearestEngine);
+                PowerGridNetworkState state = PowerGridManager.GetNetworkState(engineEp);
+                if (state != null && state.IsTripped)
+                {
+                    string msg;
+                    IndustrialNetworkSync.RequestBreakerReset(engineEp, out msg);
+                    ShowToast(msg);
+                }
+                else
+                {
+                    string fb;
+                    IndustrialNetworkSync.RequestMachineCommand(nearestEngine, "reverse", null, out fb);
+                    ShowToast(!string.IsNullOrEmpty(fb) ? fb : nearestEngine.GetStatusLabel());
+                }
+                return;
+            }
+
+            ShowToast("工业扳手：左键调速/换向/查电网/合闸复位 / 右键拆除连接头");
         }
 
         private void TryDisconnectWiresAtCursor()
@@ -297,13 +328,25 @@ namespace IndustrialRaft.Items
                         bestDist = hits[i].distance;
                         targetEndpoint = lampEp;
                         foundTarget = true;
+                        continue;
+                    }
+                }
+                ElectricEngineNode engine = col.GetComponentInParent<ElectricEngineNode>();
+                if (engine != null && engine.IsPlaced)
+                {
+                    PowerEndpoint engineEp = PowerEndpoint.FromElectricEngine(engine);
+                    if (PowerGridManager.HasAnyWire(engineEp) && hits[i].distance < bestDist)
+                    {
+                        bestDist = hits[i].distance;
+                        targetEndpoint = engineEp;
+                        foundTarget = true;
                     }
                 }
             }
 
             if (foundTarget)
             {
-                int removed = PowerGridManager.DisconnectAllFrom(targetEndpoint);
+                int removed = IndustrialNetworkSync.RequestDisconnectAll(targetEndpoint);
                 if (removed > 0)
                 {
                     _swingTimer = SwingDuration;

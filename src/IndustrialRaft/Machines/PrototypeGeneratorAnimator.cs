@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using IndustrialRaft.Core;
 using IndustrialRaft.Systems;
 using UnityEngine;
@@ -12,8 +13,9 @@ namespace IndustrialRaft.Machines
     /// 4. 按 E 添加燃料（优先生物燃料 +90s，其次木板 +30s）；电网跳闸时对准电机按 E 可直接合闸复位；
     /// 5. 手持工业扳手左键切换转速挡位（1x/2x/3x/暂停）。
     /// </summary>
-    public class PrototypeGeneratorAnimator : MonoBehaviour, IRaycastable
+    public class PrototypeGeneratorAnimator : MonoBehaviour, IRaycastable, IStatefulMachine
     {
+        public const string TypeId = "GEN";
         public Transform rotorTransform;
         public Transform pistonTransform;
         public Renderer indicatorRenderer;
@@ -43,6 +45,11 @@ namespace IndustrialRaft.Machines
         private bool _gridTripped;
 
         private static readonly float[] GearMultipliers = new float[] { 0f, 1f, 2f, 3f };
+
+        public bool IsPlaced
+        {
+            get { return _isPlaced; }
+        }
 
         public bool HasFuel
         {
@@ -134,6 +141,7 @@ namespace IndustrialRaft.Machines
 
             EnsureInteractTriggerLayer();
             PowerGridManager.RegisterGenerator(this);
+            MachineStateRegistry.Register(this);
             ApplyAnimatorState();
             UpdateIndicatorVisual(0f);
 
@@ -198,38 +206,47 @@ namespace IndustrialRaft.Machines
             }
 
             PlayerInventory inv = player.Inventory;
+            float addedSec = 0f;
+            string fuelName = null;
             if (inv.GetItemCount("BioFuel") > 0)
             {
                 inv.RemoveItem("BioFuel", 1);
-                _fuelSeconds = Mathf.Min(maxFuelSeconds, _fuelSeconds + 90f);
-                if (_speedGear == 0)
-                {
-                    _speedGear = 1;
-                }
-                ApplyAnimatorState();
-                UpdateIndicatorVisual(_animTime);
-                PowerGridManager.RecalculatePowerGrid();
-                resultMessage = string.Format("已添加生物燃料 (+90s)，当前燃料 {0}s/{1}s", Mathf.CeilToInt(_fuelSeconds), Mathf.RoundToInt(maxFuelSeconds));
-                return true;
+                addedSec = 90f;
+                fuelName = "生物燃料";
             }
-
-            if (inv.GetItemCount("Plank") > 0)
+            else if (inv.GetItemCount("Plank") > 0)
             {
                 inv.RemoveItem("Plank", 1);
-                _fuelSeconds = Mathf.Min(maxFuelSeconds, _fuelSeconds + 30f);
-                if (_speedGear == 0)
-                {
-                    _speedGear = 1;
-                }
-                ApplyAnimatorState();
-                UpdateIndicatorVisual(_animTime);
-                PowerGridManager.RecalculatePowerGrid();
-                resultMessage = string.Format("已添加木板 (+30s)，当前燃料 {0}s/{1}s", Mathf.CeilToInt(_fuelSeconds), Mathf.RoundToInt(maxFuelSeconds));
-                return true;
+                addedSec = 30f;
+                fuelName = "木板";
+            }
+            else
+            {
+                resultMessage = "背包缺少可用燃料（需要木板或生物燃料）";
+                return false;
             }
 
-            resultMessage = "背包缺少可用燃料（需要木板或生物燃料）";
-            return false;
+            Dictionary<string, string> args = new Dictionary<string, string>();
+            args["sec"] = StateCodec.FormatFloat(addedSec);
+            args["name"] = fuelName;
+            string fb;
+            IndustrialNetworkSync.RequestMachineCommand(this, "add_fuel", args, out fb);
+            resultMessage = !string.IsNullOrEmpty(fb)
+                ? fb
+                : string.Format("已向房主添加{0} (+{1:0}s)", fuelName, addedSec);
+            return true;
+        }
+
+        public void AddFuelAuthoritative(float seconds)
+        {
+            _fuelSeconds = Mathf.Min(maxFuelSeconds, _fuelSeconds + Mathf.Max(0f, seconds));
+            if (_speedGear == 0)
+            {
+                _speedGear = 1;
+            }
+            ApplyAnimatorState();
+            UpdateIndicatorVisual(_animTime);
+            PowerGridManager.RecalculatePowerGrid();
         }
 
         public int CycleSpeedGear()
@@ -245,8 +262,60 @@ namespace IndustrialRaft.Machines
             return _speedGear;
         }
 
+        public void RestoreState(float fuelSeconds, int speedGear)
+        {
+            _fuelSeconds = Mathf.Clamp(fuelSeconds, 0f, maxFuelSeconds);
+            _speedGear = Mathf.Clamp(speedGear, 0, GearMultipliers.Length - 1);
+            ApplyAnimatorState();
+            UpdateIndicatorVisual(_animTime);
+        }
+
+        public string MachineTypeId { get { return TypeId; } }
+
+        public Transform MachineTransform { get { return transform; } }
+
+        public void WriteState(Dictionary<string, string> data)
+        {
+            data["fuel"] = StateCodec.FormatFloat(_fuelSeconds);
+            data["gear"] = StateCodec.FormatInt(_speedGear);
+        }
+
+        public void ApplyState(Dictionary<string, string> data)
+        {
+            float fuel = StateCodec.GetFloat(data, "fuel", _fuelSeconds);
+            int gear = StateCodec.GetInt(data, "gear", _speedGear);
+            RestoreState(fuel, gear);
+        }
+
+        public bool ExecuteHostCommand(string command, Dictionary<string, string> args, out string feedback)
+        {
+            feedback = string.Empty;
+            if (command == "add_fuel")
+            {
+                float sec = StateCodec.GetFloat(args, "sec", 30f);
+                string fuelName = (args != null && args.ContainsKey("name")) ? args["name"] : "燃料";
+                AddFuelAuthoritative(sec);
+                feedback = string.Format("已添加{0} (+{1:0}s)，当前燃料 {2}s/{3}s",
+                    fuelName, sec, Mathf.CeilToInt(_fuelSeconds), Mathf.RoundToInt(maxFuelSeconds));
+                return true;
+            }
+            if (command == "cycle_gear")
+            {
+                if (!HasFuel)
+                {
+                    feedback = "工业原型电机无燃料，请先对准按 E 添加木板或生物燃料";
+                    return false;
+                }
+                CycleSpeedGear();
+                feedback = GetStatusLabel();
+                return true;
+            }
+            return false;
+        }
+
         private void OnDestroy()
         {
+            MachineStateRegistry.Unregister(this);
             PowerGridManager.UnregisterGenerator(this);
         }
 
@@ -421,7 +490,7 @@ namespace IndustrialRaft.Machines
                 string msg;
                 if (_gridTripped && HasFuel)
                 {
-                    PowerGridManager.TryResetBreaker(PowerEndpoint.FromGenerator(this), out msg);
+                    IndustrialNetworkSync.RequestBreakerReset(PowerEndpoint.FromGenerator(this), out msg);
                 }
                 else
                 {

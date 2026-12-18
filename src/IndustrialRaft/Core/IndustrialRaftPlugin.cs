@@ -39,6 +39,9 @@ namespace IndustrialRaft.Core
             _harmony = new Harmony(PluginInfo.Guid);
             _harmony.PatchAll(typeof(ItemRegistrationPatches));
             _harmony.PatchAll(typeof(BatteryPowerPatches));
+            _harmony.PatchAll(typeof(SaveLoadPatches));
+            _harmony.PatchAll(typeof(NetworkSyncPatches));
+            _harmony.PatchAll(typeof(PropulsionPatches));
 
             // 若 ItemManager 已经提前初始化，立即补注册
             CustomItemRegistry.EnsureRegistered();
@@ -49,6 +52,8 @@ namespace IndustrialRaft.Core
 
         private void Update()
         {
+            PowerGridPersistence.TickPendingRestore();
+            IndustrialNetworkSync.Tick();
             PowerGridManager.Tick();
 
             if (_enableDebugHotkey == null || !_enableDebugHotkey.Value)
@@ -82,10 +87,11 @@ namespace IndustrialRaft.Core
             localPlayer.Inventory.AddItem(PluginInfo.ItemNameCableConnector, 6);
             localPlayer.Inventory.AddItem(PluginInfo.ItemNameBatteryBank, 2);
             localPlayer.Inventory.AddItem(PluginInfo.ItemNameIndustrialLamp, 2);
+            localPlayer.Inventory.AddItem(PluginInfo.ItemNameElectricEngine, 1);
 
             if (localPlayer.canvas != null && localPlayer.canvas.displayTextManager != null)
             {
-                localPlayer.canvas.displayTextManager.ShowText("已发放测试物品：工业扳手 x1、原型电机 x2、甲板电缆 x10、连接头 x6、储电模块 x2、航海工业电灯 x2", 2, false, 0);
+                localPlayer.canvas.displayTextManager.ShowText("已发放测试物品：工业扳手 x1、原型电机 x2、甲板电缆 x10、连接头 x6、储电模块 x2、航海工业电灯 x2、重型电动引擎 x1", 2, false, 0);
             }
 
             Log.LogInfo("[IndustrialRaft] Debug items granted to local player inventory.");
@@ -93,6 +99,8 @@ namespace IndustrialRaft.Core
 
         private void OnDestroy()
         {
+            IndustrialNetworkSync.ResetSession();
+            MachineStateRegistry.Clear();
             PowerGridManager.ClearAll();
             if (_harmony != null)
             {

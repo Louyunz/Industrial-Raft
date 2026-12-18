@@ -1,0 +1,761 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using IndustrialRaft.Core;
+using IndustrialRaft.Machines;
+using UnityEngine;
+
+namespace IndustrialRaft.Systems
+{
+    /// <summary>
+    /// 通用工业状态持久化与快照编解码器：
+    /// 1. 自动序列化所有已注册的 IStatefulMachine（未来新增任何机器无需修改此类）；
+    /// 2. 自动序列化所有末端电缆连接头（PowerWireLink，支持原版多槽 Battery 端点）；
+    /// 3. 同一份快照格式同时用于本地世界存档（IndustrialRaftState.txt）与房主→客机联机全量同步。
+    /// </summary>
+    public static class PowerGridPersistence
+    {
+        private const string StateFileName = "IndustrialRaftState.txt";
+
+        private class SavedMachineState
+        {
+            public string MachineTypeId;
+            public uint BlockObjectIndex;
+            public Vector3 LocalPos;
+            public Dictionary<string, string> Data;
+        }
+
+        internal struct SavedEndpointRef
+        {
+            public PowerEndpointKind Kind;
+            public uint BlockObjectIndex;
+            public int SubIndex;
+            public Vector3 LocalPos;
+        }
+
+        private class SavedLinkState
+        {
+            public SavedEndpointRef EndpointA;
+            public SavedEndpointRef EndpointB;
+        }
+
+        private class WorldStateSnapshot
+        {
+            public List<SavedMachineState> Machines = new List<SavedMachineState>();
+            public List<SavedLinkState> Links = new List<SavedLinkState>();
+
+            public bool IsEmpty
+            {
+                get { return Machines.Count == 0 && Links.Count == 0; }
+            }
+        }
+
+        private static WorldStateSnapshot _pendingSnapshot;
+        private static bool _pendingSyncLinksExact;
+        private static float _pendingRetryTimer;
+
+        public static void ClearPendingRestore()
+        {
+            _pendingSnapshot = null;
+            _pendingSyncLinksExact = false;
+            _pendingRetryTimer = 0f;
+        }
+
+        public static void SaveCurrentWorldState()
+        {
+            try
+            {
+                string worldDir = GetCurrentWorldDirectory();
+                if (string.IsNullOrEmpty(worldDir))
+                {
+                    return;
+                }
+
+                string content = ExportWorldSnapshotText();
+                List<string> targetPaths = new List<string>();
+
+                string latestDir = FindLatestBackupDirectory(worldDir);
+                if (!string.IsNullOrEmpty(latestDir) && Directory.Exists(latestDir))
+                {
+                    targetPaths.Add(Path.Combine(latestDir, StateFileName));
+                }
+
+                if (Directory.Exists(worldDir))
+                {
+                    targetPaths.Add(Path.Combine(worldDir, StateFileName));
+                }
+
+                int written = 0;
+                for (int i = 0; i < targetPaths.Count; i++)
+                {
+                    File.WriteAllText(targetPaths[i], content, Encoding.UTF8);
+                    written++;
+                }
+
+                if (IndustrialRaftPlugin.Log != null && written > 0)
+                {
+                    IndustrialRaftPlugin.Log.LogInfo(string.Format(
+                        "[IndustrialRaft] Saved world state to {0}", targetPaths[0]));
+                }
+            }
+            catch (Exception ex)
+            {
+                if (IndustrialRaftPlugin.Log != null)
+                {
+                    IndustrialRaftPlugin.Log.LogWarning("[IndustrialRaft] Failed to save world state: " + ex);
+                }
+            }
+        }
+
+        public static void RestoreCurrentWorldState()
+        {
+            ClearPendingRestore();
+            try
+            {
+                string statePath = ResolveStateFileForLoad();
+                if (string.IsNullOrEmpty(statePath) || !File.Exists(statePath))
+                {
+                    return;
+                }
+
+                string content = File.ReadAllText(statePath, Encoding.UTF8);
+                int appliedMachines, appliedLinks;
+                bool hasPending;
+                ApplyWorldSnapshotText(content, false, out appliedMachines, out appliedLinks, out hasPending);
+
+                if (IndustrialRaftPlugin.Log != null)
+                {
+                    IndustrialRaftPlugin.Log.LogInfo(string.Format(
+                        "[IndustrialRaft] Restored world state from {0}: machines={1}, links={2} (pending retry: {3})",
+                        Path.GetFileName(statePath),
+                        appliedMachines,
+                        appliedLinks,
+                        hasPending ? "yes" : "no"));
+                }
+            }
+            catch (Exception ex)
+            {
+                if (IndustrialRaftPlugin.Log != null)
+                {
+                    IndustrialRaftPlugin.Log.LogWarning("[IndustrialRaft] Failed to restore world state: " + ex);
+                }
+            }
+        }
+
+        /// <summary>
+        /// 导出当前世界全部有状态机器与电缆连接头的完整快照文本（供存档与联机全量同步共用）。
+        /// </summary>
+        public static string ExportWorldSnapshotText()
+        {
+            StringBuilder sb = new StringBuilder();
+            sb.AppendLine("VERSION=2");
+
+            List<IStatefulMachine> machines = MachineStateRegistry.GetSnapshot();
+            Dictionary<string, string> scratch = new Dictionary<string, string>(StringComparer.Ordinal);
+            for (int i = 0; i < machines.Count; i++)
+            {
+                IStatefulMachine m = machines[i];
+                if (m == null || !m.IsPlaced || m.MachineTransform == null)
+                {
+                    continue;
+                }
+                scratch.Clear();
+                m.WriteState(scratch);
+                uint objIdx = MachineStateRegistry.GetBlockObjectIndex(m.MachineTransform);
+                Vector3 pos = PowerGridManager.GetRaftLocalPosition(m.MachineTransform.position);
+                sb.AppendFormat(CultureInfo.InvariantCulture,
+                    "MACHINE|{0}|{1}|{2}|{3}|{4}|{5}\n",
+                    StateCodec.EscapeToken(m.MachineTypeId),
+                    objIdx,
+                    StateCodec.FormatFloat(pos.x),
+                    StateCodec.FormatFloat(pos.y),
+                    StateCodec.FormatFloat(pos.z),
+                    StateCodec.EncodeKV(scratch));
+            }
+
+            List<PowerWireLink> links = PowerGridManager.GetLinksSnapshot();
+            for (int i = 0; i < links.Count; i++)
+            {
+                PowerWireLink link = links[i];
+                if (link == null)
+                {
+                    continue;
+                }
+                SavedEndpointRef refA, refB;
+                if (!TryBuildEndpointRef(link.EndpointA, out refA) || !TryBuildEndpointRef(link.EndpointB, out refB))
+                {
+                    continue;
+                }
+                sb.AppendFormat(CultureInfo.InvariantCulture,
+                    "LINK|{0}|{1}|{2}|{3}|{4}|{5}|{6}|{7}|{8}|{9}|{10}|{11}\n",
+                    (int)refA.Kind, refA.BlockObjectIndex, refA.SubIndex,
+                    StateCodec.FormatFloat(refA.LocalPos.x), StateCodec.FormatFloat(refA.LocalPos.y), StateCodec.FormatFloat(refA.LocalPos.z),
+                    (int)refB.Kind, refB.BlockObjectIndex, refB.SubIndex,
+                    StateCodec.FormatFloat(refB.LocalPos.x), StateCodec.FormatFloat(refB.LocalPos.y), StateCodec.FormatFloat(refB.LocalPos.z));
+            }
+
+            return sb.ToString();
+        }
+
+        /// <summary>
+        /// 应用一份世界快照文本（本地读档或房主下发的权威快照）。
+        /// 当 syncLinksExact 为 true 时，会精确对齐连接头集合（移除不在快照中的陈旧连接）。
+        /// </summary>
+        public static void ApplyWorldSnapshotText(
+            string content,
+            bool syncLinksExact,
+            out int appliedMachines,
+            out int appliedLinks,
+            out bool hasPending)
+        {
+            appliedMachines = 0;
+            appliedLinks = 0;
+            hasPending = false;
+
+            WorldStateSnapshot snapshot = DeserializeState(content);
+            if (snapshot == null)
+            {
+                return;
+            }
+
+            int prunedLinks;
+            ApplySnapshot(snapshot, syncLinksExact, out appliedMachines, out appliedLinks, out prunedLinks);
+
+            PowerGridManager.RefreshAllCableVisuals();
+            PowerGridManager.RecalculatePowerGrid(0f);
+
+            if (!snapshot.IsEmpty)
+            {
+                _pendingSnapshot = snapshot;
+                _pendingSyncLinksExact = false;
+                _pendingRetryTimer = 0.35f;
+                hasPending = true;
+            }
+            else
+            {
+                ClearPendingRestore();
+            }
+        }
+
+        public static void TickPendingRestore()
+        {
+            if (_pendingSnapshot == null || SaveAndLoad.IsGameLoading)
+            {
+                return;
+            }
+
+            _pendingRetryTimer -= Time.deltaTime;
+            if (_pendingRetryTimer > 0f)
+            {
+                return;
+            }
+
+            WorldStateSnapshot snapshot = _pendingSnapshot;
+            bool syncExact = _pendingSyncLinksExact;
+            _pendingSnapshot = null;
+
+            int appliedMachines, appliedLinks, prunedLinks;
+            ApplySnapshot(snapshot, syncExact, out appliedMachines, out appliedLinks, out prunedLinks);
+
+            if (appliedMachines > 0 || appliedLinks > 0 || prunedLinks > 0)
+            {
+                PowerGridManager.RefreshAllCableVisuals();
+                PowerGridManager.RecalculatePowerGrid(0f);
+                if (IndustrialRaftPlugin.Log != null)
+                {
+                    IndustrialRaftPlugin.Log.LogInfo(string.Format(
+                        "[IndustrialRaft] Deferred restore pass applied: machines={0}, links={1}",
+                        appliedMachines, appliedLinks));
+                }
+            }
+        }
+
+        internal static string EncodeEndpointToken(PowerEndpoint ep)
+        {
+            SavedEndpointRef r;
+            if (!TryBuildEndpointRef(ep, out r))
+            {
+                return string.Empty;
+            }
+            return string.Format(CultureInfo.InvariantCulture,
+                "{0},{1},{2},{3},{4},{5}",
+                (int)r.Kind,
+                r.BlockObjectIndex,
+                r.SubIndex,
+                StateCodec.FormatFloat(r.LocalPos.x),
+                StateCodec.FormatFloat(r.LocalPos.y),
+                StateCodec.FormatFloat(r.LocalPos.z));
+        }
+
+        internal static bool TryDecodeAndResolveEndpoint(string token, out PowerEndpoint endpoint)
+        {
+            endpoint = default(PowerEndpoint);
+            if (string.IsNullOrEmpty(token))
+            {
+                return false;
+            }
+
+            string[] p = token.Split(',');
+            if (p.Length < 6)
+            {
+                return false;
+            }
+
+            SavedEndpointRef r = new SavedEndpointRef
+            {
+                Kind = (PowerEndpointKind)ParseInt(p[0], 0),
+                BlockObjectIndex = ParseUInt(p[1], 0u),
+                SubIndex = ParseInt(p[2], 0),
+                LocalPos = new Vector3(ParseFloat(p[3], 0f), ParseFloat(p[4], 0f), ParseFloat(p[5], 0f))
+            };
+
+            List<DeckCableNode> cables = PowerGridManager.GetCableNodesSnapshot();
+            List<PrototypeGeneratorAnimator> gens = PowerGridManager.GetGeneratorsSnapshot();
+            List<BatteryBankNode> banks = PowerGridManager.GetBatteryBanksSnapshot();
+            List<IndustrialLampNode> lamps = PowerGridManager.GetIndustrialLampsSnapshot();
+            List<ElectricEngineNode> engines = PowerGridManager.GetElectricEnginesSnapshot();
+            Battery[] allBatteries = r.Kind == PowerEndpointKind.Battery ? UnityEngine.Object.FindObjectsOfType<Battery>() : null;
+
+            return TryResolveEndpoint(r, cables, gens, banks, lamps, engines, allBatteries, out endpoint);
+        }
+
+        private static string GetCurrentWorldDirectory()
+        {
+            if (string.IsNullOrEmpty(SaveAndLoad.WorldPath) || string.IsNullOrEmpty(SaveAndLoad.CurrentGameFileName))
+            {
+                return null;
+            }
+            string safeName = SaveAndLoad.SanitizeFileName(SaveAndLoad.CurrentGameFileName.TrimEnd());
+            if (string.IsNullOrEmpty(safeName))
+            {
+                return null;
+            }
+            return Path.Combine(SaveAndLoad.WorldPath, safeName);
+        }
+
+        private static string FindLatestBackupDirectory(string worldDir)
+        {
+            if (string.IsNullOrEmpty(worldDir) || !Directory.Exists(worldDir))
+            {
+                return null;
+            }
+            string[] dirs = Directory.GetDirectories(worldDir);
+            string latest = null;
+            DateTime latestWrite = DateTime.MinValue;
+            for (int i = 0; i < dirs.Length; i++)
+            {
+                if (dirs[i].EndsWith("-Latest", StringComparison.OrdinalIgnoreCase))
+                {
+                    DateTime wt = Directory.GetLastWriteTimeUtc(dirs[i]);
+                    if (latest == null || wt > latestWrite)
+                    {
+                        latest = dirs[i];
+                        latestWrite = wt;
+                    }
+                }
+            }
+            return latest;
+        }
+
+        private static string ResolveStateFileForLoad()
+        {
+            string worldDir = GetCurrentWorldDirectory();
+            if (string.IsNullOrEmpty(worldDir))
+            {
+                return null;
+            }
+
+            string latestDir = FindLatestBackupDirectory(worldDir);
+            if (!string.IsNullOrEmpty(latestDir))
+            {
+                string inLatest = Path.Combine(latestDir, StateFileName);
+                if (File.Exists(inLatest))
+                {
+                    return inLatest;
+                }
+            }
+
+            string inRoot = Path.Combine(worldDir, StateFileName);
+            if (File.Exists(inRoot))
+            {
+                return inRoot;
+            }
+
+            return null;
+        }
+
+        private static float ParseFloat(string s, float fallback)
+        {
+            float v;
+            return float.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out v) ? v : fallback;
+        }
+
+        private static int ParseInt(string s, int fallback)
+        {
+            int v;
+            return int.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out v) ? v : fallback;
+        }
+
+        private static uint ParseUInt(string s, uint fallback)
+        {
+            uint v;
+            return uint.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out v) ? v : fallback;
+        }
+
+        internal static bool TryBuildEndpointRef(PowerEndpoint ep, out SavedEndpointRef epRef)
+        {
+            epRef = default(SavedEndpointRef);
+            if (!ep.IsValid)
+            {
+                return false;
+            }
+
+            epRef.Kind = ep.Kind;
+            switch (ep.Kind)
+            {
+                case PowerEndpointKind.Battery:
+                    epRef.BlockObjectIndex = MachineStateRegistry.GetBlockObjectIndex(ep.Battery.transform);
+                    epRef.SubIndex = ep.Battery.BatteryIndex;
+                    epRef.LocalPos = PowerGridManager.GetRaftLocalPosition(ep.Battery.transform.position);
+                    return true;
+                case PowerEndpointKind.PrototypeGenerator:
+                    epRef.BlockObjectIndex = MachineStateRegistry.GetBlockObjectIndex(ep.Generator.transform);
+                    epRef.SubIndex = 0;
+                    epRef.LocalPos = PowerGridManager.GetRaftLocalPosition(ep.Generator.transform.position);
+                    return true;
+                case PowerEndpointKind.DeckCable:
+                    epRef.BlockObjectIndex = MachineStateRegistry.GetBlockObjectIndex(ep.CableNode.transform);
+                    epRef.SubIndex = 0;
+                    epRef.LocalPos = PowerGridManager.GetRaftLocalPosition(ep.CableNode.transform.position);
+                    return true;
+                case PowerEndpointKind.BatteryBank:
+                    epRef.BlockObjectIndex = MachineStateRegistry.GetBlockObjectIndex(ep.BatteryBank.transform);
+                    epRef.SubIndex = 0;
+                    epRef.LocalPos = PowerGridManager.GetRaftLocalPosition(ep.BatteryBank.transform.position);
+                    return true;
+                case PowerEndpointKind.IndustrialLamp:
+                    epRef.BlockObjectIndex = MachineStateRegistry.GetBlockObjectIndex(ep.IndustrialLamp.transform);
+                    epRef.SubIndex = 0;
+                    epRef.LocalPos = PowerGridManager.GetRaftLocalPosition(ep.IndustrialLamp.transform.position);
+                    return true;
+                case PowerEndpointKind.ElectricEngine:
+                    epRef.BlockObjectIndex = MachineStateRegistry.GetBlockObjectIndex(ep.ElectricEngine.transform);
+                    epRef.SubIndex = 0;
+                    epRef.LocalPos = PowerGridManager.GetRaftLocalPosition(ep.ElectricEngine.transform.position);
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        private static WorldStateSnapshot DeserializeState(string content)
+        {
+            WorldStateSnapshot snapshot = new WorldStateSnapshot();
+            if (string.IsNullOrEmpty(content))
+            {
+                return snapshot;
+            }
+
+            string[] lines = content.Split(new char[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+            for (int i = 0; i < lines.Length; i++)
+            {
+                string line = lines[i].Trim();
+                if (string.IsNullOrEmpty(line) || line.StartsWith("VERSION="))
+                {
+                    continue;
+                }
+
+                string[] parts = line.Split('|');
+                if (parts.Length < 2)
+                {
+                    continue;
+                }
+
+                string tag = parts[0];
+                if (tag == "MACHINE" && parts.Length >= 7)
+                {
+                    SavedMachineState s = new SavedMachineState();
+                    s.MachineTypeId = StateCodec.UnescapeToken(parts[1]);
+                    s.BlockObjectIndex = ParseUInt(parts[2], 0u);
+                    s.LocalPos = new Vector3(ParseFloat(parts[3], 0f), ParseFloat(parts[4], 0f), ParseFloat(parts[5], 0f));
+                    s.Data = StateCodec.DecodeKV(parts[6]);
+                    snapshot.Machines.Add(s);
+                }
+                // 向下兼容 VERSION=1 存档格式
+                else if (tag == "BANK" && parts.Length >= 7)
+                {
+                    Dictionary<string, string> d = new Dictionary<string, string>(StringComparer.Ordinal);
+                    d["wh"] = parts[5];
+                    d["mode"] = parts[6];
+                    snapshot.Machines.Add(new SavedMachineState
+                    {
+                        MachineTypeId = BatteryBankNode.TypeId,
+                        BlockObjectIndex = ParseUInt(parts[1], 0u),
+                        LocalPos = new Vector3(ParseFloat(parts[2], 0f), ParseFloat(parts[3], 0f), ParseFloat(parts[4], 0f)),
+                        Data = d
+                    });
+                }
+                else if (tag == "LAMP" && parts.Length >= 6)
+                {
+                    Dictionary<string, string> d = new Dictionary<string, string>(StringComparer.Ordinal);
+                    d["on"] = parts[5];
+                    snapshot.Machines.Add(new SavedMachineState
+                    {
+                        MachineTypeId = IndustrialLampNode.TypeId,
+                        BlockObjectIndex = ParseUInt(parts[1], 0u),
+                        LocalPos = new Vector3(ParseFloat(parts[2], 0f), ParseFloat(parts[3], 0f), ParseFloat(parts[4], 0f)),
+                        Data = d
+                    });
+                }
+                else if (tag == "GEN" && parts.Length >= 7)
+                {
+                    Dictionary<string, string> d = new Dictionary<string, string>(StringComparer.Ordinal);
+                    d["fuel"] = parts[5];
+                    d["gear"] = parts[6];
+                    snapshot.Machines.Add(new SavedMachineState
+                    {
+                        MachineTypeId = PrototypeGeneratorAnimator.TypeId,
+                        BlockObjectIndex = ParseUInt(parts[1], 0u),
+                        LocalPos = new Vector3(ParseFloat(parts[2], 0f), ParseFloat(parts[3], 0f), ParseFloat(parts[4], 0f)),
+                        Data = d
+                    });
+                }
+                else if (tag == "LINK" && parts.Length >= 13)
+                {
+                    SavedLinkState s = new SavedLinkState();
+                    s.EndpointA = new SavedEndpointRef
+                    {
+                        Kind = (PowerEndpointKind)ParseInt(parts[1], 0),
+                        BlockObjectIndex = ParseUInt(parts[2], 0u),
+                        SubIndex = ParseInt(parts[3], 0),
+                        LocalPos = new Vector3(ParseFloat(parts[4], 0f), ParseFloat(parts[5], 0f), ParseFloat(parts[6], 0f))
+                    };
+                    s.EndpointB = new SavedEndpointRef
+                    {
+                        Kind = (PowerEndpointKind)ParseInt(parts[7], 0),
+                        BlockObjectIndex = ParseUInt(parts[8], 0u),
+                        SubIndex = ParseInt(parts[9], 0),
+                        LocalPos = new Vector3(ParseFloat(parts[10], 0f), ParseFloat(parts[11], 0f), ParseFloat(parts[12], 0f))
+                    };
+                    snapshot.Links.Add(s);
+                }
+            }
+
+            return snapshot;
+        }
+
+        private static void ApplySnapshot(
+            WorldStateSnapshot snapshot,
+            bool syncLinksExact,
+            out int appliedMachines,
+            out int appliedLinks,
+            out int prunedLinks)
+        {
+            appliedMachines = 0;
+            appliedLinks = 0;
+            prunedLinks = 0;
+
+            for (int i = snapshot.Machines.Count - 1; i >= 0; i--)
+            {
+                SavedMachineState s = snapshot.Machines[i];
+                IStatefulMachine matched = MachineStateRegistry.FindMachine(s.MachineTypeId, s.BlockObjectIndex, s.LocalPos);
+                if (matched != null)
+                {
+                    matched.ApplyState(s.Data);
+                    snapshot.Machines.RemoveAt(i);
+                    appliedMachines++;
+                }
+            }
+
+            List<DeckCableNode> cables = PowerGridManager.GetCableNodesSnapshot();
+            List<PrototypeGeneratorAnimator> gens = PowerGridManager.GetGeneratorsSnapshot();
+            List<BatteryBankNode> banks = PowerGridManager.GetBatteryBanksSnapshot();
+            List<IndustrialLampNode> lamps = PowerGridManager.GetIndustrialLampsSnapshot();
+            List<ElectricEngineNode> engines = PowerGridManager.GetElectricEnginesSnapshot();
+            Battery[] allBatteries = snapshot.Links.Count > 0 ? UnityEngine.Object.FindObjectsOfType<Battery>() : null;
+
+            List<KeyValuePair<PowerEndpoint, PowerEndpoint>> resolvedPairs = syncLinksExact
+                ? new List<KeyValuePair<PowerEndpoint, PowerEndpoint>>(snapshot.Links.Count)
+                : null;
+
+            for (int i = snapshot.Links.Count - 1; i >= 0; i--)
+            {
+                SavedLinkState s = snapshot.Links[i];
+                PowerEndpoint epA, epB;
+                if (TryResolveEndpoint(s.EndpointA, cables, gens, banks, lamps, engines, allBatteries, out epA)
+                    && TryResolveEndpoint(s.EndpointB, cables, gens, banks, lamps, engines, allBatteries, out epB))
+                {
+                    if (resolvedPairs != null)
+                    {
+                        resolvedPairs.Add(new KeyValuePair<PowerEndpoint, PowerEndpoint>(epA, epB));
+                    }
+                    if (PowerGridManager.RestoreLink(epA, epB))
+                    {
+                        appliedLinks++;
+                    }
+                    snapshot.Links.RemoveAt(i);
+                }
+            }
+
+            if (syncLinksExact && snapshot.Links.Count == 0)
+            {
+                prunedLinks = PowerGridManager.PruneLinksNotIn(resolvedPairs);
+            }
+        }
+
+        private static T MatchComponent<T>(List<T> candidates, uint targetObjIdx, Vector3 targetLocalPos) where T : Component
+        {
+            if (candidates == null || candidates.Count == 0)
+            {
+                return null;
+            }
+
+            if (targetObjIdx > 0u)
+            {
+                for (int i = 0; i < candidates.Count; i++)
+                {
+                    T c = candidates[i];
+                    if (c != null && MachineStateRegistry.GetBlockObjectIndex(c.transform) == targetObjIdx)
+                    {
+                        return c;
+                    }
+                }
+            }
+
+            T best = null;
+            float bestDistSq = MachineStateRegistry.FallbackPositionTolerance * MachineStateRegistry.FallbackPositionTolerance;
+            for (int i = 0; i < candidates.Count; i++)
+            {
+                T c = candidates[i];
+                if (c == null) continue;
+                Vector3 localPos = PowerGridManager.GetRaftLocalPosition(c.transform.position);
+                float dSq = (localPos - targetLocalPos).sqrMagnitude;
+                if (dSq < bestDistSq)
+                {
+                    bestDistSq = dSq;
+                    best = c;
+                }
+            }
+            return best;
+        }
+
+        private static Battery MatchBattery(Battery[] allBatteries, uint targetObjIdx, int targetBatteryIndex, Vector3 targetLocalPos)
+        {
+            if (allBatteries == null || allBatteries.Length == 0)
+            {
+                return null;
+            }
+
+            if (targetObjIdx > 0u)
+            {
+                for (int i = 0; i < allBatteries.Length; i++)
+                {
+                    Battery bat = allBatteries[i];
+                    if (bat != null && bat.BatteryIndex == targetBatteryIndex && MachineStateRegistry.GetBlockObjectIndex(bat.transform) == targetObjIdx)
+                    {
+                        return bat;
+                    }
+                }
+            }
+
+            Battery bestSameIdx = null;
+            float bestSameIdxSq = MachineStateRegistry.FallbackPositionTolerance * MachineStateRegistry.FallbackPositionTolerance;
+            Battery bestAny = null;
+            float bestAnySq = MachineStateRegistry.FallbackPositionTolerance * MachineStateRegistry.FallbackPositionTolerance;
+
+            for (int i = 0; i < allBatteries.Length; i++)
+            {
+                Battery bat = allBatteries[i];
+                if (bat == null) continue;
+                Vector3 localPos = PowerGridManager.GetRaftLocalPosition(bat.transform.position);
+                float dSq = (localPos - targetLocalPos).sqrMagnitude;
+                if (bat.BatteryIndex == targetBatteryIndex && dSq < bestSameIdxSq)
+                {
+                    bestSameIdxSq = dSq;
+                    bestSameIdx = bat;
+                }
+                if (dSq < bestAnySq)
+                {
+                    bestAnySq = dSq;
+                    bestAny = bat;
+                }
+            }
+
+            return bestSameIdx != null ? bestSameIdx : bestAny;
+        }
+
+        private static bool TryResolveEndpoint(
+            SavedEndpointRef epRef,
+            List<DeckCableNode> cables,
+            List<PrototypeGeneratorAnimator> gens,
+            List<BatteryBankNode> banks,
+            List<IndustrialLampNode> lamps,
+            List<ElectricEngineNode> engines,
+            Battery[] allBatteries,
+            out PowerEndpoint endpoint)
+        {
+            endpoint = default(PowerEndpoint);
+            switch (epRef.Kind)
+            {
+                case PowerEndpointKind.DeckCable:
+                    DeckCableNode cable = MatchComponent(cables, epRef.BlockObjectIndex, epRef.LocalPos);
+                    if (cable != null)
+                    {
+                        endpoint = PowerEndpoint.FromCableNode(cable);
+                        return true;
+                    }
+                    return false;
+
+                case PowerEndpointKind.PrototypeGenerator:
+                    PrototypeGeneratorAnimator gen = MatchComponent(gens, epRef.BlockObjectIndex, epRef.LocalPos);
+                    if (gen != null)
+                    {
+                        endpoint = PowerEndpoint.FromGenerator(gen);
+                        return true;
+                    }
+                    return false;
+
+                case PowerEndpointKind.BatteryBank:
+                    BatteryBankNode bank = MatchComponent(banks, epRef.BlockObjectIndex, epRef.LocalPos);
+                    if (bank != null)
+                    {
+                        endpoint = PowerEndpoint.FromBatteryBank(bank);
+                        return true;
+                    }
+                    return false;
+
+                case PowerEndpointKind.IndustrialLamp:
+                    IndustrialLampNode lamp = MatchComponent(lamps, epRef.BlockObjectIndex, epRef.LocalPos);
+                    if (lamp != null)
+                    {
+                        endpoint = PowerEndpoint.FromIndustrialLamp(lamp);
+                        return true;
+                    }
+                    return false;
+
+                case PowerEndpointKind.ElectricEngine:
+                    ElectricEngineNode engine = MatchComponent(engines, epRef.BlockObjectIndex, epRef.LocalPos);
+                    if (engine != null)
+                    {
+                        endpoint = PowerEndpoint.FromElectricEngine(engine);
+                        return true;
+                    }
+                    return false;
+
+                case PowerEndpointKind.Battery:
+                    Battery bat = MatchBattery(allBatteries, epRef.BlockObjectIndex, epRef.SubIndex, epRef.LocalPos);
+                    if (bat != null)
+                    {
+                        endpoint = PowerEndpoint.FromBattery(bat);
+                        return true;
+                    }
+                    return false;
+
+                default:
+                    return false;
+            }
+        }
+    }
+}

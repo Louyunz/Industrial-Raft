@@ -63,3 +63,9 @@ unity/sysinfo.txt
 .DS_Store
 Thumbs.db
 Desktop.ini
+*.png
+*.blend
+*.mp3
+assets/audio/candidates/
+assets/audio/generated/B_*.wav
+assets/audio/generated/audition.html

@@ -13,6 +13,18 @@ namespace IndustrialRaft.Machines
         Tripped = 3
     }
 
+    public struct CableArmTarget
+    {
+        public Vector3 WorldPosition;
+        public bool FullLength;
+
+        public CableArmTarget(Vector3 worldPosition, bool fullLength)
+        {
+            WorldPosition = worldPosition;
+            FullLength = fullLength;
+        }
+    }
+
     /// <summary>
     /// 固定在木筏甲板或墙面上的工业电缆节点：
     /// 1. 整体压低贴紧表面（电缆中心仅离安装面 1.7cm，接线盒总高 3.8cm）；
@@ -136,23 +148,23 @@ namespace IndustrialRaft.Machines
 
         /// <summary>
         /// 根据实际相邻节点的世界坐标，动态拉出平滑拼接的电缆段，并决定是否显示接线盒或弯头。
+        /// 电缆之间双向各拉一半长度在中点拼接；连接到电器/机器时单向拉满全长直入底座，避免出现空隙。
         /// </summary>
-        public void ApplyNeighborTopology(List<Vector3> neighborWorldCenters, bool hasExternalConnector)
+        public void ApplyNeighborTopology(List<CableArmTarget> neighborTargets, bool hasExternalConnector)
         {
             if (!_isPlaced)
             {
                 return;
             }
 
+            int count = neighborTargets != null ? neighborTargets.Count : 0;
             EnsureSharedMaterials();
-            EnsureArmPool();
+            EnsureArmPool(Mathf.Max(MaxDynamicArms, count));
 
             Vector3 myCenter = GetCableCenterWorldPosition();
-            int count = neighborWorldCenters != null ? Mathf.Min(neighborWorldCenters.Count, MaxDynamicArms) : 0;
-
             List<Vector3> unitDirs = new List<Vector3>(count);
 
-            for (int i = 0; i < MaxDynamicArms; i++)
+            for (int i = 0; i < _armRoots.Count; i++)
             {
                 if (i >= count)
                 {
@@ -160,7 +172,8 @@ namespace IndustrialRaft.Machines
                     continue;
                 }
 
-                Vector3 deltaWorld = neighborWorldCenters[i] - myCenter;
+                CableArmTarget target = neighborTargets[i];
+                Vector3 deltaWorld = target.WorldPosition - myCenter;
                 float dist = deltaWorld.magnitude;
                 if (dist < 0.05f)
                 {
@@ -171,7 +184,7 @@ namespace IndustrialRaft.Machines
                 Vector3 dirWorld = deltaWorld / dist;
                 unitDirs.Add(dirWorld);
 
-                float armLen = dist * 0.5f + 0.012f;
+                float armLen = target.FullLength ? dist : (dist * 0.5f + 0.012f);
 
                 Vector3 localStart = transform.InverseTransformPoint(myCenter);
                 Vector3 localDir = transform.InverseTransformDirection(dirWorld).normalized;
@@ -189,8 +202,9 @@ namespace IndustrialRaft.Machines
                 if (clamp != null)
                 {
                     bool isParallelToSurface = Mathf.Abs(Vector3.Dot(dirWorld, GetSurfaceUpWorld())) < 0.35f;
-                    clamp.gameObject.SetActive(armLen > 0.30f);
-                    clamp.localPosition = new Vector3(0f, armLen * 0.52f, 0f);
+                    bool showClamp = target.FullLength ? (armLen > 0.60f) : (armLen > 0.30f);
+                    clamp.gameObject.SetActive(showClamp);
+                    clamp.localPosition = new Vector3(0f, target.FullLength ? (armLen * 0.42f) : (armLen * 0.52f), 0f);
                     if (isParallelToSurface)
                     {
                         clamp.localScale = new Vector3(0.056f, 0.028f, 0.056f);
@@ -242,9 +256,9 @@ namespace IndustrialRaft.Machines
             }
         }
 
-        private void EnsureArmPool()
+        private void EnsureArmPool(int requiredCount = MaxDynamicArms)
         {
-            if (_armRoots.Count >= MaxDynamicArms)
+            if (_armRoots.Count >= requiredCount)
             {
                 return;
             }
@@ -259,7 +273,7 @@ namespace IndustrialRaft.Machines
                 container = c.transform;
             }
 
-            for (int i = _armRoots.Count; i < MaxDynamicArms; i++)
+            for (int i = _armRoots.Count; i < requiredCount; i++)
             {
                 GameObject armRoot = new GameObject("CableArm_" + i);
                 armRoot.transform.SetParent(container, false);
@@ -426,7 +440,7 @@ namespace IndustrialRaft.Machines
             if (state != null && state.IsTripped && MyInput.GetButtonDown("Interact"))
             {
                 string resetMsg;
-                PowerGridManager.TryResetBreaker(ep, out resetMsg);
+                IndustrialNetworkSync.RequestBreakerReset(ep, out resetMsg);
                 _feedbackMessage = resetMsg;
                 _feedbackTimer = 2.5f;
             }

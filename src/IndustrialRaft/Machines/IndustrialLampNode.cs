@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using IndustrialRaft.Core;
 using IndustrialRaft.Systems;
 using UnityEngine;
@@ -11,9 +12,11 @@ namespace IndustrialRaft.Machines
     /// 3. 支持紧邻甲板电缆自动并网，也支持电缆连接头接入底座红/蓝接线柱；
     /// 4. 对准按 E 开关电灯（电网跳闸时按 E 可直接合闸复位）。
     /// </summary>
-    public class IndustrialLampNode : MonoBehaviour, IRaycastable
+    public class IndustrialLampNode : MonoBehaviour, IRaycastable, IStatefulMachine
     {
+        public const string TypeId = "LAMP";
         public const float RatedPowerW = 15f;
+        public const float LitLightIntensity = 2.4f;
 
         public Light pointLight;
         public Renderer bulbRenderer;
@@ -79,6 +82,10 @@ namespace IndustrialRaft.Machines
             }
             _isPlaced = true;
 
+            if (pointLight == null)
+            {
+                pointLight = GetComponentInChildren<Light>(true);
+            }
             if (bulbRenderer != null) _bulbMat = bulbRenderer.material;
             if (filamentRenderer != null) _filamentMat = filamentRenderer.material;
             if (shadeInnerRenderer != null) _shadeInnerMat = shadeInnerRenderer.material;
@@ -86,6 +93,7 @@ namespace IndustrialRaft.Machines
 
             EnsureInteractTriggerLayer();
             PowerGridManager.RegisterIndustrialLamp(this);
+            MachineStateRegistry.Register(this);
             UpdateVisuals(0f);
 
             if (IndustrialRaftPlugin.Log != null)
@@ -98,6 +106,7 @@ namespace IndustrialRaft.Machines
         {
             if (_isPlaced)
             {
+                MachineStateRegistry.Unregister(this);
                 PowerGridManager.UnregisterIndustrialLamp(this);
             }
         }
@@ -122,6 +131,39 @@ namespace IndustrialRaft.Machines
             _switchOn = !_switchOn;
             PowerGridManager.RecalculatePowerGrid(0f);
             UpdateVisuals(Time.time);
+        }
+
+        public void RestoreState(bool switchOn)
+        {
+            _switchOn = switchOn;
+            UpdateVisuals(Time.time);
+        }
+
+        public string MachineTypeId { get { return TypeId; } }
+
+        public Transform MachineTransform { get { return transform; } }
+
+        public void WriteState(Dictionary<string, string> data)
+        {
+            data["on"] = StateCodec.FormatBool(_switchOn);
+        }
+
+        public void ApplyState(Dictionary<string, string> data)
+        {
+            bool on = StateCodec.GetBool(data, "on", _switchOn);
+            RestoreState(on);
+        }
+
+        public bool ExecuteHostCommand(string command, Dictionary<string, string> args, out string feedback)
+        {
+            feedback = string.Empty;
+            if (command == "toggle")
+            {
+                ToggleSwitch();
+                feedback = _switchOn ? "已开启航海工业电灯" : "已关闭航海工业电灯";
+                return true;
+            }
+            return false;
         }
 
         public string GetStatusLabel()
@@ -164,6 +206,12 @@ namespace IndustrialRaft.Machines
 
             if (pointLight != null)
             {
+                // 同时同步 activeSelf、intensity 与 enabled，确保兼容 RaftAAALighting 的 CachedPointShadowManager（接管后会置 light.enabled=false 并仅检查 activeInHierarchy 与 intensity）
+                if (pointLight.gameObject.activeSelf != lit)
+                {
+                    pointLight.gameObject.SetActive(lit);
+                }
+                pointLight.intensity = lit ? LitLightIntensity : 0f;
                 pointLight.enabled = lit;
             }
 
@@ -304,14 +352,15 @@ namespace IndustrialRaft.Machines
                 if (_isGridTripped)
                 {
                     string resetMsg;
-                    PowerGridManager.TryResetBreaker(PowerEndpoint.FromIndustrialLamp(this), out resetMsg);
+                    IndustrialNetworkSync.RequestBreakerReset(PowerEndpoint.FromIndustrialLamp(this), out resetMsg);
                     _feedbackMessage = resetMsg;
                     _feedbackTimer = 2.4f;
                 }
                 else
                 {
-                    ToggleSwitch();
-                    _feedbackMessage = _switchOn ? "已开启航海工业电灯" : "已关闭航海工业电灯";
+                    string fb;
+                    IndustrialNetworkSync.RequestMachineCommand(this, "toggle", null, out fb);
+                    _feedbackMessage = !string.IsNullOrEmpty(fb) ? fb : (_switchOn ? "已请求关闭电灯" : "已请求开启电灯");
                     _feedbackTimer = 1.6f;
                 }
             }
