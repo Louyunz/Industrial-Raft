@@ -431,13 +431,14 @@ namespace IndustrialRaft.Items
                 UnityEngine.Object.DestroyImmediate(rootMf);
             }
 
-            // 保留挂有 AdvancedCollision 或 StableComponent 的子节点，清理其余旧模型子节点
+            // 保留挂有 AdvancedCollision / StableComponent / GizmoBox 的子节点（稳定性检测依赖 GizmoBox），清理其余旧模型子节点
             List<GameObject> toDestroy = new List<GameObject>();
             for (int i = 0; i < rootObj.transform.childCount; i++)
             {
                 Transform child = rootObj.transform.GetChild(i);
                 bool keepChild = child.GetComponentInChildren<AdvancedCollision>(true) != null
-                    || child.GetComponentInChildren<StableComponent>(true) != null;
+                    || child.GetComponentInChildren<StableComponent>(true) != null
+                    || child.GetComponentInChildren<GizmoBox>(true) != null;
 
                 if (!keepChild)
                 {
@@ -450,6 +451,11 @@ namespace IndustrialRaft.Items
                     for (int r = 0; r < childRends.Length; r++)
                     {
                         UnityEngine.Object.DestroyImmediate(childRends[r]);
+                    }
+                    MeshFilter[] childFilters = child.GetComponentsInChildren<MeshFilter>(true);
+                    for (int f = 0; f < childFilters.Length; f++)
+                    {
+                        UnityEngine.Object.DestroyImmediate(childFilters[f]);
                     }
                 }
             }
