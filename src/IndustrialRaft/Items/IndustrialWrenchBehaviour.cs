@@ -144,6 +144,18 @@ namespace IndustrialRaft.Items
                         continue;
                     }
                 }
+                DeckCableNode cable = col.GetComponentInParent<DeckCableNode>();
+                if (cable != null && cable.IsPlaced)
+                {
+                    PowerEndpoint cableEp = PowerEndpoint.FromCableNode(cable);
+                    if (PowerGridManager.HasAnyWire(cableEp) && hits[i].distance < bestDist)
+                    {
+                        bestDist = hits[i].distance;
+                        targetEndpoint = cableEp;
+                        foundTarget = true;
+                        continue;
+                    }
+                }
                 PrototypeGeneratorAnimator gen = col.GetComponentInParent<PrototypeGeneratorAnimator>();
                 if (gen != null)
                 {
@@ -165,9 +177,9 @@ namespace IndustrialRaft.Items
                     _swingTimer = SwingDuration;
                     if (_playerNetwork != null && _playerNetwork.Inventory != null)
                     {
-                        _playerNetwork.Inventory.AddItem(PluginInfo.ItemNameCopperWire, removed);
+                        _playerNetwork.Inventory.AddItem(PluginInfo.ItemNameCableConnector, removed);
                     }
-                    ShowToast(string.Format("已拆除 {0} 根电线并回收到背包", removed));
+                    ShowToast(string.Format("已拆除 {0} 个电缆连接头并回收到背包", removed));
                 }
             }
         }

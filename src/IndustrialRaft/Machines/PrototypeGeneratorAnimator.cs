@@ -105,6 +105,7 @@ namespace IndustrialRaft.Machines
             }
 
             EnsureInteractTriggerLayer();
+            PowerGridManager.RegisterGenerator(this);
             ApplyAnimatorState();
             UpdateIndicatorVisual(0f);
 
@@ -218,7 +219,7 @@ namespace IndustrialRaft.Machines
 
         private void OnDestroy()
         {
-            PowerGridManager.DisconnectAllFrom(PowerEndpoint.FromGenerator(this));
+            PowerGridManager.UnregisterGenerator(this);
         }
 
         public string GetStatusLabel()

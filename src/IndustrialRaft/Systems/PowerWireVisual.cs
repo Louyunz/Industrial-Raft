@@ -5,21 +5,21 @@ using UnityEngine;
 namespace IndustrialRaft.Systems
 {
     /// <summary>
-    /// 单条电线的 3D 实体管状建模组件：
-    /// 1. 使用程序化 3D 圆柱管状 Mesh（受光照与阴影）替代平面 LineRenderer；
-    /// 2. 两端电极处生成铜质接线端子，红（+）/ 蓝（-）双极线平滑并拢并钻入黑色分线套管；
-    /// 3. 黑色分线套管将正负极两线与黑色主电缆在视觉与几何上严丝合缝地合并为一体。
+    /// 末端电缆连接头的 3D 实体管状建模组件：
+    /// 1. 仅在电池座 / 发电机端生成红（+）/ 蓝（-）双极接线夹 + 黑色分线套管；
+    /// 2. 甲板电缆接线盒端以黑色密封套管直连盒顶；
+    /// 3. 主电缆采用防穿板安全弧线，绝不向下穿模到楼下甲板。
     /// </summary>
     public class PowerWireVisual : MonoBehaviour
     {
         private const int TubeRadialSegments = 8;
         private const int LeadCurveSegments = 10;
-        private const int MainCableSegments = 22;
+        private const int MainCableSegments = 20;
 
         private const float LeadRadius = 0.0095f;
-        private const float MainCableRadius = 0.0185f;
-        private const float SleeveRadius = 0.025f;
-        private const float SleeveLength = 0.078f;
+        private const float MainCableRadius = 0.0175f;
+        private const float SleeveRadius = 0.024f;
+        private const float SleeveLength = 0.070f;
 
         private static Material _blackMat;
         private static Material _sleeveMat;
@@ -59,11 +59,7 @@ namespace IndustrialRaft.Systems
         private PowerEndpoint _endpointB;
         private bool _isPreview;
 
-        private Vector3 _lastLocalRedA;
-        private Vector3 _lastLocalBlueA;
         private Vector3 _lastLocalJuncA;
-        private Vector3 _lastLocalRedB;
-        private Vector3 _lastLocalBlueB;
         private Vector3 _lastLocalJuncB;
         private bool _hasBuiltOnce;
 
@@ -102,7 +98,7 @@ namespace IndustrialRaft.Systems
         public static PowerWireVisual CreatePermanent(Transform parent, PowerEndpoint a, PowerEndpoint b)
         {
             EnsureMaterials();
-            GameObject go = new GameObject("IR_PowerWire");
+            GameObject go = new GameObject("IR_PowerConnector");
             if (parent != null)
             {
                 go.transform.SetParent(parent, false);
@@ -123,7 +119,7 @@ namespace IndustrialRaft.Systems
         public static PowerWireVisual CreatePreview(Transform parent)
         {
             EnsureMaterials();
-            GameObject go = new GameObject("IR_PowerWire_Preview");
+            GameObject go = new GameObject("IR_PowerConnector_Preview");
             if (parent != null)
             {
                 go.transform.SetParent(parent, false);
@@ -150,10 +146,10 @@ namespace IndustrialRaft.Systems
             _sleeveA = CreateCylinderPart("JunctionSleeve_A", preview ? _previewAimMat : _sleeveMat, SleeveRadius, SleeveLength, out _sleeveARend);
             _sleeveB = CreateCylinderPart("JunctionSleeve_B", preview ? _previewAimMat : _sleeveMat, SleeveRadius, SleeveLength, out _sleeveBRend);
 
-            _lugRedA = CreateCylinderPart("TerminalLug_RedA", preview ? _previewAimMat : _copperMat, 0.015f, 0.032f, out _lugRedARend);
-            _lugBlueA = CreateCylinderPart("TerminalLug_BlueA", preview ? _previewAimMat : _copperMat, 0.015f, 0.032f, out _lugBlueARend);
-            _lugRedB = CreateCylinderPart("TerminalLug_RedB", preview ? _previewAimMat : _copperMat, 0.015f, 0.032f, out _lugRedBRend);
-            _lugBlueB = CreateCylinderPart("TerminalLug_BlueB", preview ? _previewAimMat : _copperMat, 0.015f, 0.032f, out _lugBlueBRend);
+            _lugRedA = CreateCylinderPart("TerminalLug_RedA", preview ? _previewAimMat : _copperMat, 0.015f, 0.028f, out _lugRedARend);
+            _lugBlueA = CreateCylinderPart("TerminalLug_BlueA", preview ? _previewAimMat : _copperMat, 0.015f, 0.028f, out _lugBlueARend);
+            _lugRedB = CreateCylinderPart("TerminalLug_RedB", preview ? _previewAimMat : _copperMat, 0.015f, 0.028f, out _lugRedBRend);
+            _lugBlueB = CreateCylinderPart("TerminalLug_BlueB", preview ? _previewAimMat : _copperMat, 0.015f, 0.028f, out _lugBlueBRend);
         }
 
         private void CreateTubePart(string childName, Material mat, out MeshFilter mf, out MeshRenderer mr)
@@ -179,7 +175,6 @@ namespace IndustrialRaft.Systems
             GameObject child = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             child.name = childName;
             child.transform.SetParent(transform, false);
-            // Unity 默认 Cylinder 高度为 2、直径为 1，按半径和长度缩放
             child.transform.localScale = new Vector3(radius * 2f, length * 0.5f, radius * 2f);
 
             Collider col = child.GetComponent<Collider>();
@@ -230,40 +225,38 @@ namespace IndustrialRaft.Systems
                 return;
             }
 
-            Vector3 wRedA, wBlueA, wJuncA;
-            Vector3 wRedB, wBlueB, wJuncB;
-            _endpointA.GetTerminalPositions(out wRedA, out wBlueA, out wJuncA);
-            _endpointB.GetTerminalPositions(out wRedB, out wBlueB, out wJuncB);
+            Vector3 centerA = _endpointA.GetWorldCenter();
+            Vector3 centerB = _endpointB.GetWorldCenter();
+
+            Vector3 wRedA, wBlueA, wJuncA, wExitA;
+            Vector3 wRedB, wBlueB, wJuncB, wExitB;
+            _endpointA.GetTerminalPositions(centerB, out wRedA, out wBlueA, out wJuncA, out wExitA);
+            _endpointB.GetTerminalPositions(centerA, out wRedB, out wBlueB, out wJuncB, out wExitB);
 
             Vector3 redA = transform.InverseTransformPoint(wRedA);
             Vector3 blueA = transform.InverseTransformPoint(wBlueA);
             Vector3 juncA = transform.InverseTransformPoint(wJuncA);
+            Vector3 exitA = transform.InverseTransformDirection(wExitA).normalized;
+
             Vector3 redB = transform.InverseTransformPoint(wRedB);
             Vector3 blueB = transform.InverseTransformPoint(wBlueB);
             Vector3 juncB = transform.InverseTransformPoint(wJuncB);
+            Vector3 exitB = transform.InverseTransformDirection(wExitB).normalized;
 
-            // 若端点在本地坐标系（lockedPivot）下未移动，跳过网格重建以节省性能
             if (!forceRebuild && _hasBuiltOnce
-                && (redA - _lastLocalRedA).sqrMagnitude < 0.000004f
-                && (blueA - _lastLocalBlueA).sqrMagnitude < 0.000004f
                 && (juncA - _lastLocalJuncA).sqrMagnitude < 0.000004f
-                && (redB - _lastLocalRedB).sqrMagnitude < 0.000004f
-                && (blueB - _lastLocalBlueB).sqrMagnitude < 0.000004f
                 && (juncB - _lastLocalJuncB).sqrMagnitude < 0.000004f)
             {
                 return;
             }
 
-            _lastLocalRedA = redA;
-            _lastLocalBlueA = blueA;
             _lastLocalJuncA = juncA;
-            _lastLocalRedB = redB;
-            _lastLocalBlueB = blueB;
             _lastLocalJuncB = juncB;
             _hasBuiltOnce = true;
 
-            SetEndBVisible(true);
-            BuildFullCableGeometry(redA, blueA, juncA, redB, blueB, juncB, true);
+            BuildFullCableGeometry(
+                _endpointA.HasDualLeads, redA, blueA, juncA, exitA,
+                true, _endpointB.HasDualLeads, redB, blueB, juncB, exitB);
         }
 
         public void UpdatePreview(PowerEndpoint startEndpoint, PowerEndpoint? hoverEndpoint, Vector3 fallbackWorldPoint, bool validTarget)
@@ -277,29 +270,38 @@ namespace IndustrialRaft.Systems
             gameObject.SetActive(true);
             ApplyPreviewMaterial(validTarget ? _previewValidMat : _previewAimMat);
 
-            Vector3 wRedA, wBlueA, wJuncA;
-            startEndpoint.GetTerminalPositions(out wRedA, out wBlueA, out wJuncA);
+            Vector3 targetRef = (hoverEndpoint.HasValue && hoverEndpoint.Value.IsValid && !hoverEndpoint.Value.Equals(startEndpoint))
+                ? hoverEndpoint.Value.GetWorldCenter()
+                : fallbackWorldPoint;
+
+            Vector3 wRedA, wBlueA, wJuncA, wExitA;
+            startEndpoint.GetTerminalPositions(targetRef, out wRedA, out wBlueA, out wJuncA, out wExitA);
 
             Vector3 redA = transform.InverseTransformPoint(wRedA);
             Vector3 blueA = transform.InverseTransformPoint(wBlueA);
             Vector3 juncA = transform.InverseTransformPoint(wJuncA);
+            Vector3 exitA = transform.InverseTransformDirection(wExitA).normalized;
 
             if (hoverEndpoint.HasValue && hoverEndpoint.Value.IsValid && !hoverEndpoint.Value.Equals(startEndpoint))
             {
-                Vector3 wRedB, wBlueB, wJuncB;
-                hoverEndpoint.Value.GetTerminalPositions(out wRedB, out wBlueB, out wJuncB);
+                Vector3 wRedB, wBlueB, wJuncB, wExitB;
+                hoverEndpoint.Value.GetTerminalPositions(startEndpoint.GetWorldCenter(), out wRedB, out wBlueB, out wJuncB, out wExitB);
                 Vector3 redB = transform.InverseTransformPoint(wRedB);
                 Vector3 blueB = transform.InverseTransformPoint(wBlueB);
                 Vector3 juncB = transform.InverseTransformPoint(wJuncB);
+                Vector3 exitB = transform.InverseTransformDirection(wExitB).normalized;
 
-                SetEndBVisible(true);
-                BuildFullCableGeometry(redA, blueA, juncA, redB, blueB, juncB, true);
+                BuildFullCableGeometry(
+                    startEndpoint.HasDualLeads, redA, blueA, juncA, exitA,
+                    true, hoverEndpoint.Value.HasDualLeads, redB, blueB, juncB, exitB);
             }
             else
             {
                 Vector3 targetLocal = transform.InverseTransformPoint(fallbackWorldPoint);
-                SetEndBVisible(false);
-                BuildFullCableGeometry(redA, blueA, juncA, targetLocal, targetLocal, targetLocal, false);
+                Vector3 fallbackDir = (juncA - targetLocal).sqrMagnitude > 0.0001f ? (juncA - targetLocal).normalized : Vector3.up;
+                BuildFullCableGeometry(
+                    startEndpoint.HasDualLeads, redA, blueA, juncA, exitA,
+                    false, false, targetLocal, targetLocal, targetLocal, fallbackDir);
             }
         }
 
@@ -318,98 +320,80 @@ namespace IndustrialRaft.Systems
             if (_lugBlueBRend != null) _lugBlueBRend.sharedMaterial = mat;
         }
 
-        private void SetEndBVisible(bool visible)
-        {
-            if (_redLeadBRend != null) _redLeadBRend.enabled = visible;
-            if (_blueLeadBRend != null) _blueLeadBRend.enabled = visible;
-            if (_sleeveB != null) _sleeveB.gameObject.SetActive(visible);
-            if (_lugRedB != null) _lugRedB.gameObject.SetActive(visible);
-            if (_lugBlueB != null) _lugBlueB.gameObject.SetActive(visible);
-        }
-
         private void BuildFullCableGeometry(
-            Vector3 redA, Vector3 blueA, Vector3 juncA,
-            Vector3 redB, Vector3 blueB, Vector3 juncB,
-            bool hasEndB)
+            bool dualLeadsA, Vector3 redA, Vector3 blueA, Vector3 juncA, Vector3 exitA,
+            bool hasEndB, bool dualLeadsB, Vector3 redB, Vector3 blueB, Vector3 juncB, Vector3 exitB)
         {
-            Vector3 midA = (redA + blueA) * 0.5f;
-            Vector3 dirA = (juncA - midA);
-            dirA = dirA.sqrMagnitude > 0.0001f ? dirA.normalized : Vector3.down;
-
-            Vector3 dirB = Vector3.down;
-            if (hasEndB)
+            // A 端
+            PlaceCylinder(_sleeveA, juncA, exitA);
+            SetDualEndVisible(true, dualLeadsA);
+            if (dualLeadsA)
             {
-                Vector3 midB = (redB + blueB) * 0.5f;
-                dirB = (juncB - midB);
-                dirB = dirB.sqrMagnitude > 0.0001f ? dirB.normalized : Vector3.down;
+                PlaceCylinder(_lugRedA, redA, Vector3.up);
+                PlaceCylinder(_lugBlueA, blueA, Vector3.up);
+
+                Vector3 mergeA = juncA + exitA * 0.015f;
+                BuildTubeMesh(_redLeadAFilter.sharedMesh, SampleLeadCurve(redA, mergeA, exitA, LeadCurveSegments), LeadRadius, TubeRadialSegments);
+                BuildTubeMesh(_blueLeadAFilter.sharedMesh, SampleLeadCurve(blueA, mergeA, exitA, LeadCurveSegments), LeadRadius, TubeRadialSegments);
             }
 
-            // 1. 放置 A 端分线套管与铜质电极端子
-            PlaceSleeve(_sleeveA, juncA, dirA);
-            PlaceLug(_lugRedA, redA, (juncA - redA).normalized);
-            PlaceLug(_lugBlueA, blueA, (juncA - blueA).normalized);
-
-            // 红/蓝两线从电极出发，沿平滑三次贝塞尔曲线并拢并深入分线套管内部（juncA + dirA * 0.015f），确保与黑线严丝合缝合并
-            Vector3 mergeA = juncA + dirA * 0.015f;
-            List<Vector3> ptsRedA = SampleLeadCurve(redA, mergeA, dirA, LeadCurveSegments);
-            List<Vector3> ptsBlueA = SampleLeadCurve(blueA, mergeA, dirA, LeadCurveSegments);
-            BuildTubeMesh(_redLeadAFilter.sharedMesh, ptsRedA, LeadRadius, TubeRadialSegments);
-            BuildTubeMesh(_blueLeadAFilter.sharedMesh, ptsBlueA, LeadRadius, TubeRadialSegments);
-
-            // 2. B 端分线套管与电极端子
-            Vector3 cableEndB = juncB;
+            // B 端
+            if (_sleeveB != null) _sleeveB.gameObject.SetActive(hasEndB);
+            SetDualEndVisible(false, hasEndB && dualLeadsB);
             if (hasEndB)
             {
-                PlaceSleeve(_sleeveB, juncB, dirB);
-                PlaceLug(_lugRedB, redB, (juncB - redB).normalized);
-                PlaceLug(_lugBlueB, blueB, (juncB - blueB).normalized);
+                PlaceCylinder(_sleeveB, juncB, exitB);
+                if (dualLeadsB)
+                {
+                    PlaceCylinder(_lugRedB, redB, Vector3.up);
+                    PlaceCylinder(_lugBlueB, blueB, Vector3.up);
 
-                Vector3 mergeB = juncB + dirB * 0.015f;
-                List<Vector3> ptsRedB = SampleLeadCurve(redB, mergeB, dirB, LeadCurveSegments);
-                List<Vector3> ptsBlueB = SampleLeadCurve(blueB, mergeB, dirB, LeadCurveSegments);
-                BuildTubeMesh(_redLeadBFilter.sharedMesh, ptsRedB, LeadRadius, TubeRadialSegments);
-                BuildTubeMesh(_blueLeadBFilter.sharedMesh, ptsBlueB, LeadRadius, TubeRadialSegments);
-                cableEndB = juncB;
+                    Vector3 mergeB = juncB + exitB * 0.015f;
+                    BuildTubeMesh(_redLeadBFilter.sharedMesh, SampleLeadCurve(redB, mergeB, exitB, LeadCurveSegments), LeadRadius, TubeRadialSegments);
+                    BuildTubeMesh(_blueLeadBFilter.sharedMesh, SampleLeadCurve(blueB, mergeB, exitB, LeadCurveSegments), LeadRadius, TubeRadialSegments);
+                }
             }
 
-            // 3. 黑色主电缆：直接从 A 端分线套管中心出发，平滑过渡到 B 端分线套管中心
-            List<Vector3> mainPts = SampleMainCableCurve(juncA, dirA, cableEndB, hasEndB ? dirB : (juncA - cableEndB).normalized, MainCableSegments);
+            // 黑色主电缆：防穿板安全弧线（保证不掉到甲板下方）
+            List<Vector3> mainPts = SampleSafeBridgeCurve(juncA, exitA, juncB, exitB, MainCableSegments);
             BuildTubeMesh(_mainCableFilter.sharedMesh, mainPts, MainCableRadius, TubeRadialSegments);
         }
 
-        private static void PlaceSleeve(Transform sleeve, Vector3 position, Vector3 axisDir)
+        private void SetDualEndVisible(bool isEndA, bool visible)
         {
-            if (sleeve == null)
+            if (isEndA)
             {
-                return;
+                if (_redLeadARend != null) _redLeadARend.enabled = visible;
+                if (_blueLeadARend != null) _blueLeadARend.enabled = visible;
+                if (_lugRedA != null) _lugRedA.gameObject.SetActive(visible);
+                if (_lugBlueA != null) _lugBlueA.gameObject.SetActive(visible);
             }
-            sleeve.localPosition = position;
-            sleeve.localRotation = Quaternion.FromToRotation(Vector3.up, axisDir.sqrMagnitude > 0.0001f ? axisDir.normalized : Vector3.down);
+            else
+            {
+                if (_redLeadBRend != null) _redLeadBRend.enabled = visible;
+                if (_blueLeadBRend != null) _blueLeadBRend.enabled = visible;
+                if (_lugRedB != null) _lugRedB.gameObject.SetActive(visible);
+                if (_lugBlueB != null) _lugBlueB.gameObject.SetActive(visible);
+            }
         }
 
-        private static void PlaceLug(Transform lug, Vector3 position, Vector3 axisDir)
+        private static void PlaceCylinder(Transform t, Vector3 position, Vector3 axisDir)
         {
-            if (lug == null)
-            {
-                return;
-            }
-            lug.localPosition = position;
-            lug.localRotation = Quaternion.FromToRotation(Vector3.up, axisDir.sqrMagnitude > 0.0001f ? axisDir.normalized : Vector3.down);
+            if (t == null) return;
+            t.localPosition = position;
+            t.localRotation = Quaternion.FromToRotation(Vector3.up, axisDir.sqrMagnitude > 0.0001f ? axisDir.normalized : Vector3.up);
         }
 
-        /// <summary>
-        /// 三次贝塞尔曲线：红/蓝引线在电极处自然伸出，并在进入黑色分线套管前平滑并拢至与套管轴线平行。
-        /// </summary>
         private static List<Vector3> SampleLeadCurve(Vector3 start, Vector3 mergePoint, Vector3 sleeveDir, int segments)
         {
             List<Vector3> pts = new List<Vector3>(segments + 1);
             float len = Vector3.Distance(start, mergePoint);
             Vector3 p0 = start;
             Vector3 p3 = mergePoint;
-            // 控制点1：沿电极向下/外略微伸出
-            Vector3 p1 = Vector3.Lerp(start, mergePoint, 0.38f) + sleeveDir * (len * 0.12f);
-            // 控制点2：严格落在分线套管轴线的反向延长线上，使红蓝线在进入套管前贴合并拢
-            Vector3 p2 = mergePoint - sleeveDir * Mathf.Min(len * 0.48f, 0.09f);
+            // 控制点1：从电极向上略微拱起，避免擦到电池槽外壳
+            Vector3 p1 = Vector3.Lerp(start, mergePoint, 0.35f) + Vector3.up * 0.035f;
+            // 控制点2：严格对齐套管反向轴线，使红蓝线进入套管前贴合并拢
+            Vector3 p2 = mergePoint - sleeveDir * Mathf.Min(len * 0.45f, 0.08f);
 
             for (int i = 0; i <= segments; i++)
             {
@@ -420,26 +404,33 @@ namespace IndustrialRaft.Systems
         }
 
         /// <summary>
-        /// 黑色主电缆曲线：首尾切线顺着分线套管轴线伸出，中段叠加自然重力下垂。
+        /// 防穿板安全弧线：电缆从两端的分线套管自然伸出，中段走轻柔弧线，
+        /// 并且所有采样点的高度都不会低于两端的最低高度（绝不穿模到楼下甲板）。
         /// </summary>
-        private static List<Vector3> SampleMainCableCurve(Vector3 start, Vector3 startDir, Vector3 end, Vector3 endDir, int segments)
+        private static List<Vector3> SampleSafeBridgeCurve(Vector3 start, Vector3 startDir, Vector3 end, Vector3 endDir, int segments)
         {
             List<Vector3> pts = new List<Vector3>(segments + 1);
             float dist = Vector3.Distance(start, end);
-            float handleLen = Mathf.Clamp(dist * 0.22f, 0.08f, 0.45f);
-            float sag = Mathf.Clamp(dist * 0.18f, 0.07f, 0.65f);
+            float handleLen = Mathf.Clamp(dist * 0.25f, 0.08f, 0.42f);
+            float floorY = Mathf.Min(start.y, end.y);
 
             Vector3 p0 = start;
             Vector3 p1 = start + startDir * handleLen;
             Vector3 p2 = end + endDir * handleLen;
             Vector3 p3 = end;
 
+            // 确保控制点也不低于安全平面
+            if (p1.y < floorY + 0.03f) p1.y = floorY + 0.03f;
+            if (p2.y < floorY + 0.03f) p2.y = floorY + 0.03f;
+
             for (int i = 0; i <= segments; i++)
             {
                 float t = (float)i / segments;
                 Vector3 pt = EvaluateCubicBezier(p0, p1, p2, p3, t);
-                // 叠加额外重力悬垂（两端为 0，中点最大）
-                pt.y -= 4f * t * (1f - t) * sag;
+                if (i > 0 && i < segments && pt.y < floorY + 0.015f)
+                {
+                    pt.y = floorY + 0.015f;
+                }
                 pts.Add(pt);
             }
             return pts;
@@ -453,9 +444,6 @@ namespace IndustrialRaft.Systems
             return (uu * u * p0) + (3f * uu * t * p1) + (3f * u * tt * p2) + (tt * t * p3);
         }
 
-        /// <summary>
-        /// 沿空间点集生成连续无扭转的 3D 圆柱管状 Mesh（Parallel Transport Frame + 首尾封口）。
-        /// </summary>
         private static void BuildTubeMesh(Mesh mesh, List<Vector3> points, float radius, int radialSegments)
         {
             if (mesh == null || points == null || points.Count < 2)
@@ -466,7 +454,7 @@ namespace IndustrialRaft.Systems
             int ringCount = points.Count;
             int vertsPerRing = radialSegments + 1;
             int sideVertCount = ringCount * vertsPerRing;
-            int totalVertCount = sideVertCount + 2; // 额外 2 个中心顶点用于首尾封口
+            int totalVertCount = sideVertCount + 2;
 
             Vector3[] vertices = new Vector3[totalVertCount];
             Vector3[] normals = new Vector3[totalVertCount];
@@ -485,23 +473,11 @@ namespace IndustrialRaft.Systems
             for (int i = 0; i < ringCount; i++)
             {
                 Vector3 tangent;
-                if (i == 0)
-                {
-                    tangent = (points[1] - points[0]).normalized;
-                }
-                else if (i == ringCount - 1)
-                {
-                    tangent = (points[i] - points[i - 1]).normalized;
-                }
-                else
-                {
-                    tangent = (points[i + 1] - points[i - 1]).normalized;
-                }
+                if (i == 0) tangent = (points[1] - points[0]).normalized;
+                else if (i == ringCount - 1) tangent = (points[i] - points[i - 1]).normalized;
+                else tangent = (points[i + 1] - points[i - 1]).normalized;
 
-                if (tangent.sqrMagnitude < 0.0001f)
-                {
-                    tangent = prevTangent;
-                }
+                if (tangent.sqrMagnitude < 0.0001f) tangent = prevTangent;
 
                 if (i > 0)
                 {
@@ -525,7 +501,6 @@ namespace IndustrialRaft.Systems
                 }
             }
 
-            // 首尾封口中心点
             int startCapCenterIdx = sideVertCount;
             int endCapCenterIdx = sideVertCount + 1;
             Vector3 startTan = (points[1] - points[0]).normalized;
@@ -544,7 +519,6 @@ namespace IndustrialRaft.Systems
             int[] triangles = new int[(sideTriCount + capTriCount) * 3];
             int tIdx = 0;
 
-            // 管壁三角形
             for (int i = 0; i < ringCount - 1; i++)
             {
                 for (int j = 0; j < radialSegments; j++)
@@ -562,7 +536,6 @@ namespace IndustrialRaft.Systems
                 }
             }
 
-            // 起点封口
             for (int j = 0; j < radialSegments; j++)
             {
                 triangles[tIdx++] = startCapCenterIdx;
@@ -570,7 +543,6 @@ namespace IndustrialRaft.Systems
                 triangles[tIdx++] = j;
             }
 
-            // 终点封口
             int lastRingOffset = (ringCount - 1) * vertsPerRing;
             for (int j = 0; j < radialSegments; j++)
             {

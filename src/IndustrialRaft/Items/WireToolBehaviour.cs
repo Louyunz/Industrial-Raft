@@ -6,9 +6,9 @@ using UnityEngine;
 namespace IndustrialRaft.Items
 {
     /// <summary>
-    /// 铜导线手持与接线工具逻辑：
-    /// 左键先后点击两个端点（发电机 / 风力涡轮机电池槽 / 用电器电池槽）完成连线；
-    /// 右键取消当前拉线，或拆除准星所指端点上的已连接电线并返还物品。
+    /// 末端电缆连接头手持与接线工具逻辑：
+    /// 左键先后点击甲板电缆接线盒与附近的用电器电池充电座（或发电机）完成末端接入；
+    /// 右键取消当前拉线，或拆除准星所指端点上的连接头并返还物品。
     /// </summary>
     public class WireToolBehaviour : MonoBehaviour
     {
@@ -87,11 +87,11 @@ namespace IndustrialRaft.Items
             {
                 if (_hasStartEndpoint)
                 {
-                    ShowToast("请对准目标发电机或用电器电池槽左键连接（右键取消）");
+                    ShowToast("请对准附近的电池充电座、甲板电缆或发电机左键接入（右键取消）");
                 }
                 else
                 {
-                    ShowToast("电线：对准发电机或用电器电池槽左键选择起点");
+                    ShowToast("电缆连接头：左键点击甲板电缆接线盒或电池充电座作为起点");
                 }
                 return;
             }
@@ -101,7 +101,7 @@ namespace IndustrialRaft.Items
                 _startEndpoint = aimed;
                 _hasStartEndpoint = true;
                 EnsurePreviewWire();
-                ShowToast("已选起点：" + aimed.GetDisplayName() + "（左键选终点 / 右键取消）");
+                ShowToast("已选起点：" + aimed.GetDisplayName() + "（左键接入终点 / 右键取消）");
                 return;
             }
 
@@ -116,7 +116,7 @@ namespace IndustrialRaft.Items
             {
                 if (!Cheat.UseGodMode && _playerNetwork.Inventory != null)
                 {
-                    _playerNetwork.Inventory.RemoveItem(PluginInfo.ItemNameCopperWire, 1);
+                    _playerNetwork.Inventory.RemoveItem(PluginInfo.ItemNameCableConnector, 1);
                 }
                 CancelSelection();
                 ShowToast(msg);
@@ -155,13 +155,12 @@ namespace IndustrialRaft.Items
             PowerEndpoint aimed;
             bool hasAimed = TryRaycastEndpoint(out aimed);
 
-            // 右键：若正在拉线则取消；否则拆除当前指向端点上的电线并返还
             if (MyInput.GetButtonDown("RMB"))
             {
                 if (_hasStartEndpoint)
                 {
                     CancelSelection();
-                    ShowToast("已取消当前拉线");
+                    ShowToast("已取消当前接线");
                 }
                 else if (hasAimed)
                 {
@@ -170,18 +169,17 @@ namespace IndustrialRaft.Items
                     {
                         if (!Cheat.UseGodMode && _playerNetwork.Inventory != null)
                         {
-                            _playerNetwork.Inventory.AddItem(PluginInfo.ItemNameCopperWire, removed);
+                            _playerNetwork.Inventory.AddItem(PluginInfo.ItemNameCableConnector, removed);
                         }
-                        ShowToast(string.Format("已拆除 {0} 根电线并返还到背包", removed));
+                        ShowToast(string.Format("已拆除 {0} 个电缆连接头并返还到背包", removed));
                     }
                     else
                     {
-                        ShowToast("该端点当前没有连接的电线");
+                        ShowToast("该端点当前没有安装连接头");
                     }
                 }
             }
 
-            // 更新实时拉线预览
             if (_hasStartEndpoint)
             {
                 if (!_startEndpoint.IsValid)
@@ -193,11 +191,11 @@ namespace IndustrialRaft.Items
                     EnsurePreviewWire();
                     Camera cam = _playerNetwork.Camera != null ? _playerNetwork.Camera : Helper.MainCamera;
                     Vector3 fallbackPt = cam != null
-                        ? cam.transform.position + cam.transform.forward * 2.5f
+                        ? cam.transform.position + cam.transform.forward * 2.2f
                         : _startEndpoint.GetWorldCenter();
 
                     bool canConnect = hasAimed && !aimed.Equals(_startEndpoint)
-                        && Vector3.Distance(_startEndpoint.GetWorldCenter(), aimed.GetWorldCenter()) <= PowerGridManager.MaxWireLength;
+                        && Vector3.Distance(_startEndpoint.GetWorldCenter(), aimed.GetWorldCenter()) <= PowerGridManager.MaxConnectorLength;
 
                     _previewWire.UpdatePreview(
                         _startEndpoint,
@@ -207,7 +205,6 @@ namespace IndustrialRaft.Items
                 }
             }
 
-            // 更新屏幕下方操作提示
             UpdateHudPrompt(hasAimed, aimed);
         }
 
@@ -231,11 +228,11 @@ namespace IndustrialRaft.Items
                 if (hasAimed && !aimed.Equals(_startEndpoint))
                 {
                     float dist = Vector3.Distance(_startEndpoint.GetWorldCenter(), aimed.GetWorldCenter());
-                    prompt = string.Format("左键连接到 [{0}] ({1:0.1}m) / 右键取消", aimed.GetDisplayName(), dist);
+                    prompt = string.Format("左键接入 [{0}] ({1:0.1}m / 上限 {2:0}m) / 右键取消", aimed.GetDisplayName(), dist, PowerGridManager.MaxConnectorLength);
                 }
                 else
                 {
-                    prompt = string.Format("拉线中：起点 [{0}] -> 请瞄准目标端点 / 右键取消", _startEndpoint.GetDisplayName());
+                    prompt = string.Format("接线中：起点 [{0}] -> 请瞄准目标端点 / 右键取消", _startEndpoint.GetDisplayName());
                 }
                 _playerNetwork.canvas.displayTextManager.ShowText(prompt, 2, false, 0);
                 _showingHoverPrompt = true;
@@ -244,8 +241,8 @@ namespace IndustrialRaft.Items
 
             if (hasAimed)
             {
-                string extra = PowerGridManager.HasAnyWire(aimed) ? " / 右键拆线" : string.Empty;
-                string prompt = string.Format("电线：左键选择起点 [{0}]{1}", aimed.GetDisplayName(), extra);
+                string extra = PowerGridManager.HasAnyWire(aimed) ? " / 右键拆接头" : string.Empty;
+                string prompt = string.Format("电缆连接头：左键选择起点 [{0}]{1}", aimed.GetDisplayName(), extra);
                 _playerNetwork.canvas.displayTextManager.ShowText(prompt, 2, false, 0);
                 _showingHoverPrompt = true;
                 return;
@@ -283,12 +280,11 @@ namespace IndustrialRaft.Items
 
             Ray ray = cam.ScreenPointToRay(new Vector3(Screen.width * 0.5f, Screen.height * 0.5f, 0f));
             int mask = LayerMasks.MASK_RaycastInteractable.value | LayerMasks.MASK_Block.value | (1 << 0);
-            RaycastHit[] hits = Physics.RaycastAll(ray, 6.0f, mask, QueryTriggerInteraction.Collide);
+            RaycastHit[] hits = Physics.RaycastAll(ray, 5.5f, mask, QueryTriggerInteraction.Collide);
 
-            Battery nearestBattery = null;
-            float nearestBatDist = float.MaxValue;
-            PrototypeGeneratorAnimator nearestGen = null;
-            float nearestGenDist = float.MaxValue;
+            PowerEndpoint best = default(PowerEndpoint);
+            float bestDist = float.MaxValue;
+            bool found = false;
 
             for (int i = 0; i < hits.Length; i++)
             {
@@ -303,29 +299,35 @@ namespace IndustrialRaft.Items
                 {
                     bat = col.GetComponentInParent<Battery>();
                 }
-                if (bat != null && hits[i].distance < nearestBatDist)
+                if (bat != null && hits[i].distance < bestDist)
                 {
-                    nearestBatDist = hits[i].distance;
-                    nearestBattery = bat;
+                    bestDist = hits[i].distance;
+                    best = PowerEndpoint.FromBattery(bat);
+                    found = true;
+                    continue;
+                }
+
+                DeckCableNode cable = col.GetComponentInParent<DeckCableNode>();
+                if (cable != null && cable.IsPlaced && hits[i].distance < bestDist)
+                {
+                    bestDist = hits[i].distance;
+                    best = PowerEndpoint.FromCableNode(cable);
+                    found = true;
+                    continue;
                 }
 
                 PrototypeGeneratorAnimator gen = col.GetComponentInParent<PrototypeGeneratorAnimator>();
-                if (gen != null && hits[i].distance < nearestGenDist)
+                if (gen != null && hits[i].distance < bestDist)
                 {
-                    nearestGenDist = hits[i].distance;
-                    nearestGen = gen;
+                    bestDist = hits[i].distance;
+                    best = PowerEndpoint.FromGenerator(gen);
+                    found = true;
                 }
             }
 
-            if (nearestBattery != null && (nearestGen == null || nearestBatDist <= nearestGenDist))
+            if (found)
             {
-                endpoint = PowerEndpoint.FromBattery(nearestBattery);
-                return true;
-            }
-
-            if (nearestGen != null)
-            {
-                endpoint = PowerEndpoint.FromGenerator(nearestGen);
+                endpoint = best;
                 return true;
             }
 

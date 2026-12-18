@@ -20,7 +20,8 @@ namespace IndustrialRaft.Items
         private static GameObject _prefabVault;
         private static Item_Base _wrenchItem;
         private static Item_Base _generatorItem;
-        private static Item_Base _copperWireItem;
+        private static Item_Base _powerCableItem;
+        private static Item_Base _cableConnectorItem;
         private static bool _initialized;
 
         // 自定义建筑 UniqueIndex -> 对应的原版放置规则模板 Item_Base（用于 SO_BlockQuadType / SO_BlockCollisionMask 白名单代理）
@@ -46,9 +47,14 @@ namespace IndustrialRaft.Items
             get { return _generatorItem; }
         }
 
-        public static Item_Base CopperWireItem
+        public static Item_Base PowerCableItem
         {
-            get { return _copperWireItem; }
+            get { return _powerCableItem; }
+        }
+
+        public static Item_Base CableConnectorItem
+        {
+            get { return _cableConnectorItem; }
         }
 
         public static void EnsureRegistered()
@@ -72,7 +78,8 @@ namespace IndustrialRaft.Items
 
             InjectItemIfMissing(allItems, _wrenchItem);
             InjectItemIfMissing(allItems, _generatorItem);
-            InjectItemIfMissing(allItems, _copperWireItem);
+            InjectItemIfMissing(allItems, _powerCableItem);
+            InjectItemIfMissing(allItems, _cableConnectorItem);
             RefreshLocalization();
         }
 
@@ -81,19 +88,25 @@ namespace IndustrialRaft.Items
             if (_wrenchItem != null && _wrenchItem.settings_Inventory != null)
             {
                 _wrenchItem.settings_Inventory.DisplayName = "工业扳手";
-                _wrenchItem.settings_Inventory.Description = "工业化基础工具。左键切换工业机器转速与启停，右键拆除设备上的电线。";
+                _wrenchItem.settings_Inventory.Description = "工业化基础工具。左键切换工业机器转速与启停，右键拆除设备上的电缆连接头。";
             }
 
             if (_generatorItem != null && _generatorItem.settings_Inventory != null)
             {
                 _generatorItem.settings_Inventory.DisplayName = "工业原型电机";
-                _generatorItem.settings_Inventory.Description = "需要燃料驱动的工业发电机原型。放置后默认静止，按 E 添加木板或生物燃料启动，可用铜质电线连接到任意用电器供电。";
+                _generatorItem.settings_Inventory.Description = "需要燃料驱动的工业发电机原型。放置后默认静止，按 E 添加木板或生物燃料启动，紧邻甲板电缆可自动并网供电。";
             }
 
-            if (_copperWireItem != null && _copperWireItem.settings_Inventory != null)
+            if (_powerCableItem != null && _powerCableItem.settings_Inventory != null)
             {
-                _copperWireItem.settings_Inventory.DisplayName = "铜质电线";
-                _copperWireItem.settings_Inventory.Description = "由树叶绝缘层与铜锭制成的双极电缆。左键依次点击发电机和用电器电池槽即可接线供电，右键取消。";
+                _powerCableItem.settings_Inventory.DisplayName = "甲板电缆";
+                _powerCableItem.settings_Inventory.Description = "固定在木筏甲板上的工业电缆建筑。相邻铺设会自动拼接成电网并自动接入紧邻的发电机，带实时通电指示灯。";
+            }
+
+            if (_cableConnectorItem != null && _cableConnectorItem.settings_Inventory != null)
+            {
+                _cableConnectorItem.settings_Inventory.DisplayName = "电缆连接头";
+                _cableConnectorItem.settings_Inventory.Description = "末端双极接线头。手持后左键依次点击甲板电缆接线盒和附近的电池充电座即可接入供电，右键取消或拆除。";
             }
         }
 
@@ -197,15 +210,17 @@ namespace IndustrialRaft.Items
 
             _wrenchItem = BuildWrenchItem(plank, plastic);
             _generatorItem = BuildPrototypeGeneratorItem(allItems, plank, plastic);
-            _copperWireItem = BuildCopperWireItem(thatch, copperIngot);
+            _powerCableItem = BuildPowerCableItem(allItems, thatch, copperIngot);
+            _cableConnectorItem = BuildCableConnectorItem(thatch, copperIngot);
 
             if (IndustrialRaftPlugin.Log != null)
             {
                 IndustrialRaftPlugin.Log.LogInfo(
-                    string.Format("[IndustrialRaft] Registered custom items: {0} ({1}), {2} ({3}), {4} ({5})",
+                    string.Format("[IndustrialRaft] Registered custom items: {0} ({1}), {2} ({3}), {4} ({5}), {6} ({7})",
                         PluginInfo.ItemNameWrench, PluginInfo.ItemIndexWrench,
                         PluginInfo.ItemNamePrototypeGenerator, PluginInfo.ItemIndexPrototypeGenerator,
-                        PluginInfo.ItemNameCopperWire, PluginInfo.ItemIndexCopperWire));
+                        PluginInfo.ItemNamePowerCable, PluginInfo.ItemIndexPowerCable,
+                        PluginInfo.ItemNameCableConnector, PluginInfo.ItemIndexCableConnector));
             }
         }
 
@@ -308,18 +323,60 @@ namespace IndustrialRaft.Items
             return item;
         }
 
-        private static Item_Base BuildCopperWireItem(Item_Base thatch, Item_Base copperIngot)
+        private static Item_Base BuildPowerCableItem(List<Item_Base> allItems, Item_Base thatch, Item_Base copperIngot)
         {
             Item_Base item = ScriptableObject.CreateInstance<Item_Base>();
-            item.name = PluginInfo.ItemNameCopperWire;
-            item.Initialize(PluginInfo.ItemIndexCopperWire, PluginInfo.ItemNameCopperWire, 1);
+            item.name = PluginInfo.ItemNamePowerCable;
+            item.Initialize(PluginInfo.ItemIndexPowerCable, PluginInfo.ItemNamePowerCable, 1);
 
             InitDefaultEmptySettings(item);
 
             Sprite icon = ProceduralAssetFactory.CreateCopperWireIcon();
-            item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/CopperWire", 20);
-            item.settings_Inventory.DisplayName = "铜导线";
-            item.settings_Inventory.Description = "由棕榈叶绝缘层与铜锭制成的工业电线。手持后左键先后点击发电机与用电器电池槽即可连线供电，右键取消或拆线。";
+            item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/PowerCable", 20);
+            item.settings_Inventory.DisplayName = "甲板电缆";
+            item.settings_Inventory.Description = "固定在木筏甲板上的工业电缆建筑。相邻铺设会自动拼接成电网并自动接入紧邻的发电机，带实时通电指示灯。";
+
+            Item_Base templateItem;
+            Block template = FindCleanPlaceableTemplate(allItems, out templateItem);
+            if (templateItem != null)
+            {
+                PlacementTemplateByIndex[item.UniqueIndex] = templateItem;
+            }
+            Block customPrefab = CreateDeckCablePrefab(template, item);
+
+            item.settings_buildable = new ItemInstance_Buildable(customPrefab, true, true, false);
+            item.settings_usable = new ItemInstance_Usable(
+                "LMB",
+                0.15f,
+                0,
+                true,
+                false,
+                PlayerAnimation.Index_1_Point,
+                PlayerAnimation.None,
+                false,
+                false,
+                false,
+                string.Empty);
+
+            ItemInstance_Recipe recipe = new ItemInstance_Recipe(CraftingCategory.Resources, true, true, string.Empty, 0);
+            recipe.NewCost = BuildSimpleCost(thatch, 2, copperIngot, 1);
+            item.settings_recipe = recipe;
+
+            return item;
+        }
+
+        private static Item_Base BuildCableConnectorItem(Item_Base thatch, Item_Base copperIngot)
+        {
+            Item_Base item = ScriptableObject.CreateInstance<Item_Base>();
+            item.name = PluginInfo.ItemNameCableConnector;
+            item.Initialize(PluginInfo.ItemIndexCableConnector, PluginInfo.ItemNameCableConnector, 1);
+
+            InitDefaultEmptySettings(item);
+
+            Sprite icon = ProceduralAssetFactory.CreateCopperWireIcon();
+            item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/CableConnector", 20);
+            item.settings_Inventory.DisplayName = "电缆连接头";
+            item.settings_Inventory.Description = "末端双极接线头。手持后左键依次点击甲板电缆接线盒和附近的电池充电座即可接入供电，右键取消或拆除。";
 
             item.settings_usable = new ItemInstance_Usable(
                 "LMB",
@@ -335,10 +392,171 @@ namespace IndustrialRaft.Items
                 string.Empty);
 
             ItemInstance_Recipe recipe = new ItemInstance_Recipe(CraftingCategory.Resources, true, true, string.Empty, 0);
-            recipe.NewCost = BuildSimpleCost(thatch, 2, copperIngot, 1);
+            recipe.NewCost = BuildSimpleCost(thatch, 1, copperIngot, 1);
             item.settings_recipe = recipe;
 
             return item;
+        }
+
+        private static Block CreateDeckCablePrefab(Block template, Item_Base item)
+        {
+            GameObject rootObj;
+            Block block;
+
+            if (template != null)
+            {
+                rootObj = UnityEngine.Object.Instantiate(template.gameObject, _prefabVault.transform);
+                rootObj.name = "IR_Prefab_DeckCable";
+                block = rootObj.GetComponent<Block>();
+                StripTemplateVisuals(rootObj);
+            }
+            else
+            {
+                rootObj = new GameObject("IR_Prefab_DeckCable");
+                rootObj.transform.SetParent(_prefabVault.transform, false);
+                rootObj.AddComponent<OccupyingComponent>();
+                block = rootObj.AddComponent<Block>();
+            }
+
+            block.buildableItem = item;
+            block.itemToReturnOnDestroy = item;
+            block.networkType = NetworkType.None;
+            block.networkedBehaviour = null;
+            block.networkedIDBehaviour = null;
+            block.canBeRemoved = true;
+            block.snapsToQuads = true;
+            block.isRotateable = false;
+            block.canRotateFreely = false;
+            block.dpsType = DPS.Floor;
+
+            GameObject visualRoot = new GameObject("VisualRoot");
+            visualRoot.transform.SetParent(rootObj.transform, false);
+            visualRoot.transform.localPosition = Vector3.zero;
+
+            Material boxMat = ProceduralAssetFactory.CreateSolidMaterial("IR_DeckCable_Box", new Color(0.18f, 0.20f, 0.24f, 1f), 0.55f, 0.45f, Color.black);
+            Material cableMat = ProceduralAssetFactory.CreateSolidMaterial("IR_DeckCable_Rubber", new Color(0.09f, 0.10f, 0.11f, 1f), 0.10f, 0.35f, Color.black);
+            Material clampMat = ProceduralAssetFactory.CreateSolidMaterial("IR_DeckCable_Clamp", new Color(0.62f, 0.66f, 0.70f, 1f), 0.80f, 0.65f, Color.black);
+            Material ledMat = ProceduralAssetFactory.CreateSolidMaterial("IR_DeckCable_Led", new Color(0.60f, 0.14f, 0.14f, 1f), 0.10f, 0.80f, new Color(0.25f, 0.05f, 0.05f, 1f));
+
+            // 中心贴地接线盒与固定底板（高 0.075m，踩上去不卡脚，绝不穿模到楼下）
+            CreateVisualPart("BaseFlange", PrimitiveType.Cube, visualRoot.transform,
+                new Vector3(0f, 0.012f, 0f), new Vector3(0.32f, 0.024f, 0.32f), Quaternion.identity, clampMat);
+            CreateVisualPart("JunctionBox", PrimitiveType.Cube, visualRoot.transform,
+                new Vector3(0f, 0.042f, 0f), new Vector3(0.22f, 0.060f, 0.22f), Quaternion.identity, boxMat);
+            CreateVisualPart("TopGland", PrimitiveType.Cylinder, visualRoot.transform,
+                new Vector3(0f, 0.076f, 0f), new Vector3(0.075f, 0.016f, 0.075f), Quaternion.identity, cableMat);
+            GameObject ledObj = CreateVisualPart("PowerIndicator", PrimitiveType.Cube, visualRoot.transform,
+                new Vector3(0.065f, 0.076f, 0.065f), new Vector3(0.048f, 0.014f, 0.048f), Quaternion.identity, ledMat);
+
+            // 6 方向自动拼接电缆臂（水平臂长 0.75m 刚好衔接 1.5m 格距，带金属压片卡扣）
+            GameObject armPosX = CreateHorizontalCableArm("Arm_PosX", visualRoot.transform, Vector3.right, cableMat, clampMat);
+            GameObject armNegX = CreateHorizontalCableArm("Arm_NegX", visualRoot.transform, Vector3.left, cableMat, clampMat);
+            GameObject armPosZ = CreateHorizontalCableArm("Arm_PosZ", visualRoot.transform, Vector3.forward, cableMat, clampMat);
+            GameObject armNegZ = CreateHorizontalCableArm("Arm_NegZ", visualRoot.transform, Vector3.back, cableMat, clampMat);
+            GameObject armPosY = CreateVerticalCableArm("Arm_PosY", visualRoot.transform, 1f, cableMat, clampMat);
+            GameObject armNegY = CreateVerticalCableArm("Arm_NegY", visualRoot.transform, -1f, cableMat, clampMat);
+
+            armPosX.SetActive(false);
+            armNegX.SetActive(false);
+            armPosZ.SetActive(false);
+            armNegZ.SetActive(false);
+            armPosY.SetActive(false);
+            armNegY.SetActive(false);
+
+            // 低矮主碰撞体与独立交互碰撞体
+            BoxCollider mainCollider = rootObj.GetComponent<BoxCollider>();
+            if (mainCollider == null)
+            {
+                mainCollider = rootObj.AddComponent<BoxCollider>();
+            }
+            mainCollider.center = new Vector3(0f, 0.05f, 0f);
+            mainCollider.size = new Vector3(0.40f, 0.10f, 0.40f);
+
+            GameObject interactObj = new GameObject("CableInteractTrigger");
+            interactObj.transform.SetParent(rootObj.transform, false);
+            interactObj.transform.localPosition = Vector3.zero;
+            int interactLayer = LayerMask.NameToLayer("RaycastInteractable");
+            if (interactLayer >= 0)
+            {
+                interactObj.layer = interactLayer;
+            }
+            BoxCollider interactCol = interactObj.AddComponent<BoxCollider>();
+            interactCol.isTrigger = true;
+            interactCol.center = new Vector3(0f, 0.08f, 0f);
+            interactCol.size = new Vector3(0.48f, 0.18f, 0.48f);
+
+            block.onoffColliders = new Collider[] { mainCollider, interactCol };
+            block.blockColliders = new BoxCollider[] { mainCollider };
+
+            DeckCableNode cableNode = rootObj.AddComponent<DeckCableNode>();
+            cableNode.armPosX = armPosX;
+            cableNode.armNegX = armNegX;
+            cableNode.armPosZ = armPosZ;
+            cableNode.armNegZ = armNegZ;
+            cableNode.armPosY = armPosY;
+            cableNode.armNegY = armNegY;
+            cableNode.indicatorRenderer = ledObj.GetComponent<Renderer>();
+            cableNode.interactTriggerObject = interactObj;
+
+            OccupyingComponent occ = rootObj.GetComponent<OccupyingComponent>();
+            if (occ != null)
+            {
+                occ.FindRenderers();
+            }
+
+            return block;
+        }
+
+        private static GameObject CreateHorizontalCableArm(string name, Transform parent, Vector3 dir, Material cableMat, Material clampMat)
+        {
+            GameObject arm = new GameObject(name);
+            arm.transform.SetParent(parent, false);
+            arm.transform.localPosition = Vector3.zero;
+
+            // 电缆管长 0.76m（略多 1cm 防止接缝）
+            Quaternion cylRot = (Mathf.Abs(dir.x) > 0.5f)
+                ? Quaternion.Euler(0f, 0f, 90f)
+                : Quaternion.Euler(90f, 0f, 0f);
+
+            CreateVisualPart("CableTube", PrimitiveType.Cylinder, arm.transform,
+                dir * 0.38f + new Vector3(0f, 0.032f, 0f),
+                new Vector3(0.052f, 0.38f, 0.052f),
+                cylRot,
+                cableMat);
+
+            // 两个贴合甲板的金属压片固定卡扣
+            Vector3 clampScale = (Mathf.Abs(dir.x) > 0.5f)
+                ? new Vector3(0.045f, 0.068f, 0.11f)
+                : new Vector3(0.11f, 0.068f, 0.045f);
+
+            CreateVisualPart("Clamp_Inner", PrimitiveType.Cube, arm.transform,
+                dir * 0.28f + new Vector3(0f, 0.034f, 0f), clampScale, Quaternion.identity, clampMat);
+            CreateVisualPart("Clamp_Outer", PrimitiveType.Cube, arm.transform,
+                dir * 0.60f + new Vector3(0f, 0.034f, 0f), clampScale, Quaternion.identity, clampMat);
+
+            return arm;
+        }
+
+        private static GameObject CreateVerticalCableArm(string name, Transform parent, float signY, Material cableMat, Material clampMat)
+        {
+            GameObject arm = new GameObject(name);
+            arm.transform.SetParent(parent, false);
+            arm.transform.localPosition = Vector3.zero;
+
+            float halfLen = 0.62f;
+            CreateVisualPart("VerticalTube", PrimitiveType.Cylinder, arm.transform,
+                new Vector3(0f, signY * halfLen, 0f),
+                new Vector3(0.052f, halfLen, 0.052f),
+                Quaternion.identity,
+                cableMat);
+
+            CreateVisualPart("VerticalCollar", PrimitiveType.Cylinder, arm.transform,
+                new Vector3(0f, signY * 0.25f, 0f),
+                new Vector3(0.075f, 0.03f, 0.075f),
+                Quaternion.identity,
+                clampMat);
+
+            return arm;
         }
 
         private static Block CreatePrototypeGeneratorPrefab(Block template, Item_Base item)

@@ -78,11 +78,12 @@ namespace IndustrialRaft.Core
             CustomItemRegistry.EnsureRegistered();
             localPlayer.Inventory.AddItem(PluginInfo.ItemNameWrench, 1);
             localPlayer.Inventory.AddItem(PluginInfo.ItemNamePrototypeGenerator, 2);
-            localPlayer.Inventory.AddItem(PluginInfo.ItemNameCopperWire, 10);
+            localPlayer.Inventory.AddItem(PluginInfo.ItemNamePowerCable, 10);
+            localPlayer.Inventory.AddItem(PluginInfo.ItemNameCableConnector, 6);
 
             if (localPlayer.canvas != null && localPlayer.canvas.displayTextManager != null)
             {
-                localPlayer.canvas.displayTextManager.ShowText("已发放测试物品：工业扳手 x1、工业原型电机 x2、铜质电线 x10", 2, false, 0);
+                localPlayer.canvas.displayTextManager.ShowText("已发放测试物品：工业扳手 x1、工业原型电机 x2、甲板电缆 x10、电缆连接头 x6", 2, false, 0);
             }
 
             Log.LogInfo("[IndustrialRaft] Debug items granted to local player inventory.");

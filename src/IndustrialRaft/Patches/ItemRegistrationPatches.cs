@@ -167,9 +167,9 @@ namespace IndustrialRaft.Patches
                 }
             }
 
-            // 2. 注册铜质电线手持连接
-            Item_Base wire = CustomItemRegistry.CopperWireItem;
-            if (wire != null && !dict.ContainsKey(wire.UniqueName))
+            // 2. 注册末端电缆连接头手持连接
+            Item_Base connector = CustomItemRegistry.CableConnectorItem;
+            if (connector != null && !dict.ContainsKey(connector.UniqueName))
             {
                 List<GameObject> wireVisuals = new List<GameObject>();
                 if (hammerConn != null && hammerConn.objs != null && hammerConn.objs.Count > 0)
@@ -192,17 +192,17 @@ namespace IndustrialRaft.Patches
                 bool needFallbackWireVisual = wireVisuals.Count == 0;
                 GameObject wireHandObj = CustomItemRegistry.CreateWireHandObject(logicParent, fallbackLayer, needFallbackWireVisual);
                 ItemConnection wireConn = new ItemConnection();
-                wireConn.name = wire.UniqueName;
-                wireConn.inventoryItem = wire;
+                wireConn.name = connector.UniqueName;
+                wireConn.inventoryItem = connector;
                 wireConn.obj = wireHandObj;
                 wireConn.objs = wireVisuals;
 
                 __instance.allConnections.Add(wireConn);
-                dict[wire.UniqueName] = wireConn;
+                dict[connector.UniqueName] = wireConn;
 
                 if (IndustrialRaftPlugin.Log != null)
                 {
-                    IndustrialRaftPlugin.Log.LogInfo("[IndustrialRaft] Registered CopperWire hand connection on UseItemController.");
+                    IndustrialRaftPlugin.Log.LogInfo("[IndustrialRaft] Registered CableConnector hand connection on UseItemController.");
                 }
             }
         }
