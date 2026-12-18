@@ -234,6 +234,57 @@ namespace IndustrialRaft.Utils
             return Sprite.Create(tex, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), 100f);
         }
 
+        public static Sprite CreateBatteryBankIcon()
+        {
+            const int size = 128;
+            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.name = "IR_Icon_BatteryBank";
+            Color bg = new Color(0.11f, 0.15f, 0.20f, 0.92f);
+            Color border = new Color(0.16f, 0.90f, 0.58f, 1f);
+            Color casing = new Color(0.24f, 0.29f, 0.35f, 1f);
+            Color terminal = new Color(0.76f, 0.80f, 0.85f, 1f);
+            Color barLit = new Color(0.16f, 0.94f, 0.60f, 1f);
+            Color barDim = new Color(0.16f, 0.20f, 0.24f, 1f);
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    bool isBorder = x < 5 || x >= size - 5 || y < 5 || y >= size - 5;
+                    Color c = isBorder ? border : bg;
+
+                    // 顶部两个电极柱
+                    if (((x >= 38 && x <= 52) || (x >= 76 && x <= 90)) && y >= 94 && y <= 108)
+                    {
+                        c = terminal;
+                    }
+                    // 电池箱主体
+                    else if (x >= 26 && x <= 102 && y >= 22 && y <= 94)
+                    {
+                        c = casing;
+
+                        // 内部 4 段电量灯条
+                        if (x >= 38 && x <= 90)
+                        {
+                            if ((y >= 30 && y <= 40) || (y >= 46 && y <= 56) || (y >= 62 && y <= 72))
+                            {
+                                c = barLit;
+                            }
+                            else if (y >= 78 && y <= 86)
+                            {
+                                c = barDim;
+                            }
+                        }
+                    }
+
+                    tex.SetPixel(x, y, c);
+                }
+            }
+
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), 100f);
+        }
+
         public static Material CreateLineMaterial(string name, Color color)
         {
             Shader shader = Shader.Find("Sprites/Default");

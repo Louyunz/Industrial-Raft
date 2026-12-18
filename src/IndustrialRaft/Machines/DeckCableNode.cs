@@ -391,12 +391,29 @@ namespace IndustrialRaft.Machines
                     "⚡ 电路过载跳闸 [需求 {0:0}W > 发电 {1:0}W] - 按 E 合闸复位",
                     state.DemandW, state.GenerationW);
             }
-            else if (state != null && state.GenerationW > 0f)
+            else if (state != null && (state.GenerationW > 0f || state.StorageDischargeW > 0.5f || state.TotalStoredWh > 0.5f))
             {
                 int loadPct = Mathf.RoundToInt(Mathf.Clamp01(state.LoadRatio) * 100f);
+                string storagePart = string.Empty;
+                if (state.TotalCapacityWh > 0.1f)
+                {
+                    int socPct = Mathf.RoundToInt(Mathf.Clamp01(state.TotalStoredWh / state.TotalCapacityWh) * 100f);
+                    if (state.StorageChargeW > 0.5f)
+                    {
+                        storagePart = string.Format(" | 储能 {0}% (+{1:0}W)", socPct, state.StorageChargeW);
+                    }
+                    else if (state.StorageDischargeW > 0.5f)
+                    {
+                        storagePart = string.Format(" | 储能 {0}% (-{1:0}W)", socPct, state.StorageDischargeW);
+                    }
+                    else
+                    {
+                        storagePart = string.Format(" | 储能 {0}%", socPct);
+                    }
+                }
                 prompt = string.Format(
-                    "电网 [正常] 发电 {0:0}W | 耗电 {1:0}W ({2}%)",
-                    state.GenerationW, state.ConsumedW, loadPct);
+                    "电网 [正常] 发电 {0:0}W | 耗电 {1:0}W ({2}%){3}",
+                    state.GenerationW, state.ConsumedW, loadPct, storagePart);
             }
             else
             {

@@ -24,6 +24,7 @@ namespace IndustrialRaft.Items
         private static Item_Base _generatorItem;
         private static Item_Base _powerCableItem;
         private static Item_Base _cableConnectorItem;
+        private static Item_Base _batteryBankItem;
         private static bool _initialized;
 
         // 自定义建筑 UniqueIndex -> 对应的原版放置规则模板列表（支持同时代理地板/墙面等多表面）
@@ -78,6 +79,11 @@ namespace IndustrialRaft.Items
             get { return _cableConnectorItem; }
         }
 
+        public static Item_Base BatteryBankItem
+        {
+            get { return _batteryBankItem; }
+        }
+
         public static void EnsureRegistered()
         {
             if (AllAvailableItemsField == null)
@@ -101,6 +107,7 @@ namespace IndustrialRaft.Items
             InjectItemIfMissing(allItems, _generatorItem);
             InjectItemIfMissing(allItems, _powerCableItem);
             InjectItemIfMissing(allItems, _cableConnectorItem);
+            InjectItemIfMissing(allItems, _batteryBankItem);
             RefreshLocalization();
         }
 
@@ -128,6 +135,12 @@ namespace IndustrialRaft.Items
             {
                 _cableConnectorItem.settings_Inventory.DisplayName = "电缆连接头";
                 _cableConnectorItem.settings_Inventory.Description = "末端双极接线头。手持后左键依次点击甲板电缆接线盒和附近的电池充电座即可接入供电，右键取消或拆除。";
+            }
+
+            if (_batteryBankItem != null && _batteryBankItem.settings_Inventory != null)
+            {
+                _batteryBankItem.settings_Inventory.DisplayName = "工业储电模块";
+                _batteryBankItem.settings_Inventory.Description = "容量 3600Wh 的电网储能电池组。发电盈余时自动蓄电、发电不足时自动放电补足；储存电量会随时间少量自放电。紧邻甲板电缆自动并网，按 E 切换工作模式。";
             }
         }
 
@@ -279,15 +292,17 @@ namespace IndustrialRaft.Items
             _generatorItem = BuildPrototypeGeneratorItem(allItems, plank, plastic);
             _powerCableItem = BuildPowerCableItem(allItems, thatch, copperIngot);
             _cableConnectorItem = BuildCableConnectorItem(thatch, copperIngot);
+            _batteryBankItem = BuildBatteryBankItem(allItems, plastic, copperIngot);
 
             if (IndustrialRaftPlugin.Log != null)
             {
                 IndustrialRaftPlugin.Log.LogInfo(
-                    string.Format("[IndustrialRaft] Registered custom items: {0} ({1}), {2} ({3}), {4} ({5}), {6} ({7})",
+                    string.Format("[IndustrialRaft] Registered custom items: {0} ({1}), {2} ({3}), {4} ({5}), {6} ({7}), {8} ({9})",
                         PluginInfo.ItemNameWrench, PluginInfo.ItemIndexWrench,
                         PluginInfo.ItemNamePrototypeGenerator, PluginInfo.ItemIndexPrototypeGenerator,
                         PluginInfo.ItemNamePowerCable, PluginInfo.ItemIndexPowerCable,
-                        PluginInfo.ItemNameCableConnector, PluginInfo.ItemIndexCableConnector));
+                        PluginInfo.ItemNameCableConnector, PluginInfo.ItemIndexCableConnector,
+                        PluginInfo.ItemNameBatteryBank, PluginInfo.ItemIndexBatteryBank));
             }
         }
 
@@ -483,6 +498,199 @@ namespace IndustrialRaft.Items
             item.settings_recipe = recipe;
 
             return item;
+        }
+
+        private static Item_Base BuildBatteryBankItem(List<Item_Base> allItems, Item_Base plastic, Item_Base copperIngot)
+        {
+            Item_Base item = ScriptableObject.CreateInstance<Item_Base>();
+            item.name = PluginInfo.ItemNameBatteryBank;
+            item.Initialize(PluginInfo.ItemIndexBatteryBank, PluginInfo.ItemNameBatteryBank, 1);
+
+            InitDefaultEmptySettings(item);
+
+            Sprite icon = ProceduralAssetFactory.CreateBatteryBankIcon();
+            item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/BatteryBank", 5);
+            item.settings_Inventory.DisplayName = "工业储电模块";
+            item.settings_Inventory.Description = "容量 3600Wh 的电网储能电池组。发电盈余时自动蓄电、发电不足时自动放电补足；储存电量会随时间少量自放电。紧邻甲板电缆自动并网，按 E 切换工作模式。";
+
+            Item_Base templateItem;
+            Block template = FindCleanPlaceableTemplate(allItems, out templateItem);
+            if (templateItem != null)
+            {
+                RegisterPlacementTemplate(item.UniqueIndex, templateItem);
+            }
+            Block customPrefab = CreateBatteryBankPrefab(template, item);
+
+            item.settings_buildable = new ItemInstance_Buildable(customPrefab, true, true, false);
+            item.settings_usable = new ItemInstance_Usable(
+                "LMB",
+                0.2f,
+                0,
+                true,
+                false,
+                PlayerAnimation.Index_1_Point,
+                PlayerAnimation.None,
+                false,
+                false,
+                false,
+                string.Empty);
+
+            ItemInstance_Recipe recipe = new ItemInstance_Recipe(CraftingCategory.Resources, true, true, string.Empty, 0);
+            recipe.NewCost = BuildSimpleCost(plastic, 4, copperIngot, 4);
+            item.settings_recipe = recipe;
+
+            return item;
+        }
+
+        private static Block CreateBatteryBankPrefab(Block template, Item_Base item)
+        {
+            GameObject rootObj;
+            Block block;
+
+            if (template != null)
+            {
+                rootObj = UnityEngine.Object.Instantiate(template.gameObject, _prefabVault.transform);
+                rootObj.name = "IR_Prefab_BatteryBank";
+                block = rootObj.GetComponent<Block>();
+                StripTemplateVisuals(rootObj);
+            }
+            else
+            {
+                rootObj = new GameObject("IR_Prefab_BatteryBank");
+                rootObj.transform.SetParent(_prefabVault.transform, false);
+                rootObj.AddComponent<OccupyingComponent>();
+                block = rootObj.AddComponent<Block>();
+            }
+
+            block.buildableItem = item;
+            block.itemToReturnOnDestroy = item;
+            block.networkType = NetworkType.None;
+            block.networkedBehaviour = null;
+            block.networkedIDBehaviour = null;
+            block.canBeRemoved = true;
+            block.isRotateable = true;
+            block.canRotateFreely = false;
+            block.rotateAmount = 90f;
+            block.dpsType = DPS.Floor;
+
+            int overlapLayer;
+            StripTemplateColliders(rootObj, block, out overlapLayer);
+            EnsureFallbackStability(rootObj, block, rootObj.transform);
+            block.colliderPrefab = null;
+
+            GameObject visualRoot = new GameObject("VisualRoot");
+            visualRoot.transform.SetParent(rootObj.transform, false);
+            visualRoot.transform.localPosition = Vector3.zero;
+
+            Material baseMat = ProceduralAssetFactory.CreateSolidMaterial("IR_Bank_Base", new Color(0.18f, 0.21f, 0.25f, 1f), 0.60f, 0.45f, Color.black);
+            Material casingMat = ProceduralAssetFactory.CreateSolidMaterial("IR_Bank_Casing", new Color(0.24f, 0.30f, 0.36f, 1f), 0.45f, 0.50f, Color.black);
+            Material cellMat = ProceduralAssetFactory.CreateSolidMaterial("IR_Bank_Cell", new Color(0.14f, 0.17f, 0.21f, 1f), 0.35f, 0.45f, Color.black);
+            Material redTermMat = ProceduralAssetFactory.CreateSolidMaterial("IR_Bank_RedTerm", new Color(0.86f, 0.18f, 0.16f, 1f), 0.65f, 0.60f, Color.black);
+            Material blueTermMat = ProceduralAssetFactory.CreateSolidMaterial("IR_Bank_BlueTerm", new Color(0.18f, 0.46f, 0.90f, 1f), 0.65f, 0.60f, Color.black);
+            Material barOffMat = ProceduralAssetFactory.CreateSolidMaterial("IR_Bank_BarOff", new Color(0.16f, 0.18f, 0.22f, 1f), 0.15f, 0.70f, Color.black);
+            Material ledMat = ProceduralAssetFactory.CreateSolidMaterial("IR_Bank_Led", new Color(0.55f, 0.14f, 0.14f, 1f), 0.10f, 0.85f, new Color(0.25f, 0.05f, 0.05f, 1f));
+
+            // 1. 底座托盘
+            CreateVisualPart("BasePlate", PrimitiveType.Cube, visualRoot.transform,
+                new Vector3(0f, 0.05f, 0f), new Vector3(0.92f, 0.10f, 0.78f), Quaternion.identity, baseMat);
+
+            // 2. 工业蓄电池主箱体
+            CreateVisualPart("MainCasing", PrimitiveType.Cube, visualRoot.transform,
+                new Vector3(0f, 0.36f, 0f), new Vector3(0.80f, 0.54f, 0.66f), Quaternion.identity, casingMat);
+
+            // 3. 顶部双电芯模组凸起 + 红/蓝接线端子柱
+            CreateVisualPart("CellModuleLeft", PrimitiveType.Cube, visualRoot.transform,
+                new Vector3(-0.18f, 0.66f, -0.04f), new Vector3(0.28f, 0.08f, 0.46f), Quaternion.identity, cellMat);
+            CreateVisualPart("CellModuleRight", PrimitiveType.Cube, visualRoot.transform,
+                new Vector3(0.18f, 0.66f, -0.04f), new Vector3(0.28f, 0.08f, 0.46f), Quaternion.identity, cellMat);
+
+            CreateVisualPart("TerminalPos", PrimitiveType.Cylinder, visualRoot.transform,
+                new Vector3(-0.14f, 0.72f, 0.22f), new Vector3(0.065f, 0.045f, 0.065f), Quaternion.identity, redTermMat);
+            CreateVisualPart("TerminalNeg", PrimitiveType.Cylinder, visualRoot.transform,
+                new Vector3(0.14f, 0.72f, 0.22f), new Vector3(0.065f, 0.045f, 0.065f), Quaternion.identity, blueTermMat);
+
+            // 4. 正面 5 段式实时电量灯条
+            Renderer[] chargeBarRenderers = new Renderer[5];
+            for (int i = 0; i < 5; i++)
+            {
+                float y = 0.18f + i * 0.085f;
+                GameObject barObj = CreateVisualPart("ChargeBar_" + i, PrimitiveType.Cube, visualRoot.transform,
+                    new Vector3(0f, y, 0.34f), new Vector3(0.42f, 0.052f, 0.024f), Quaternion.identity, barOffMat);
+                chargeBarRenderers[i] = barObj.GetComponent<Renderer>();
+            }
+
+            // 5. 顶部工作状态指示灯
+            GameObject ledObj = CreateVisualPart("StatusIndicator", PrimitiveType.Sphere, visualRoot.transform,
+                new Vector3(0f, 0.72f, 0.22f), new Vector3(0.09f, 0.09f, 0.09f), Quaternion.identity, ledMat);
+
+            // 6. 与箱体严格贴合的物理碰撞体、重叠盒和交互触发器
+            GameObject bodyColObj = new GameObject("BatteryBankBodyCollider");
+            bodyColObj.transform.SetParent(rootObj.transform, false);
+            bodyColObj.transform.localPosition = Vector3.zero;
+            int blockLayer = LayerMask.NameToLayer("Block");
+            if (blockLayer >= 0)
+            {
+                bodyColObj.layer = blockLayer;
+            }
+            BoxCollider mainCollider = bodyColObj.AddComponent<BoxCollider>();
+            mainCollider.center = new Vector3(0f, 0.38f, 0f);
+            mainCollider.size = new Vector3(0.92f, 0.76f, 0.78f);
+
+            GameObject overlapObj = new GameObject("BatteryBankOverlapBox");
+            overlapObj.transform.SetParent(rootObj.transform, false);
+            overlapObj.transform.localPosition = Vector3.zero;
+            overlapObj.layer = overlapLayer;
+            BoxCollider overlapCol = overlapObj.AddComponent<BoxCollider>();
+            overlapCol.isTrigger = true;
+            overlapCol.center = new Vector3(0f, 0.38f, 0f);
+            overlapCol.size = new Vector3(0.92f, 0.76f, 0.78f);
+            overlapObj.AddComponent<AdvancedCollision>();
+
+            BatteryBankNode bankNode = rootObj.AddComponent<BatteryBankNode>();
+            bankNode.indicatorRenderer = ledObj.GetComponent<Renderer>();
+            bankNode.chargeBarRenderers = chargeBarRenderers;
+
+            RaycastInteractable raycast = rootObj.GetComponent<RaycastInteractable>();
+            if (raycast == null)
+            {
+                raycast = rootObj.AddComponent<RaycastInteractable>();
+            }
+            raycast.InitRaycastables();
+
+            GameObject interactObj = new GameObject("BatteryBankInteractTrigger");
+            interactObj.transform.SetParent(rootObj.transform, false);
+            interactObj.transform.localPosition = Vector3.zero;
+            int interactLayer = LayerMask.NameToLayer("RaycastInteractable");
+            if (interactLayer >= 0)
+            {
+                interactObj.layer = interactLayer;
+            }
+            BoxCollider interactCol = interactObj.AddComponent<BoxCollider>();
+            interactCol.isTrigger = true;
+            interactCol.center = new Vector3(0f, 0.40f, 0f);
+            interactCol.size = new Vector3(0.98f, 0.82f, 0.84f);
+            RaycastInteractable_Redirect redirect = interactObj.AddComponent<RaycastInteractable_Redirect>();
+            redirect.SetRaycastInteractableTarget(raycast);
+            bankNode.interactTriggerObject = interactObj;
+
+            block.onoffColliders = new Collider[] { mainCollider, interactCol };
+            block.blockColliders = new BoxCollider[] { mainCollider };
+
+            OccupyingComponent occ = rootObj.GetComponent<OccupyingComponent>();
+            if (occ != null)
+            {
+                occ.FindRenderers();
+            }
+
+            if (IndustrialRaftPlugin.Log != null)
+            {
+                IndustrialRaftPlugin.Log.LogInfo(string.Format(
+                    "[IndustrialRaft] Built BatteryBank prefab (template={0}, dpsType={1})",
+                    template != null ? template.name : "none",
+                    block.dpsType));
+            }
+
+            return block;
         }
 
         private static Quaternion GetSurfaceUpRotationForAxis(Axis axis)

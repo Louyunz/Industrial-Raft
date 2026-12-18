@@ -72,8 +72,9 @@ namespace IndustrialRaft.Items
             PrototypeGeneratorAnimator nearestMachine = null;
             DeckCableNode nearestCable = null;
             Battery nearestBattery = null;
+            BatteryBankNode nearestBank = null;
             float nearestDist = float.MaxValue;
-            int nearestKind = 0; // 1=Generator, 2=Cable, 3=Battery
+            int nearestKind = 0; // 1=Generator, 2=Cable, 3=Battery, 4=BatteryBank
 
             for (int i = 0; i < hits.Length; i++)
             {
@@ -98,6 +99,15 @@ namespace IndustrialRaft.Items
                     nearestDist = hits[i].distance;
                     nearestCable = cable;
                     nearestKind = 2;
+                    continue;
+                }
+
+                BatteryBankNode bank = col.GetComponentInParent<BatteryBankNode>();
+                if (bank != null && bank.IsPlaced)
+                {
+                    nearestDist = hits[i].distance;
+                    nearestBank = bank;
+                    nearestKind = 4;
                     continue;
                 }
 
@@ -152,6 +162,23 @@ namespace IndustrialRaft.Items
                 else
                 {
                     ShowToast(batEp.GetDisplayName() + "（未接入电网）");
+                }
+                return;
+            }
+
+            if (nearestKind == 4 && nearestBank != null)
+            {
+                PowerEndpoint bankEp = PowerEndpoint.FromBatteryBank(nearestBank);
+                PowerGridNetworkState state = PowerGridManager.GetNetworkState(bankEp);
+                if (state != null && state.IsTripped)
+                {
+                    string msg;
+                    PowerGridManager.TryResetBreaker(bankEp, out msg);
+                    ShowToast(msg);
+                }
+                else
+                {
+                    ShowToast(nearestBank.GetStatusLabel());
                 }
                 return;
             }
@@ -217,6 +244,18 @@ namespace IndustrialRaft.Items
                     {
                         bestDist = hits[i].distance;
                         targetEndpoint = genEp;
+                        foundTarget = true;
+                        continue;
+                    }
+                }
+                BatteryBankNode bank = col.GetComponentInParent<BatteryBankNode>();
+                if (bank != null && bank.IsPlaced)
+                {
+                    PowerEndpoint bankEp = PowerEndpoint.FromBatteryBank(bank);
+                    if (PowerGridManager.HasAnyWire(bankEp) && hits[i].distance < bestDist)
+                    {
+                        bestDist = hits[i].distance;
+                        targetEndpoint = bankEp;
                         foundTarget = true;
                     }
                 }

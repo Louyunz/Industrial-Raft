@@ -12,7 +12,8 @@ namespace IndustrialRaft.Systems
         None = 0,
         Battery = 1,
         PrototypeGenerator = 2,
-        DeckCable = 3
+        DeckCable = 3,
+        BatteryBank = 4
     }
 
     public class PowerGridNetworkState
@@ -26,6 +27,10 @@ namespace IndustrialRaft.Systems
         public int ActiveGeneratorCount;
         public int ActiveConsumerCount;
         public int TotalConsumerCount;
+        public float TotalStoredWh;
+        public float TotalCapacityWh;
+        public float StorageChargeW;
+        public float StorageDischargeW;
     }
 
     public struct PowerEndpoint : IEquatable<PowerEndpoint>
@@ -34,6 +39,7 @@ namespace IndustrialRaft.Systems
         public Battery Battery;
         public PrototypeGeneratorAnimator Generator;
         public DeckCableNode CableNode;
+        public BatteryBankNode BatteryBank;
 
         public bool IsValid
         {
@@ -51,13 +57,22 @@ namespace IndustrialRaft.Systems
                 {
                     return CableNode != null;
                 }
+                if (Kind == PowerEndpointKind.BatteryBank)
+                {
+                    return BatteryBank != null;
+                }
                 return false;
             }
         }
 
         public bool HasDualLeads
         {
-            get { return Kind == PowerEndpointKind.Battery || Kind == PowerEndpointKind.PrototypeGenerator; }
+            get
+            {
+                return Kind == PowerEndpointKind.Battery
+                    || Kind == PowerEndpointKind.PrototypeGenerator
+                    || Kind == PowerEndpointKind.BatteryBank;
+            }
         }
 
         public static PowerEndpoint FromBattery(Battery battery)
@@ -81,6 +96,14 @@ namespace IndustrialRaft.Systems
             PowerEndpoint ep = new PowerEndpoint();
             ep.Kind = PowerEndpointKind.DeckCable;
             ep.CableNode = node;
+            return ep;
+        }
+
+        public static PowerEndpoint FromBatteryBank(BatteryBankNode bank)
+        {
+            PowerEndpoint ep = new PowerEndpoint();
+            ep.Kind = PowerEndpointKind.BatteryBank;
+            ep.BatteryBank = bank;
             return ep;
         }
 
@@ -124,6 +147,10 @@ namespace IndustrialRaft.Systems
             if (Kind == PowerEndpointKind.DeckCable && CableNode != null)
             {
                 return CableNode.GetJunctionWorldPosition();
+            }
+            if (Kind == PowerEndpointKind.BatteryBank && BatteryBank != null)
+            {
+                return BatteryBank.transform.position + Vector3.up * 0.25f;
             }
             return Vector3.zero;
         }
@@ -195,6 +222,17 @@ namespace IndustrialRaft.Systems
                 return;
             }
 
+            if (Kind == PowerEndpointKind.BatteryBank && BatteryBank != null)
+            {
+                Transform t = BatteryBank.transform;
+                Vector3 baseOrigin = t.position + t.up * 0.16f + t.forward * 0.42f;
+                posRed = baseOrigin - t.right * 0.08f;
+                posBlue = baseOrigin + t.right * 0.08f;
+                posJunction = baseOrigin + t.forward * 0.10f - t.up * 0.03f;
+                exitDir = (t.forward - t.up * 0.20f).normalized;
+                return;
+            }
+
             posRed = Vector3.zero;
             posBlue = Vector3.zero;
             posJunction = Vector3.zero;
@@ -210,6 +248,12 @@ namespace IndustrialRaft.Systems
                     return "甲板电缆接线盒(⚡已跳闸)";
                 }
                 return CableNode.IsPowered ? "甲板电缆接线盒(已通电)" : "甲板电缆接线盒(无电)";
+            }
+
+            if (Kind == PowerEndpointKind.BatteryBank && BatteryBank != null)
+            {
+                int pct = Mathf.RoundToInt(BatteryBank.ChargeRatio * 100f);
+                return string.Format("储电模块 [{0}] ({1}%)", BatteryBank.GetModeLabel(), pct);
             }
 
             if (Kind == PowerEndpointKind.PrototypeGenerator && Generator != null)
@@ -265,6 +309,10 @@ namespace IndustrialRaft.Systems
             {
                 return CableNode == other.CableNode;
             }
+            if (Kind == PowerEndpointKind.BatteryBank)
+            {
+                return BatteryBank == other.BatteryBank;
+            }
             return true;
         }
 
@@ -290,6 +338,10 @@ namespace IndustrialRaft.Systems
             if (Kind == PowerEndpointKind.DeckCable && CableNode != null)
             {
                 return CableNode.GetInstanceID();
+            }
+            if (Kind == PowerEndpointKind.BatteryBank && BatteryBank != null)
+            {
+                return BatteryBank.GetInstanceID();
             }
             return 0;
         }
@@ -326,6 +378,7 @@ namespace IndustrialRaft.Systems
 
         private static readonly List<DeckCableNode> CableNodes = new List<DeckCableNode>();
         private static readonly List<PrototypeGeneratorAnimator> Generators = new List<PrototypeGeneratorAnimator>();
+        private static readonly List<BatteryBankNode> BatteryBanks = new List<BatteryBankNode>();
         private static readonly List<PowerWireLink> Links = new List<PowerWireLink>();
 
         private static readonly HashSet<Battery> PoweredBatteries = new HashSet<Battery>();
@@ -456,6 +509,31 @@ namespace IndustrialRaft.Systems
             }
             Generators.Remove(gen);
             PowerEndpoint ep = PowerEndpoint.FromGenerator(gen);
+            TrippedEndpoints.Remove(ep);
+            DisconnectAllFrom(ep);
+            RefreshAllCableVisuals();
+            RecalculatePowerGrid(0f);
+        }
+
+        public static void RegisterBatteryBank(BatteryBankNode bank)
+        {
+            if (bank == null || BatteryBanks.Contains(bank))
+            {
+                return;
+            }
+            BatteryBanks.Add(bank);
+            RefreshAllCableVisuals();
+            RecalculatePowerGrid(0f);
+        }
+
+        public static void UnregisterBatteryBank(BatteryBankNode bank)
+        {
+            if (bank == null)
+            {
+                return;
+            }
+            BatteryBanks.Remove(bank);
+            PowerEndpoint ep = PowerEndpoint.FromBatteryBank(bank);
             TrippedEndpoints.Remove(ep);
             DisconnectAllFrom(ep);
             RefreshAllCableVisuals();
@@ -634,6 +712,7 @@ namespace IndustrialRaft.Systems
             Links.Clear();
             CableNodes.Clear();
             Generators.Clear();
+            BatteryBanks.Clear();
             PoweredBatteries.Clear();
             TrippedBatteries.Clear();
             PreviouslyLitBatteries.Clear();
@@ -671,6 +750,14 @@ namespace IndustrialRaft.Systems
                 if (Generators[i] == null)
                 {
                     Generators.RemoveAt(i);
+                    pruned = true;
+                }
+            }
+            for (int i = BatteryBanks.Count - 1; i >= 0; i--)
+            {
+                if (BatteryBanks[i] == null)
+                {
+                    BatteryBanks.RemoveAt(i);
                     pruned = true;
                 }
             }
@@ -773,6 +860,19 @@ namespace IndustrialRaft.Systems
                     }
                 }
 
+                for (int b = 0; b < BatteryBanks.Count; b++)
+                {
+                    if (BatteryBanks[b] == null || !BatteryBanks[b].IsPlaced)
+                    {
+                        continue;
+                    }
+                    Vector3 bankBasePos = BatteryBanks[b].transform.position + Vector3.up * DeckCableNode.CableCenterHeight;
+                    if (AreRaftNeighbors(myPos, bankBasePos, true))
+                    {
+                        neighborCenters.Add(bankBasePos);
+                    }
+                }
+
                 bool hasConnector = HasAnyWire(PowerEndpoint.FromCableNode(node));
                 node.ApplyNeighborTopology(neighborCenters, hasConnector);
             }
@@ -812,6 +912,19 @@ namespace IndustrialRaft.Systems
                         PowerEndpoint epGen = PowerEndpoint.FromGenerator(gen);
                         AddEdge(adj, epA, epGen);
                         AddEdge(adj, epGen, epA);
+                    }
+                }
+
+                for (int b = 0; b < BatteryBanks.Count; b++)
+                {
+                    BatteryBankNode bank = BatteryBanks[b];
+                    if (bank == null || !bank.IsPlaced) continue;
+                    Vector3 bankPos = bank.transform.position + Vector3.up * DeckCableNode.CableCenterHeight;
+                    if (AreRaftNeighbors(posA, bankPos, true))
+                    {
+                        PowerEndpoint epBank = PowerEndpoint.FromBatteryBank(bank);
+                        AddEdge(adj, epA, epBank);
+                        AddEdge(adj, epBank, epA);
                     }
                 }
             }
@@ -882,6 +995,7 @@ namespace IndustrialRaft.Systems
             Dictionary<PowerEndpoint, List<PowerEndpoint>> adj = BuildAdjacencyGraph();
             HashSet<PowerEndpoint> globalVisited = new HashSet<PowerEndpoint>();
             HashSet<PrototypeGeneratorAnimator> handledGenerators = new HashSet<PrototypeGeneratorAnimator>();
+            HashSet<BatteryBankNode> handledBanks = new HashSet<BatteryBankNode>();
 
             foreach (PowerEndpoint root in adj.Keys)
             {
@@ -912,7 +1026,7 @@ namespace IndustrialRaft.Systems
                     }
                 }
 
-                EvaluateSubnetwork(comp, dt, handledGenerators);
+                EvaluateSubnetwork(comp, dt, handledGenerators, handledBanks);
             }
 
             // 未连接任何电网的独立发电机，恢复单机遥测
@@ -922,6 +1036,16 @@ namespace IndustrialRaft.Systems
                 if (gen != null && !handledGenerators.Contains(gen))
                 {
                     gen.SetGridLoadTelemetry(false, 0f, 0f, false);
+                }
+            }
+
+            // 未连接任何电网的独立储电模块，交由本地 Update 维持独立自放电
+            for (int i = 0; i < BatteryBanks.Count; i++)
+            {
+                BatteryBankNode bank = BatteryBanks[i];
+                if (bank != null && !handledBanks.Contains(bank))
+                {
+                    bank.SetTelemetry(false, false, 0f, 0f, bank.StoredWh > 0.01f ? bank.selfDischargeW : 0f);
                 }
             }
 
@@ -940,14 +1064,18 @@ namespace IndustrialRaft.Systems
         private static void EvaluateSubnetwork(
             List<PowerEndpoint> comp,
             float dt,
-            HashSet<PrototypeGeneratorAnimator> handledGenerators)
+            HashSet<PrototypeGeneratorAnimator> handledGenerators,
+            HashSet<BatteryBankNode> handledBanks)
         {
             PowerGridNetworkState state = new PowerGridNetworkState();
             List<PowerEndpoint> generatorEndpoints = new List<PowerEndpoint>();
             List<float> generatorOutputs = new List<float>();
             List<Battery> consumerBatteries = new List<Battery>();
             List<DeckCableNode> cableNodes = new List<DeckCableNode>();
+            List<BatteryBankNode> batteryBanks = new List<BatteryBankNode>();
 
+            float totalMaxDischargeW = 0f;
+            float totalMaxChargeW = 0f;
             bool alreadyTripped = false;
 
             for (int i = 0; i < comp.Count; i++)
@@ -961,6 +1089,17 @@ namespace IndustrialRaft.Systems
                 if (ep.Kind == PowerEndpointKind.DeckCable && ep.CableNode != null)
                 {
                     cableNodes.Add(ep.CableNode);
+                    continue;
+                }
+
+                if (ep.Kind == PowerEndpointKind.BatteryBank && ep.BatteryBank != null && ep.BatteryBank.IsPlaced)
+                {
+                    BatteryBankNode bank = ep.BatteryBank;
+                    batteryBanks.Add(bank);
+                    state.TotalStoredWh += bank.StoredWh;
+                    state.TotalCapacityWh += bank.capacityWh;
+                    totalMaxDischargeW += bank.GetAvailableDischargeW();
+                    totalMaxChargeW += bank.GetRequestedChargeW();
                     continue;
                 }
 
@@ -996,9 +1135,14 @@ namespace IndustrialRaft.Systems
                 }
             }
 
-            // 过载跳闸判定：子网接有发电设备且运行时总耗电 > 总发电功率
+            float totalAvailableSupplyW = state.GenerationW + totalMaxDischargeW;
+
+            // 过载跳闸判定：子网接有发电设备或可用储电放电，且运行时总耗电 > 发电与储能最大供电之和
             bool newlyTripped = false;
-            if (!alreadyTripped && state.HasAnyGenerator && state.DemandW > 0.01f && state.DemandW > state.GenerationW + 0.01f)
+            if (!alreadyTripped
+                && (state.HasAnyGenerator || totalMaxDischargeW > 0.01f)
+                && state.DemandW > 0.01f
+                && state.DemandW > totalAvailableSupplyW + 0.01f)
             {
                 alreadyTripped = true;
                 newlyTripped = true;
@@ -1009,7 +1153,7 @@ namespace IndustrialRaft.Systems
             if (state.IsTripped)
             {
                 state.ConsumedW = 0f;
-                state.LoadRatio = state.GenerationW > 0.01f ? (state.DemandW / state.GenerationW) : 9.99f;
+                state.LoadRatio = totalAvailableSupplyW > 0.01f ? (state.DemandW / totalAvailableSupplyW) : 9.99f;
 
                 for (int i = 0; i < comp.Count; i++)
                 {
@@ -1045,6 +1189,14 @@ namespace IndustrialRaft.Systems
                     }
                 }
 
+                for (int i = 0; i < batteryBanks.Count; i++)
+                {
+                    BatteryBankNode bank = batteryBanks[i];
+                    handledBanks.Add(bank);
+                    bank.SetTelemetry(true, true, 0f, 0f, bank.StoredWh > 0.01f ? bank.selfDischargeW : 0f);
+                    bank.ApplyEnergyStep(0f, 0f, dt);
+                }
+
                 if (newlyTripped)
                 {
                     NotifyCircuitBreakerTripped(state);
@@ -1052,16 +1204,40 @@ namespace IndustrialRaft.Systems
                 return;
             }
 
-            // 未跳闸：记录子网状态并分配电力
+            // 未跳闸：记录子网状态并分配发电与储能充放电
             for (int i = 0; i < comp.Count; i++)
             {
                 EndpointNetworkStates[comp[i]] = state;
             }
 
-            if (state.GenerationW > 0.01f)
+            if (totalAvailableSupplyW > 0.01f)
             {
-                state.ConsumedW = Mathf.Min(state.GenerationW, state.DemandW);
-                state.LoadRatio = state.ConsumedW / state.GenerationW;
+                float actualChargeW = 0f;
+                float actualDischargeW = 0f;
+                float generatorLoadRatio = 0f;
+
+                if (state.GenerationW >= state.DemandW)
+                {
+                    // 发电盈余：优先满足用电器，多余电力给储电模块充电
+                    float surplusW = state.GenerationW - state.DemandW;
+                    actualChargeW = Mathf.Min(surplusW, totalMaxChargeW);
+                    state.StorageChargeW = actualChargeW;
+                    state.ConsumedW = state.DemandW;
+                    generatorLoadRatio = state.GenerationW > 0.01f
+                        ? Mathf.Clamp01((state.DemandW + actualChargeW) / state.GenerationW)
+                        : 0f;
+                    state.LoadRatio = generatorLoadRatio;
+                }
+                else
+                {
+                    // 发电不足但储电模块可补足缺口：发电机满载 + 储电模块按需放电
+                    float deficitW = state.DemandW - state.GenerationW;
+                    actualDischargeW = Mathf.Min(deficitW, totalMaxDischargeW);
+                    state.StorageDischargeW = actualDischargeW;
+                    state.ConsumedW = state.DemandW;
+                    generatorLoadRatio = state.GenerationW > 0.01f ? 1f : 0f;
+                    state.LoadRatio = Mathf.Clamp01(state.DemandW / totalAvailableSupplyW);
+                }
 
                 for (int i = 0; i < consumerBatteries.Count; i++)
                 {
@@ -1080,22 +1256,43 @@ namespace IndustrialRaft.Systems
                     cableNodes[i].SetGridVisualState(cableState);
                 }
 
-                // 按实际负载比例分配各发电机的输出功率并消耗燃料
+                // 按实际负载比例分配各发电机的输出功率并消耗燃料（包含给储电模块充电的负载）
                 for (int i = 0; i < generatorEndpoints.Count; i++)
                 {
                     PowerEndpoint gep = generatorEndpoints[i];
                     float genOutW = generatorOutputs[i];
-                    float assignedW = genOutW * state.LoadRatio;
+                    float assignedW = genOutW * generatorLoadRatio;
 
                     if (gep.Kind == PowerEndpointKind.PrototypeGenerator && gep.Generator != null)
                     {
                         handledGenerators.Add(gep.Generator);
-                        gep.Generator.SetGridLoadTelemetry(true, assignedW, state.LoadRatio, false);
+                        gep.Generator.SetGridLoadTelemetry(true, assignedW, generatorLoadRatio, false);
                     }
                     else if (gep.IsBatteryChargerSlot() && dt > 0f && assignedW > 0.01f)
                     {
                         ConsumeBiofuelForCharger(gep.Battery.GetComponentInParent<BatteryCharger>(), assignedW, dt);
                     }
+                }
+
+                // 按容量请求比例分配各储电模块的充/放电功率，并统一执行自放电步进
+                for (int i = 0; i < batteryBanks.Count; i++)
+                {
+                    BatteryBankNode bank = batteryBanks[i];
+                    handledBanks.Add(bank);
+
+                    float bankChargeW = 0f;
+                    float bankDischargeW = 0f;
+                    if (actualChargeW > 0.01f && totalMaxChargeW > 0.01f)
+                    {
+                        bankChargeW = actualChargeW * (bank.GetRequestedChargeW() / totalMaxChargeW);
+                    }
+                    else if (actualDischargeW > 0.01f && totalMaxDischargeW > 0.01f)
+                    {
+                        bankDischargeW = actualDischargeW * (bank.GetAvailableDischargeW() / totalMaxDischargeW);
+                    }
+
+                    bank.SetTelemetry(true, false, bankChargeW, bankDischargeW, bank.StoredWh > 0.01f ? bank.selfDischargeW : 0f);
+                    bank.ApplyEnergyStep(bankChargeW, bankDischargeW, dt);
                 }
             }
             else
@@ -1116,6 +1313,14 @@ namespace IndustrialRaft.Systems
                         handledGenerators.Add(gep.Generator);
                         gep.Generator.SetGridLoadTelemetry(true, 0f, 0f, false);
                     }
+                }
+
+                for (int i = 0; i < batteryBanks.Count; i++)
+                {
+                    BatteryBankNode bank = batteryBanks[i];
+                    handledBanks.Add(bank);
+                    bank.SetTelemetry(true, false, 0f, 0f, bank.StoredWh > 0.01f ? bank.selfDischargeW : 0f);
+                    bank.ApplyEnergyStep(0f, 0f, dt);
                 }
             }
         }
