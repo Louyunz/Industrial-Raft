@@ -878,6 +878,157 @@ namespace IndustrialRaft.Utils
             return Sprite.Create(tex, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), 100f);
         }
 
+        private static Sprite CreateElectrolyticCrystalIcon(Color primary, Color highlight, Color dark, Color border)
+        {
+            const int size = 128;
+            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.filterMode = FilterMode.Bilinear;
+
+            Color bg = new Color(0.10f, 0.08f, 0.16f, 0.96f);
+            Color violetRing = new Color(0.68f, 0.36f, 1.00f, 1f);
+            Color bolt = new Color(1.00f, 0.90f, 0.28f, 1f);
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    bool isBorder = x < 5 || x >= size - 5 || y < 5 || y >= size - 5;
+                    bool isInner = !isBorder && (x < 9 || x >= size - 9 || y < 9 || y >= size - 9);
+                    Color c = isBorder ? border : (isInner ? violetRing : bg);
+
+                    // 主六角棱柱晶体（中央）
+                    float dxMain = Mathf.Abs(x - 64f);
+                    float topMain = 108f - dxMain * 1.15f;
+                    float botMain = 22f + dxMain * 0.45f;
+                    if (dxMain <= 18f && y >= botMain && y <= topMain)
+                    {
+                        c = (x < 62) ? highlight : ((x > 70) ? dark : primary);
+                    }
+
+                    // 左侧斜生晶簇
+                    float lx = (x - 40f) + (y - 54f) * 0.32f;
+                    if (Mathf.Abs(lx) <= 11f && y >= 24 && y <= 84)
+                    {
+                        c = (lx < 0f) ? highlight : primary;
+                    }
+
+                    // 右侧斜生晶簇
+                    float rx = (x - 88f) - (y - 54f) * 0.32f;
+                    if (Mathf.Abs(rx) <= 11f && y >= 24 && y <= 84)
+                    {
+                        c = (rx > 0f) ? dark : primary;
+                    }
+
+                    // 右上角电化学金黄闪电徽标（区分 4x 电解晶与 3x 精矿）
+                    if (x >= 88 && x <= 112 && y >= 84 && y <= 114)
+                    {
+                        if ((y >= 100 && x >= 98 && x <= 108)
+                            || (y >= 95 && y <= 102 && x >= 92 && x <= 110)
+                            || (y < 95 && x >= 94 && x <= 102))
+                        {
+                            c = bolt;
+                        }
+                    }
+
+                    tex.SetPixel(x, y, c);
+                }
+            }
+
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), 100f);
+        }
+
+        public static Sprite CreateElectrolyticMetalCrystalIcon()
+        {
+            return CreateElectrolyticCrystalIcon(
+                new Color(0.78f, 0.86f, 0.96f, 1f),
+                new Color(0.98f, 0.99f, 1.00f, 1f),
+                new Color(0.42f, 0.50f, 0.64f, 1f),
+                new Color(0.74f, 0.46f, 1.00f, 1f));
+        }
+
+        public static Sprite CreateElectrolyticCopperCrystalIcon()
+        {
+            return CreateElectrolyticCrystalIcon(
+                new Color(0.98f, 0.54f, 0.22f, 1f),
+                new Color(1.00f, 0.86f, 0.54f, 1f),
+                new Color(0.64f, 0.28f, 0.10f, 1f),
+                new Color(0.96f, 0.48f, 0.92f, 1f));
+        }
+
+        public static Sprite CreateSpongeTitaniumCrystalIcon()
+        {
+            return CreateElectrolyticCrystalIcon(
+                new Color(0.74f, 0.90f, 1.00f, 1f),
+                new Color(1.00f, 1.00f, 1.00f, 1f),
+                new Color(0.40f, 0.56f, 0.82f, 1f),
+                new Color(0.54f, 0.78f, 1.00f, 1f));
+        }
+
+        public static Sprite CreateChemicalElectrolyzerIcon()
+        {
+            const int size = 128;
+            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.filterMode = FilterMode.Bilinear;
+
+            Color bg = new Color(0.10f, 0.08f, 0.16f, 0.96f);
+            Color border = new Color(0.70f, 0.38f, 1.00f, 1f);
+            Color iron = new Color(0.22f, 0.24f, 0.30f, 1f);
+            Color cobalt = new Color(0.22f, 0.20f, 0.44f, 1f);
+            Color plasma = new Color(0.64f, 0.36f, 1.00f, 1f);
+            Color glow = new Color(0.86f, 0.70f, 1.00f, 1f);
+            Color copper = new Color(0.88f, 0.50f, 0.22f, 1f);
+            Color bolt = new Color(1.00f, 0.90f, 0.28f, 1f);
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    bool isBorder = x < 5 || x >= size - 5 || y < 5 || y >= size - 5;
+                    Color c = isBorder ? border : bg;
+
+                    // 底座与电解槽主壳体
+                    if (x >= 18 && x <= 110 && y >= 16 && y <= 26) c = iron;
+                    if (x >= 22 && x <= 106 && y >= 26 && y <= 84) c = cobalt;
+
+                    // 中央电解液反应腔视窗
+                    if (x >= 32 && x <= 96 && y >= 34 && y <= 76)
+                    {
+                        c = plasma;
+                        if (x >= 40 && x <= 88 && y >= 42 && y <= 68)
+                        {
+                            c = glow;
+                        }
+                    }
+
+                    // 4 根垂直阴/阳极电极板插入反应腔
+                    if (((x >= 40 && x <= 46) || (x >= 56 && x <= 62) || (x >= 68 && x <= 74) || (x >= 82 && x <= 88))
+                        && y >= 46 && y <= 102)
+                    {
+                        c = iron;
+                    }
+
+                    // 顶部直流铜母排与整流器顶罩
+                    if (x >= 26 && x <= 102 && y >= 98 && y <= 108) c = copper;
+                    if (x >= 44 && x <= 84 && y >= 108 && y <= 116) c = iron;
+
+                    // 中央高压直流闪电徽标
+                    if (x >= 56 && x <= 74 && y >= 44 && y <= 68)
+                    {
+                        if ((y >= 56 && x >= 62 && x <= 70) || (y < 56 && x >= 58 && x <= 66))
+                        {
+                            c = bolt;
+                        }
+                    }
+
+                    tex.SetPixel(x, y, c);
+                }
+            }
+
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), 100f);
+        }
+
         public static Material CreateLineMaterial(string name, Color color)
         {
             Shader shader = Shader.Find("Sprites/Default");

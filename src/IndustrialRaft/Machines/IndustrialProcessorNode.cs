@@ -37,6 +37,8 @@ namespace IndustrialRaft.Machines
         private bool _isGridPowered;
         private bool _isGridTripped;
         private bool _isHovered;
+        private bool _exploded;
+        private Transform _visualRoot;
 
         private int _inputItemIndex;
         private int _inputCount;
@@ -91,6 +93,10 @@ namespace IndustrialRaft.Machines
                 {
                     return false;
                 }
+                if (recipe.ExplodesOnProcess)
+                {
+                    return true;
+                }
                 int outIdx = recipe.ResolvedOutputIndex;
                 if (outIdx == 0)
                 {
@@ -139,6 +145,10 @@ namespace IndustrialRaft.Machines
 
         private void CacheMaterials()
         {
+            if (_visualRoot == null)
+            {
+                _visualRoot = transform.Find("VisualRoot");
+            }
             if (statusLedRenderer != null)
             {
                 _statusLedMat = statusLedRenderer.material;
@@ -195,7 +205,10 @@ namespace IndustrialRaft.Machines
         {
             if (_isPlaced)
             {
-                ReturnContentsToLocalPlayerOnDestroy();
+                if (!_exploded)
+                {
+                    ReturnContentsToLocalPlayerOnDestroy();
+                }
                 MachineStateRegistry.Unregister(this);
                 PowerGridManager.UnregisterProcessor(this);
             }
@@ -293,6 +306,12 @@ namespace IndustrialRaft.Machines
 
         private void CompleteOneBatch(OreProcessingRecipe recipe)
         {
+            if (recipe.ExplodesOnProcess)
+            {
+                TriggerSteamExplosion();
+                return;
+            }
+
             _progressSeconds = 0f;
             _inputCount -= recipe.InputCount;
             if (_inputCount <= 0)
@@ -331,6 +350,25 @@ namespace IndustrialRaft.Machines
         private void ApplyVisuals(float dt)
         {
             bool active = IsActivelyProcessing;
+            OreProcessingRecipe currentRecipe = active ? ActiveRecipe : null;
+            bool impendingExplosion = active && currentRecipe != null && currentRecipe.ExplodesOnProcess;
+
+            // 0. 喷炉爆沸前剧烈震颤
+            if (_visualRoot != null)
+            {
+                if (impendingExplosion)
+                {
+                    float amp = Mathf.Lerp(0.012f, 0.085f, ProgressRatio);
+                    _visualRoot.localPosition = new Vector3(
+                        UnityEngine.Random.Range(-amp, amp),
+                        UnityEngine.Random.Range(0f, amp * 0.8f),
+                        UnityEngine.Random.Range(-amp, amp));
+                }
+                else if (_visualRoot.localPosition.sqrMagnitude > 0.00001f)
+                {
+                    _visualRoot.localPosition = Vector3.zero;
+                }
+            }
 
             // 1. 粉碎机双滚筒反向旋转动画
             if (active && dt > 0f)
@@ -350,11 +388,11 @@ namespace IndustrialRaft.Machines
             {
                 Color ledCol;
                 Color emisCol;
-                if (_isGridTripped)
+                if (_isGridTripped || impendingExplosion)
                 {
-                    float flash = Mathf.PingPong(Time.time * 6f, 1f) > 0.5f ? 1f : 0.15f;
-                    ledCol = new Color(1.0f, 0.22f, 0.08f, 1f);
-                    emisCol = ledCol * (1.4f * flash);
+                    float flash = Mathf.PingPong(Time.time * (impendingExplosion ? 18f : 6f), 1f) > 0.45f ? 1f : 0.15f;
+                    ledCol = new Color(1.0f, 0.12f, 0.05f, 1f);
+                    emisCol = ledCol * (2.2f * flash);
                 }
                 else if (active)
                 {
@@ -376,15 +414,31 @@ namespace IndustrialRaft.Machines
                 SetMatColor(_statusLedMat, ledCol, emisCol);
             }
 
-            // 3. 电弧炉熔池发光与闪烁灯光
+            // 3. 电弧炉熔池 / 洗矿水窗 / 电解槽反应腔发光与闪烁灯光
             if (_chamberGlowMat != null)
             {
-                if (active)
+                if (impendingExplosion)
+                {
+                    float strobe = Mathf.PingPong(Time.time * 28f, 1f);
+                    Color baseCol = Color.Lerp(new Color(1.0f, 0.20f, 0.04f, 1f), new Color(1.0f, 0.96f, 0.78f, 1f), strobe);
+                    SetMatColor(_chamberGlowMat, baseCol, baseCol * (3.2f + ProgressRatio * 2.5f));
+                }
+                else if (active)
                 {
                     float pulse = 0.85f + 0.30f * Mathf.Sin(Time.time * 18f);
-                    Color baseCol = machineKind == ProcessorMachineKind.ElectricArcFurnace
-                        ? new Color(1.0f, 0.48f, 0.10f, 1f)
-                        : new Color(0.18f, 0.85f, 0.95f, 1f);
+                    Color baseCol;
+                    if (machineKind == ProcessorMachineKind.ElectricArcFurnace)
+                    {
+                        baseCol = new Color(1.0f, 0.48f, 0.10f, 1f);
+                    }
+                    else if (machineKind == ProcessorMachineKind.ChemicalElectrolyzer)
+                    {
+                        baseCol = new Color(0.62f, 0.34f, 1.00f, 1f);
+                    }
+                    else
+                    {
+                        baseCol = new Color(0.18f, 0.85f, 0.95f, 1f);
+                    }
                     SetMatColor(_chamberGlowMat, baseCol, baseCol * (1.8f * pulse));
                 }
                 else
@@ -401,9 +455,16 @@ namespace IndustrialRaft.Machines
                     workLight.gameObject.SetActive(active);
                 }
                 workLight.enabled = active;
-                workLight.intensity = active
-                    ? (1.4f + 0.35f * Mathf.Sin(Time.time * 22f))
-                    : 0f;
+                if (impendingExplosion)
+                {
+                    workLight.intensity = 3.2f + 2.4f * Mathf.PingPong(Time.time * 26f, 1f);
+                }
+                else
+                {
+                    workLight.intensity = active
+                        ? (1.4f + 0.35f * Mathf.Sin(Time.time * 22f))
+                        : 0f;
+                }
             }
 
             // 4. 5 格加工进度条
@@ -719,15 +780,80 @@ namespace IndustrialRaft.Machines
                 }
                 else if (machineKind == ProcessorMachineKind.OreWasher)
                 {
-                    actionPart = " | 手持矿粉/沙子按 E 投入洗选（2 矿粉→3 高纯精矿）";
+                    actionPart = " | 手持矿粉/沙子按 E 投入洗选（2 矿粉→3 湿法精矿浆）";
+                }
+                else if (machineKind == ProcessorMachineKind.ChemicalElectrolyzer)
+                {
+                    actionPart = " | 手持湿法精矿浆/沙子按 E 投入电解（3 精矿浆→4 电解晶）";
                 }
                 else
                 {
-                    actionPart = " | 手持精矿/矿粉/原矿/沙子按 E 投入电弧烧炼";
+                    actionPart = " | 手持电解晶/矿粉/原矿/沙子按 E 投入电弧烧炼";
                 }
             }
 
             return string.Format("{0} [{1}]{2}{3}", displayName, statePart, bufPart, actionPart);
+        }
+
+        private void TriggerSteamExplosion()
+        {
+            if (_exploded)
+            {
+                return;
+            }
+            _exploded = true;
+            _inputCount = 0;
+            _inputItemIndex = 0;
+            _outputCount = 0;
+            _outputItemIndex = 0;
+            _byproductCount = 0;
+            _byproductItemIndex = 0;
+            _progressSeconds = 0f;
+
+            Vector3 blastPos = transform.position + Vector3.up * 0.75f;
+            FurnaceExplosionVfx.Spawn(blastPos);
+
+            Network_Player localPlayer = ComponentManager<Network_Player>.Value;
+            if (localPlayer != null)
+            {
+                float dist = Vector3.Distance(localPlayer.transform.position, blastPos);
+                if (dist <= 6.5f)
+                {
+                    float falloff = Mathf.Clamp01(1f - dist / 6.5f);
+                    float damage = Mathf.Lerp(12f, 45f, falloff);
+                    Vector3 dir = (localPlayer.transform.position - blastPos).normalized;
+                    if (dir.sqrMagnitude < 0.01f)
+                    {
+                        dir = Vector3.up;
+                    }
+                    if (localPlayer.Stats != null)
+                    {
+                        localPlayer.Stats.Damage(damage, localPlayer.transform.position, dir, EntityType.Environment, true, null);
+                    }
+                }
+
+                if (localPlayer.canvas != null && localPlayer.canvas.displayTextManager != null)
+                {
+                    localPlayer.canvas.displayTextManager.ShowText("💥 喷炉爆炸！含水湿法精矿浆在高温电弧炉内瞬间水汽爆沸，电弧炉已炸毁！", 3, false, 0);
+                }
+            }
+
+            if (IndustrialRaftPlugin.Log != null)
+            {
+                IndustrialRaftPlugin.Log.LogWarning(string.Format(
+                    "[IndustrialRaft] Steam explosion triggered on {0} at {1}!", displayName, blastPos));
+            }
+
+            Block block = GetComponent<Block>();
+            if (block != null)
+            {
+                block.itemToReturnOnDestroy = null;
+                BlockCreator.RemoveBlock(block, null, true);
+            }
+            else
+            {
+                Destroy(gameObject);
+            }
         }
 
         public void OnRayEnter()
@@ -745,6 +871,174 @@ namespace IndustrialRaft.Machines
                 {
                     localPlayer.canvas.displayTextManager.HideDisplayTexts();
                 }
+            }
+        }
+    }
+
+    /// <summary>
+    /// 电弧炉水汽爆沸喷炉爆炸特效（自毁式纯程序化 3D 火球 + 过热蒸汽云 + 飞溅灼热炉渣 + 闪光）。
+    /// </summary>
+    public sealed class FurnaceExplosionVfx : MonoBehaviour
+    {
+        private float _elapsed;
+        private const float Duration = 1.9f;
+
+        private Transform _fireball;
+        private Material _fireballMat;
+        private Light _flashLight;
+        private readonly List<Transform> _steamPuffs = new List<Transform>();
+        private readonly List<Vector3> _steamVelocities = new List<Vector3>();
+        private readonly List<Transform> _debris = new List<Transform>();
+        private readonly List<Vector3> _debrisVelocities = new List<Vector3>();
+
+        public static void Spawn(Vector3 worldPos)
+        {
+            GameObject go = new GameObject("IR_FurnaceSteamExplosionVfx");
+            go.transform.position = worldPos;
+            FurnaceExplosionVfx vfx = go.AddComponent<FurnaceExplosionVfx>();
+            vfx.Build();
+        }
+
+        private void Build()
+        {
+            _fireballMat = ProceduralAssetFactory.CreateSolidMaterial(
+                "IR_Blast_Fireball",
+                new Color(1.0f, 0.72f, 0.18f, 1f),
+                0f, 0.2f,
+                new Color(1.0f, 0.56f, 0.12f, 1f) * 3.0f);
+
+            GameObject fb = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            fb.name = "FireballCore";
+            fb.transform.SetParent(transform, false);
+            fb.transform.localScale = Vector3.one * 0.4f;
+            Destroy(fb.GetComponent<Collider>());
+            fb.GetComponent<Renderer>().sharedMaterial = _fireballMat;
+            _fireball = fb.transform;
+
+            Material steamMat = ProceduralAssetFactory.CreateSolidMaterial(
+                "IR_Blast_Steam",
+                new Color(0.92f, 0.94f, 0.96f, 1f),
+                0f, 0.1f,
+                new Color(0.35f, 0.36f, 0.40f, 1f));
+
+            for (int i = 0; i < 8; i++)
+            {
+                GameObject puff = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                puff.name = "SteamPuff_" + i;
+                puff.transform.SetParent(transform, false);
+                puff.transform.localPosition = UnityEngine.Random.insideUnitSphere * 0.35f;
+                puff.transform.localScale = Vector3.one * UnityEngine.Random.Range(0.35f, 0.65f);
+                Destroy(puff.GetComponent<Collider>());
+                puff.GetComponent<Renderer>().sharedMaterial = steamMat;
+                _steamPuffs.Add(puff.transform);
+                _steamVelocities.Add(new Vector3(
+                    UnityEngine.Random.Range(-1.8f, 1.8f),
+                    UnityEngine.Random.Range(2.4f, 4.8f),
+                    UnityEngine.Random.Range(-1.8f, 1.8f)));
+            }
+
+            Material slagMat = ProceduralAssetFactory.CreateSolidMaterial(
+                "IR_Blast_Slag",
+                new Color(1.0f, 0.34f, 0.06f, 1f),
+                0.3f, 0.4f,
+                new Color(1.0f, 0.42f, 0.08f, 1f) * 2.4f);
+
+            for (int i = 0; i < 14; i++)
+            {
+                GameObject chunk = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                chunk.name = "HotSlag_" + i;
+                chunk.transform.SetParent(transform, false);
+                chunk.transform.localPosition = UnityEngine.Random.insideUnitSphere * 0.25f;
+                chunk.transform.localScale = Vector3.one * UnityEngine.Random.Range(0.08f, 0.18f);
+                chunk.transform.localRotation = UnityEngine.Random.rotation;
+                Destroy(chunk.GetComponent<Collider>());
+                chunk.GetComponent<Renderer>().sharedMaterial = slagMat;
+                _debris.Add(chunk.transform);
+                _debrisVelocities.Add(new Vector3(
+                    UnityEngine.Random.Range(-5.2f, 5.2f),
+                    UnityEngine.Random.Range(3.2f, 7.6f),
+                    UnityEngine.Random.Range(-5.2f, 5.2f)));
+            }
+
+            GameObject lightObj = new GameObject("BlastFlashLight");
+            lightObj.transform.SetParent(transform, false);
+            _flashLight = lightObj.AddComponent<Light>();
+            _flashLight.type = LightType.Point;
+            _flashLight.color = new Color(1.0f, 0.58f, 0.18f, 1f);
+            _flashLight.range = 16f;
+            _flashLight.intensity = 7.5f;
+            _flashLight.shadows = LightShadows.None;
+        }
+
+        private void Update()
+        {
+            float dt = Time.deltaTime;
+            _elapsed += dt;
+            if (_elapsed >= Duration)
+            {
+                Destroy(gameObject);
+                return;
+            }
+
+            float t = _elapsed / Duration;
+
+            if (_fireball != null)
+            {
+                if (t < 0.38f)
+                {
+                    float ft = t / 0.38f;
+                    float scale = Mathf.Lerp(0.4f, 3.2f, Mathf.Sqrt(ft));
+                    _fireball.localScale = Vector3.one * scale;
+                    if (_fireballMat != null)
+                    {
+                        Color col = Color.Lerp(new Color(1.0f, 0.92f, 0.55f, 1f), new Color(0.85f, 0.18f, 0.04f, 1f), ft);
+                        _fireballMat.color = col;
+                        _fireballMat.SetColor("_EmissionColor", col * Mathf.Lerp(3.5f, 0.4f, ft));
+                    }
+                }
+                else
+                {
+                    float shrink = Mathf.Clamp01(1f - (t - 0.38f) / 0.25f);
+                    _fireball.localScale = Vector3.one * (3.2f * shrink);
+                    if (shrink <= 0.01f)
+                    {
+                        _fireball.gameObject.SetActive(false);
+                    }
+                }
+            }
+
+            if (_flashLight != null)
+            {
+                float lt = Mathf.Clamp01(1f - _elapsed / 0.65f);
+                _flashLight.intensity = 7.5f * lt * lt;
+                if (lt <= 0.01f && _flashLight.gameObject.activeSelf)
+                {
+                    _flashLight.enabled = false;
+                    _flashLight.gameObject.SetActive(false);
+                }
+            }
+
+            for (int i = 0; i < _steamPuffs.Count; i++)
+            {
+                Transform puff = _steamPuffs[i];
+                if (puff == null) continue;
+                _steamVelocities[i] *= Mathf.Max(0f, 1f - 1.6f * dt);
+                puff.position += _steamVelocities[i] * dt;
+                float s = t < 0.55f
+                    ? Mathf.Lerp(0.45f, 1.85f, t / 0.55f)
+                    : Mathf.Lerp(1.85f, 0.02f, (t - 0.55f) / 0.45f);
+                puff.localScale = Vector3.one * Mathf.Max(0.01f, s);
+            }
+
+            for (int i = 0; i < _debris.Count; i++)
+            {
+                Transform chunk = _debris[i];
+                if (chunk == null) continue;
+                Vector3 v = _debrisVelocities[i];
+                v.y -= 13.5f * dt;
+                _debrisVelocities[i] = v;
+                chunk.position += v * dt;
+                chunk.Rotate(new Vector3(320f, 240f, 180f) * dt, Space.Self);
             }
         }
     }

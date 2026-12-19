@@ -28,6 +28,10 @@ namespace IndustrialRaft.Core
         public const int ItemIndexPurifiedCopperDust = 90019;
         public const int ItemIndexPurifiedTitaniumDust = 90020;
         public const int ItemIndexOreWasher = 90021;
+        public const int ItemIndexElectrolyticMetalCrystal = 90022;
+        public const int ItemIndexElectrolyticCopperCrystal = 90023;
+        public const int ItemIndexSpongeTitaniumCrystal = 90024;
+        public const int ItemIndexChemicalElectrolyzer = 90025;
 
         public const string ItemNameWrench = "IR_IndustrialWrench";
         public const string ItemNamePrototypeGenerator = "IR_Placeable_PrototypeGenerator";
@@ -50,5 +54,9 @@ namespace IndustrialRaft.Core
         public const string ItemNamePurifiedCopperDust = "IR_Item_PurifiedCopperDust";
         public const string ItemNamePurifiedTitaniumDust = "IR_Item_PurifiedTitaniumDust";
         public const string ItemNameOreWasher = "IR_Placeable_OreWasher";
+        public const string ItemNameElectrolyticMetalCrystal = "IR_Item_ElectrolyticMetalCrystal";
+        public const string ItemNameElectrolyticCopperCrystal = "IR_Item_ElectrolyticCopperCrystal";
+        public const string ItemNameSpongeTitaniumCrystal = "IR_Item_SpongeTitaniumCrystal";
+        public const string ItemNameChemicalElectrolyzer = "IR_Placeable_ChemicalElectrolyzer";
     }
 }

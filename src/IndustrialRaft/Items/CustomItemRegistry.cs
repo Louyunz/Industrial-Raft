@@ -42,6 +42,10 @@ namespace IndustrialRaft.Items
         private static Item_Base _purifiedCopperDustItem;
         private static Item_Base _purifiedTitaniumDustItem;
         private static Item_Base _oreWasherItem;
+        private static Item_Base _electrolyticMetalCrystalItem;
+        private static Item_Base _electrolyticCopperCrystalItem;
+        private static Item_Base _spongeTitaniumCrystalItem;
+        private static Item_Base _chemicalElectrolyzerItem;
         private static bool _initialized;
 
         // 自定义建筑 UniqueIndex -> 对应的原版放置规则模板列表（支持同时代理地板/墙面等多表面）
@@ -181,6 +185,26 @@ namespace IndustrialRaft.Items
             get { return _oreWasherItem; }
         }
 
+        public static Item_Base ElectrolyticMetalCrystalItem
+        {
+            get { return _electrolyticMetalCrystalItem; }
+        }
+
+        public static Item_Base ElectrolyticCopperCrystalItem
+        {
+            get { return _electrolyticCopperCrystalItem; }
+        }
+
+        public static Item_Base SpongeTitaniumCrystalItem
+        {
+            get { return _spongeTitaniumCrystalItem; }
+        }
+
+        public static Item_Base ChemicalElectrolyzerItem
+        {
+            get { return _chemicalElectrolyzerItem; }
+        }
+
         public static void EnsureRegistered()
         {
             if (AllAvailableItemsField == null)
@@ -221,6 +245,10 @@ namespace IndustrialRaft.Items
             InjectItemIfMissing(allItems, _purifiedCopperDustItem);
             InjectItemIfMissing(allItems, _purifiedTitaniumDustItem);
             InjectItemIfMissing(allItems, _oreWasherItem);
+            InjectItemIfMissing(allItems, _electrolyticMetalCrystalItem);
+            InjectItemIfMissing(allItems, _electrolyticCopperCrystalItem);
+            InjectItemIfMissing(allItems, _spongeTitaniumCrystalItem);
+            InjectItemIfMissing(allItems, _chemicalElectrolyzerItem);
             RefreshLocalization();
         }
 
@@ -330,26 +358,50 @@ namespace IndustrialRaft.Items
 
             if (_purifiedMetalDustItem != null && _purifiedMetalDustItem.settings_Inventory != null)
             {
-                _purifiedMetalDustItem.settings_Inventory.DisplayName = "高纯金属精矿";
-                _purifiedMetalDustItem.settings_Inventory.Description = "金属矿粉经湿式磁选脱脉石后的高品位精矿。投入工业电弧炉可高速冶炼为金属锭（1 原矿 → 2 矿粉 → 3 精矿 → 3 金属锭）。";
+                _purifiedMetalDustItem.settings_Inventory.DisplayName = "湿法金属精矿浆";
+                _purifiedMetalDustItem.settings_Inventory.Description = "金属矿粉经海水湿式磁选后的含水精矿浆（含水分与氯盐），需送入工业化学电解槽电积提纯为电解纯铁晶。";
             }
 
             if (_purifiedCopperDustItem != null && _purifiedCopperDustItem.settings_Inventory != null)
             {
-                _purifiedCopperDustItem.settings_Inventory.DisplayName = "高纯铜精矿";
-                _purifiedCopperDustItem.settings_Inventory.Description = "铜矿粉经泡沫浮选富集后的高品位铜精矿。投入工业电弧炉可高速冶炼为铜锭（1 原矿 → 2 矿粉 → 3 精矿 → 3 铜锭）。";
+                _purifiedCopperDustItem.settings_Inventory.DisplayName = "湿法铜精矿浆";
+                _purifiedCopperDustItem.settings_Inventory.Description = "铜矿粉经海水泡沫浮选后的含水精矿浆（含水分与浮选盐分），需送入工业化学电解槽电解精炼为阴极电解铜晶。";
             }
 
             if (_purifiedTitaniumDustItem != null && _purifiedTitaniumDustItem.settings_Inventory != null)
             {
-                _purifiedTitaniumDustItem.settings_Inventory.DisplayName = "高纯钛精矿";
-                _purifiedTitaniumDustItem.settings_Inventory.Description = "钛矿粉经重磁选提纯并分离伴生铁组分后的高品位钛精矿。投入工业电弧炉可高速冶炼为钛锭（1 原矿 → 2 矿粉 → 3 精矿 → 3 钛锭）。";
+                _purifiedTitaniumDustItem.settings_Inventory.DisplayName = "湿法钛精矿浆";
+                _purifiedTitaniumDustItem.settings_Inventory.Description = "钛矿粉经海水重磁选后的含水精矿浆（含水分与氯盐），需送入工业化学电解槽经克罗尔氯化还原为海绵钛晶块。";
             }
 
             if (_oreWasherItem != null && _oreWasherItem.settings_Inventory != null)
             {
                 _oreWasherItem.settings_Inventory.DisplayName = "工业洗矿磁选机";
-                _oreWasherItem.settings_Inventory.Description = "海水湿法磁选/浮选选矿机（工作负载 100W，空闲 0W 待机）。将 2 份矿粉洗选提纯为 3 份高纯精矿（实现 3 倍矿石产出，并附带黏土/沙子/金属矿粉副产物），也可将 2 份沙子水洗淘出 1 份黏土。按 E 投料（Shift+E 批量），按 R 取回产物。";
+                _oreWasherItem.settings_Inventory.Description = "海水湿法磁选/浮选选矿机（工作负载 100W，空闲 0W 待机）。将 2 份矿粉洗选为 3 份湿法精矿浆（附带黏土/沙子/金属矿粉副产物，供化学电解槽进一步提纯至 4 倍产出），也可将 2 份沙子水洗淘出 1 份黏土。按 E 投料（Shift+E 批量），按 R 取回产物。";
+            }
+
+            if (_electrolyticMetalCrystalItem != null && _electrolyticMetalCrystalItem.settings_Inventory != null)
+            {
+                _electrolyticMetalCrystalItem.settings_Inventory.DisplayName = "电解纯铁晶";
+                _electrolyticMetalCrystalItem.settings_Inventory.Description = "湿法金属精矿浆经氯盐电积析出的干燥高纯电解铁晶。投入工业电弧炉极速真空重熔即可铸成金属锭（1 原矿 → 2 矿粉 → 3 湿法精矿浆 → 4 电解晶 → 4 金属锭）。";
+            }
+
+            if (_electrolyticCopperCrystalItem != null && _electrolyticCopperCrystalItem.settings_Inventory != null)
+            {
+                _electrolyticCopperCrystalItem.settings_Inventory.DisplayName = "阴极电解铜晶";
+                _electrolyticCopperCrystalItem.settings_Inventory.Description = "湿法铜精矿浆经湿法电解精炼在阴极沉积的干燥 99.99% 电解铜晶。投入工业电弧炉极速重熔即可铸成铜锭（1 原矿 → 4 铜锭）。";
+            }
+
+            if (_spongeTitaniumCrystalItem != null && _spongeTitaniumCrystalItem.settings_Inventory != null)
+            {
+                _spongeTitaniumCrystalItem.settings_Inventory.DisplayName = "海绵钛晶块";
+                _spongeTitaniumCrystalItem.settings_Inventory.Description = "湿法钛精矿浆经克罗尔氯化与电化学还原制得的干燥多孔海绵钛晶块。投入工业电弧炉真空电弧重熔即可铸成钛锭（1 原矿 → 4 钛锭）。";
+            }
+
+            if (_chemicalElectrolyzerItem != null && _chemicalElectrolyzerItem.settings_Inventory != null)
+            {
+                _chemicalElectrolyzerItem.settings_Inventory.DisplayName = "工业化学电解槽";
+                _chemicalElectrolyzerItem.settings_Inventory.Description = "高功率直流电化学精炼与氯碱电解槽（工作负载 180W，空闲 0W 待机）。将 3 份湿法精矿浆脱水脱盐并电积精炼为 4 份电解晶/海绵钛（实现 4 倍矿石产出并伴生爆炸粉末/金属矿粉），也可将 4 份沙子配合卤水电解制取爆炸粉末。按 E 投料（Shift+E 批量），按 R 取回产物。";
             }
         }
 
@@ -567,23 +619,43 @@ namespace IndustrialRaft.Items
 
             _purifiedMetalDustItem = BuildOreDustItem(
                 PluginInfo.ItemIndexPurifiedMetalDust, PluginInfo.ItemNamePurifiedMetalDust,
-                "IR/Item/PurifiedMetalDust", "高纯金属精矿",
-                "金属矿粉经湿式磁选脱脉石后的高品位精矿。投入工业电弧炉可高速冶炼为金属锭（1 原矿 → 2 矿粉 → 3 精矿 → 3 金属锭）。",
+                "IR/Item/PurifiedMetalDust", "湿法金属精矿浆",
+                "金属矿粉经海水湿式磁选后的含水精矿浆（含水分与氯盐），需送入工业化学电解槽电积提纯为电解纯铁晶。",
                 ProceduralAssetFactory.CreatePurifiedMetalDustIcon());
 
             _purifiedCopperDustItem = BuildOreDustItem(
                 PluginInfo.ItemIndexPurifiedCopperDust, PluginInfo.ItemNamePurifiedCopperDust,
-                "IR/Item/PurifiedCopperDust", "高纯铜精矿",
-                "铜矿粉经泡沫浮选富集后的高品位铜精矿。投入工业电弧炉可高速冶炼为铜锭（1 原矿 → 2 矿粉 → 3 精矿 → 3 铜锭）。",
+                "IR/Item/PurifiedCopperDust", "湿法铜精矿浆",
+                "铜矿粉经海水泡沫浮选后的含水精矿浆（含水分与浮选盐分），需送入工业化学电解槽电解精炼为阴极电解铜晶。",
                 ProceduralAssetFactory.CreatePurifiedCopperDustIcon());
 
             _purifiedTitaniumDustItem = BuildOreDustItem(
                 PluginInfo.ItemIndexPurifiedTitaniumDust, PluginInfo.ItemNamePurifiedTitaniumDust,
-                "IR/Item/PurifiedTitaniumDust", "高纯钛精矿",
-                "钛矿粉经重磁选提纯并分离伴生铁组分后的高品位钛精矿。投入工业电弧炉可高速冶炼为钛锭（1 原矿 → 2 矿粉 → 3 精矿 → 3 钛锭）。",
+                "IR/Item/PurifiedTitaniumDust", "湿法钛精矿浆",
+                "钛矿粉经海水重磁选后的含水精矿浆（含水分与氯盐），需送入工业化学电解槽经克罗尔氯化还原为海绵钛晶块。",
                 ProceduralAssetFactory.CreatePurifiedTitaniumDustIcon());
 
             _oreWasherItem = BuildOreWasherItem(allItems, plank, plastic, copperIngot, glass);
+
+            _electrolyticMetalCrystalItem = BuildOreDustItem(
+                PluginInfo.ItemIndexElectrolyticMetalCrystal, PluginInfo.ItemNameElectrolyticMetalCrystal,
+                "IR/Item/ElectrolyticMetalCrystal", "电解纯铁晶",
+                "高纯金属精矿经氯盐电积析出的高纯电解铁晶。投入工业电弧炉极速真空重熔即可铸成金属锭（1 原矿 → 2 矿粉 → 3 精矿 → 4 电解晶 → 4 金属锭）。",
+                ProceduralAssetFactory.CreateElectrolyticMetalCrystalIcon());
+
+            _electrolyticCopperCrystalItem = BuildOreDustItem(
+                PluginInfo.ItemIndexElectrolyticCopperCrystal, PluginInfo.ItemNameElectrolyticCopperCrystal,
+                "IR/Item/ElectrolyticCopperCrystal", "阴极电解铜晶",
+                "高纯铜精矿经湿法电解精炼在阴极沉积的 99.99% 电解铜晶。投入工业电弧炉极速重熔即可铸成铜锭（1 原矿 → 4 铜锭）。",
+                ProceduralAssetFactory.CreateElectrolyticCopperCrystalIcon());
+
+            _spongeTitaniumCrystalItem = BuildOreDustItem(
+                PluginInfo.ItemIndexSpongeTitaniumCrystal, PluginInfo.ItemNameSpongeTitaniumCrystal,
+                "IR/Item/SpongeTitaniumCrystal", "海绵钛晶块",
+                "高纯钛精矿经克罗尔氯化与电化学还原制得的多孔海绵钛晶块。投入工业电弧炉真空电弧重熔即可铸成钛锭（1 原矿 → 4 钛锭）。",
+                ProceduralAssetFactory.CreateSpongeTitaniumCrystalIcon());
+
+            _chemicalElectrolyzerItem = BuildChemicalElectrolyzerItem(allItems, plank, copperIngot, glass);
 
             if (IndustrialRaftPlugin.Log != null)
             {
@@ -2219,6 +2291,263 @@ namespace IndustrialRaft.Items
             {
                 IndustrialRaftPlugin.Log.LogInfo(string.Format(
                     "[IndustrialRaft] Built OreWasher prefab (template={0}, dpsType={1})",
+                    template != null ? template.name : "none",
+                    block.dpsType));
+            }
+
+            return block;
+        }
+
+        private static Item_Base BuildChemicalElectrolyzerItem(
+            List<Item_Base> allItems,
+            Item_Base plank,
+            Item_Base copperIngot,
+            Item_Base glass)
+        {
+            Item_Base item = ScriptableObject.CreateInstance<Item_Base>();
+            item.name = PluginInfo.ItemNameChemicalElectrolyzer;
+            item.Initialize(PluginInfo.ItemIndexChemicalElectrolyzer, PluginInfo.ItemNameChemicalElectrolyzer, 1);
+
+            InitDefaultEmptySettings(item);
+
+            Sprite icon = ProceduralAssetFactory.CreateChemicalElectrolyzerIcon();
+            item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/ChemicalElectrolyzer", 5);
+            item.settings_Inventory.DisplayName = "工业化学电解槽";
+            item.settings_Inventory.Description = "高功率直流电化学精炼与氯碱电解槽（工作负载 180W，空闲 0W 待机）。将 3 份高纯精矿电解精炼为 4 份电解晶/海绵钛（实现 4 倍矿石产出并伴生爆炸粉末/金属矿粉），也可将 4 份沙子配合卤水电解制取爆炸粉末。按 E 投料（Shift+E 批量），按 R 取回产物。";
+
+            Item_Base templateItem;
+            Block template = FindCleanPlaceableTemplate(allItems, out templateItem);
+            if (templateItem != null)
+            {
+                RegisterPlacementTemplate(item.UniqueIndex, templateItem);
+            }
+            Block customPrefab = CreateChemicalElectrolyzerPrefab(template, item);
+
+            item.settings_buildable = new ItemInstance_Buildable(customPrefab, true, true, false);
+            item.settings_usable = new ItemInstance_Usable(
+                "LMB",
+                0.2f,
+                0,
+                true,
+                false,
+                PlayerAnimation.Index_1_Point,
+                PlayerAnimation.None,
+                false,
+                false,
+                false,
+                string.Empty);
+
+            Item_Base metalIngot = FindVanillaItem(allItems, "MetalIngot");
+            Item_Base circuitBoard = FindVanillaItem(allItems, "CircuitBoard");
+            Item_Base battery = FindVanillaItem(allItems, "Battery");
+            List<CostMultiple> costs = new List<CostMultiple>();
+            if (metalIngot != null) costs.Add(new CostMultiple(new Item_Base[] { metalIngot }, 6));
+            else if (plank != null) costs.Add(new CostMultiple(new Item_Base[] { plank }, 8));
+            if (copperIngot != null) costs.Add(new CostMultiple(new Item_Base[] { copperIngot }, 6));
+            if (circuitBoard != null) costs.Add(new CostMultiple(new Item_Base[] { circuitBoard }, 2));
+            if (glass != null) costs.Add(new CostMultiple(new Item_Base[] { glass }, 4));
+            if (battery != null) costs.Add(new CostMultiple(new Item_Base[] { battery }, 1));
+
+            ItemInstance_Recipe recipe = new ItemInstance_Recipe(CraftingCategory.Resources, true, true, string.Empty, 0);
+            recipe.NewCost = costs.ToArray();
+            item.settings_recipe = recipe;
+
+            return item;
+        }
+
+        private static Block CreateChemicalElectrolyzerPrefab(Block template, Item_Base item)
+        {
+            GameObject rootObj;
+            Block block;
+
+            if (template != null)
+            {
+                rootObj = UnityEngine.Object.Instantiate(template.gameObject, _prefabVault.transform);
+                rootObj.name = "IR_Prefab_ChemicalElectrolyzer";
+                block = rootObj.GetComponent<Block>();
+                StripTemplateVisuals(rootObj);
+            }
+            else
+            {
+                rootObj = new GameObject("IR_Prefab_ChemicalElectrolyzer");
+                rootObj.transform.SetParent(_prefabVault.transform, false);
+                rootObj.AddComponent<OccupyingComponent>();
+                block = rootObj.AddComponent<Block>();
+            }
+
+            block.buildableItem = item;
+            block.itemToReturnOnDestroy = item;
+            block.networkType = NetworkType.None;
+            block.networkedBehaviour = null;
+            block.networkedIDBehaviour = null;
+            block.canBeRemoved = true;
+            block.isRotateable = true;
+            block.canRotateFreely = false;
+            block.perpendicularAxis = Axis.Y;
+            block.forceRotationToQuadDirection = false;
+            block.rotateAmount = 90f;
+            block.snapRotateAmount = 90f;
+            block.dpsType = DPS.Floor;
+
+            int overlapLayer;
+            StripTemplateColliders(rootObj, block, out overlapLayer);
+            EnsureFallbackStability(rootObj, block, rootObj.transform);
+            block.colliderPrefab = null;
+
+            GameObject visualRoot = new GameObject("VisualRoot");
+            visualRoot.transform.SetParent(rootObj.transform, false);
+            visualRoot.transform.localPosition = Vector3.zero;
+            visualRoot.transform.localRotation = Quaternion.identity;
+
+            Material matIron = ProceduralAssetFactory.CreateSolidMaterial("IR_Elec_Iron", new Color(0.18f, 0.20f, 0.25f, 1f), 0.72f, 0.48f, Color.black);
+            Material matCobalt = ProceduralAssetFactory.CreateSolidMaterial("IR_Elec_Cobalt", new Color(0.20f, 0.18f, 0.38f, 1f), 0.46f, 0.56f, Color.black);
+            Material matCopper = ProceduralAssetFactory.CreateSolidMaterial("IR_Elec_Copper", new Color(0.88f, 0.48f, 0.20f, 1f), 0.90f, 0.74f, Color.black);
+            Material matSteel = ProceduralAssetFactory.CreateSolidMaterial("IR_Elec_Steel", new Color(0.74f, 0.80f, 0.88f, 1f), 0.86f, 0.72f, Color.black);
+            Material matDark = ProceduralAssetFactory.CreateSolidMaterial("IR_Elec_Dark", new Color(0.10f, 0.10f, 0.14f, 1f), 0.50f, 0.35f, Color.black);
+            Material matChamber = ProceduralAssetFactory.CreateSolidMaterial("IR_Elec_ChamberGlow", new Color(0.18f, 0.12f, 0.28f, 1f), 0.10f, 0.85f, Color.black);
+            Material matRed = ProceduralAssetFactory.CreateSolidMaterial("IR_Elec_Red", new Color(0.86f, 0.18f, 0.15f, 1f), 0.40f, 0.60f, Color.black);
+            Material matBlue = ProceduralAssetFactory.CreateSolidMaterial("IR_Elec_Blue", new Color(0.16f, 0.44f, 0.88f, 1f), 0.40f, 0.60f, Color.black);
+            Material matLed = ProceduralAssetFactory.CreateSolidMaterial("IR_Elec_Led", new Color(0.45f, 0.14f, 0.14f, 1f), 0.05f, 0.85f, Color.black);
+
+            // 重型底座与耐腐蚀钴紫电解槽体
+            CreateVisualPart("BasePlate", PrimitiveType.Cube, visualRoot.transform,
+                new Vector3(0f, 0.07f, 0f), new Vector3(0.98f, 0.14f, 0.90f), Quaternion.identity, matIron);
+            CreateVisualPart("ElectrolyzerTank", PrimitiveType.Cube, visualRoot.transform,
+                new Vector3(-0.04f, 0.52f, -0.02f), new Vector3(0.76f, 0.76f, 0.74f), Quaternion.identity, matCobalt);
+
+            // 正面电化学反应腔视窗（运行时紫电发光脉冲）
+            CreateVisualPart("ChamberFrame", PrimitiveType.Cube, visualRoot.transform,
+                new Vector3(-0.04f, 0.58f, 0.355f), new Vector3(0.56f, 0.34f, 0.05f), Quaternion.identity, matIron);
+            GameObject chamberGlowObj = CreateVisualPart("ElectrolyteGlow", PrimitiveType.Cube, visualRoot.transform,
+                new Vector3(-0.04f, 0.58f, 0.378f), new Vector3(0.46f, 0.24f, 0.03f), Quaternion.identity, matChamber);
+
+            // 右侧卤水/氯气冷凝罐与铜箍
+            CreateVisualPart("CondenserTank", PrimitiveType.Cylinder, visualRoot.transform,
+                new Vector3(0.40f, 0.56f, -0.06f), new Vector3(0.22f, 0.40f, 0.22f), Quaternion.identity, matSteel);
+            CreateVisualPart("CondenserBandTop", PrimitiveType.Cylinder, visualRoot.transform,
+                new Vector3(0.40f, 0.78f, -0.06f), new Vector3(0.24f, 0.03f, 0.24f), Quaternion.identity, matCopper);
+            CreateVisualPart("CondenserBandBot", PrimitiveType.Cylinder, visualRoot.transform,
+                new Vector3(0.40f, 0.34f, -0.06f), new Vector3(0.24f, 0.03f, 0.24f), Quaternion.identity, matCopper);
+
+            // 顶部 4 块垂直阴/阳极电极板 + 直流铜母排 + 整流器顶箱
+            for (int e = 0; e < 4; e++)
+            {
+                float ex = -0.25f + e * 0.14f;
+                CreateVisualPart("ElectrodePlate_" + e, PrimitiveType.Cube, visualRoot.transform,
+                    new Vector3(ex, 1.04f, -0.02f), new Vector3(0.05f, 0.34f, 0.44f), Quaternion.identity, (e % 2 == 0) ? matSteel : matCopper);
+            }
+            CreateVisualPart("DcBusbar", PrimitiveType.Cube, visualRoot.transform,
+                new Vector3(-0.04f, 1.22f, -0.02f), new Vector3(0.76f, 0.07f, 0.18f), Quaternion.identity, matCopper);
+            CreateVisualPart("RectifierHood", PrimitiveType.Cube, visualRoot.transform,
+                new Vector3(-0.04f, 1.32f, -0.02f), new Vector3(0.48f, 0.14f, 0.34f), Quaternion.identity, matIron);
+
+            // 正面控制面板与 5 段进度灯条
+            CreateVisualPart("ControlPanel", PrimitiveType.Cube, visualRoot.transform,
+                new Vector3(-0.04f, 0.30f, 0.365f), new Vector3(0.52f, 0.13f, 0.06f), Quaternion.identity, matDark);
+            Renderer[] progressBars = new Renderer[5];
+            for (int i = 0; i < 5; i++)
+            {
+                Material barMat = ProceduralAssetFactory.CreateSolidMaterial("IR_Elec_Bar_" + i, new Color(0.14f, 0.16f, 0.20f, 1f), 0.05f, 0.80f, Color.black);
+                float bx = -0.20f + i * 0.08f;
+                GameObject barObj = CreateVisualPart("ProgressBar_" + i, PrimitiveType.Cube, visualRoot.transform,
+                    new Vector3(bx, 0.30f, 0.400f), new Vector3(0.055f, 0.07f, 0.02f), Quaternion.identity, barMat);
+                progressBars[i] = barObj.GetComponent<Renderer>();
+            }
+
+            // 顶部状态指示灯
+            GameObject ledObj = CreateVisualPart("StatusLed", PrimitiveType.Sphere, visualRoot.transform,
+                new Vector3(0.28f, 1.02f, 0.30f), new Vector3(0.10f, 0.10f, 0.10f), Quaternion.identity, matLed);
+
+            // 电解运行时的电浆紫点光源
+            GameObject lightObj = new GameObject("ElectrolyzerWorkLight");
+            lightObj.transform.SetParent(rootObj.transform, false);
+            lightObj.transform.localPosition = new Vector3(-0.04f, 0.62f, 0.56f);
+            Light workLight = lightObj.AddComponent<Light>();
+            workLight.type = LightType.Point;
+            workLight.color = new Color(0.68f, 0.36f, 1.00f, 1f);
+            workLight.range = 5.2f;
+            workLight.intensity = 0f;
+            workLight.shadows = LightShadows.None;
+            workLight.enabled = false;
+            lightObj.SetActive(false);
+
+            // 正面底部红/蓝接线柱（与 PowerGridManager (±0.06, 0.16, 0.42) 精确对齐）
+            CreateVisualPart("TerminalBox", PrimitiveType.Cube, visualRoot.transform,
+                new Vector3(0f, 0.14f, 0.40f), new Vector3(0.24f, 0.10f, 0.08f), Quaternion.identity, matIron);
+            CreateVisualPart("RedTerminal", PrimitiveType.Cylinder, visualRoot.transform,
+                new Vector3(-0.06f, 0.16f, 0.42f), new Vector3(0.036f, 0.045f, 0.036f), Quaternion.Euler(90f, 0f, 0f), matRed);
+            CreateVisualPart("BlueTerminal", PrimitiveType.Cylinder, visualRoot.transform,
+                new Vector3(0.06f, 0.16f, 0.42f), new Vector3(0.036f, 0.045f, 0.036f), Quaternion.Euler(90f, 0f, 0f), matBlue);
+
+            // 物理与放置重叠碰撞体
+            GameObject bodyColObj = new GameObject("ElectrolyzerBodyCollider");
+            bodyColObj.transform.SetParent(rootObj.transform, false);
+            bodyColObj.transform.localPosition = Vector3.zero;
+            int blockLayer = LayerMask.NameToLayer("Block");
+            if (blockLayer >= 0)
+            {
+                bodyColObj.layer = blockLayer;
+            }
+            BoxCollider mainCollider = bodyColObj.AddComponent<BoxCollider>();
+            mainCollider.center = new Vector3(0f, 0.70f, 0f);
+            mainCollider.size = new Vector3(0.98f, 1.40f, 0.90f);
+
+            GameObject overlapObj = new GameObject("ElectrolyzerOverlapBox");
+            overlapObj.transform.SetParent(rootObj.transform, false);
+            overlapObj.transform.localPosition = Vector3.zero;
+            overlapObj.layer = overlapLayer;
+            BoxCollider overlapCol = overlapObj.AddComponent<BoxCollider>();
+            overlapCol.isTrigger = true;
+            overlapCol.center = new Vector3(0f, 0.64f, 0f);
+            overlapCol.size = new Vector3(0.92f, 1.28f, 0.84f);
+            overlapObj.AddComponent<AdvancedCollision>();
+
+            IndustrialProcessorNode node = rootObj.AddComponent<IndustrialProcessorNode>();
+            node.machineKind = ProcessorMachineKind.ChemicalElectrolyzer;
+            node.machineTypeId = "ELEC";
+            node.displayName = "工业化学电解槽";
+            node.ratedPowerW = 180f;
+            node.statusLedRenderer = ledObj.GetComponent<Renderer>();
+            node.chamberGlowRenderer = chamberGlowObj.GetComponent<Renderer>();
+            node.progressBarRenderers = progressBars;
+            node.workLight = workLight;
+
+            RaycastInteractable raycast = rootObj.GetComponent<RaycastInteractable>();
+            if (raycast == null)
+            {
+                raycast = rootObj.AddComponent<RaycastInteractable>();
+            }
+            raycast.InitRaycastables();
+
+            GameObject interactObj = new GameObject("ElectrolyzerInteractTrigger");
+            interactObj.transform.SetParent(rootObj.transform, false);
+            interactObj.transform.localPosition = Vector3.zero;
+            int interactLayer = LayerMask.NameToLayer("RaycastInteractable");
+            if (interactLayer >= 0)
+            {
+                interactObj.layer = interactLayer;
+            }
+            BoxCollider interactCol = interactObj.AddComponent<BoxCollider>();
+            interactCol.isTrigger = true;
+            interactCol.center = new Vector3(0f, 0.72f, 0.02f);
+            interactCol.size = new Vector3(1.06f, 1.44f, 0.98f);
+            RaycastInteractable_Redirect redirect = interactObj.AddComponent<RaycastInteractable_Redirect>();
+            redirect.SetRaycastInteractableTarget(raycast);
+            node.interactTriggerObject = interactObj;
+
+            block.onoffColliders = new Collider[] { mainCollider, interactCol };
+            block.blockColliders = new BoxCollider[] { mainCollider };
+
+            OccupyingComponent occ = rootObj.GetComponent<OccupyingComponent>();
+            if (occ != null)
+            {
+                occ.FindRenderers();
+            }
+
+            if (IndustrialRaftPlugin.Log != null)
+            {
+                IndustrialRaftPlugin.Log.LogInfo(string.Format(
+                    "[IndustrialRaft] Built ChemicalElectrolyzer prefab (template={0}, dpsType={1})",
                     template != null ? template.name : "none",
                     block.dpsType));
             }

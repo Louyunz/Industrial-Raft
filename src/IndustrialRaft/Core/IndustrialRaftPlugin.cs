@@ -93,6 +93,7 @@ namespace IndustrialRaft.Core
             localPlayer.Inventory.AddItem(PluginInfo.ItemNameToolChargingStation, 1);
             localPlayer.Inventory.AddItem(PluginInfo.ItemNameOreCrusher, 1);
             localPlayer.Inventory.AddItem(PluginInfo.ItemNameOreWasher, 1);
+            localPlayer.Inventory.AddItem(PluginInfo.ItemNameChemicalElectrolyzer, 1);
             localPlayer.Inventory.AddItem(PluginInfo.ItemNameElectricArcFurnace, 1);
 
             // 2. 各项工具（工业扳手 + 全套电动工具 + 建造锤 + 箭矢）

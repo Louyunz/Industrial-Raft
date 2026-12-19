@@ -22,6 +22,7 @@ namespace IndustrialRaft.Systems
         public int ByproductCount;
         public float ByproductChance;
         public float DurationSeconds;
+        public bool ExplodesOnProcess;
         public string Label;
 
         public int ResolvedInputIndex
@@ -205,7 +206,7 @@ namespace IndustrialRaft.Systems
             },
 
             // =========================================================================
-            // 工业洗矿磁选机（OreWasher，100W）：湿法磁选/浮选提纯（2 矿粉 -> 3 高纯精矿，实现 3x 倍增）
+            // 工业洗矿磁选机（OreWasher，100W）：湿法磁选/浮选浸出（2 矿粉 -> 3 湿法精矿浆，4x 必经工序）
             // =========================================================================
             new OreProcessingRecipe
             {
@@ -218,7 +219,7 @@ namespace IndustrialRaft.Systems
                 ByproductCount = 1,
                 ByproductChance = 0.40f,
                 DurationSeconds = 7.0f,
-                Label = "2×金属矿粉 → 3×高纯金属精矿（湿式磁选）"
+                Label = "2×金属矿粉 → 3×湿法金属精矿浆（湿式磁选）"
             },
             new OreProcessingRecipe
             {
@@ -231,7 +232,7 @@ namespace IndustrialRaft.Systems
                 ByproductCount = 1,
                 ByproductChance = 0.40f,
                 DurationSeconds = 7.0f,
-                Label = "2×铜矿粉 → 3×高纯铜精矿（泡沫浮选）"
+                Label = "2×铜矿粉 → 3×湿法铜精矿浆（泡沫浮选）"
             },
             new OreProcessingRecipe
             {
@@ -244,7 +245,7 @@ namespace IndustrialRaft.Systems
                 ByproductCount = 1,
                 ByproductChance = 0.35f,
                 DurationSeconds = 8.0f,
-                Label = "2×钛矿粉 → 3×高纯钛精矿（重磁选+铁伴生）"
+                Label = "2×钛矿粉 → 3×湿法钛精矿浆（重磁选+铁伴生）"
             },
             new OreProcessingRecipe
             {
@@ -261,37 +262,130 @@ namespace IndustrialRaft.Systems
             },
 
             // =========================================================================
-            // 工业电弧炉（ElectricArcFurnace）：高纯精矿高速冶炼（杂质已除，耗时更短）
+            // 工业电弧炉（ElectricArcFurnace）：湿法精矿浆直接入炉 -> 水汽爆沸喷炉爆炸（禁用 3x 捷径）
             // =========================================================================
             new OreProcessingRecipe
             {
                 MachineKind = ProcessorMachineKind.ElectricArcFurnace,
                 InputItemName = PluginInfo.ItemNamePurifiedMetalDust,
                 InputCount = 1,
-                OutputItemName = "MetalIngot",
-                OutputCount = 1,
-                DurationSeconds = 3.5f,
-                Label = "高纯金属精矿 → 金属锭"
+                OutputItemName = null,
+                OutputCount = 0,
+                DurationSeconds = 1.6f,
+                ExplodesOnProcess = true,
+                Label = "湿法金属精矿浆 → 高温熔炼"
             },
             new OreProcessingRecipe
             {
                 MachineKind = ProcessorMachineKind.ElectricArcFurnace,
                 InputItemName = PluginInfo.ItemNamePurifiedCopperDust,
                 InputCount = 1,
-                OutputItemName = "CopperIngot",
-                OutputCount = 1,
-                DurationSeconds = 3.5f,
-                Label = "高纯铜精矿 → 铜锭"
+                OutputItemName = null,
+                OutputCount = 0,
+                DurationSeconds = 1.6f,
+                ExplodesOnProcess = true,
+                Label = "湿法铜精矿浆 → 高温熔炼"
             },
             new OreProcessingRecipe
             {
                 MachineKind = ProcessorMachineKind.ElectricArcFurnace,
                 InputItemName = PluginInfo.ItemNamePurifiedTitaniumDust,
                 InputCount = 1,
+                OutputItemName = null,
+                OutputCount = 0,
+                DurationSeconds = 1.6f,
+                ExplodesOnProcess = true,
+                Label = "湿法钛精矿浆 → 高温熔炼"
+            },
+
+            // =========================================================================
+            // 工业化学电解槽（ChemicalElectrolyzer，180W）：湿法电积/克罗尔氯化（3 湿法精矿浆 -> 4 电解晶，实现 4x 倍增）
+            // =========================================================================
+            new OreProcessingRecipe
+            {
+                MachineKind = ProcessorMachineKind.ChemicalElectrolyzer,
+                InputItemName = PluginInfo.ItemNamePurifiedMetalDust,
+                InputCount = 3,
+                OutputItemName = PluginInfo.ItemNameElectrolyticMetalCrystal,
+                OutputCount = 4,
+                ByproductItemName = "ExplosivePowder",
+                ByproductCount = 1,
+                ByproductChance = 0.30f,
+                DurationSeconds = 9.0f,
+                Label = "3×湿法金属精矿浆 → 4×电解纯铁晶（氯盐电积）"
+            },
+            new OreProcessingRecipe
+            {
+                MachineKind = ProcessorMachineKind.ChemicalElectrolyzer,
+                InputItemName = PluginInfo.ItemNamePurifiedCopperDust,
+                InputCount = 3,
+                OutputItemName = PluginInfo.ItemNameElectrolyticCopperCrystal,
+                OutputCount = 4,
+                ByproductItemName = PluginInfo.ItemNameMetalDust,
+                ByproductCount = 1,
+                ByproductChance = 0.35f,
+                DurationSeconds = 9.0f,
+                Label = "3×湿法铜精矿浆 → 4×阴极电解铜晶（电解精炼）"
+            },
+            new OreProcessingRecipe
+            {
+                MachineKind = ProcessorMachineKind.ChemicalElectrolyzer,
+                InputItemName = PluginInfo.ItemNamePurifiedTitaniumDust,
+                InputCount = 3,
+                OutputItemName = PluginInfo.ItemNameSpongeTitaniumCrystal,
+                OutputCount = 4,
+                ByproductItemName = "ExplosivePowder",
+                ByproductCount = 1,
+                ByproductChance = 0.40f,
+                DurationSeconds = 10.5f,
+                Label = "3×湿法钛精矿浆 → 4×海绵钛晶块（克罗尔氯化）"
+            },
+            new OreProcessingRecipe
+            {
+                MachineKind = ProcessorMachineKind.ChemicalElectrolyzer,
+                InputItemName = "Sand",
+                InputCount = 4,
+                OutputItemName = "ExplosivePowder",
+                OutputCount = 1,
+                ByproductItemName = null,
+                ByproductCount = 0,
+                ByproductChance = 0f,
+                DurationSeconds = 12.0f,
+                Label = "4×沙子 → 1×爆炸粉末（卤水氯碱电解）"
+            },
+
+            // =========================================================================
+            // 工业电弧炉（ElectricArcFurnace）：4x 电解晶/海绵金属真空重熔铸锭（极速）
+            // =========================================================================
+            new OreProcessingRecipe
+            {
+                MachineKind = ProcessorMachineKind.ElectricArcFurnace,
+                InputItemName = PluginInfo.ItemNameElectrolyticMetalCrystal,
+                InputCount = 1,
+                OutputItemName = "MetalIngot",
+                OutputCount = 1,
+                DurationSeconds = 2.5f,
+                Label = "电解纯铁晶 → 金属锭（真空重熔）"
+            },
+            new OreProcessingRecipe
+            {
+                MachineKind = ProcessorMachineKind.ElectricArcFurnace,
+                InputItemName = PluginInfo.ItemNameElectrolyticCopperCrystal,
+                InputCount = 1,
+                OutputItemName = "CopperIngot",
+                OutputCount = 1,
+                DurationSeconds = 2.5f,
+                Label = "阴极电解铜晶 → 铜锭（真空重熔）"
+            },
+            new OreProcessingRecipe
+            {
+                MachineKind = ProcessorMachineKind.ElectricArcFurnace,
+                InputItemName = PluginInfo.ItemNameSpongeTitaniumCrystal,
+                InputCount = 1,
                 OutputItemName = "TitaniumIngot",
                 OutputCount = 1,
-                DurationSeconds = 4.2f,
-                Label = "高纯钛精矿 → 钛锭"
+                DurationSeconds = 3.0f,
+                Label = "海绵钛晶块 → 钛锭（真空重熔）"
             }
         };
 
