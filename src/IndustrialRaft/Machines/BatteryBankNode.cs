@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using IndustrialRaft.Core;
-using IndustrialRaft.Items;
 using IndustrialRaft.Systems;
 using UnityEngine;
 
@@ -275,20 +274,6 @@ namespace IndustrialRaft.Machines
                 feedback = "已切换为 [" + GetModeLabel() + "] 模式";
                 return true;
             }
-            if (command == "drain_wh")
-            {
-                float reqWh = StateCodec.GetFloat(args, "wh", 0f);
-                if (reqWh > 0f && _storedWh > 0.01f)
-                {
-                    float actual = Mathf.Min(_storedWh, reqWh);
-                    _storedWh = Mathf.Max(0f, _storedWh - actual);
-                    UpdateVisuals(Time.time);
-                    feedback = string.Format("⚡ 已为电动工具充能（消耗 {0:0.0} Wh）", actual);
-                    return true;
-                }
-                feedback = "蓄电池组储能不足，无法充电";
-                return false;
-            }
             return false;
         }
 
@@ -435,64 +420,18 @@ namespace IndustrialRaft.Machines
                 return;
             }
 
-            Slot heldToolSlot;
-            ItemInstance heldTool = ElectricToolSystem.GetHeldElectricTool(localPlayer, out heldToolSlot);
-            bool canChargeTool = heldTool != null && ElectricToolSystem.NeedsCharge(heldTool);
-
-            string prompt;
-            if (!string.IsNullOrEmpty(_feedbackMessage))
-            {
-                prompt = _feedbackMessage;
-            }
-            else if (canChargeTool)
-            {
-                int toolPct = ElectricToolSystem.GetChargePercent(heldTool);
-                float missingRatio = Mathf.Clamp01((heldTool.baseItem.MaxUses - heldTool.Uses) / (float)Mathf.Max(1, heldTool.baseItem.MaxUses - 1));
-                float needWh = Mathf.Max(0.5f, missingRatio * ElectricToolSystem.FullChargeEnergyWh);
-                prompt = string.Format("{0} | ⚡ 手持工具电量 {1}% - 按 E 充能（需 {2:0.0} Wh）",
-                    GetStatusLabel(), toolPct, needWh);
-            }
-            else
-            {
-                prompt = GetStatusLabel() + " - 按 E 切换模式";
-            }
+            string prompt = !string.IsNullOrEmpty(_feedbackMessage)
+                ? _feedbackMessage
+                : (GetStatusLabel() + " - 按 E 切换模式");
 
             localPlayer.canvas.displayTextManager.ShowText(prompt, MyInput.Keybinds["Interact"].MainKey, 0, 0, true);
 
             if (MyInput.GetButtonDown("Interact"))
             {
-                if (canChargeTool)
-                {
-                    if (_storedWh <= 0.1f)
-                    {
-                        _feedbackMessage = "蓄电池组储能耗尽，请先并网充电";
-                        _feedbackTimer = 2.0f;
-                    }
-                    else
-                    {
-                        int missingUses = heldTool.baseItem.MaxUses - heldTool.Uses;
-                        float missingRatio = Mathf.Clamp01(missingUses / (float)Mathf.Max(1, heldTool.baseItem.MaxUses - 1));
-                        float needWh = Mathf.Max(0.5f, missingRatio * ElectricToolSystem.FullChargeEnergyWh);
-                        float takeWh = Mathf.Min(_storedWh, needWh);
-                        int addUses = Mathf.Clamp(Mathf.CeilToInt(missingUses * (takeWh / needWh)), 1, missingUses);
-
-                        Dictionary<string, string> args = new Dictionary<string, string>();
-                        args["wh"] = StateCodec.FormatFloat(takeWh);
-                        string fb;
-                        IndustrialNetworkSync.RequestMachineCommand(this, "drain_wh", args, out fb);
-                        heldToolSlot.IncrementUses(addUses);
-                        _feedbackMessage = string.Format("⚡ 工具已充能至 {0}%（消耗 {1:0.0} Wh）",
-                            ElectricToolSystem.GetChargePercent(heldTool), takeWh);
-                        _feedbackTimer = 2.2f;
-                    }
-                }
-                else
-                {
-                    string fb;
-                    IndustrialNetworkSync.RequestMachineCommand(this, "cycle_mode", null, out fb);
-                    _feedbackMessage = !string.IsNullOrEmpty(fb) ? fb : "已请求切换模式";
-                    _feedbackTimer = 2.0f;
-                }
+                string fb;
+                IndustrialNetworkSync.RequestMachineCommand(this, "cycle_mode", null, out fb);
+                _feedbackMessage = !string.IsNullOrEmpty(fb) ? fb : "已请求切换模式";
+                _feedbackTimer = 2.0f;
             }
         }
 

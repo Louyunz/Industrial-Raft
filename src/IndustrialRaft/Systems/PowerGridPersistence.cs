@@ -316,9 +316,10 @@ namespace IndustrialRaft.Systems
             List<BatteryBankNode> banks = PowerGridManager.GetBatteryBanksSnapshot();
             List<IndustrialLampNode> lamps = PowerGridManager.GetIndustrialLampsSnapshot();
             List<ElectricEngineNode> engines = PowerGridManager.GetElectricEnginesSnapshot();
+            List<ToolChargingStationNode> stations = PowerGridManager.GetToolChargingStationsSnapshot();
             Battery[] allBatteries = r.Kind == PowerEndpointKind.Battery ? UnityEngine.Object.FindObjectsOfType<Battery>() : null;
 
-            return TryResolveEndpoint(r, cables, gens, banks, lamps, engines, allBatteries, out endpoint);
+            return TryResolveEndpoint(r, cables, gens, banks, lamps, engines, stations, allBatteries, out endpoint);
         }
 
         private static string GetCurrentWorldDirectory()
@@ -444,6 +445,11 @@ namespace IndustrialRaft.Systems
                     epRef.BlockObjectIndex = MachineStateRegistry.GetBlockObjectIndex(ep.ElectricEngine.transform);
                     epRef.SubIndex = 0;
                     epRef.LocalPos = PowerGridManager.GetRaftLocalPosition(ep.ElectricEngine.transform.position);
+                    return true;
+                case PowerEndpointKind.ToolChargingStation:
+                    epRef.BlockObjectIndex = MachineStateRegistry.GetBlockObjectIndex(ep.ToolChargingStation.transform);
+                    epRef.SubIndex = 0;
+                    epRef.LocalPos = PowerGridManager.GetRaftLocalPosition(ep.ToolChargingStation.transform.position);
                     return true;
                 default:
                     return false;
@@ -574,6 +580,7 @@ namespace IndustrialRaft.Systems
             List<BatteryBankNode> banks = PowerGridManager.GetBatteryBanksSnapshot();
             List<IndustrialLampNode> lamps = PowerGridManager.GetIndustrialLampsSnapshot();
             List<ElectricEngineNode> engines = PowerGridManager.GetElectricEnginesSnapshot();
+            List<ToolChargingStationNode> stations = PowerGridManager.GetToolChargingStationsSnapshot();
             Battery[] allBatteries = snapshot.Links.Count > 0 ? UnityEngine.Object.FindObjectsOfType<Battery>() : null;
 
             List<KeyValuePair<PowerEndpoint, PowerEndpoint>> resolvedPairs = syncLinksExact
@@ -584,8 +591,8 @@ namespace IndustrialRaft.Systems
             {
                 SavedLinkState s = snapshot.Links[i];
                 PowerEndpoint epA, epB;
-                if (TryResolveEndpoint(s.EndpointA, cables, gens, banks, lamps, engines, allBatteries, out epA)
-                    && TryResolveEndpoint(s.EndpointB, cables, gens, banks, lamps, engines, allBatteries, out epB))
+                if (TryResolveEndpoint(s.EndpointA, cables, gens, banks, lamps, engines, stations, allBatteries, out epA)
+                    && TryResolveEndpoint(s.EndpointB, cables, gens, banks, lamps, engines, stations, allBatteries, out epB))
                 {
                     if (resolvedPairs != null)
                     {
@@ -693,6 +700,7 @@ namespace IndustrialRaft.Systems
             List<BatteryBankNode> banks,
             List<IndustrialLampNode> lamps,
             List<ElectricEngineNode> engines,
+            List<ToolChargingStationNode> stations,
             Battery[] allBatteries,
             out PowerEndpoint endpoint)
         {
@@ -740,6 +748,15 @@ namespace IndustrialRaft.Systems
                     if (engine != null)
                     {
                         endpoint = PowerEndpoint.FromElectricEngine(engine);
+                        return true;
+                    }
+                    return false;
+
+                case PowerEndpointKind.ToolChargingStation:
+                    ToolChargingStationNode station = MatchComponent(stations, epRef.BlockObjectIndex, epRef.LocalPos);
+                    if (station != null)
+                    {
+                        endpoint = PowerEndpoint.FromToolChargingStation(station);
                         return true;
                     }
                     return false;

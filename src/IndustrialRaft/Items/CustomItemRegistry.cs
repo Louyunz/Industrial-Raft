@@ -31,6 +31,7 @@ namespace IndustrialRaft.Items
         private static Item_Base _electricBowItem;
         private static Item_Base _electricAxeItem;
         private static Item_Base _electricShovelItem;
+        private static Item_Base _toolChargingStationItem;
         private static bool _initialized;
 
         // 自定义建筑 UniqueIndex -> 对应的原版放置规则模板列表（支持同时代理地板/墙面等多表面）
@@ -120,6 +121,11 @@ namespace IndustrialRaft.Items
             get { return _electricShovelItem; }
         }
 
+        public static Item_Base ToolChargingStationItem
+        {
+            get { return _toolChargingStationItem; }
+        }
+
         public static void EnsureRegistered()
         {
             if (AllAvailableItemsField == null)
@@ -150,6 +156,7 @@ namespace IndustrialRaft.Items
             InjectItemIfMissing(allItems, _electricBowItem);
             InjectItemIfMissing(allItems, _electricAxeItem);
             InjectItemIfMissing(allItems, _electricShovelItem);
+            InjectItemIfMissing(allItems, _toolChargingStationItem);
             RefreshLocalization();
         }
 
@@ -200,25 +207,31 @@ namespace IndustrialRaft.Items
             if (_electricKnifeItem != null && _electricKnifeItem.settings_Inventory != null)
             {
                 _electricKnifeItem.settings_Inventory.DisplayName = "电动高频刀";
-                _electricKnifeItem.settings_Inventory.Description = "高效率电动近战与劈砍工具（高伤害、快攻速、广攻击距离，可砍断任务藤蔓）。使用时消耗电量，耗尽不损毁，可对准工业蓄电池组按 E 或按 R 消耗背包电池充电。";
+                _electricKnifeItem.settings_Inventory.Description = "高效率电动近战与劈砍工具（高伤害、快攻速、广攻击距离，可砍断任务藤蔓）。使用时消耗电量，耗尽不损毁，可放入工具充电站或按 R 消耗背包电池充电。";
             }
 
             if (_electricBowItem != null && _electricBowItem.settings_Inventory != null)
             {
                 _electricBowItem.settings_Inventory.DisplayName = "电磁复合弓";
-                _electricBowItem.settings_Inventory.Description = "高效率电动助推复合弓（2.6 倍蓄力速度、1.45 倍高初速弹道）。使用时消耗电量与箭矢，耗尽不损毁，可在工业蓄电池组或按 R 用电池充电。";
+                _electricBowItem.settings_Inventory.Description = "高效率电动助推复合弓（2.6 倍蓄力速度、1.45 倍高初速弹道）。使用时消耗电量与箭矢，耗尽不损毁，可放入工具充电站或按 R 用电池充电。";
             }
 
             if (_electricAxeItem != null && _electricAxeItem.settings_Inventory != null)
             {
                 _electricAxeItem.settings_Inventory.DisplayName = "电动链锯斧";
-                _electricAxeItem.settings_Inventory.Description = "高效率电动伐木与拆解斧（4.4 倍速拆除建筑、双倍砍树效率）。使用时消耗电量，耗尽不损毁，可在工业蓄电池组或按 R 用电池充电。";
+                _electricAxeItem.settings_Inventory.Description = "高效率电动伐木与拆解斧（4.4 倍速拆除建筑、双倍砍树效率）。使用时消耗电量，耗尽不损毁，可放入工具充电站或按 R 用电池充电。";
             }
 
             if (_electricShovelItem != null && _electricShovelItem.settings_Inventory != null)
             {
                 _electricShovelItem.settings_Inventory.DisplayName = "电动震动铲";
-                _electricShovelItem.settings_Inventory.Description = "高效率电动挖掘铲（3 倍速挖土堆、双倍挖宝进度、更长作业距离）。使用时消耗电量，耗尽不损毁，可在工业蓄电池组或按 R 用电池充电。";
+                _electricShovelItem.settings_Inventory.Description = "高效率电动挖掘铲（3 倍速挖土堆、双倍挖宝进度、更长作业距离）。使用时消耗电量，耗尽不损毁，可放入工具充电站或按 R 用电池充电。";
+            }
+
+            if (_toolChargingStationItem != null && _toolChargingStationItem.settings_Inventory != null)
+            {
+                _toolChargingStationItem.settings_Inventory.DisplayName = "工具充电站";
+                _toolChargingStationItem.settings_Inventory.Description = "电动工具专用磁感应充电台（充电功率 60W，充满自动 0W 待机）。紧邻甲板电缆自动并网，也可使用电缆连接头接入正面红/蓝接线柱；手持电动工具按 E 放入或取回。";
             }
         }
 
@@ -379,7 +392,7 @@ namespace IndustrialRaft.Items
                 allItems, ElectricToolKind.Knife,
                 PluginInfo.ItemIndexElectricKnife, PluginInfo.ItemNameElectricKnife,
                 "电动高频刀",
-                "高效率电动近战与劈砍工具（高伤害、快攻速、广攻击距离，可砍断任务藤蔓）。使用时消耗电量，耗尽不损毁，可对准工业蓄电池组按 E 或按 R 消耗背包电池充电。",
+                "高效率电动近战与劈砍工具（高伤害、快攻速、广攻击距离，可砍断任务藤蔓）。使用时消耗电量，耗尽不损毁，可放入工具充电站或按 R 消耗背包电池充电。",
                 ElectricToolSystem.KnifeMaxCharge,
                 new[] { "Machete" }, 0.62f,
                 ElectricToolSystem.BuildToolRecipe(allItems, 2, 1, 1, 1));
@@ -388,7 +401,7 @@ namespace IndustrialRaft.Items
                 allItems, ElectricToolKind.Bow,
                 PluginInfo.ItemIndexElectricBow, PluginInfo.ItemNameElectricBow,
                 "电磁复合弓",
-                "高效率电动助推复合弓（2.6 倍蓄力速度、1.45 倍高初速弹道）。使用时消耗电量与箭矢，耗尽不损毁，可在工业蓄电池组或按 R 用电池充电。",
+                "高效率电动助推复合弓（2.6 倍蓄力速度、1.45 倍高初速弹道）。使用时消耗电量与箭矢，耗尽不损毁，可放入工具充电站或按 R 用电池充电。",
                 ElectricToolSystem.BowMaxCharge,
                 new[] { "Bow" }, 0.65f,
                 ElectricToolSystem.BuildToolRecipe(allItems, 2, 2, 1, 1));
@@ -397,7 +410,7 @@ namespace IndustrialRaft.Items
                 allItems, ElectricToolKind.Axe,
                 PluginInfo.ItemIndexElectricAxe, PluginInfo.ItemNameElectricAxe,
                 "电动链锯斧",
-                "高效率电动伐木与拆解斧（4.4 倍速拆除建筑、双倍砍树效率）。使用时消耗电量，耗尽不损毁，可在工业蓄电池组或按 R 用电池充电。",
+                "高效率电动伐木与拆解斧（4.4 倍速拆除建筑、双倍砍树效率）。使用时消耗电量，耗尽不损毁，可放入工具充电站或按 R 用电池充电。",
                 ElectricToolSystem.AxeMaxCharge,
                 new[] { "Axe", "Axe_Stone" }, 0.65f,
                 ElectricToolSystem.BuildToolRecipe(allItems, 3, 2, 1, 1));
@@ -406,10 +419,12 @@ namespace IndustrialRaft.Items
                 allItems, ElectricToolKind.Shovel,
                 PluginInfo.ItemIndexElectricShovel, PluginInfo.ItemNameElectricShovel,
                 "电动震动铲",
-                "高效率电动挖掘铲（3 倍速挖土堆、双倍挖宝进度、更长作业距离）。使用时消耗电量，耗尽不损毁，可在工业蓄电池组或按 R 用电池充电。",
+                "高效率电动挖掘铲（3 倍速挖土堆、双倍挖宝进度、更长作业距离）。使用时消耗电量，耗尽不损毁，可放入工具充电站或按 R 用电池充电。",
                 ElectricToolSystem.ShovelMaxCharge,
                 new[] { "Shovel" }, 0.65f,
                 ElectricToolSystem.BuildToolRecipe(allItems, 2, 2, 1, 1));
+
+            _toolChargingStationItem = BuildToolChargingStationItem(allItems, plank, plastic, copperIngot);
 
             if (IndustrialRaftPlugin.Log != null)
             {
@@ -1022,6 +1037,234 @@ namespace IndustrialRaft.Items
             {
                 IndustrialRaftPlugin.Log.LogInfo(string.Format(
                     "[IndustrialRaft] Built IndustrialLamp prefab (template={0}, dpsType={1}, meshParts={2})",
+                    template != null ? template.name : "none",
+                    block.dpsType,
+                    parts.Count));
+            }
+
+            return block;
+        }
+
+        private static Item_Base BuildToolChargingStationItem(
+            List<Item_Base> allItems,
+            Item_Base plank,
+            Item_Base plastic,
+            Item_Base copperIngot)
+        {
+            Item_Base item = ScriptableObject.CreateInstance<Item_Base>();
+            item.name = PluginInfo.ItemNameToolChargingStation;
+            item.Initialize(PluginInfo.ItemIndexToolChargingStation, PluginInfo.ItemNameToolChargingStation, 1);
+
+            InitDefaultEmptySettings(item);
+
+            Sprite icon = ProceduralAssetFactory.CreateToolChargingStationIcon();
+            item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/ToolChargingStation", 5);
+            item.settings_Inventory.DisplayName = "工具充电站";
+            item.settings_Inventory.Description = "电动工具专用磁感应充电台（充电功率 60W，充满自动 0W 待机）。紧邻甲板电缆自动并网，也可使用电缆连接头接入正面红/蓝接线柱；手持电动工具按 E 放入或取回。";
+
+            Item_Base templateItem;
+            Block template = FindCleanPlaceableTemplate(allItems, out templateItem);
+            if (templateItem != null)
+            {
+                RegisterPlacementTemplate(item.UniqueIndex, templateItem);
+            }
+            Block customPrefab = CreateToolChargingStationPrefab(template, item);
+
+            item.settings_buildable = new ItemInstance_Buildable(customPrefab, true, true, false);
+            item.settings_usable = new ItemInstance_Usable(
+                "LMB",
+                0.2f,
+                0,
+                true,
+                false,
+                PlayerAnimation.Index_1_Point,
+                PlayerAnimation.None,
+                false,
+                false,
+                false,
+                string.Empty);
+
+            Item_Base metalIngot = FindVanillaItem(allItems, "MetalIngot");
+            Item_Base circuitBoard = FindVanillaItem(allItems, "CircuitBoard");
+            List<CostMultiple> costs = new List<CostMultiple>();
+            if (metalIngot != null) costs.Add(new CostMultiple(new Item_Base[] { metalIngot }, 2));
+            else if (plank != null) costs.Add(new CostMultiple(new Item_Base[] { plank }, 4));
+            if (plastic != null) costs.Add(new CostMultiple(new Item_Base[] { plastic }, 4));
+            if (copperIngot != null) costs.Add(new CostMultiple(new Item_Base[] { copperIngot }, 2));
+            if (circuitBoard != null) costs.Add(new CostMultiple(new Item_Base[] { circuitBoard }, 1));
+
+            ItemInstance_Recipe recipe = new ItemInstance_Recipe(CraftingCategory.Resources, true, true, string.Empty, 0);
+            recipe.NewCost = costs.ToArray();
+            item.settings_recipe = recipe;
+
+            return item;
+        }
+
+        private static Block CreateToolChargingStationPrefab(Block template, Item_Base item)
+        {
+            GameObject rootObj;
+            Block block;
+
+            if (template != null)
+            {
+                rootObj = UnityEngine.Object.Instantiate(template.gameObject, _prefabVault.transform);
+                rootObj.name = "IR_Prefab_ToolChargingStation";
+                block = rootObj.GetComponent<Block>();
+                StripTemplateVisuals(rootObj);
+            }
+            else
+            {
+                rootObj = new GameObject("IR_Prefab_ToolChargingStation");
+                rootObj.transform.SetParent(_prefabVault.transform, false);
+                rootObj.AddComponent<OccupyingComponent>();
+                block = rootObj.AddComponent<Block>();
+            }
+
+            block.buildableItem = item;
+            block.itemToReturnOnDestroy = item;
+            block.networkType = NetworkType.None;
+            block.networkedBehaviour = null;
+            block.networkedIDBehaviour = null;
+            block.canBeRemoved = true;
+            block.isRotateable = true;
+            block.canRotateFreely = false;
+            block.rotateAmount = 90f;
+            block.dpsType = DPS.Floor;
+
+            int overlapLayer;
+            StripTemplateColliders(rootObj, block, out overlapLayer);
+            EnsureFallbackStability(rootObj, block, rootObj.transform);
+            block.colliderPrefab = null;
+
+            GameObject visualRoot = new GameObject("VisualRoot");
+            visualRoot.transform.SetParent(rootObj.transform, false);
+            visualRoot.transform.localPosition = Vector3.zero;
+            visualRoot.transform.localRotation = Quaternion.identity;
+
+            Dictionary<string, Material> matMap = new Dictionary<string, Material>(StringComparer.OrdinalIgnoreCase);
+            Material matIron = ProceduralAssetFactory.CreateSolidMaterial("IR_Station_CastIron", new Color(0.20f, 0.22f, 0.25f, 1f), 0.72f, 0.48f, Color.black);
+            Material matTeal = ProceduralAssetFactory.CreateSolidMaterial("IR_Station_Teal", new Color(0.11f, 0.42f, 0.48f, 1f), 0.30f, 0.56f, Color.black);
+            Material matWood = ProceduralAssetFactory.CreateSolidMaterial("IR_Station_Wood", new Color(0.42f, 0.27f, 0.16f, 1f), 0.05f, 0.22f, Color.black);
+            Material matDark = ProceduralAssetFactory.CreateSolidMaterial("IR_Station_Dark", new Color(0.14f, 0.16f, 0.19f, 1f), 0.65f, 0.48f, Color.black);
+            Material matCopper = ProceduralAssetFactory.CreateSolidMaterial("IR_Station_Copper", new Color(0.82f, 0.45f, 0.20f, 1f), 0.88f, 0.74f, Color.black);
+            Material matBrass = ProceduralAssetFactory.CreateSolidMaterial("IR_Station_Brass", new Color(0.78f, 0.60f, 0.24f, 1f), 0.85f, 0.68f, Color.black);
+            Material matPad = ProceduralAssetFactory.CreateSolidMaterial("IR_Station_Pad", new Color(0.12f, 0.44f, 0.52f, 1f), 0.10f, 0.75f, Color.black);
+            Material matLed = ProceduralAssetFactory.CreateSolidMaterial("IR_Station_Led", new Color(0.45f, 0.14f, 0.14f, 1f), 0.05f, 0.85f, Color.black);
+            Material matBar = ProceduralAssetFactory.CreateSolidMaterial("IR_Station_Bar", new Color(0.14f, 0.16f, 0.20f, 1f), 0.05f, 0.80f, Color.black);
+            Material matRed = ProceduralAssetFactory.CreateSolidMaterial("IR_Station_Red", new Color(0.86f, 0.18f, 0.15f, 1f), 0.40f, 0.60f, Color.black);
+            Material matBlue = ProceduralAssetFactory.CreateSolidMaterial("IR_Station_Blue", new Color(0.16f, 0.44f, 0.88f, 1f), 0.40f, 0.60f, Color.black);
+
+            matMap["Mat_CastIron"] = matIron;
+            matMap["Mat_HousingTeal"] = matTeal;
+            matMap["Mat_WoodBase"] = matWood;
+            matMap["Mat_DarkMetal"] = matDark;
+            matMap["Mat_Copper"] = matCopper;
+            matMap["Mat_Brass"] = matBrass;
+            matMap["Mat_ChargePad"] = matPad;
+            matMap["Mat_StatusLed"] = matLed;
+            matMap["Mat_ChargeBar"] = matBar;
+            matMap["Mat_RedTerminal"] = matRed;
+            matMap["Mat_BlueTerminal"] = matBlue;
+
+            Dictionary<string, Renderer> parts = ObjMeshLoader.InstantiateParts(
+                "IndustrialRaft.Assets.charging_station.obj",
+                visualRoot.transform,
+                matMap,
+                matIron);
+
+            // 充电槽工具展示挂点（位于感应台面正上方）
+            GameObject mountObj = new GameObject("DockedToolMount");
+            mountObj.transform.SetParent(rootObj.transform, false);
+            mountObj.transform.localPosition = new Vector3(0f, 0.86f, 0.05f);
+
+            // 充电时的青色感应柔光
+            GameObject lightObj = new GameObject("ChargingPointLight");
+            lightObj.transform.SetParent(rootObj.transform, false);
+            lightObj.transform.localPosition = new Vector3(0f, 0.98f, 0.05f);
+            Light chargeLight = lightObj.AddComponent<Light>();
+            chargeLight.type = LightType.Point;
+            chargeLight.color = new Color(0.16f, 0.92f, 1.00f, 1f);
+            chargeLight.range = 4.5f;
+            chargeLight.intensity = 0f;
+            chargeLight.shadows = LightShadows.None;
+            chargeLight.enabled = false;
+            lightObj.SetActive(false);
+
+            GameObject bodyColObj = new GameObject("StationBodyCollider");
+            bodyColObj.transform.SetParent(rootObj.transform, false);
+            bodyColObj.transform.localPosition = Vector3.zero;
+            int blockLayer = LayerMask.NameToLayer("Block");
+            if (blockLayer >= 0)
+            {
+                bodyColObj.layer = blockLayer;
+            }
+            BoxCollider mainCollider = bodyColObj.AddComponent<BoxCollider>();
+            mainCollider.center = new Vector3(0f, 0.54f, 0f);
+            mainCollider.size = new Vector3(0.78f, 1.08f, 0.60f);
+
+            GameObject overlapObj = new GameObject("StationOverlapBox");
+            overlapObj.transform.SetParent(rootObj.transform, false);
+            overlapObj.transform.localPosition = Vector3.zero;
+            overlapObj.layer = overlapLayer;
+            BoxCollider overlapCol = overlapObj.AddComponent<BoxCollider>();
+            overlapCol.isTrigger = true;
+            overlapCol.center = new Vector3(0f, 0.45f, 0f);
+            overlapCol.size = new Vector3(0.74f, 0.90f, 0.56f);
+            overlapObj.AddComponent<AdvancedCollision>();
+
+            ToolChargingStationNode stationNode = rootObj.AddComponent<ToolChargingStationNode>();
+            stationNode.dockedToolMount = mountObj.transform;
+            stationNode.chargingLight = chargeLight;
+
+            Renderer tmpRend;
+            if (parts.TryGetValue("Station_StatusLed", out tmpRend)) stationNode.statusLedRenderer = tmpRend;
+            if (parts.TryGetValue("Station_ChargePad", out tmpRend)) stationNode.chargePadRenderer = tmpRend;
+            Renderer[] bars = new Renderer[5];
+            for (int i = 0; i < 5; i++)
+            {
+                if (parts.TryGetValue("Station_Bar_" + i, out tmpRend))
+                {
+                    bars[i] = tmpRend;
+                }
+            }
+            stationNode.chargeBarRenderers = bars;
+
+            RaycastInteractable raycast = rootObj.GetComponent<RaycastInteractable>();
+            if (raycast == null)
+            {
+                raycast = rootObj.AddComponent<RaycastInteractable>();
+            }
+            raycast.InitRaycastables();
+
+            GameObject interactObj = new GameObject("StationInteractTrigger");
+            interactObj.transform.SetParent(rootObj.transform, false);
+            interactObj.transform.localPosition = Vector3.zero;
+            int interactLayer = LayerMask.NameToLayer("RaycastInteractable");
+            if (interactLayer >= 0)
+            {
+                interactObj.layer = interactLayer;
+            }
+            BoxCollider interactCol = interactObj.AddComponent<BoxCollider>();
+            interactCol.isTrigger = true;
+            interactCol.center = new Vector3(0f, 0.58f, 0.04f);
+            interactCol.size = new Vector3(0.86f, 1.18f, 0.72f);
+            RaycastInteractable_Redirect redirect = interactObj.AddComponent<RaycastInteractable_Redirect>();
+            redirect.SetRaycastInteractableTarget(raycast);
+            stationNode.interactTriggerObject = interactObj;
+
+            block.onoffColliders = new Collider[] { mainCollider, interactCol };
+            block.blockColliders = new BoxCollider[] { mainCollider };
+
+            OccupyingComponent occ = rootObj.GetComponent<OccupyingComponent>();
+            if (occ != null)
+            {
+                occ.FindRenderers();
+            }
+
+            if (IndustrialRaftPlugin.Log != null)
+            {
+                IndustrialRaftPlugin.Log.LogInfo(string.Format(
+                    "[IndustrialRaft] Built ToolChargingStation prefab (template={0}, dpsType={1}, meshParts={2})",
                     template != null ? template.name : "none",
                     block.dpsType,
                     parts.Count));

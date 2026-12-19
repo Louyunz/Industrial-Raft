@@ -4,15 +4,15 @@
 
 ## 1. 运行时与构建模型
 
-- **零 `.csproj` 构建**：由 `scripts/build.ps1` 直接调用 .NET Framework `csc.exe` 递归编译 `src/IndustrialRaft/**/*.cs`（当前共 24 个源文件），输出单文件 `build/IndustrialRaft.dll` 并默认部署到 `Raft\BepInEx\plugins\`。
+- **零 `.csproj` 构建**：由 `scripts/build.ps1` 直接调用 .NET Framework `csc.exe` 递归编译 `src/IndustrialRaft/**/*.cs`（当前共 28 个源文件），输出单文件 `build/IndustrialRaft.dll` 并默认部署到 `Raft\BepInEx\plugins\`。
 - **依赖程序集**：Raft `Managed` 目录下的 `mscorlib`、`netstandard`、`System`、`System.Core`、`Assembly-CSharp`、`com.rlabrecque.steamworks.net`、`UnityEngine`（Core/Physics/Animation/InputLegacy/UI）以及 `BepInEx.dll`、`0Harmony.dll`。
-- **资源内嵌**：`assets/models/industrial_lamp/industrial_lamp.obj` 与 `assets/models/electric_engine/electric_engine.obj` 通过 `/resource:...,IndustrialRaft.Assets.<name>.obj` 直接打入 DLL，运行时零外部文件依赖。
+- **资源内嵌**：`industrial_lamp.obj`、`electric_engine.obj`、`charging_station.obj`、4 件电动工具原型 OBJ（`electric_knife/bow/axe/shovel.obj`）与重型电动引擎 FMOD WAV 音频均通过 `/resource:...,IndustrialRaft.Assets.<name>` 直接打入 DLL，运行时零外部文件依赖。
 
 ## 2. 模块分层与职责
 
 | 目录 / 文件 | 核心职责 |
 | :--- | :--- |
-| `Core/PluginInfo.cs` | 插件元信息与自定义物品号段常量（`90001`–`90007`） |
+| `Core/PluginInfo.cs` | 插件元信息与自定义物品号段常量（`90001`–`90012`） |
 | `Core/IndustrialRaftPlugin.cs` | BepInEx 入口：配置项绑定（调试发放快捷键默认 `F8`）、Harmony 注册、`Update` 驱动持久化延迟恢复、联机同步与 `PowerGridManager.Tick()` |
 | `Items/CustomItemRegistry.cs` | 注入 `ItemManager.allAvailableItems`、定义合成配方、基于原版模板构建并剥离冗余碰撞体的自定义 Prefab 与手持模型 |
 | `Items/IndustrialWrenchBehaviour.cs` | 工业扳手：左键调速/换向/查电网/合闸复位/开关电灯，右键拆除端点连接头并返还（所有变更均经 `IndustrialNetworkSync` 路由） |
@@ -31,9 +31,10 @@
 | `Systems/PowerWireVisual.cs` | 电缆连接头 3D 管状网格生成（红/蓝双极引线、铜接线耳、密封套管、防穿板主缆） |
 | `Machines/DeckCableNode.cs` | 贴面甲板/墙面电缆节点：动态 6 向管段拉伸（支持电器全长贴合臂）、直通/弯头/接线盒形态切换与电网状态指示灯 |
 | `Machines/PrototypeGeneratorAnimator.cs` | 工业原型电机（实现 `IStatefulMachine`）：燃料管理、1x/2x/3x 挡位、按电网负载动态调耗油与动画 |
-| `Machines/BatteryBankNode.cs` | 工业储电模块（实现 `IStatefulMachine`）：Wh 容量、三档模式（自动/仅充电/仅放电）、涓流自放电与 5 段电量灯条 |
+| `Machines/BatteryBankNode.cs` | 工业储电模块（实现 `IStatefulMachine`）：Wh 容量、三档模式（自动/仅充电/仅放电）、涓流自放电与 5 段电量灯条（专注电网储能，不再直接为电动工具充电） |
 | `Machines/IndustrialLampNode.cs` | 航海工业电灯（实现 `IStatefulMachine`）：15W 负载、开关控制、兼容 `RaftAAALighting` 阴影代理的点光源与视觉同步 |
 | `Machines/ElectricEngineNode.cs` | 重型电动推进引擎（实现 `IStatefulMachine`）：3×3 中央大明轮、180W 负载、250 地基承重（冗余 300 半速）、前进/倒船换向与明轮/操纵杆动画 |
+| `Machines/ToolChargingStationNode.cs` | 工具充电站（实现 `IStatefulMachine`，TypeId `CHRG`）：额定 `60W` 磁感应充电台（充满自动 `0W` 待机），按 `E` 放入/取回电动工具、实时 3D 展示槽内工具与 5 段进度灯条，拆毁自动返还工具 |
 | `Utils/ObjMeshLoader.cs` | 轻量嵌入式 OBJ 解析器与网格缓存（处理 Blender 右手系到 Unity 左手系转换） |
 | `Utils/ProceduralAssetFactory.cs` | 程序化材质（含标准透明玻璃材质）、图标 `Sprite` 与层设置辅助 |
 
@@ -81,6 +82,8 @@ flowchart TD
 | `90005` | `IR_Placeable_BatteryBank` | 工业储电模块 | `DPS.Floor` | 塑料 x4 + 铜锭 x4 | 容量 `3600Wh`，最大充/放 `240W / 360W`，基准自放电 `0.15W` |
 | `90006` | `IR_Placeable_IndustrialLamp` | 航海工业电灯 | `DPS.Floor` | 木板 x2 + 塑料 x1 + 铜锭 x1 + 玻璃 x1 | 额定耗电 `15W`，暖金点光源（`range=14`，`intensity=2.4`） |
 | `90007` | `IR_Placeable_ElectricEngine` | 重型电动推进引擎 | `DPS.Floor` | 木板 x12 + 塑料 x8 + 铜锭 x8 | 3×3 中央大明轮，额定 `180W`，承重 `250` 地基（冗余至 `300` 半速），支持前进/倒船与原版引擎叠加推力 |
+| `90008`–`90011` | `IR_Tool_Electric*` | 电动高频刀 / 电磁复合弓 / 电动链锯斧 / 电动震动铲 | 手持工具 | 金属锭 + 螺栓 + 电路板 + 电池 | 高效率充能工具，耗尽停在 `Uses=1` 不损毁，通过工具充电站或按 `R` 消耗背包电池充能 |
+| `90012` | `IR_Placeable_ToolChargingStation` | 工具充电站 | `DPS.Floor` | 金属锭 x2 + 塑料 x4 + 铜锭 x2 + 电路板 x1 | 充电负载 `60W`（充满 `0W` 待机），约 `6.7s` 从 `0%` 充至 `100%`，紧邻甲板电缆自动并网或接正面红/蓝接线柱 |
 
 ### 模板复用与放置规则代理
 

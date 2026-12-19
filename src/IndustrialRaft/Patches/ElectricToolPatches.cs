@@ -75,7 +75,7 @@ namespace IndustrialRaft.Patches
             ItemInstance held = ElectricToolSystem.GetHeldElectricTool(player, out slot);
             if (held != null && ElectricToolSystem.IsDepleted(held))
             {
-                ShowHudTip(player, "⚡ 电量耗尽（0%）！对准工业蓄电池组按 E 充电，或按 R 用背包电池充电");
+                ShowHudTip(player, "⚡ 电量耗尽（0%）！请放入工具充电站充电，或按 R 用背包电池充电");
                 return false;
             }
             return true;
@@ -218,7 +218,7 @@ namespace IndustrialRaft.Patches
             if (held != null && ElectricToolSystem.IsDepleted(held))
             {
                 __instance.ResetShovel();
-                ShowHudTip(player, "⚡ 电量耗尽（0%）！对准工业蓄电池组按 E 充电，或按 R 用背包电池充电");
+                ShowHudTip(player, "⚡ 电量耗尽（0%）！请放入工具充电站充电，或按 R 用背包电池充电");
                 __result = false;
                 return false;
             }
@@ -285,7 +285,7 @@ namespace IndustrialRaft.Patches
                 }
                 if (Input.GetMouseButtonDown(0))
                 {
-                    ShowHudTip(__instance.playerNetwork, "⚡ 电量耗尽（0%）！对准工业蓄电池组按 E 充电，或按 R 用背包电池充电");
+                    ShowHudTip(__instance.playerNetwork, "⚡ 电量耗尽（0%）！请放入工具充电站充电，或按 R 用背包电池充电");
                 }
                 return false;
             }

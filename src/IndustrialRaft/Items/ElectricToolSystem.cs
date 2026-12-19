@@ -1201,6 +1201,37 @@ namespace IndustrialRaft.Items
         }
 
         /// <summary>
+        /// 在工具充电站感应槽内实例化电动工具的 3D 展示模型。
+        /// </summary>
+        public static void PopulateToolPreviewModel(ElectricToolKind kind, Transform parent)
+        {
+            if (parent == null || kind == ElectricToolKind.None)
+            {
+                return;
+            }
+            string resName = GetObjResourceName(kind);
+            if (string.IsNullOrEmpty(resName))
+            {
+                return;
+            }
+            Dictionary<string, Material> matMap = GetToolMaterialMap();
+            Material fallback = matMap["Mat_DarkMetal"];
+            Dictionary<string, Renderer> parts = ObjMeshLoader.InstantiateParts(resName, parent, matMap, fallback);
+            if (kind == ElectricToolKind.Bow)
+            {
+                string[] hideStatic = { "Bow_Cable1", "Bow_Cable2" };
+                for (int i = 0; i < hideStatic.Length; i++)
+                {
+                    Renderer r;
+                    if (parts.TryGetValue(hideStatic[i], out r) && r != null)
+                    {
+                        r.enabled = false;
+                    }
+                }
+            }
+        }
+
+        /// <summary>
         /// 随身应急充电：从玩家背包里的原版电池（Battery）向当前手持电动工具转移电量。
         /// </summary>
         public static bool TryRechargeFromInventoryBattery(Network_Player player, out string feedback)
@@ -1233,7 +1264,7 @@ namespace IndustrialRaft.Items
 
             if (bestBatterySlot == null)
             {
-                feedback = "背包中无可用电池！请对准工业蓄电池组按 E 充电";
+                feedback = "背包中无可用电池！请将工具放入工具充电站充电";
                 return false;
             }
 

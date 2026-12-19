@@ -349,6 +349,15 @@ namespace IndustrialRaft.Items
                     bestDist = hits[i].distance;
                     best = PowerEndpoint.FromElectricEngine(engine);
                     found = true;
+                    continue;
+                }
+
+                ToolChargingStationNode station = col.GetComponentInParent<ToolChargingStationNode>();
+                if (station != null && station.IsPlaced && hits[i].distance < bestDist)
+                {
+                    bestDist = hits[i].distance;
+                    best = PowerEndpoint.FromToolChargingStation(station);
+                    found = true;
                 }
             }
 

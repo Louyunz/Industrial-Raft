@@ -74,6 +74,11 @@ if (Test-Path -LiteralPath $engineObj) {
     $argsList += "/resource:$engineObj,IndustrialRaft.Assets.electric_engine.obj"
 }
 
+$stationObj = Join-Path $repoRoot 'assets\models\charging_station\charging_station.obj'
+if (Test-Path -LiteralPath $stationObj) {
+    $argsList += "/resource:$stationObj,IndustrialRaft.Assets.charging_station.obj"
+}
+
 $toolsObjDir = Join-Path $repoRoot 'assets\models\electric_tools'
 $toolObjMap = @{
     'electric_knife.obj'  = 'IndustrialRaft.Assets.electric_knife.obj'

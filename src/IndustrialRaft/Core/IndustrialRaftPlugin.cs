@@ -81,20 +81,91 @@ namespace IndustrialRaft.Core
             }
 
             CustomItemRegistry.EnsureRegistered();
-            localPlayer.Inventory.AddItem(PluginInfo.ItemNameWrench, 1);
+
+            // 1. 发电、电网与工业建筑
+            TryAddWindTurbine(localPlayer.Inventory, 2);
             localPlayer.Inventory.AddItem(PluginInfo.ItemNamePrototypeGenerator, 2);
-            localPlayer.Inventory.AddItem(PluginInfo.ItemNamePowerCable, 10);
-            localPlayer.Inventory.AddItem(PluginInfo.ItemNameCableConnector, 6);
+            localPlayer.Inventory.AddItem(PluginInfo.ItemNamePowerCable, 20);
+            localPlayer.Inventory.AddItem(PluginInfo.ItemNameCableConnector, 10);
             localPlayer.Inventory.AddItem(PluginInfo.ItemNameBatteryBank, 2);
             localPlayer.Inventory.AddItem(PluginInfo.ItemNameIndustrialLamp, 2);
             localPlayer.Inventory.AddItem(PluginInfo.ItemNameElectricEngine, 1);
+            localPlayer.Inventory.AddItem(PluginInfo.ItemNameToolChargingStation, 1);
+
+            // 2. 各项工具（工业扳手 + 全套电动工具 + 建造锤 + 箭矢）
+            localPlayer.Inventory.AddItem(PluginInfo.ItemNameWrench, 1);
+            localPlayer.Inventory.AddItem(PluginInfo.ItemNameElectricKnife, 1);
+            localPlayer.Inventory.AddItem(PluginInfo.ItemNameElectricBow, 1);
+            localPlayer.Inventory.AddItem(PluginInfo.ItemNameElectricAxe, 1);
+            localPlayer.Inventory.AddItem(PluginInfo.ItemNameElectricShovel, 1);
+            TryAddVanillaItem(localPlayer.Inventory, "Hammer", 1);
+            TryAddVanillaItem(localPlayer.Inventory, "Arrow_Metal", 30);
+
+            // 3. 生存建造与工业合成材料
+            TryAddVanillaItem(localPlayer.Inventory, "Plank", 60);
+            TryAddVanillaItem(localPlayer.Inventory, "Plastic", 60);
+            TryAddVanillaItem(localPlayer.Inventory, "Thatch", 40);
+            TryAddVanillaItem(localPlayer.Inventory, "Scrap", 40);
+            TryAddVanillaItem(localPlayer.Inventory, "MetalIngot", 30);
+            TryAddVanillaItem(localPlayer.Inventory, "CopperIngot", 30);
+            TryAddVanillaItem(localPlayer.Inventory, "Bolt", 20);
+            TryAddVanillaItem(localPlayer.Inventory, "Glass", 20);
+            TryAddVanillaItem(localPlayer.Inventory, "CircuitBoard", 10);
+            TryAddVanillaItem(localPlayer.Inventory, "Battery", 4);
+            TryAddVanillaItem(localPlayer.Inventory, "BioFuel", 6);
 
             if (localPlayer.canvas != null && localPlayer.canvas.displayTextManager != null)
             {
-                localPlayer.canvas.displayTextManager.ShowText("已发放测试物品：工业扳手 x1、原型电机 x2、甲板电缆 x10、连接头 x6、储电模块 x2、航海工业电灯 x2、重型电动引擎 x1", 2, false, 0);
+                localPlayer.canvas.displayTextManager.ShowText("已发放生存测试套装：风力发电机、工业电网与充电站、全套电动工具及合成材料（背包满将掉落在脚下）", 2, false, 0);
             }
 
-            Log.LogInfo("[IndustrialRaft] Debug items granted to local player inventory.");
+            Log.LogInfo("[IndustrialRaft] Survival debug kit granted to local player inventory.");
+        }
+
+        private static void TryAddVanillaItem(PlayerInventory inv, string uniqueName, int amount)
+        {
+            if (inv == null || string.IsNullOrEmpty(uniqueName) || amount <= 0)
+            {
+                return;
+            }
+            Item_Base item = ItemManager.GetItemByName(uniqueName);
+            if (item != null)
+            {
+                inv.AddItem(item.UniqueName, amount);
+            }
+        }
+
+        private static void TryAddWindTurbine(PlayerInventory inv, int amount)
+        {
+            if (inv == null || amount <= 0)
+            {
+                return;
+            }
+            System.Collections.Generic.List<Item_Base> all = ItemManager.GetAllItems();
+            if (all != null)
+            {
+                for (int i = 0; i < all.Count; i++)
+                {
+                    Item_Base item = all[i];
+                    if (item == null) continue;
+                    if (item.settings_buildable != null && item.settings_buildable.HasBuildablePrefabs)
+                    {
+                        Block prefab = item.settings_buildable.GetBlockPrefab(DPS.Floor);
+                        if (prefab == null) prefab = item.settings_buildable.GetBlockPrefab(0);
+                        if (prefab != null && prefab.GetComponentInChildren<WindTurbine>(true) != null)
+                        {
+                            inv.AddItem(item.UniqueName, amount);
+                            return;
+                        }
+                    }
+                    if (!string.IsNullOrEmpty(item.UniqueName)
+                        && item.UniqueName.IndexOf("WindTurbine", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        inv.AddItem(item.UniqueName, amount);
+                        return;
+                    }
+                }
+            }
         }
 
         private void OnDestroy()

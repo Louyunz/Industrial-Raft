@@ -463,6 +463,71 @@ namespace IndustrialRaft.Utils
             return Sprite.Create(tex, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), 100f);
         }
 
+        public static Sprite CreateToolChargingStationIcon()
+        {
+            const int size = 128;
+            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.filterMode = FilterMode.Bilinear;
+
+            Color bg = new Color(0.08f, 0.14f, 0.19f, 0.96f);
+            Color border = new Color(0.20f, 0.86f, 0.96f, 1f);
+            Color teal = new Color(0.14f, 0.48f, 0.54f, 1f);
+            Color iron = new Color(0.24f, 0.27f, 0.31f, 1f);
+            Color wood = new Color(0.56f, 0.36f, 0.20f, 1f);
+            Color copper = new Color(0.86f, 0.48f, 0.22f, 1f);
+            Color cyan = new Color(0.16f, 0.94f, 1.00f, 1f);
+            Color bolt = new Color(1.00f, 0.86f, 0.20f, 1f);
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    bool isBorder = x < 5 || x >= size - 5 || y < 5 || y >= size - 5;
+                    Color c = isBorder ? border : bg;
+
+                    // 底座与机身机柜
+                    if (x >= 22 && x <= 106 && y >= 16 && y <= 24) c = iron;
+                    if (x >= 26 && x <= 102 && y >= 24 && y <= 62) c = teal;
+                    if (x >= 36 && x <= 92 && y >= 32 && y <= 54 && (y % 6 < 3)) c = iron;
+
+                    // 木质工作台面
+                    if (x >= 20 && x <= 108 && y >= 62 && y <= 70) c = wood;
+
+                    // 感应充电槽与双铜线圈
+                    if (x >= 36 && x <= 92 && y >= 70 && y <= 76) c = cyan;
+                    if (((x >= 26 && x <= 36) || (x >= 92 && x <= 102)) && y >= 70 && y <= 82) c = copper;
+
+                    // 后方仪表背板与 5 格电量条
+                    if (x >= 28 && x <= 100 && y >= 82 && y <= 106) c = iron;
+                    for (int b = 0; b < 5; b++)
+                    {
+                        int bx0 = 34 + b * 12;
+                        if (x >= bx0 && x <= bx0 + 8 && y >= 88 && y <= 100)
+                        {
+                            c = (b < 4) ? cyan : bg;
+                        }
+                    }
+
+                    // 顶部青色信号灯
+                    if (x >= 58 && x <= 70 && y >= 106 && y <= 116) c = cyan;
+
+                    // 右下角黄色闪电徽章
+                    if (x >= 90 && x <= 112 && y >= 16 && y <= 44)
+                    {
+                        if ((y >= 30 && x >= 98 && x <= 108) || (y >= 26 && y <= 32 && x >= 94 && x <= 110) || (y < 26 && x >= 96 && x <= 104))
+                        {
+                            c = bolt;
+                        }
+                    }
+
+                    tex.SetPixel(x, y, c);
+                }
+            }
+
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), 100f);
+        }
+
         public static Material CreateLineMaterial(string name, Color color)
         {
             Shader shader = Shader.Find("Sprites/Default");
