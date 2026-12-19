@@ -4,7 +4,7 @@
 
 ## 1. 运行时与构建模型
 
-- **零 `.csproj` 构建**：由 `scripts/build.ps1` 直接调用 .NET Framework `csc.exe` 递归编译 `src/IndustrialRaft/**/*.cs`（当前共 31 个源文件），输出单文件 `build/IndustrialRaft.dll` 并默认部署到 `Raft\BepInEx\plugins\`。
+- **零 `.csproj` 构建**：由 `scripts/build.ps1` 直接调用 .NET Framework `csc.exe` 递归编译 `src/IndustrialRaft/**/*.cs`（当前共 34 个源文件），输出单文件 `build/IndustrialRaft.dll` 并默认部署到 `Raft\BepInEx\plugins\`。
 - **依赖程序集**：Raft `Managed` 目录下的 `mscorlib`、`netstandard`、`System`、`System.Core`、`Assembly-CSharp`、`com.rlabrecque.steamworks.net`、`UnityEngine`（Core/Physics/Animation/InputLegacy/UI）以及 `BepInEx.dll`、`0Harmony.dll`。
 - **资源内嵌**：`industrial_lamp.obj`、`electric_engine.obj`、`charging_station.obj`、`electric_arc_furnace.obj`、`ore_washer.obj`、6 个通用独立物料 OBJ（`item_ingot/glass/ore/dust/slurry/crystal.obj`）、4 件电动工具原型 OBJ（`electric_knife/bow/axe/shovel.obj`）与重型电动引擎 FMOD WAV 音频均通过 `/resource:...,IndustrialRaft.Assets.<name>` 直接打入 DLL，运行时零外部文件依赖。
 
@@ -12,16 +12,19 @@
 
 | 目录 / 文件 | 核心职责 |
 | :--- | :--- |
-| `Core/PluginInfo.cs` | 插件元信息与自定义物品号段常量（`90001`–`90025`） |
-| `Core/IndustrialRaftPlugin.cs` | BepInEx 入口：配置项绑定（调试发放快捷键默认 `F8`）、Harmony 注册、`Update` 驱动持久化延迟恢复、联机同步与 `PowerGridManager.Tick()` |
+| `Core/PluginInfo.cs` | 插件元信息与自定义物品号段常量（`29001`–`29025`，位于 `RGD_Slot` `short` 安全区间） |
+| `Core/IndustrialRaftPlugin.cs` | BepInEx 入口：配置项绑定（调试发放快捷键默认 `F8`）、启动期反射自检、全部 Harmony 补丁注册、统一离局清理订阅、`Update` 驱动持久化延迟恢复、联机同步与 `PowerGridManager.Tick()` |
+| `Compat/GameReflection.cs` | **原版私有反射适配层**：统一收口全项目全部 38 处原版私有字段/方法反射绑定，并在 `Awake` 执行一次性 `ValidateAll()` 自检告警 |
+| `Compat/ItemRegistryCompat.cs` | **原版物品与存档契约兼容层**：强制校验 `short` 安全号段（`1..32766`）与防原版 ID 冲突、兜底 `ItemInstance_Recipe.NewCost` 防研究台异常、统一管理放置模板映射，并透明迁移旧存档 `90001..90025` 与历史溢出号段 `24465..24489` |
+| `Compat/RaftGameFacade.cs` | **运行时高频游戏门面**：统一封装 HUD 提示/隐藏、木筏 `lockedPivot` 坐标转换、Layer 常量、主机/读档状态与唯一 `OnSessionCleanup` 离局清理事件 |
 | `Items/CustomItemRegistry.cs` | 注入 `ItemManager.allAvailableItems`、定义合成配方、基于原版模板构建并剥离冗余碰撞体的自定义 Prefab 与手持模型 |
 | `Items/IndustrialWrenchBehaviour.cs` | 工业扳手：左键调速/换向/查电网/合闸复位/开关电灯，右键拆除端点连接头并返还（所有变更均经 `IndustrialNetworkSync` 路由） |
 | `Items/WireToolBehaviour.cs` | 电缆连接头工具：两端点选取、实时预览线渲染、经 `IndustrialNetworkSync` 建链/拆链并扣返物品 |
-| `Patches/ItemRegistrationPatches.cs` | `ItemManager` 生命周期、`Settings.LocalizeItemsDirectly`、建筑放置规则代理（`SO_BlockQuadType` / `SO_BlockCollisionMask`）、`UseItemController.Awake` 手持挂点注入 |
+| `Patches/ItemRegistrationPatches.cs` | `ItemManager` 生命周期与旧号段 `GetItemByIndex` 兼容映射、唯一 `Helper.OnLeaveGame` 清理广播、`Settings.LocalizeItemsDirectly`、建筑放置规则代理（`SO_BlockQuadType` / `SO_BlockCollisionMask`）、`UseItemController.Awake` 手持挂点注入 |
 | `Patches/BatteryPowerPatches.cs` | 让空电池槽在电网供电期间直接工作、免扣耐久并避免空引用 |
 | `Patches/PropulsionPatches.cs` | 拦截 `RaftVelocityManager.RecalculateMotors`、`EngineControls`（启停/换向一键联动）及 `BlockCreator`（1.5m 网格吸附与中央镂空水池放置校验） |
-| `Patches/SaveLoadPatches.cs` | 拦截 `SaveAndLoad.SaveGame` / `RestoreRGDGame`，挂载世界存档 Sidecar 读写与场景切换状态清理 |
-| `Patches/NetworkSyncPatches.cs` | `ChatManager.Deserialize` Prefix 静默拦截 `"\u0001IRNET|"` 联机同步包，`Helper.OnLeaveGame` Postfix 重置联机会话与机器注册表 |
+| `Patches/SaveLoadPatches.cs` | 拦截 `SaveAndLoad.SaveWorld` / `RestoreRGDGame`，挂载世界存档 Sidecar 读写与读档前状态重置 |
+| `Patches/NetworkSyncPatches.cs` | `ChatManager.Deserialize` Prefix 静默拦截 `"\u0001IRNET|"` 联机同步包 |
 | `Systems/IStatefulMachine.cs` | **通用有状态机器契约**：统一定义机器类型 ID、状态序列化/反序列化与房主权威指令执行接口 |
 | `Systems/MachineStateRegistry.cs` | 机器实例注册表（按 `Block.ObjectIndex` 主定位 + Raft 本地坐标兜底定位）与 `StateCodec`（`InvariantCulture` 无区域性 KV 编解码） |
 | `Systems/PowerGridPersistence.cs` | 世界级快照引擎（`VERSION=2` 通用格式，兼容 `VERSION=1`）：统一服务磁盘 Sidecar 存档持久化与联机全量快照序列化/应用 |
@@ -73,32 +76,33 @@ flowchart TD
 
 ## 4. 自定义物品与建筑清单
 
-所有自定义物品预留 `90000+` 号段，避开原版 `UniqueIndex`：
+所有自定义物品预留 `29001`–`29999` 号段，既避开原版低号段 `UniqueIndex`，又严格处于原版 `RGD_Slot.itemIndex` 的 `short` 安全区间（`1..32766`）内；历史 `90001`–`90025` 及溢出 `24465`–`24489` 存档由 `Compat/ItemRegistryCompat` 透明迁移：
 
 | ID | UniqueName | 中文名 | 放置类型 | 配方 | 关键参数 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `90001` | `IR_IndustrialWrench` | 工业扳手 | 手持工具 | 木板 x1 + 塑料 x1 | 左键操作/复位，右键拆接头 |
-| `90002` | `IR_Placeable_PrototypeGenerator` | 工业原型电机 | `DPS.Floor` | 木板 x2 + 塑料 x2 | `1x=120W / 2x=240W / 3x=360W`，燃料上限 `180s`（生物燃料 `+90s` / 木板 `+30s`） |
-| `90003` | `IR_Placeable_PowerCable` | 甲板电缆 | `DPS.Floor` + `DPS.Wall` | 树叶 x2 + 铜锭 x1 | 贴面高 `1.7cm`，直径 `3.2cm`，最多 6 条动态邻接臂 |
-| `90004` | `IR_CableConnector` | 电缆连接头 | 手持工具 | 树叶 x1 + 铜锭 x1 | 最大拉线距离 `5.0m` |
-| `90005` | `IR_Placeable_BatteryBank` | 工业储电模块 | `DPS.Floor` | 塑料 x4 + 铜锭 x4 | 容量 `3600Wh`，最大充/放 `240W / 360W`，基准自放电 `0.15W` |
-| `90006` | `IR_Placeable_IndustrialLamp` | 航海工业电灯 | `DPS.Floor` | 木板 x2 + 塑料 x1 + 铜锭 x1 + 玻璃 x1 | 额定耗电 `15W`，暖金点光源（`range=14`，`intensity=2.4`） |
-| `90007` | `IR_Placeable_ElectricEngine` | 重型电动推进引擎 | `DPS.Floor` | 木板 x12 + 塑料 x8 + 铜锭 x8 | 3×3 中央大明轮，额定 `180W`，承重 `250` 地基（冗余至 `300` 半速），支持前进/倒船与原版引擎叠加推力 |
-| `90008`–`90011` | `IR_Tool_Electric*` | 电动高频刀 / 电磁复合弓 / 电动链锯斧 / 电动震动铲 | 手持工具 | 金属锭 + 螺栓 + 电路板 + 电池 | 高效率充能工具，耗尽停在 `Uses=1` 不损毁，通过工具充电站或按 `R` 消耗背包电池充能 |
-| `90012` | `IR_Placeable_ToolChargingStation` | 工具充电站 | `DPS.Floor` | 金属锭 x2 + 塑料 x4 + 铜锭 x2 + 电路板 x1 | 充电负载 `60W`（充满 `0W` 待机），约 `6.7s` 从 `0%` 充至 `100%`，紧邻甲板电缆自动并网或接正面红/蓝接线柱 |
-| `90013`–`90015` | `IR_Item_MetalDust` / `CopperDust` / `TitaniumDust` | 金属矿粉 / 铜矿粉 / 钛矿粉 | 堆叠材料（20） | 工业粉碎机加工产出 | 矿物倍增中间产物，放入工业电弧炉 1:1 冶炼为对应金属锭 |
-| `90016` | `IR_Placeable_OreCrusher` | 工业粉碎机 | `DPS.Floor` | 金属锭 x4 + 铜锭 x2 + 螺栓 x4 + 废料 x6 | 额定 `80W`（空闲 `0W`），1 原矿 → 2 矿粉（+25% 沙子），1 石头 → 2 沙子，2 废料 → 1 金属矿粉 |
-| `90017` | `IR_Placeable_ElectricArcFurnace` | 工业电弧炉 | `DPS.Floor` | 金属锭 x6 + 铜锭 x4 + 电路板 x1 + 玻璃 x2 | 额定 `140W`（空闲 `0W`），免木板高速冶炼电解晶/矿粉/原矿为金属锭（1x/2x/4x），1 沙子 → 1 玻璃；**直接投入含水湿法精矿浆会引发水汽爆沸喷炉爆炸** |
-| `90018`–`90020` | `IR_Item_PurifiedMetalDust` / `PurifiedCopperDust` / `PurifiedTitaniumDust` | 湿法金属精矿浆 / 湿法铜精矿浆 / 湿法钛精矿浆 | 堆叠材料（20） | 工业洗矿磁选机加工产出 | 4 倍产线中间湿法浸出产物（含水与氯盐，直接入电弧炉会喷炉炸毁，须送入工业化学电解槽电积提纯） |
-| `90021` | `IR_Placeable_OreWasher` | 工业洗矿磁选机 | `DPS.Floor` | 金属锭 x4 + 铜锭 x4 + 塑料 x6 + 电路板 x1 + 玻璃 x2 | 额定 `100W`（空闲 `0W`），2 矿粉 → 3 湿法精矿浆（附带湿式磁选尾泥/浮选尾砂/钛铁矿伴生铁粉），2 沙子 → 1 黏土 |
-| `90022`–`90024` | `IR_Item_Electrolytic*` / `SpongeTitaniumCrystal` | 电解纯铁晶 / 阴极电解铜晶 / 海绵钛晶块 | 堆叠材料（20） | 工业化学电解槽加工产出 | 4 倍产线电化学精炼干燥产物，放入工业电弧炉极速真空重熔 1:1 铸锭 |
-| `90025` | `IR_Placeable_ChemicalElectrolyzer` | 工业化学电解槽 | `DPS.Floor` | 金属锭 x6 + 铜锭 x6 + 电路板 x2 + 玻璃 x4 + 电池 x1 | 额定 `180W`（空闲 `0W`），3 湿法精矿浆 → 4 电解晶（附带爆炸粉末/金属矿粉副产），4 沙子 → 1 爆炸粉末 |
+| `29001` | `IR_IndustrialWrench` | 工业扳手 | 手持工具 | 木板 x1 + 塑料 x1 | 左键操作/复位，右键拆接头 |
+| `29002` | `IR_Placeable_PrototypeGenerator` | 工业原型电机 | `DPS.Floor` | 木板 x2 + 塑料 x2 | `1x=120W / 2x=240W / 3x=360W`，燃料上限 `180s`（生物燃料 `+90s` / 木板 `+30s`） |
+| `29003` | `IR_Placeable_PowerCable` | 甲板电缆 | `DPS.Floor` + `DPS.Wall` | 树叶 x2 + 铜锭 x1 | 贴面高 `1.7cm`，直径 `3.2cm`，最多 6 条动态邻接臂 |
+| `29004` | `IR_CableConnector` | 电缆连接头 | 手持工具 | 树叶 x1 + 铜锭 x1 | 最大拉线距离 `5.0m` |
+| `29005` | `IR_Placeable_BatteryBank` | 工业储电模块 | `DPS.Floor` | 塑料 x4 + 铜锭 x4 | 容量 `3600Wh`，最大充/放 `240W / 360W`，基准自放电 `0.15W` |
+| `29006` | `IR_Placeable_IndustrialLamp` | 航海工业电灯 | `DPS.Floor` | 木板 x2 + 塑料 x1 + 铜锭 x1 + 玻璃 x1 | 额定耗电 `15W`，暖金点光源（`range=14`，`intensity=2.4`） |
+| `29007` | `IR_Placeable_ElectricEngine` | 重型电动推进引擎 | `DPS.Floor` | 木板 x12 + 塑料 x8 + 铜锭 x8 | 3×3 中央大明轮，额定 `180W`，承重 `250` 地基（冗余至 `300` 半速），支持前进/倒船与原版引擎叠加推力 |
+| `29008`–`29011` | `IR_Tool_Electric*` | 电动高频刀 / 电磁复合弓 / 电动链锯斧 / 电动震动铲 | 手持工具 | 金属锭 + 螺栓 + 电路板 + 电池 | 高效率充能工具，耗尽停在 `Uses=1` 不损毁，通过工具充电站或按 `R` 消耗背包电池充能 |
+| `29012` | `IR_Placeable_ToolChargingStation` | 工具充电站 | `DPS.Floor` | 金属锭 x2 + 塑料 x4 + 铜锭 x2 + 电路板 x1 | 充电负载 `60W`（充满 `0W` 待机），约 `6.7s` 从 `0%` 充至 `100%`，紧邻甲板电缆自动并网或接正面红/蓝接线柱 |
+| `29013`–`29015` | `IR_Item_MetalDust` / `CopperDust` / `TitaniumDust` | 金属矿粉 / 铜矿粉 / 钛矿粉 | 堆叠材料（20） | 工业粉碎机加工产出 | 矿物倍增中间产物，放入工业电弧炉 1:1 冶炼为对应金属锭 |
+| `29016` | `IR_Placeable_OreCrusher` | 工业粉碎机 | `DPS.Floor` | 金属锭 x4 + 铜锭 x2 + 螺栓 x4 + 废料 x6 | 额定 `80W`（空闲 `0W`），1 原矿 → 2 矿粉（+25% 沙子），1 石头 → 2 沙子，2 废料 → 1 金属矿粉 |
+| `29017` | `IR_Placeable_ElectricArcFurnace` | 工业电弧炉 | `DPS.Floor` | 金属锭 x6 + 铜锭 x4 + 电路板 x1 + 玻璃 x2 | 额定 `140W`（空闲 `0W`），免木板高速冶炼电解晶/矿粉/原矿为金属锭（1x/2x/4x），1 沙子 → 1 玻璃；**直接投入含水湿法精矿浆会引发水汽爆沸喷炉爆炸** |
+| `29018`–`29020` | `IR_Item_PurifiedMetalDust` / `PurifiedCopperDust` / `PurifiedTitaniumDust` | 湿法金属精矿浆 / 湿法铜精矿浆 / 湿法钛精矿浆 | 堆叠材料（20） | 工业洗矿磁选机加工产出 | 4 倍产线中间湿法浸出产物（含水与氯盐，直接入电弧炉会喷炉炸毁，须送入工业化学电解槽电积提纯） |
+| `29021` | `IR_Placeable_OreWasher` | 工业洗矿磁选机 | `DPS.Floor` | 金属锭 x4 + 铜锭 x4 + 塑料 x6 + 电路板 x1 + 玻璃 x2 | 额定 `100W`（空闲 `0W`），2 矿粉 → 3 湿法精矿浆（附带湿式磁选尾泥/浮选尾砂/钛铁矿伴生铁粉），2 沙子 → 1 黏土 |
+| `29022`–`29024` | `IR_Item_Electrolytic*` / `SpongeTitaniumCrystal` | 电解纯铁晶 / 阴极电解铜晶 / 海绵钛晶块 | 堆叠材料（20） | 工业化学电解槽加工产出 | 4 倍产线电化学精炼干燥产物，放入工业电弧炉极速真空重熔 1:1 铸锭 |
+| `29025` | `IR_Placeable_ChemicalElectrolyzer` | 工业化学电解槽 | `DPS.Floor` | 金属锭 x6 + 铜锭 x6 + 电路板 x2 + 玻璃 x4 + 电池 x1 | 额定 `180W`（空闲 `0W`），3 湿法精矿浆 → 4 电解晶（附带爆炸粉末/金属矿粉副产），4 沙子 → 1 爆炸粉末 |
 
 ### 模板复用与放置规则代理
 
 - Prefab 从原版干净的家具模板克隆并调用剥离逻辑去除原版网格、旧碰撞体及 `colliderPrefab`，避免残留空气墙。
 - 通过 `PlacementTemplatesByIndex` 记录自定义建筑对应的原版模板列表，`ItemRegistrationPatches` 拦截 `SO_BlockQuadType.AcceptsBlock` 与 `SO_BlockCollisionMask.IgnoresBlock` 委托给模板判定，实现甲板与墙面双表面兼容。
 - `UseItemController.Awake` 补丁查找原版 `Hammer`（备选 `Axe`）的骨骼挂点，将自定义工具视觉挂到角色手部层级。
+- **非合成材料配方约束**：所有不可手搓的中间产物（如矿粉、湿法精矿浆、电解晶）在 `ItemInstance_Recipe` 中必须设为 `CraftingCategory.Nothing` 且初始化空 `NewCost` 数组，避免进入 `Inventory_ResearchTable.CreateMenuItems` 时因 `NewCost == null` 抛出 `NullReferenceException` 中断后续原版配方的研究台与合成表初始化。
 
 ## 5. 电网与能量结算引擎
 

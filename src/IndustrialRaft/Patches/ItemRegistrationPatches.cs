@@ -1,7 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
-using System.Reflection;
 using HarmonyLib;
+using IndustrialRaft.Compat;
 using IndustrialRaft.Core;
 using IndustrialRaft.Items;
 using UnityEngine;
@@ -11,9 +11,6 @@ namespace IndustrialRaft.Patches
     [HarmonyPatch]
     internal static class ItemRegistrationPatches
     {
-        private static readonly FieldInfo ConnectionDictField =
-            typeof(UseItemController).GetField("connectionDictionary", BindingFlags.Instance | BindingFlags.NonPublic);
-
         [HarmonyPatch(typeof(ItemManager), "LoadAllItems")]
         [HarmonyPostfix]
         private static void ItemManager_LoadAllItems_Postfix()
@@ -42,6 +39,30 @@ namespace IndustrialRaft.Patches
         private static void ItemManager_GetAllItems_Postfix()
         {
             CustomItemRegistry.EnsureRegistered();
+        }
+
+        [HarmonyPatch(typeof(ItemManager), "GetItemByIndex")]
+        [HarmonyPostfix]
+        private static void ItemManager_GetItemByIndex_Postfix(int uniqueIndex, ref Item_Base __result)
+        {
+            if (__result != null || !ItemRegistryCompat.IsLegacyCustomItemIndex(uniqueIndex))
+            {
+                return;
+            }
+
+            CustomItemRegistry.EnsureRegistered();
+            int remapped = ItemRegistryCompat.RemapLegacyItemIndex(uniqueIndex);
+            if (remapped != uniqueIndex)
+            {
+                __result = ItemManager.GetItemByIndex(remapped);
+            }
+        }
+
+        [HarmonyPatch(typeof(Helper), "OnLeaveGame")]
+        [HarmonyPostfix]
+        private static void Helper_OnLeaveGame_Postfix()
+        {
+            RaftGameFacade.NotifySessionCleanup();
         }
 
         [HarmonyPatch(typeof(Settings), "LocalizeItemsDirectly")]
@@ -103,13 +124,13 @@ namespace IndustrialRaft.Patches
         {
             CustomItemRegistry.EnsureRegistered();
 
-            if (__instance == null || ConnectionDictField == null)
+            if (__instance == null || GameReflection.UseItemControllerConnections == null)
             {
                 return;
             }
 
             Dictionary<string, ItemConnection> dict =
-                ConnectionDictField.GetValue(__instance) as Dictionary<string, ItemConnection>;
+                GameReflection.UseItemControllerConnections.GetValue(__instance) as Dictionary<string, ItemConnection>;
             if (dict == null)
             {
                 return;

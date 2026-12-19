@@ -1,5 +1,6 @@
 using System.Reflection;
 using HarmonyLib;
+using IndustrialRaft.Compat;
 using IndustrialRaft.Items;
 using UnityEngine;
 
@@ -14,20 +15,16 @@ namespace IndustrialRaft.Patches
     [HarmonyPatch]
     internal static class ElectricToolPatches
     {
-        private static readonly FieldInfo UseCtrlPlayerField =
-            typeof(UseItemController).GetField("playerNetwork", BindingFlags.Instance | BindingFlags.NonPublic);
-        private static readonly FieldInfo AxePlayerField =
-            typeof(Axe).GetField("playerNetwork", BindingFlags.Instance | BindingFlags.NonPublic);
-        private static readonly FieldInfo AxeCanvasField =
-            typeof(Axe).GetField("canvas", BindingFlags.Instance | BindingFlags.NonPublic);
-        private static readonly FieldInfo ShovelTreasureMgrField =
-            typeof(Shovel).GetField("treasurePointManager", BindingFlags.Instance | BindingFlags.NonPublic);
+        private static readonly FieldInfo UseCtrlPlayerField = GameReflection.UseItemControllerPlayerNetwork;
+        private static readonly FieldInfo AxePlayerField = GameReflection.AxePlayerNetwork;
+        private static readonly FieldInfo AxeCanvasField = GameReflection.AxeCanvas;
+        private static readonly FieldInfo ShovelTreasureMgrField = GameReflection.ShovelTreasurePointManager;
 
         private static float _hudTipCooldown;
 
         private static void ShowHudTip(Network_Player player, string msg)
         {
-            if (player == null || !player.IsLocalPlayer || player.canvas == null || player.canvas.displayTextManager == null)
+            if (player == null || !player.IsLocalPlayer)
             {
                 return;
             }
@@ -36,7 +33,7 @@ namespace IndustrialRaft.Patches
                 return;
             }
             _hudTipCooldown = Time.time + 0.6f;
-            player.canvas.displayTextManager.ShowText(msg, 2, false, 0);
+            RaftGameFacade.ShowToast(msg, 2, player);
         }
 
         // 1. 拦截原版耐久归零销毁：电动工具耗电最低保留 Uses = 1（代表 0% 没电，永不碎裂消失）

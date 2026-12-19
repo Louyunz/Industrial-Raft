@@ -2,6 +2,7 @@ using BepInEx;
 using BepInEx.Configuration;
 using BepInEx.Logging;
 using HarmonyLib;
+using IndustrialRaft.Compat;
 using IndustrialRaft.Items;
 using IndustrialRaft.Patches;
 using IndustrialRaft.Systems;
@@ -36,12 +37,18 @@ namespace IndustrialRaft.Core
                 KeyCode.F8,
                 "发放测试用自定义物品与建筑的快捷键");
 
+            GameReflection.ValidateAll();
+
+            RaftGameFacade.OnSessionCleanup -= HandleSessionCleanup;
+            RaftGameFacade.OnSessionCleanup += HandleSessionCleanup;
+
             _harmony = new Harmony(PluginInfo.Guid);
             _harmony.PatchAll(typeof(ItemRegistrationPatches));
             _harmony.PatchAll(typeof(BatteryPowerPatches));
             _harmony.PatchAll(typeof(SaveLoadPatches));
             _harmony.PatchAll(typeof(NetworkSyncPatches));
             _harmony.PatchAll(typeof(PropulsionPatches));
+            _harmony.PatchAll(typeof(ElectricToolPatches));
 
             // 若 ItemManager 已经提前初始化，立即补注册
             CustomItemRegistry.EnsureRegistered();
@@ -121,10 +128,7 @@ namespace IndustrialRaft.Core
             TryAddVanillaItem(localPlayer.Inventory, "Battery", 4);
             TryAddVanillaItem(localPlayer.Inventory, "BioFuel", 6);
 
-            if (localPlayer.canvas != null && localPlayer.canvas.displayTextManager != null)
-            {
-                localPlayer.canvas.displayTextManager.ShowText("已发放生存测试套装：发电/电网、粉碎机与电弧炉、充电站、全套电动工具及原矿材料（背包满将掉落在脚下）", 2, false, 0);
-            }
+            RaftGameFacade.ShowToast("已发放生存测试套装：发电/电网、粉碎机与电弧炉、充电站、全套电动工具及原矿材料（背包满将掉落在脚下）", 2, localPlayer);
 
             Log.LogInfo("[IndustrialRaft] Survival debug kit granted to local player inventory.");
         }
@@ -175,11 +179,18 @@ namespace IndustrialRaft.Core
             }
         }
 
-        private void OnDestroy()
+        private static void HandleSessionCleanup()
         {
+            PowerGridPersistence.ClearPendingRestore();
             IndustrialNetworkSync.ResetSession();
             MachineStateRegistry.Clear();
             PowerGridManager.ClearAll();
+        }
+
+        private void OnDestroy()
+        {
+            RaftGameFacade.OnSessionCleanup -= HandleSessionCleanup;
+            HandleSessionCleanup();
             if (_harmony != null)
             {
                 _harmony.UnpatchSelf();

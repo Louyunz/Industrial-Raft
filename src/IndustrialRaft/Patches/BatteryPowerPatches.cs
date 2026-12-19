@@ -98,12 +98,5 @@ namespace IndustrialRaft.Patches
             }
             return true;
         }
-
-        [HarmonyPatch(typeof(Helper), "OnLeaveGame")]
-        [HarmonyPostfix]
-        private static void Helper_OnLeaveGame_Postfix()
-        {
-            PowerGridManager.ClearAll();
-        }
     }
 }

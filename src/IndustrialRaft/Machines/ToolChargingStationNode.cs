@@ -322,7 +322,7 @@ namespace IndustrialRaft.Machines
 
         public void ApplyState(Dictionary<string, string> data)
         {
-            int toolIdx = StateCodec.GetInt(data, "tool", 0);
+            int toolIdx = IndustrialRaft.Compat.ItemRegistryCompat.RemapLegacyItemIndex(StateCodec.GetInt(data, "tool", 0));
             int uses = StateCodec.GetInt(data, "uses", 1);
             SetDockedToolInternal(toolIdx, uses);
             PowerGridManager.RecalculatePowerGrid(0f);

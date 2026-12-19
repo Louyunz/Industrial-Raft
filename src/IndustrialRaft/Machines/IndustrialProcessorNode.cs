@@ -1551,13 +1551,13 @@ namespace IndustrialRaft.Machines
         public void ApplyState(Dictionary<string, string> data)
         {
             if (data == null) return;
-            _inputItemIndex = StateCodec.GetInt(data, "inItem", _inputItemIndex);
+            _inputItemIndex = IndustrialRaft.Compat.ItemRegistryCompat.RemapLegacyItemIndex(StateCodec.GetInt(data, "inItem", _inputItemIndex));
             _inputCount = Mathf.Clamp(StateCodec.GetInt(data, "inCnt", _inputCount), 0, MaxInputQueue);
-            _moltenItemIndex = StateCodec.GetInt(data, "molItem", _moltenItemIndex);
+            _moltenItemIndex = IndustrialRaft.Compat.ItemRegistryCompat.RemapLegacyItemIndex(StateCodec.GetInt(data, "molItem", _moltenItemIndex));
             _moltenCount = Mathf.Clamp(StateCodec.GetInt(data, "molCnt", _moltenCount), 0, MaxOutputBuffer);
-            _outputItemIndex = StateCodec.GetInt(data, "outItem", _outputItemIndex);
+            _outputItemIndex = IndustrialRaft.Compat.ItemRegistryCompat.RemapLegacyItemIndex(StateCodec.GetInt(data, "outItem", _outputItemIndex));
             _outputCount = Mathf.Clamp(StateCodec.GetInt(data, "outCnt", _outputCount), 0, MaxOutputBuffer);
-            _byproductItemIndex = StateCodec.GetInt(data, "byItem", _byproductItemIndex);
+            _byproductItemIndex = IndustrialRaft.Compat.ItemRegistryCompat.RemapLegacyItemIndex(StateCodec.GetInt(data, "byItem", _byproductItemIndex));
             _byproductCount = Mathf.Clamp(StateCodec.GetInt(data, "byCnt", _byproductCount), 0, MaxByproductBuffer);
             _progressSeconds = Mathf.Max(0f, StateCodec.GetFloat(data, "prog", _progressSeconds));
             if (_inputCount <= 0) _inputItemIndex = 0;

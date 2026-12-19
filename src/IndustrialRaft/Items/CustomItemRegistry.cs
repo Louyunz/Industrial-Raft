@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using System.Reflection;
+using IndustrialRaft.Compat;
 using IndustrialRaft.Core;
 using IndustrialRaft.Machines;
 using IndustrialRaft.Systems;
@@ -15,11 +15,6 @@ namespace IndustrialRaft.Items
     /// </summary>
     public static class CustomItemRegistry
     {
-        private static readonly FieldInfo AllAvailableItemsField =
-            typeof(ItemManager).GetField("allAvailableItems", BindingFlags.Static | BindingFlags.NonPublic);
-        private static readonly FieldInfo BuildableBlockPrefabsField =
-            typeof(ItemInstance_Buildable).GetField("blockPrefabs", BindingFlags.Instance | BindingFlags.NonPublic);
-
         private static GameObject _prefabVault;
         private static Item_Base _wrenchItem;
         private static Item_Base _generatorItem;
@@ -48,36 +43,14 @@ namespace IndustrialRaft.Items
         private static Item_Base _chemicalElectrolyzerItem;
         private static bool _initialized;
 
-        // 自定义建筑 UniqueIndex -> 对应的原版放置规则模板列表（支持同时代理地板/墙面等多表面）
-        private static readonly Dictionary<int, List<Item_Base>> PlacementTemplatesByIndex = new Dictionary<int, List<Item_Base>>();
-
         private static void RegisterPlacementTemplate(int uniqueIndex, Item_Base templateItem)
         {
-            if (templateItem == null)
-            {
-                return;
-            }
-            List<Item_Base> list;
-            if (!PlacementTemplatesByIndex.TryGetValue(uniqueIndex, out list))
-            {
-                list = new List<Item_Base>();
-                PlacementTemplatesByIndex[uniqueIndex] = list;
-            }
-            if (!list.Contains(templateItem))
-            {
-                list.Add(templateItem);
-            }
+            ItemRegistryCompat.RegisterPlacementTemplate(uniqueIndex, templateItem);
         }
 
         public static bool TryGetPlacementTemplates(Item_Base customItem, out List<Item_Base> templateItems)
         {
-            templateItems = null;
-            if (customItem == null)
-            {
-                return false;
-            }
-            return PlacementTemplatesByIndex.TryGetValue(customItem.UniqueIndex, out templateItems)
-                && templateItems != null && templateItems.Count > 0;
+            return ItemRegistryCompat.TryGetPlacementTemplates(customItem, out templateItems);
         }
 
         public static Item_Base WrenchItem
@@ -207,12 +180,7 @@ namespace IndustrialRaft.Items
 
         public static void EnsureRegistered()
         {
-            if (AllAvailableItemsField == null)
-            {
-                return;
-            }
-
-            List<Item_Base> allItems = AllAvailableItemsField.GetValue(null) as List<Item_Base>;
+            List<Item_Base> allItems = ItemRegistryCompat.GetAllAvailableItems();
             if (allItems == null || allItems.Count == 0)
             {
                 return;
@@ -407,18 +375,7 @@ namespace IndustrialRaft.Items
 
         private static void InjectItemIfMissing(List<Item_Base> list, Item_Base item)
         {
-            if (item == null)
-            {
-                return;
-            }
-            for (int i = 0; i < list.Count; i++)
-            {
-                if (list[i] != null && list[i].UniqueIndex == item.UniqueIndex)
-                {
-                    return;
-                }
-            }
-            list.Add(item);
+            ItemRegistryCompat.ValidateAndInjectItem(list, item);
         }
 
         private static void EnsurePrefabVault()
@@ -434,110 +391,17 @@ namespace IndustrialRaft.Items
 
         private static Item_Base FindVanillaItem(List<Item_Base> allItems, string uniqueName)
         {
-            for (int i = 0; i < allItems.Count; i++)
-            {
-                if (allItems[i] != null && allItems[i].UniqueName == uniqueName)
-                {
-                    return allItems[i];
-                }
-            }
-            return null;
+            return ItemRegistryCompat.FindVanillaItem(allItems, uniqueName);
         }
 
         private static Block FindCleanPlaceableTemplate(List<Item_Base> allItems, out Item_Base templateItem)
         {
-            templateItem = null;
-            string[] preferred = new string[]
-            {
-                "Placeable_Table_Square_Small",
-                "Placeable_Table_Basic",
-                "Placeable_Chair_Stool_Small",
-                "Placeable_Bookpile",
-                "Placeable_Clock_Basic"
-            };
-
-            for (int i = 0; i < preferred.Length; i++)
-            {
-                Item_Base candidate = FindVanillaItem(allItems, preferred[i]);
-                if (candidate != null && candidate.settings_buildable != null && candidate.settings_buildable.HasBuildablePrefabs)
-                {
-                    Block prefab = candidate.settings_buildable.GetBlockPrefab(DPS.Floor);
-                    if (prefab == null)
-                    {
-                        prefab = candidate.settings_buildable.GetBlockPrefab(0);
-                    }
-                    if (prefab != null && prefab.GetType() == typeof(Block) && prefab.dpsType == DPS.Floor)
-                    {
-                        templateItem = candidate;
-                        return prefab;
-                    }
-                }
-            }
-
-            for (int i = 0; i < allItems.Count; i++)
-            {
-                Item_Base candidate = allItems[i];
-                if (candidate != null
-                    && candidate.settings_buildable != null
-                    && candidate.settings_buildable.Placeable
-                    && candidate.settings_buildable.HasBuildablePrefabs)
-                {
-                    Block prefab = candidate.settings_buildable.GetBlockPrefab(DPS.Floor);
-                    if (prefab != null && prefab.GetType() == typeof(Block))
-                    {
-                        templateItem = candidate;
-                        return prefab;
-                    }
-                }
-            }
-
-            return null;
+            return ItemRegistryCompat.FindCleanPlaceableTemplate(allItems, out templateItem);
         }
 
         private static Block FindWallPlaceableTemplate(List<Item_Base> allItems, out Item_Base templateItem)
         {
-            templateItem = null;
-            string[] preferred = new string[]
-            {
-                "Placeable_Painting_Crafted_1",
-                "Placeable_Clock_Basic",
-                "Placeable_Sign",
-                "Placeable_Shelf_Small_Basic",
-                "Placeable_Calendar"
-            };
-
-            for (int i = 0; i < preferred.Length; i++)
-            {
-                Item_Base candidate = FindVanillaItem(allItems, preferred[i]);
-                if (candidate != null && candidate.settings_buildable != null && candidate.settings_buildable.HasBuildablePrefabs)
-                {
-                    Block prefab = candidate.settings_buildable.GetBlockPrefab(DPS.Wall);
-                    if (prefab != null && prefab.GetType() == typeof(Block))
-                    {
-                        templateItem = candidate;
-                        return prefab;
-                    }
-                }
-            }
-
-            for (int i = 0; i < allItems.Count; i++)
-            {
-                Item_Base candidate = allItems[i];
-                if (candidate != null
-                    && candidate.settings_buildable != null
-                    && candidate.settings_buildable.Placeable
-                    && candidate.settings_buildable.HasBuildablePrefabs)
-                {
-                    Block prefab = candidate.settings_buildable.GetBlockPrefab(DPS.Wall);
-                    if (prefab != null && prefab.GetType() == typeof(Block))
-                    {
-                        templateItem = candidate;
-                        return prefab;
-                    }
-                }
-            }
-
-            return null;
+            return ItemRegistryCompat.FindWallPlaceableTemplate(allItems, out templateItem);
         }
 
         private static void CreateCustomItems(List<Item_Base> allItems)
@@ -807,9 +671,9 @@ namespace IndustrialRaft.Items
             }
 
             item.settings_buildable = new ItemInstance_Buildable(floorPrefab, true, true, false);
-            if (BuildableBlockPrefabsField != null && cablePrefabs.Count > 1)
+            if (GameReflection.BuildableBlockPrefabs != null && cablePrefabs.Count > 1)
             {
-                BuildableBlockPrefabsField.SetValue(item.settings_buildable, cablePrefabs.ToArray());
+                GameReflection.BuildableBlockPrefabs.SetValue(item.settings_buildable, cablePrefabs.ToArray());
             }
 
             item.settings_usable = new ItemInstance_Usable(
@@ -1522,7 +1386,12 @@ namespace IndustrialRaft.Items
             item.settings_Inventory.DisplayName = displayName;
             item.settings_Inventory.Description = description;
 
-            item.settings_recipe = new ItemInstance_Recipe(CraftingCategory.Resources, false, false, string.Empty, 0);
+            // 中间加工产物不可手搓，必须使用 CraftingCategory.Nothing 且确保 NewCost 非空，
+            // 否则会被加入研究台菜单并在 ResearchMenuItem.SetItem 中因 NewCost==null 抛异常，
+            // 导致后续所有需要研究的原版配方无法初始化而在合成界面消失。
+            ItemInstance_Recipe recipe = new ItemInstance_Recipe(CraftingCategory.Nothing, false, false, string.Empty, 0);
+            recipe.NewCost = new CostMultiple[0];
+            item.settings_recipe = recipe;
             return item;
         }
 

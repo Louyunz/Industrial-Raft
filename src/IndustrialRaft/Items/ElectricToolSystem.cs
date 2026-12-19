@@ -263,28 +263,17 @@ namespace IndustrialRaft.Items
         // 充满一把电动工具所需工业电网储能（Wh）
         public const float FullChargeEnergyWh = 15f;
 
-        private static readonly FieldInfo AnimEventConnectionsField =
-            typeof(AnimationEventCaller).GetField("connections", BindingFlags.Instance | BindingFlags.NonPublic);
-        private static readonly FieldInfo MeleeDamageField =
-            typeof(MeleeWeapon).GetField("damage", BindingFlags.Instance | BindingFlags.NonPublic);
-        private static readonly FieldInfo MeleeRangeField =
-            typeof(MeleeWeapon).GetField("attackRange", BindingFlags.Instance | BindingFlags.NonPublic);
-        private static readonly FieldInfo MeleeSphereRadiusField =
-            typeof(MeleeWeapon).GetField("sphereRadius", BindingFlags.Instance | BindingFlags.NonPublic);
-        private static readonly FieldInfo BowAnimatorField =
-            typeof(ThrowableComponent_Bow).GetField("bowAnimator", BindingFlags.Instance | BindingFlags.NonPublic);
-        private static readonly FieldInfo ThrowableModelEnablerField =
-            typeof(ThrowableComponent).GetField("throwableModelEnabler", BindingFlags.Instance | BindingFlags.NonPublic);
-        private static readonly FieldInfo BarGradientField =
-            typeof(Item_Base).GetField("barGradient", BindingFlags.Instance | BindingFlags.NonPublic);
-        private static readonly FieldInfo ChargeSpeedField =
-            typeof(ChargeMeter).GetField("chargeSpeed", BindingFlags.Instance | BindingFlags.NonPublic);
-        private static readonly FieldInfo ThrowForceField =
-            typeof(ThrowableComponent).GetField("throwForce", BindingFlags.Instance | BindingFlags.NonPublic);
-        private static readonly FieldInfo ShovelRangeField =
-            typeof(Shovel).GetField("useRange", BindingFlags.Instance | BindingFlags.NonPublic);
-        private static readonly FieldInfo ChannelTimeField =
-            typeof(UseableItem).GetField("originItemChannelTime", BindingFlags.Instance | BindingFlags.NonPublic);
+        private static readonly FieldInfo AnimEventConnectionsField = IndustrialRaft.Compat.GameReflection.AnimEventCallerConnections;
+        private static readonly FieldInfo MeleeDamageField = IndustrialRaft.Compat.GameReflection.MeleeWeaponDamage;
+        private static readonly FieldInfo MeleeRangeField = IndustrialRaft.Compat.GameReflection.MeleeWeaponAttackRange;
+        private static readonly FieldInfo MeleeSphereRadiusField = IndustrialRaft.Compat.GameReflection.MeleeWeaponSphereRadius;
+        private static readonly FieldInfo BowAnimatorField = IndustrialRaft.Compat.GameReflection.BowAnimator;
+        private static readonly FieldInfo ThrowableModelEnablerField = IndustrialRaft.Compat.GameReflection.ThrowableModelEnabler;
+        private static readonly FieldInfo BarGradientField = IndustrialRaft.Compat.GameReflection.ItemBaseBarGradient;
+        private static readonly FieldInfo ChargeSpeedField = IndustrialRaft.Compat.GameReflection.ChargeMeterSpeed;
+        private static readonly FieldInfo ThrowForceField = IndustrialRaft.Compat.GameReflection.ThrowableThrowForce;
+        private static readonly FieldInfo ShovelRangeField = IndustrialRaft.Compat.GameReflection.ShovelUseRange;
+        private static readonly FieldInfo ChannelTimeField = IndustrialRaft.Compat.GameReflection.UseableItemChannelTime;
 
         public static bool IsElectricTool(Item_Base item)
         {

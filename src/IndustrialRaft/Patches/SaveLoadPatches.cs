@@ -32,12 +32,5 @@ namespace IndustrialRaft.Patches
         {
             PowerGridPersistence.RestoreCurrentWorldState();
         }
-
-        [HarmonyPatch(typeof(Helper), "OnLeaveGame")]
-        [HarmonyPostfix]
-        private static void Helper_OnLeaveGame_Postfix()
-        {
-            PowerGridPersistence.ClearPendingRestore();
-        }
     }
 }

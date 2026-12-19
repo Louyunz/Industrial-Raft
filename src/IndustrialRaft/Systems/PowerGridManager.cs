@@ -587,10 +587,8 @@ namespace IndustrialRaft.Systems
         private static readonly Dictionary<BatteryCharger, float> ChargerFuelUseAccumulator =
             new Dictionary<BatteryCharger, float>();
 
-        private static readonly FieldInfo BatteryRendererField =
-            typeof(Battery).GetField("batteryHolderRenderer", BindingFlags.Instance | BindingFlags.NonPublic);
-        private static readonly FieldInfo BatteryMpbField =
-            typeof(Battery).GetField("mpb", BindingFlags.Instance | BindingFlags.NonPublic);
+        private static readonly FieldInfo BatteryRendererField = IndustrialRaft.Compat.GameReflection.BatteryHolderRenderer;
+        private static readonly FieldInfo BatteryMpbField = IndustrialRaft.Compat.GameReflection.BatteryMaterialPropertyBlock;
 
         private static float _recalcTimer;
         private static float _tripToastCooldown;
@@ -2165,11 +2163,7 @@ namespace IndustrialRaft.Systems
             if (_tripToastCooldown <= 0f)
             {
                 _tripToastCooldown = 2.0f;
-                Network_Player localPlayer = ComponentManager<Network_Player>.Value;
-                if (localPlayer != null && localPlayer.canvas != null && localPlayer.canvas.displayTextManager != null)
-                {
-                    localPlayer.canvas.displayTextManager.ShowText(msg, 2, false, 0);
-                }
+                IndustrialRaft.Compat.RaftGameFacade.ShowToast(msg, 2);
             }
         }
 

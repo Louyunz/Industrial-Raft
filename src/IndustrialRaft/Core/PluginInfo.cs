@@ -6,32 +6,34 @@ namespace IndustrialRaft.Core
         public const string Name = "Industrial Raft";
         public const string Version = "0.5.0";
 
-        // 预留 90000+ 号段作为 Industrial Raft 自定义物品与建筑 UniqueIndex，避免与原版冲突
-        public const int ItemIndexWrench = 90001;
-        public const int ItemIndexPrototypeGenerator = 90002;
-        public const int ItemIndexPowerCable = 90003;
-        public const int ItemIndexCableConnector = 90004;
-        public const int ItemIndexBatteryBank = 90005;
-        public const int ItemIndexIndustrialLamp = 90006;
-        public const int ItemIndexElectricEngine = 90007;
-        public const int ItemIndexElectricKnife = 90008;
-        public const int ItemIndexElectricBow = 90009;
-        public const int ItemIndexElectricAxe = 90010;
-        public const int ItemIndexElectricShovel = 90011;
-        public const int ItemIndexToolChargingStation = 90012;
-        public const int ItemIndexMetalDust = 90013;
-        public const int ItemIndexCopperDust = 90014;
-        public const int ItemIndexTitaniumDust = 90015;
-        public const int ItemIndexOreCrusher = 90016;
-        public const int ItemIndexElectricArcFurnace = 90017;
-        public const int ItemIndexPurifiedMetalDust = 90018;
-        public const int ItemIndexPurifiedCopperDust = 90019;
-        public const int ItemIndexPurifiedTitaniumDust = 90020;
-        public const int ItemIndexOreWasher = 90021;
-        public const int ItemIndexElectrolyticMetalCrystal = 90022;
-        public const int ItemIndexElectrolyticCopperCrystal = 90023;
-        public const int ItemIndexSpongeTitaniumCrystal = 90024;
-        public const int ItemIndexChemicalElectrolyzer = 90025;
+        // 预留 29001–29999 号段作为 Industrial Raft 自定义物品与建筑 UniqueIndex：
+        // 既避开原版低号段 (1~600)，又严格位于 RGD_Slot.itemIndex 的 short 安全区间 (1..32766) 内，
+        // 避免背包/箱子读档时因 short 截断溢出而丢失（历史 90001..90025 存档由 ItemRegistryCompat 透明迁移）。
+        public const int ItemIndexWrench = 29001;
+        public const int ItemIndexPrototypeGenerator = 29002;
+        public const int ItemIndexPowerCable = 29003;
+        public const int ItemIndexCableConnector = 29004;
+        public const int ItemIndexBatteryBank = 29005;
+        public const int ItemIndexIndustrialLamp = 29006;
+        public const int ItemIndexElectricEngine = 29007;
+        public const int ItemIndexElectricKnife = 29008;
+        public const int ItemIndexElectricBow = 29009;
+        public const int ItemIndexElectricAxe = 29010;
+        public const int ItemIndexElectricShovel = 29011;
+        public const int ItemIndexToolChargingStation = 29012;
+        public const int ItemIndexMetalDust = 29013;
+        public const int ItemIndexCopperDust = 29014;
+        public const int ItemIndexTitaniumDust = 29015;
+        public const int ItemIndexOreCrusher = 29016;
+        public const int ItemIndexElectricArcFurnace = 29017;
+        public const int ItemIndexPurifiedMetalDust = 29018;
+        public const int ItemIndexPurifiedCopperDust = 29019;
+        public const int ItemIndexPurifiedTitaniumDust = 29020;
+        public const int ItemIndexOreWasher = 29021;
+        public const int ItemIndexElectrolyticMetalCrystal = 29022;
+        public const int ItemIndexElectrolyticCopperCrystal = 29023;
+        public const int ItemIndexSpongeTitaniumCrystal = 29024;
+        public const int ItemIndexChemicalElectrolyzer = 29025;
 
         public const string ItemNameWrench = "IR_IndustrialWrench";
         public const string ItemNamePrototypeGenerator = "IR_Placeable_PrototypeGenerator";

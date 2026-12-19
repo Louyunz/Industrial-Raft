@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Reflection;
 using HarmonyLib;
+using IndustrialRaft.Compat;
 using IndustrialRaft.Core;
 using IndustrialRaft.Machines;
 using IndustrialRaft.Systems;
@@ -17,14 +18,9 @@ namespace IndustrialRaft.Patches
     [HarmonyPatch]
     public static class PropulsionPatches
     {
-        private static readonly FieldInfo MotorDirectionField =
-            typeof(RaftVelocityManager).GetField("motorDirection", BindingFlags.Static | BindingFlags.NonPublic);
-
-        private static readonly MethodInfo RecalculateMotorsMethod =
-            typeof(RaftVelocityManager).GetMethod("RecalculateMotors", BindingFlags.Static | BindingFlags.NonPublic);
-
-        private static readonly FieldInfo BlockCreatorSelectedBlockField =
-            typeof(BlockCreator).GetField("selectedBlock", BindingFlags.Instance | BindingFlags.NonPublic);
+        private static readonly FieldInfo MotorDirectionField = GameReflection.RaftVelocityMotorDirection;
+        private static readonly MethodInfo RecalculateMotorsMethod = GameReflection.RaftVelocityRecalculateMotors;
+        private static readonly FieldInfo BlockCreatorSelectedBlockField = GameReflection.BlockCreatorSelectedBlock;
 
         private static Quaternion _lastTrackedRaftRotation = Quaternion.identity;
         private static bool _hasTrackedRaftRotation;

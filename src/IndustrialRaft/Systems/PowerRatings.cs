@@ -1,4 +1,5 @@
 using System.Reflection;
+using IndustrialRaft.Compat;
 using IndustrialRaft.Machines;
 using UnityEngine;
 
@@ -16,41 +17,24 @@ namespace IndustrialRaft.Systems
         // 工业原型电机基准功率（1x=120W, 2x=240W, 3x=360W）
         public const float PrototypeGeneratorBaseW = 120f;
 
-        // 反射缓存：风力涡轮机
-        private static readonly FieldInfo WindChargesPerTickField =
-            typeof(WindTurbine).GetField("batteryChargesPerTick", BindingFlags.Instance | BindingFlags.NonPublic);
-        private static readonly FieldInfo WindRechargeTimerField =
-            typeof(WindTurbine).GetField("rechargeTimer", BindingFlags.Instance | BindingFlags.NonPublic);
-        private static readonly FieldInfo WindEfficiencyField =
-            typeof(WindTurbine).GetField("efficiancy", BindingFlags.Instance | BindingFlags.NonPublic);
-        private static readonly FieldInfo WindPlacedField =
-            typeof(WindTurbine).GetField("hasBeenPlaced", BindingFlags.Instance | BindingFlags.NonPublic);
+        // 统一委托给 Compat/GameReflection（含启动期自检）
+        private static readonly FieldInfo WindChargesPerTickField = GameReflection.WindTurbineChargesPerTick;
+        private static readonly FieldInfo WindRechargeTimerField = GameReflection.WindTurbineRechargeTimer;
+        private static readonly FieldInfo WindEfficiencyField = GameReflection.WindTurbineEfficiency;
+        private static readonly FieldInfo WindPlacedField = GameReflection.WindTurbineHasBeenPlaced;
 
-        // 反射缓存：生物燃料电池充电器
-        private static readonly FieldInfo ChargerPlacedField =
-            typeof(BatteryCharger).GetField("hasBeenPlaced", BindingFlags.Instance | BindingFlags.NonPublic);
+        private static readonly FieldInfo ChargerPlacedField = GameReflection.BatteryChargerHasBeenPlaced;
 
-        // 反射缓存：原版用电器
-        private static readonly MethodInfo CookingStandRawItemMethod =
-            typeof(Block_CookingStand).GetMethod("RawItemIsOnSlot", BindingFlags.Instance | BindingFlags.NonPublic);
-        private static readonly FieldInfo SmelterUsesPerMinField =
-            typeof(Block_CookingStand_Smelter).GetField("batteryUsesPerMin", BindingFlags.Instance | BindingFlags.NonPublic);
-        private static readonly FieldInfo JuicerUsesPerMinField =
-            typeof(CookingTable_Juicer).GetField("batteryUsesPerMin", BindingFlags.Instance | BindingFlags.NonPublic);
-        private static readonly FieldInfo PurifierDrainField =
-            typeof(Electric_Purifier).GetField("batteryDrainPerPump", BindingFlags.Instance | BindingFlags.NonPublic);
-        private static readonly FieldInfo ExtractorCooldownField =
-            typeof(Placeable_Extractor).GetField("processCooldown", BindingFlags.Instance | BindingFlags.NonPublic);
-        private static readonly FieldInfo ExtractorDrainAtMergeField =
-            typeof(Placeable_Extractor).GetField("processingTankDrainAtMerge", BindingFlags.Instance | BindingFlags.NonPublic);
-        private static readonly FieldInfo SprinklerIntervalField =
-            typeof(Sprinkler).GetField("waterInterval", BindingFlags.Instance | BindingFlags.NonPublic);
-        private static readonly FieldInfo SprinklerUsesPerPlotField =
-            typeof(Sprinkler).GetField("batteryUsesPerPlot", BindingFlags.Instance | BindingFlags.NonPublic);
-        private static readonly FieldInfo SprinklerCenterField =
-            typeof(Sprinkler).GetField("findGrassPlotCenterPoint", BindingFlags.Instance | BindingFlags.NonPublic);
-        private static readonly FieldInfo SprinklerLayerField =
-            typeof(Sprinkler).GetField("waterableLayer", BindingFlags.Instance | BindingFlags.NonPublic);
+        private static readonly MethodInfo CookingStandRawItemMethod = GameReflection.CookingStandRawItemIsOnSlot;
+        private static readonly FieldInfo SmelterUsesPerMinField = GameReflection.SmelterBatteryUsesPerMin;
+        private static readonly FieldInfo JuicerUsesPerMinField = GameReflection.JuicerBatteryUsesPerMin;
+        private static readonly FieldInfo PurifierDrainField = GameReflection.ElectricPurifierDrainPerPump;
+        private static readonly FieldInfo ExtractorCooldownField = GameReflection.ExtractorProcessCooldown;
+        private static readonly FieldInfo ExtractorDrainAtMergeField = GameReflection.ExtractorDrainAtMerge;
+        private static readonly FieldInfo SprinklerIntervalField = GameReflection.SprinklerWaterInterval;
+        private static readonly FieldInfo SprinklerUsesPerPlotField = GameReflection.SprinklerUsesPerPlot;
+        private static readonly FieldInfo SprinklerCenterField = GameReflection.SprinklerCenterPoint;
+        private static readonly FieldInfo SprinklerLayerField = GameReflection.SprinklerWaterableLayer;
 
         public static bool IsGeneratorEndpoint(PowerEndpoint ep)
         {
