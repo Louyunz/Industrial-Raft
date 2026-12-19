@@ -723,6 +723,161 @@ namespace IndustrialRaft.Utils
             return Sprite.Create(tex, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), 100f);
         }
 
+        private static Sprite CreatePurifiedOreDustIcon(Color primary, Color highlight, Color dark, Color border)
+        {
+            const int size = 128;
+            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.filterMode = FilterMode.Bilinear;
+
+            Color bg = new Color(0.08f, 0.14f, 0.18f, 0.96f);
+            Color tray = new Color(0.22f, 0.34f, 0.42f, 1f);
+            Color sparkle = new Color(0.94f, 0.99f, 1.00f, 1f);
+            Color cyanRing = new Color(0.24f, 0.90f, 1.00f, 1f);
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    bool isBorder = x < 5 || x >= size - 5 || y < 5 || y >= size - 5;
+                    bool isInnerGlow = !isBorder && (x < 9 || x >= size - 9 || y < 9 || y >= size - 9);
+                    Color c = isBorder ? border : (isInnerGlow ? cyanRing : bg);
+
+                    // 精炼银蓝托盘
+                    if (x >= 20 && x <= 108 && y >= 18 && y <= 28)
+                    {
+                        c = tray;
+                    }
+
+                    // 更高更饱满的高纯精矿结晶堆
+                    float dx = Mathf.Abs(x - 64f);
+                    float moundTop = 100f - dx * 1.46f;
+                    if (y >= 28 && y <= moundTop && dx <= 46f)
+                    {
+                        int hash = ((x * 73856093) ^ (y * 19349663)) & 31;
+                        if (hash < 13)
+                        {
+                            c = highlight;
+                        }
+                        else if (x > 68 && hash > 22)
+                        {
+                            c = dark;
+                        }
+                        else
+                        {
+                            c = primary;
+                        }
+                    }
+
+                    // 右上角高纯十字星芒标记（一眼区分普通矿粉与高纯精矿）
+                    int sx = x - 94;
+                    int sy = y - 94;
+                    if ((Mathf.Abs(sx) <= 2 && Mathf.Abs(sy) <= 13)
+                        || (Mathf.Abs(sy) <= 2 && Mathf.Abs(sx) <= 13)
+                        || (Mathf.Abs(sx) <= 5 && Mathf.Abs(sy) <= 5))
+                    {
+                        c = sparkle;
+                    }
+
+                    tex.SetPixel(x, y, c);
+                }
+            }
+
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), 100f);
+        }
+
+        public static Sprite CreatePurifiedMetalDustIcon()
+        {
+            return CreatePurifiedOreDustIcon(
+                new Color(0.76f, 0.82f, 0.90f, 1f),
+                new Color(0.96f, 0.98f, 1.00f, 1f),
+                new Color(0.42f, 0.48f, 0.58f, 1f),
+                new Color(0.32f, 0.92f, 1.00f, 1f));
+        }
+
+        public static Sprite CreatePurifiedCopperDustIcon()
+        {
+            return CreatePurifiedOreDustIcon(
+                new Color(0.96f, 0.56f, 0.24f, 1f),
+                new Color(1.00f, 0.84f, 0.52f, 1f),
+                new Color(0.62f, 0.30f, 0.12f, 1f),
+                new Color(1.00f, 0.72f, 0.26f, 1f));
+        }
+
+        public static Sprite CreatePurifiedTitaniumDustIcon()
+        {
+            return CreatePurifiedOreDustIcon(
+                new Color(0.84f, 0.92f, 1.00f, 1f),
+                new Color(1.00f, 1.00f, 1.00f, 1f),
+                new Color(0.50f, 0.62f, 0.80f, 1f),
+                new Color(0.42f, 0.86f, 1.00f, 1f));
+        }
+
+        public static Sprite CreateOreWasherIcon()
+        {
+            const int size = 128;
+            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.filterMode = FilterMode.Bilinear;
+
+            Color bg = new Color(0.08f, 0.14f, 0.18f, 0.96f);
+            Color border = new Color(0.20f, 0.84f, 0.98f, 1f);
+            Color iron = new Color(0.22f, 0.26f, 0.31f, 1f);
+            Color teal = new Color(0.14f, 0.44f, 0.54f, 1f);
+            Color water = new Color(0.16f, 0.78f, 0.96f, 1f);
+            Color foam = new Color(0.76f, 0.96f, 1.00f, 1f);
+            Color copper = new Color(0.86f, 0.48f, 0.22f, 1f);
+            Color steel = new Color(0.76f, 0.82f, 0.88f, 1f);
+
+            Vector2 drumCenter = new Vector2(64f, 76f);
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    bool isBorder = x < 5 || x >= size - 5 || y < 5 || y >= size - 5;
+                    Color c = isBorder ? border : bg;
+
+                    // 底座与水洗槽壳体
+                    if (x >= 18 && x <= 110 && y >= 16 && y <= 26) c = iron;
+                    if (x >= 22 && x <= 106 && y >= 26 && y <= 68) c = teal;
+
+                    // 水洗观察窗与波浪液面
+                    if (x >= 32 && x <= 96 && y >= 32 && y <= 62)
+                    {
+                        float wave = 54f + Mathf.Sin(x * 0.22f) * 3.5f;
+                        if (y <= wave)
+                        {
+                            c = (y >= wave - 3f) ? foam : water;
+                        }
+                        else
+                        {
+                            c = bg;
+                        }
+                    }
+
+                    // 上部磁选转筒与两侧铜线圈
+                    float dDrum = Vector2.Distance(new Vector2(x, y), drumCenter);
+                    if (dDrum <= 18f)
+                    {
+                        c = (dDrum <= 6f) ? copper : steel;
+                    }
+                    if (((x >= 26 && x <= 40) || (x >= 88 && x <= 102)) && y >= 68 && y <= 90)
+                    {
+                        c = copper;
+                    }
+
+                    // 顶部喷淋进水管
+                    if (x >= 30 && x <= 98 && y >= 98 && y <= 106) c = iron;
+                    if (x >= 58 && x <= 70 && y >= 94 && y <= 108) c = water;
+
+                    tex.SetPixel(x, y, c);
+                }
+            }
+
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), 100f);
+        }
+
         public static Material CreateLineMaterial(string name, Color color)
         {
             Shader shader = Shader.Find("Sprites/Default");

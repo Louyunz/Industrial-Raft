@@ -202,6 +202,96 @@ namespace IndustrialRaft.Systems
                 OutputCount = 1,
                 DurationSeconds = 4.0f,
                 Label = "沙子 → 玻璃"
+            },
+
+            // =========================================================================
+            // 工业洗矿磁选机（OreWasher，100W）：湿法磁选/浮选提纯（2 矿粉 -> 3 高纯精矿，实现 3x 倍增）
+            // =========================================================================
+            new OreProcessingRecipe
+            {
+                MachineKind = ProcessorMachineKind.OreWasher,
+                InputItemName = PluginInfo.ItemNameMetalDust,
+                InputCount = 2,
+                OutputItemName = PluginInfo.ItemNamePurifiedMetalDust,
+                OutputCount = 3,
+                ByproductItemName = "Clay",
+                ByproductCount = 1,
+                ByproductChance = 0.40f,
+                DurationSeconds = 7.0f,
+                Label = "2×金属矿粉 → 3×高纯金属精矿（湿式磁选）"
+            },
+            new OreProcessingRecipe
+            {
+                MachineKind = ProcessorMachineKind.OreWasher,
+                InputItemName = PluginInfo.ItemNameCopperDust,
+                InputCount = 2,
+                OutputItemName = PluginInfo.ItemNamePurifiedCopperDust,
+                OutputCount = 3,
+                ByproductItemName = "Sand",
+                ByproductCount = 1,
+                ByproductChance = 0.40f,
+                DurationSeconds = 7.0f,
+                Label = "2×铜矿粉 → 3×高纯铜精矿（泡沫浮选）"
+            },
+            new OreProcessingRecipe
+            {
+                MachineKind = ProcessorMachineKind.OreWasher,
+                InputItemName = PluginInfo.ItemNameTitaniumDust,
+                InputCount = 2,
+                OutputItemName = PluginInfo.ItemNamePurifiedTitaniumDust,
+                OutputCount = 3,
+                ByproductItemName = PluginInfo.ItemNameMetalDust,
+                ByproductCount = 1,
+                ByproductChance = 0.35f,
+                DurationSeconds = 8.0f,
+                Label = "2×钛矿粉 → 3×高纯钛精矿（重磁选+铁伴生）"
+            },
+            new OreProcessingRecipe
+            {
+                MachineKind = ProcessorMachineKind.OreWasher,
+                InputItemName = "Sand",
+                InputCount = 2,
+                OutputItemName = "Clay",
+                OutputCount = 1,
+                ByproductItemName = null,
+                ByproductCount = 0,
+                ByproductChance = 0f,
+                DurationSeconds = 5.0f,
+                Label = "2×沙子 → 1×黏土（水洗淘泥）"
+            },
+
+            // =========================================================================
+            // 工业电弧炉（ElectricArcFurnace）：高纯精矿高速冶炼（杂质已除，耗时更短）
+            // =========================================================================
+            new OreProcessingRecipe
+            {
+                MachineKind = ProcessorMachineKind.ElectricArcFurnace,
+                InputItemName = PluginInfo.ItemNamePurifiedMetalDust,
+                InputCount = 1,
+                OutputItemName = "MetalIngot",
+                OutputCount = 1,
+                DurationSeconds = 3.5f,
+                Label = "高纯金属精矿 → 金属锭"
+            },
+            new OreProcessingRecipe
+            {
+                MachineKind = ProcessorMachineKind.ElectricArcFurnace,
+                InputItemName = PluginInfo.ItemNamePurifiedCopperDust,
+                InputCount = 1,
+                OutputItemName = "CopperIngot",
+                OutputCount = 1,
+                DurationSeconds = 3.5f,
+                Label = "高纯铜精矿 → 铜锭"
+            },
+            new OreProcessingRecipe
+            {
+                MachineKind = ProcessorMachineKind.ElectricArcFurnace,
+                InputItemName = PluginInfo.ItemNamePurifiedTitaniumDust,
+                InputCount = 1,
+                OutputItemName = "TitaniumIngot",
+                OutputCount = 1,
+                DurationSeconds = 4.2f,
+                Label = "高纯钛精矿 → 钛锭"
             }
         };
 

@@ -396,11 +396,14 @@ namespace IndustrialRaft.Machines
 
             if (workLight != null)
             {
-                workLight.enabled = active;
-                if (active)
+                if (workLight.gameObject.activeSelf != active)
                 {
-                    workLight.intensity = 1.4f + 0.35f * Mathf.Sin(Time.time * 22f);
+                    workLight.gameObject.SetActive(active);
                 }
+                workLight.enabled = active;
+                workLight.intensity = active
+                    ? (1.4f + 0.35f * Mathf.Sin(Time.time * 22f))
+                    : 0f;
             }
 
             // 4. 5 格加工进度条
@@ -710,9 +713,18 @@ namespace IndustrialRaft.Machines
             }
             else
             {
-                actionPart = machineKind == ProcessorMachineKind.OreCrusher
-                    ? " | 手持原矿/石头/废料按 E 投入粉碎（原矿 1→2 矿粉）"
-                    : " | 手持矿粉/原矿/沙子按 E 投入电弧烧炼";
+                if (machineKind == ProcessorMachineKind.OreCrusher)
+                {
+                    actionPart = " | 手持原矿/石头/废料按 E 投入粉碎（原矿 1→2 矿粉）";
+                }
+                else if (machineKind == ProcessorMachineKind.OreWasher)
+                {
+                    actionPart = " | 手持矿粉/沙子按 E 投入洗选（2 矿粉→3 高纯精矿）";
+                }
+                else
+                {
+                    actionPart = " | 手持精矿/矿粉/原矿/沙子按 E 投入电弧烧炼";
+                }
             }
 
             return string.Format("{0} [{1}]{2}{3}", displayName, statePart, bufPart, actionPart);

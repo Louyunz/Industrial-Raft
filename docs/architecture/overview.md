@@ -12,7 +12,7 @@
 
 | 目录 / 文件 | 核心职责 |
 | :--- | :--- |
-| `Core/PluginInfo.cs` | 插件元信息与自定义物品号段常量（`90001`–`90017`） |
+| `Core/PluginInfo.cs` | 插件元信息与自定义物品号段常量（`90001`–`90021`） |
 | `Core/IndustrialRaftPlugin.cs` | BepInEx 入口：配置项绑定（调试发放快捷键默认 `F8`）、Harmony 注册、`Update` 驱动持久化延迟恢复、联机同步与 `PowerGridManager.Tick()` |
 | `Items/CustomItemRegistry.cs` | 注入 `ItemManager.allAvailableItems`、定义合成配方、基于原版模板构建并剥离冗余碰撞体的自定义 Prefab 与手持模型 |
 | `Items/IndustrialWrenchBehaviour.cs` | 工业扳手：左键调速/换向/查电网/合闸复位/开关电灯，右键拆除端点连接头并返还（所有变更均经 `IndustrialNetworkSync` 路由） |
@@ -88,7 +88,9 @@ flowchart TD
 | `90012` | `IR_Placeable_ToolChargingStation` | 工具充电站 | `DPS.Floor` | 金属锭 x2 + 塑料 x4 + 铜锭 x2 + 电路板 x1 | 充电负载 `60W`（充满 `0W` 待机），约 `6.7s` 从 `0%` 充至 `100%`，紧邻甲板电缆自动并网或接正面红/蓝接线柱 |
 | `90013`–`90015` | `IR_Item_MetalDust` / `CopperDust` / `TitaniumDust` | 金属矿粉 / 铜矿粉 / 钛矿粉 | 堆叠材料（20） | 工业粉碎机加工产出 | 矿物倍增中间产物，放入工业电弧炉 1:1 冶炼为对应金属锭 |
 | `90016` | `IR_Placeable_OreCrusher` | 工业粉碎机 | `DPS.Floor` | 金属锭 x4 + 铜锭 x2 + 螺栓 x4 + 废料 x6 | 额定 `80W`（空闲 `0W`），1 原矿 → 2 矿粉（+25% 沙子），1 石头 → 2 沙子，2 废料 → 1 金属矿粉 |
-| `90017` | `IR_Placeable_ElectricArcFurnace` | 工业电弧炉 | `DPS.Floor` | 金属锭 x6 + 铜锭 x4 + 电路板 x1 + 玻璃 x2 | 额定 `140W`（空闲 `0W`），免木板高速冶炼矿粉/原矿为金属锭，1 沙子 → 1 玻璃 |
+| `90017` | `IR_Placeable_ElectricArcFurnace` | 工业电弧炉 | `DPS.Floor` | 金属锭 x6 + 铜锭 x4 + 电路板 x1 + 玻璃 x2 | 额定 `140W`（空闲 `0W`），免木板高速冶炼精矿/矿粉/原矿为金属锭，1 沙子 → 1 玻璃 |
+| `90018`–`90020` | `IR_Item_PurifiedMetalDust` / `PurifiedCopperDust` / `PurifiedTitaniumDust` | 高纯金属精矿 / 高纯铜精矿 / 高纯钛精矿 | 堆叠材料（20） | 工业洗矿磁选机加工产出 | 3 倍产线精炼产物，放入工业电弧炉高速 1:1 冶炼为对应金属锭 |
+| `90021` | `IR_Placeable_OreWasher` | 工业洗矿磁选机 | `DPS.Floor` | 金属锭 x4 + 铜锭 x4 + 塑料 x6 + 电路板 x1 + 玻璃 x2 | 额定 `100W`（空闲 `0W`），2 矿粉 → 3 高纯精矿（附带湿式磁选尾泥/浮选尾砂/钛铁矿伴生铁粉），2 沙子 → 1 黏土 |
 
 ### 模板复用与放置规则代理
 
