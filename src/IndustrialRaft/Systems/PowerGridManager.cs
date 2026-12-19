@@ -353,6 +353,12 @@ namespace IndustrialRaft.Systems
                     posBlue = t.TransformPoint(new Vector3(0.15f, 0.30f, 1.355f));
                     posJunction = t.TransformPoint(new Vector3(0f, 0.26f, 1.54f));
                 }
+                else if (Processor.machineKind == ProcessorMachineKind.OreWasher)
+                {
+                    posRed = t.TransformPoint(new Vector3(-0.15f, 0.24f, 2.21f));
+                    posBlue = t.TransformPoint(new Vector3(0.15f, 0.24f, 2.21f));
+                    posJunction = t.TransformPoint(new Vector3(0f, 0.20f, 2.38f));
+                }
                 else
                 {
                     posRed = t.TransformPoint(new Vector3(-0.06f, 0.16f, 0.42f));

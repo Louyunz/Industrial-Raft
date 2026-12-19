@@ -47,32 +47,62 @@ namespace IndustrialRaft.Machines
         public MeshRenderer furnaceSlidingSlotRenderer;
         public ParticleSystem furnaceChimneySmokePS;
 
+        // 工业洗矿磁选机（3x3）专属联动动画部件与通用物料槽位
+        public Transform washerAgitatorPivot;
+        public Transform washerDrumPivot;
+        public Transform washerBasinFillPivot;
+        public Transform washerScraperPivot;
+        public Renderer washerMixSlurryRenderer;
+        public Renderer washerSlurryStreamRenderer;
+        public Renderer washerBasinFillRenderer;
+        public MeshRenderer washerInputSlotRenderer;
+        public MeshRenderer[] washerStagingSlotRenderers;
+        public ParticleSystem washerSteamPS;
+
         /// <summary>
         /// 自动化物流预留状态：当外部传送带/分拣器吸附到右侧出料口时由物流节点置为 true。
         /// </summary>
         public bool HasConnectedOutputConveyor;
 
         /// <summary>
-        /// 标准化自动化接口本地坐标（3x2 电弧炉：统一传送带内宽 0.64m / 净高 0.52m / 基准面 Y=0.65m）。
+        /// 标准化自动化接口本地坐标（统一传送带内宽 0.64m / 净高 0.52m / 基准面 Y=0.65m）。
         /// </summary>
         public Vector3 AutoInletLocalPosition
         {
-            get { return new Vector3(-1.94f, 1.78f, -0.30f); }
+            get
+            {
+                if (machineKind == ProcessorMachineKind.OreWasher)
+                {
+                    return new Vector3(-2.10f, IndustrialItemVisuals.StandardConveyorSurfaceY, 0.20f);
+                }
+                return new Vector3(-1.94f, 1.78f, -0.30f);
+            }
         }
 
         public Vector3 AutoOutletLocalPosition
         {
-            get { return new Vector3(1.94f, IndustrialItemVisuals.StandardConveyorSurfaceY, 0.88f); }
+            get
+            {
+                if (machineKind == ProcessorMachineKind.OreWasher)
+                {
+                    return new Vector3(2.10f, IndustrialItemVisuals.StandardConveyorSurfaceY, 1.05f);
+                }
+                return new Vector3(1.94f, IndustrialItemVisuals.StandardConveyorSurfaceY, 0.88f);
+            }
         }
 
         /// <summary>
-        /// 返回机台自动吸附甲板电缆的基准世界坐标（3x2 电弧炉采用前接线盒位置，便于在炉前铺设甲板电缆自动并网）。
+        /// 返回机台自动吸附甲板电缆的基准世界坐标（便于在机器正面铺设甲板电缆自动并网）。
         /// </summary>
         public Vector3 GetCableBaseWorldPosition()
         {
             if (machineKind == ProcessorMachineKind.ElectricArcFurnace)
             {
                 return transform.TransformPoint(new Vector3(0f, DeckCableNode.CableCenterHeight, 1.28f));
+            }
+            if (machineKind == ProcessorMachineKind.OreWasher)
+            {
+                return transform.TransformPoint(new Vector3(0f, DeckCableNode.CableCenterHeight, 2.08f));
             }
             return transform.position + transform.up * DeckCableNode.CableCenterHeight;
         }
@@ -101,6 +131,30 @@ namespace IndustrialRaft.Machines
             Cooling = 2,
             FeedingAndCutting = 3
         }
+
+        private enum WasherDischargeStage
+        {
+            Idle = 0,
+            Separating = 1,
+            Dewatering = 2,
+            ScrapingToRollers = 3
+        }
+
+        // 洗矿磁选机顺序出料状态机（洗选完成 -> 1.磁选精矿顺槽排入脱水池 -> 2.静置脱水浓缩 -> 3.刮板逐批推送至滚筒暂存区）
+        private const float WasherSeparateDuration = 1.25f;
+        private const float WasherDewaterDuration = 1.30f;
+        private const float WasherScrapeStepDuration = 0.52f;
+        private const float WasherScraperStrokeX = 0.72f;
+        private WasherDischargeStage _washerStage = WasherDischargeStage.Idle;
+        private float _washerStageTimer;
+        private int _washerPendingTotal;
+        private int _washerPendingVisualSteps;
+        private int _washerPendingVisualDone;
+        private int _washerPendingTransferred;
+        private bool _washerScrapeTriggeredThisStep;
+        private Material _washerMixSlurryMat;
+        private Material _washerSlurryStreamMat;
+        private Material _washerBasinFillMat;
 
         // 电弧炉动画状态机（3x2 规模：整批熔完 -> 1.浇注液面上升 -> 2.浇注池冷却凝固 -> 3.铸坯滑向切割机逐块切断 -> 4.切割后才在暂存区出现独立金属锭）
         private const float ElectrodeMaxLiftY = 0.85f;
@@ -264,6 +318,18 @@ namespace IndustrialRaft.Machines
             if (furnaceMoldFillRenderer != null)
             {
                 _moldFillMat = furnaceMoldFillRenderer.material;
+            }
+            if (washerMixSlurryRenderer != null)
+            {
+                _washerMixSlurryMat = washerMixSlurryRenderer.material;
+            }
+            if (washerSlurryStreamRenderer != null)
+            {
+                _washerSlurryStreamMat = washerSlurryStreamRenderer.material;
+            }
+            if (washerBasinFillRenderer != null)
+            {
+                _washerBasinFillMat = washerBasinFillRenderer.material;
             }
             if (progressBarRenderers != null && progressBarRenderers.Length > 0)
             {
@@ -441,9 +507,9 @@ namespace IndustrialRaft.Machines
             int outIdx = recipe.ResolvedOutputIndex;
             if (outIdx != 0)
             {
-                if (machineKind == ProcessorMachineKind.ElectricArcFurnace)
+                if (machineKind == ProcessorMachineKind.ElectricArcFurnace || machineKind == ProcessorMachineKind.OreWasher)
                 {
-                    // 整批熔炼期间成品留在炉膛熔池内，不提前放至外部模具/暂存区
+                    // 整批加工期间成品留在机内（炉膛熔池 / 磁选湿法槽），待整批完成后按顺序出料流水线推送至暂存区
                     _moltenItemIndex = outIdx;
                     _moltenCount = Mathf.Min(MaxOutputBuffer - _outputCount, _moltenCount + recipe.OutputCount);
                 }
@@ -470,13 +536,32 @@ namespace IndustrialRaft.Machines
 
             if (!CanProcessNextBatch)
             {
-                // 整批原料全部熔炼完成时，启动“浇注 -> 冷却 -> 移动送坯 -> 切割机切断 -> 暂存区出锭”顺序流水线
+                // 整批原料全部加工完成时，启动顺序出料流水线
                 if (machineKind == ProcessorMachineKind.ElectricArcFurnace && _moltenCount > 0)
                 {
                     StartFurnaceCastSequence();
                 }
+                else if (machineKind == ProcessorMachineKind.OreWasher && _moltenCount > 0)
+                {
+                    StartWasherDischargeSequence();
+                }
                 PowerGridManager.RecalculatePowerGrid(0f);
             }
+        }
+
+        private void StartWasherDischargeSequence()
+        {
+            if (_moltenCount <= 0 || _moltenItemIndex == 0)
+            {
+                return;
+            }
+            _washerPendingTotal = _moltenCount;
+            _washerPendingVisualSteps = Mathf.Clamp(_washerPendingTotal, 1, 6);
+            _washerPendingVisualDone = 0;
+            _washerPendingTransferred = 0;
+            _washerScrapeTriggeredThisStep = false;
+            _washerStage = WasherDischargeStage.Separating;
+            _washerStageTimer = 0f;
         }
 
         private void StartFurnaceCastSequence()
@@ -638,10 +723,14 @@ namespace IndustrialRaft.Machines
                 }
             }
 
-            // 5. 工业电弧炉专属机械联动：炉盖开合、三相电极升降、炉膛原料模型、熔融浇注与凝固、传送带滑出、烟雾与电弧火花
+            // 5. 工业电弧炉 / 工业洗矿磁选机专属机械联动
             if (machineKind == ProcessorMachineKind.ElectricArcFurnace)
             {
                 ApplyElectricArcFurnaceVisuals(dt, active, impendingExplosion);
+            }
+            else if (machineKind == ProcessorMachineKind.OreWasher)
+            {
+                ApplyOreWasherVisuals(dt, active);
             }
         }
 
@@ -684,8 +773,12 @@ namespace IndustrialRaft.Machines
             {
                 return false;
             }
-            // 电弧炉若正在浇注/冷却/切割中，等待切割完毕后再滑出到传送带
+            // 电弧炉或洗矿机若正在顺序出料动画中，等待出料完毕后再滑出到传送带
             if (machineKind == ProcessorMachineKind.ElectricArcFurnace && _castStage != FurnaceCastStage.Idle)
+            {
+                return false;
+            }
+            if (machineKind == ProcessorMachineKind.OreWasher && _washerStage != WasherDischargeStage.Idle)
             {
                 return false;
             }
@@ -709,6 +802,218 @@ namespace IndustrialRaft.Machines
         {
             _slidingOutputItemIndex = itemIndex;
             _conveyorSlideTimer = ConveyorSlideDuration;
+        }
+
+        private void ApplyOreWasherVisuals(float dt, bool active)
+        {
+            // 容错：若读档后发现机内有未排出的洗选精矿且已无待加工原料，自动启动顺序出料流程
+            if (_washerStage == WasherDischargeStage.Idle && _moltenCount > 0 && !CanProcessNextBatch)
+            {
+                StartWasherDischargeSequence();
+            }
+
+            // 1. 调浆搅拌桨与湿式永磁转鼓旋转联动
+            bool drumSpinning = active || _washerStage == WasherDischargeStage.Separating;
+            if (dt > 0f)
+            {
+                if (washerAgitatorPivot != null && active)
+                {
+                    washerAgitatorPivot.Rotate(Vector3.up, 340f * dt, Space.Self);
+                }
+                if (washerDrumPivot != null && drumSpinning)
+                {
+                    float rpmDeg = (_washerStage == WasherDischargeStage.Separating) ? 150f : 95f;
+                    washerDrumPivot.Rotate(Vector3.right, rpmDeg * dt, Space.Self);
+                }
+            }
+
+            // 2. 高压喷淋水花粒子（克隆自原版 Sprinkler/MotorWheel ParticleSystem，World 空间模拟）
+            if (washerSteamPS != null)
+            {
+                if (drumSpinning)
+                {
+                    if (!washerSteamPS.gameObject.activeSelf)
+                    {
+                        washerSteamPS.gameObject.SetActive(true);
+                    }
+                    var emis = washerSteamPS.emission;
+                    emis.enabled = true;
+                    if (!washerSteamPS.isPlaying)
+                    {
+                        washerSteamPS.Play(true);
+                    }
+                }
+                else if (washerSteamPS.isPlaying)
+                {
+                    washerSteamPS.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+                }
+            }
+
+            // 3. 调浆筒液面视觉状态
+            if (_washerMixSlurryMat != null)
+            {
+                if (active)
+                {
+                    float pulse = 0.85f + 0.25f * Mathf.Sin(Time.time * 12f);
+                    Color c = new Color(0.16f, 0.56f, 0.62f, 1f);
+                    SetMatColor(_washerMixSlurryMat, c, c * (0.45f * pulse));
+                }
+                else
+                {
+                    SetMatColor(_washerMixSlurryMat, new Color(0.12f, 0.30f, 0.34f, 1f), Color.black);
+                }
+            }
+
+            // 4. 顺序出料 3 阶段状态机：Separating -> Dewatering -> ScrapingToRollers -> Idle
+            if (dt > 0f && _washerStage != WasherDischargeStage.Idle)
+            {
+                _washerStageTimer += dt;
+                if (_washerStage == WasherDischargeStage.Separating)
+                {
+                    if (_washerStageTimer >= WasherSeparateDuration)
+                    {
+                        _washerStage = WasherDischargeStage.Dewatering;
+                        _washerStageTimer = 0f;
+                    }
+                }
+                else if (_washerStage == WasherDischargeStage.Dewatering)
+                {
+                    if (_washerStageTimer >= WasherDewaterDuration)
+                    {
+                        _washerStage = WasherDischargeStage.ScrapingToRollers;
+                        _washerStageTimer = 0f;
+                        _washerScrapeTriggeredThisStep = false;
+                    }
+                }
+                else if (_washerStage == WasherDischargeStage.ScrapingToRollers)
+                {
+                    float stepRatio = _washerStageTimer / WasherScrapeStepDuration;
+                    if (stepRatio >= 0.65f && !_washerScrapeTriggeredThisStep)
+                    {
+                        _washerScrapeTriggeredThisStep = true;
+                        int stepIdx = _washerPendingVisualDone + 1;
+                        int targetTransferred = (stepIdx >= _washerPendingVisualSteps)
+                            ? _washerPendingTotal
+                            : Mathf.CeilToInt((float)_washerPendingTotal * stepIdx / _washerPendingVisualSteps);
+                        int delta = Mathf.Clamp(targetTransferred - _washerPendingTransferred, 0, _moltenCount);
+                        if (delta > 0 && _moltenItemIndex != 0)
+                        {
+                            _outputItemIndex = _moltenItemIndex;
+                            _outputCount = Mathf.Min(MaxOutputBuffer, _outputCount + delta);
+                            _moltenCount -= delta;
+                            _washerPendingTransferred += delta;
+                        }
+                    }
+
+                    if (_washerStageTimer >= WasherScrapeStepDuration)
+                    {
+                        _washerPendingVisualDone++;
+                        _washerStageTimer = 0f;
+                        _washerScrapeTriggeredThisStep = false;
+                        if (_washerPendingVisualDone >= _washerPendingVisualSteps || _moltenCount <= 0)
+                        {
+                            if (_moltenCount > 0 && _moltenItemIndex != 0)
+                            {
+                                _outputItemIndex = _moltenItemIndex;
+                                _outputCount = Mathf.Min(MaxOutputBuffer, _outputCount + _moltenCount);
+                            }
+                            _moltenCount = 0;
+                            _moltenItemIndex = 0;
+                            _washerStage = WasherDischargeStage.Idle;
+                            _washerStageTimer = 0f;
+                        }
+                    }
+                }
+            }
+
+            // 5. 精矿斜槽液流、脱水池液位与往复刮板位置同步
+            bool showStream = (_washerStage == WasherDischargeStage.Separating);
+            if (washerSlurryStreamRenderer != null && washerSlurryStreamRenderer.gameObject.activeSelf != showStream)
+            {
+                washerSlurryStreamRenderer.gameObject.SetActive(showStream);
+            }
+            if (showStream && _washerSlurryStreamMat != null)
+            {
+                float flowPulse = 0.85f + 0.30f * Mathf.Sin(Time.time * 16f);
+                Color streamCol = new Color(0.18f, 0.62f, 0.68f, 1f);
+                SetMatColor(_washerSlurryStreamMat, streamCol, streamCol * (0.95f * flowPulse));
+            }
+
+            bool showBasinFill = (_washerStage != WasherDischargeStage.Idle);
+            if (washerBasinFillRenderer != null && washerBasinFillRenderer.gameObject.activeSelf != showBasinFill)
+            {
+                washerBasinFillRenderer.gameObject.SetActive(showBasinFill);
+            }
+            if (washerBasinFillPivot != null)
+            {
+                if (_washerStage == WasherDischargeStage.Separating)
+                {
+                    float t = Mathf.Clamp01(_washerStageTimer / WasherSeparateDuration);
+                    washerBasinFillPivot.localPosition = new Vector3(0.10f, 0.615f, 1.05f);
+                    washerBasinFillPivot.localScale = new Vector3(1f, Mathf.Lerp(0.08f, 1.0f, t), 1f);
+                    if (_washerBasinFillMat != null)
+                    {
+                        Color wetCol = new Color(0.18f, 0.50f, 0.56f, 1f);
+                        SetMatColor(_washerBasinFillMat, wetCol, wetCol * 0.35f);
+                    }
+                }
+                else if (_washerStage == WasherDischargeStage.Dewatering)
+                {
+                    float t = Mathf.Clamp01(_washerStageTimer / WasherDewaterDuration);
+                    float jx = Mathf.Sin(Time.time * 48f) * 0.008f;
+                    float jz = Mathf.Cos(Time.time * 52f) * 0.006f;
+                    washerBasinFillPivot.localPosition = new Vector3(0.10f + jx, 0.615f, 1.05f + jz);
+                    washerBasinFillPivot.localScale = new Vector3(1f, Mathf.Lerp(1.0f, 0.82f, t), 1f);
+                    if (_washerBasinFillMat != null)
+                    {
+                        Color c = Color.Lerp(new Color(0.18f, 0.50f, 0.56f, 1f), new Color(0.22f, 0.32f, 0.35f, 1f), t);
+                        SetMatColor(_washerBasinFillMat, c, c * (0.30f * (1f - t)));
+                    }
+                }
+                else if (_washerStage == WasherDischargeStage.ScrapingToRollers)
+                {
+                    float remFrac = _washerPendingVisualSteps > 0
+                        ? Mathf.Clamp01(1f - (float)_washerPendingVisualDone / _washerPendingVisualSteps)
+                        : 0f;
+                    washerBasinFillPivot.localPosition = new Vector3(0.10f, 0.615f, 1.05f);
+                    washerBasinFillPivot.localScale = new Vector3(1f, Mathf.Max(0.12f, remFrac * 0.82f), 1f);
+                }
+            }
+
+            if (washerScraperPivot != null)
+            {
+                if (_washerStage == WasherDischargeStage.ScrapingToRollers)
+                {
+                    float st = Mathf.Clamp01(_washerStageTimer / WasherScrapeStepDuration);
+                    float offsetX = st < 0.65f
+                        ? Mathf.SmoothStep(0f, WasherScraperStrokeX, st / 0.65f)
+                        : Mathf.SmoothStep(WasherScraperStrokeX, 0f, (st - 0.65f) / 0.35f);
+                    washerScraperPivot.localPosition = new Vector3(offsetX, 0f, 0f);
+                }
+                else
+                {
+                    washerScraperPivot.localPosition = Vector3.zero;
+                }
+            }
+
+            // 6. 通用独立物料模型刷新（调浆筒原料槽 + 左侧 9 滚筒暂存区成品槽）
+            if (washerInputSlotRenderer != null)
+            {
+                IndustrialItemVisuals.ApplyItemToSlot(washerInputSlotRenderer, _inputCount > 0 ? _inputItemIndex : 0, 0f);
+            }
+            if (washerStagingSlotRenderers != null && washerStagingSlotRenderers.Length > 0)
+            {
+                int visibleCount = (_outputCount > 0 && _outputItemIndex != 0)
+                    ? Mathf.Min(_outputCount, washerStagingSlotRenderers.Length)
+                    : 0;
+                for (int i = 0; i < washerStagingSlotRenderers.Length; i++)
+                {
+                    IndustrialItemVisuals.ApplyItemToSlot(
+                        washerStagingSlotRenderers[i],
+                        i < visibleCount ? _outputItemIndex : 0,
+                        0f);
+                }
+            }
         }
 
         private void ApplyElectricArcFurnaceVisuals(float dt, bool active, bool impendingExplosion)
@@ -979,10 +1284,15 @@ namespace IndustrialRaft.Machines
             bool shouldSmoke = electrodesInserted || impendingExplosion;
             if (furnaceChimneySmokePS != null)
             {
-                var emis = furnaceChimneySmokePS.emission;
-                emis.rateOverTimeMultiplier = impendingExplosion ? 22f : 7.5f;
                 if (shouldSmoke)
                 {
+                    if (!furnaceChimneySmokePS.gameObject.activeSelf)
+                    {
+                        furnaceChimneySmokePS.gameObject.SetActive(true);
+                    }
+                    var emis = furnaceChimneySmokePS.emission;
+                    emis.enabled = true;
+                    emis.rateOverTimeMultiplier = impendingExplosion ? 22f : 7.5f;
                     if (!furnaceChimneySmokePS.isPlaying)
                     {
                         furnaceChimneySmokePS.Play(true);
@@ -1272,7 +1582,7 @@ namespace IndustrialRaft.Machines
                 }
                 if (_inputCount > 0 && _inputItemIndex != itemIdx)
                 {
-                    feedback = "请先等当前批次加工完成或按 R 取出队列";
+                    feedback = "请先等当前批次加工完成";
                     return false;
                 }
                 int space = MaxInputQueue - _inputCount;
@@ -1478,7 +1788,8 @@ namespace IndustrialRaft.Machines
             }
             if (_moltenCount > 0)
             {
-                bufPart += string.Format(" | 炉内熔融：{0}×{1}", OreProcessingRecipes.GetDisplayName(_moltenItemIndex), _moltenCount);
+                string inMachineLabel = (machineKind == ProcessorMachineKind.OreWasher) ? "机内洗选精矿" : "炉内熔融";
+                bufPart += string.Format(" | {0}：{1}×{2}", inMachineLabel, OreProcessingRecipes.GetDisplayName(_moltenItemIndex), _moltenCount);
             }
             if (_outputCount > 0)
             {
@@ -1496,6 +1807,10 @@ namespace IndustrialRaft.Machines
                 {
                     actionPart = string.Format(" | 按 E 投入（Shift+E×5）：{0}", heldRecipe.Label);
                 }
+                else if (machineKind == ProcessorMachineKind.OreWasher)
+                {
+                    actionPart = " | 手持矿粉/沙子按 E 投入洗矿磁选（2 矿粉→3 湿法精矿浆）";
+                }
                 else
                 {
                     actionPart = " | 手持电解晶/矿粉/原矿/沙子按 E 投入电弧烧炼";
@@ -1509,11 +1824,15 @@ namespace IndustrialRaft.Machines
                 }
                 else if (_moltenCount > 0)
                 {
-                    actionPart = " | 熔融金属正在连铸切割，请稍候";
+                    actionPart = (machineKind == ProcessorMachineKind.OreWasher)
+                        ? " | 精矿浆正在磁选脱水推料，请稍候"
+                        : " | 熔融金属正在连铸切割，请稍候";
                 }
                 else
                 {
-                    actionPart = " | 暂无成品（请对准上方炉体投料）";
+                    actionPart = (machineKind == ProcessorMachineKind.OreWasher)
+                        ? " | 暂无成品（请对准右侧调浆投料口按 E 投料）"
+                        : " | 暂无成品（请对准上方炉体投料）";
                 }
             }
             else if (canInsertHeld)

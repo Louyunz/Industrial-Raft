@@ -377,7 +377,7 @@ namespace IndustrialRaft.Items
             if (_oreWasherItem != null && _oreWasherItem.settings_Inventory != null)
             {
                 _oreWasherItem.settings_Inventory.DisplayName = "工业洗矿磁选机";
-                _oreWasherItem.settings_Inventory.Description = "海水湿法磁选/浮选选矿机（工作负载 100W，空闲 0W 待机）。将 2 份矿粉洗选为 3 份湿法精矿浆（附带黏土/沙子/金属矿粉副产物，供化学电解槽进一步提纯至 4 倍产出），也可将 2 份沙子水洗淘出 1 份黏土。按 E 投料（Shift+E 批量），按 R 取回产物。";
+                _oreWasherItem.settings_Inventory.Description = "3×3 湿法调浆与永磁筒式磁选机组（工作负载 100W，空闲 0W 待机）。将 2 份矿粉经调浆、湿式磁选与脱水刮板洗选为 3 份湿法精矿浆（附带黏土/沙子/金属矿粉副产物，供化学电解槽提纯至 4 倍产出），也可将 2 份沙子水洗淘出 1 份黏土。对准右侧投料口按 E 投料（Shift+E 批量），对准左侧出料区按 E 领取成品。";
             }
 
             if (_electrolyticMetalCrystalItem != null && _electrolyticMetalCrystalItem.settings_Inventory != null)
@@ -2288,6 +2288,7 @@ namespace IndustrialRaft.Items
             {
                 GameObject cloneObj = UnityEngine.Object.Instantiate(templateSmoke.gameObject, parent, false);
                 cloneObj.name = "FurnaceChimneySmoke_VanillaClone";
+                cloneObj.SetActive(true);
                 cloneObj.transform.localPosition = localPos;
                 cloneObj.transform.localRotation = Quaternion.Euler(-90f, 0f, 0f);
                 cloneObj.transform.localScale = Vector3.one * 1.15f;
@@ -2295,9 +2296,19 @@ namespace IndustrialRaft.Items
                 ParticleSystem[] allPs = cloneObj.GetComponentsInChildren<ParticleSystem>(true);
                 for (int i = 0; i < allPs.Length; i++)
                 {
+                    allPs[i].gameObject.SetActive(true);
                     var main = allPs[i].main;
                     main.playOnAwake = false;
+                    main.loop = true;
                     main.simulationSpace = ParticleSystemSimulationSpace.World;
+                    var emis = allPs[i].emission;
+                    emis.enabled = true;
+                    if (emis.rateOverTimeMultiplier < 1f)
+                    {
+                        emis.rateOverTimeMultiplier = 7.5f;
+                    }
+                    ParticleSystemRenderer r = allPs[i].GetComponent<ParticleSystemRenderer>();
+                    if (r != null) r.enabled = true;
                     allPs[i].Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
                 }
 
@@ -2394,6 +2405,173 @@ namespace IndustrialRaft.Items
             return psFallback;
         }
 
+        /// <summary>
+        /// 为工业洗矿磁选机顶部 5 喷嘴高压喷淋管创建与 Raft 原版风格一致的水花/水雾粒子系统：
+        /// 优先从原版 Sprinkler（洒水器）或 MotorWheel（引擎水花）预制体克隆原版水粒子材质与系统，
+        /// 显式激活 GameObject、开启 loop 与持续发射率并朝下（-Y）喷淋覆盖磁选转鼓。
+        /// </summary>
+        private static ParticleSystem CreateVanillaStyleWaterSpray(Transform parent, Vector3 localPos, List<Item_Base> allItems)
+        {
+            ParticleSystem templateWater = null;
+            string sourceLabel = "none";
+
+            if (allItems != null)
+            {
+                // 1. 优先通过原版 Sprinkler / MotorWheel 组件定位原生水花粒子系统
+                for (int i = 0; i < allItems.Count && templateWater == null; i++)
+                {
+                    Item_Base it = allItems[i];
+                    if (it == null || it.settings_buildable == null) continue;
+                    Block bp = it.settings_buildable.GetBlockPrefab(0);
+                    if (bp == null) continue;
+
+                    Sprinkler spr = bp.GetComponentInChildren<Sprinkler>(true);
+                    if (spr != null)
+                    {
+                        ParticleSystem[] psArr = bp.GetComponentsInChildren<ParticleSystem>(true);
+                        if (psArr != null && psArr.Length > 0)
+                        {
+                            templateWater = psArr[0];
+                            sourceLabel = it.UniqueName + "/" + templateWater.name;
+                            break;
+                        }
+                    }
+                }
+
+                for (int i = 0; i < allItems.Count && templateWater == null; i++)
+                {
+                    Item_Base it = allItems[i];
+                    if (it == null || it.settings_buildable == null) continue;
+                    Block bp = it.settings_buildable.GetBlockPrefab(0);
+                    if (bp == null) continue;
+
+                    MotorWheel mw = bp.GetComponentInChildren<MotorWheel>(true);
+                    if (mw != null)
+                    {
+                        ParticleSystem[] psArr = bp.GetComponentsInChildren<ParticleSystem>(true);
+                        for (int s = 0; s < psArr.Length; s++)
+                        {
+                            if (psArr[s] == null) continue;
+                            string n = psArr[s].name != null ? psArr[s].name.ToLowerInvariant() : string.Empty;
+                            if (n.Contains("water") || n.Contains("splash") || n.Contains("foam"))
+                            {
+                                templateWater = psArr[s];
+                                sourceLabel = it.UniqueName + "/" + templateWater.name;
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (templateWater != null)
+            {
+                GameObject cloneObj = UnityEngine.Object.Instantiate(templateWater.gameObject, parent, false);
+                cloneObj.name = "WasherWaterSpray_VanillaClone";
+                cloneObj.SetActive(true);
+                cloneObj.transform.localPosition = localPos;
+                // Box/Cone 发射方向为局部 +Z，绕 X 轴旋转 +90° 使水流垂直向下喷向磁选转鼓
+                cloneObj.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+                cloneObj.transform.localScale = Vector3.one;
+
+                ParticleSystem[] allPs = cloneObj.GetComponentsInChildren<ParticleSystem>(true);
+                for (int i = 0; i < allPs.Length; i++)
+                {
+                    allPs[i].gameObject.SetActive(true);
+                    var main = allPs[i].main;
+                    main.playOnAwake = false;
+                    main.loop = true;
+                    main.simulationSpace = ParticleSystemSimulationSpace.World;
+                    main.startLifetime = new ParticleSystem.MinMaxCurve(0.42f, 0.72f);
+                    main.startSpeed = new ParticleSystem.MinMaxCurve(1.4f, 2.4f);
+                    main.startSize = new ParticleSystem.MinMaxCurve(0.08f, 0.16f);
+                    main.gravityModifier = 0.65f;
+                    main.maxParticles = 96;
+
+                    var emis = allPs[i].emission;
+                    emis.enabled = true;
+                    emis.rateOverTime = 30f;
+
+                    var shape = allPs[i].shape;
+                    shape.enabled = true;
+                    shape.shapeType = ParticleSystemShapeType.Box;
+                    shape.scale = new Vector3(1.22f, 0.08f, 0.06f);
+
+                    ParticleSystemRenderer r = allPs[i].GetComponent<ParticleSystemRenderer>();
+                    if (r != null) r.enabled = true;
+                    allPs[i].Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+                }
+
+                ParticleSystem rootPs = cloneObj.GetComponent<ParticleSystem>();
+                if (rootPs != null)
+                {
+                    if (IndustrialRaftPlugin.Log != null)
+                    {
+                        IndustrialRaftPlugin.Log.LogInfo("[IndustrialRaft] Cloned vanilla water spray ParticleSystem from: " + sourceLabel);
+                    }
+                    return rootPs;
+                }
+            }
+
+            // Fallback：柔边水花/水雾粒子系统
+            GameObject sprayObj = new GameObject("WasherWaterSpray_Fallback");
+            sprayObj.transform.SetParent(parent, false);
+            sprayObj.transform.localPosition = localPos;
+            sprayObj.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            sprayObj.SetActive(true);
+
+            ParticleSystem psFb = sprayObj.AddComponent<ParticleSystem>();
+            var fbMain = psFb.main;
+            fbMain.playOnAwake = false;
+            fbMain.loop = true;
+            fbMain.simulationSpace = ParticleSystemSimulationSpace.World;
+            fbMain.startLifetime = new ParticleSystem.MinMaxCurve(0.42f, 0.72f);
+            fbMain.startSpeed = new ParticleSystem.MinMaxCurve(1.4f, 2.4f);
+            fbMain.startSize = new ParticleSystem.MinMaxCurve(0.08f, 0.16f);
+            fbMain.gravityModifier = 0.65f;
+            fbMain.startColor = new ParticleSystem.MinMaxGradient(
+                new Color(0.76f, 0.94f, 1.00f, 0.75f),
+                new Color(0.55f, 0.86f, 0.96f, 0.55f));
+            fbMain.maxParticles = 96;
+
+            var fbEmis = psFb.emission;
+            fbEmis.enabled = true;
+            fbEmis.rateOverTime = 30f;
+
+            var fbShape = psFb.shape;
+            fbShape.enabled = true;
+            fbShape.shapeType = ParticleSystemShapeType.Box;
+            fbShape.scale = new Vector3(1.22f, 0.08f, 0.06f);
+
+            ParticleSystemRenderer psr = sprayObj.GetComponent<ParticleSystemRenderer>();
+            if (psr != null)
+            {
+                Texture2D dropTex = new Texture2D(32, 32, TextureFormat.RGBA32, false);
+                for (int y = 0; y < 32; y++)
+                {
+                    for (int x = 0; x < 32; x++)
+                    {
+                        float nx = (x - 15.5f) / 15.5f;
+                        float ny = (y - 15.5f) / 15.5f;
+                        float d = Mathf.Clamp01(1f - Mathf.Sqrt(nx * nx + ny * ny));
+                        dropTex.SetPixel(x, y, new Color(1f, 1f, 1f, d * d));
+                    }
+                }
+                dropTex.Apply();
+
+                Shader sh = Shader.Find("Particles/Standard Unlit")
+                    ?? Shader.Find("Legacy Shaders/Particles/Alpha Blended")
+                    ?? Shader.Find("Sprites/Default");
+                Material dropMat = new Material(sh);
+                dropMat.mainTexture = dropTex;
+                if (dropMat.HasProperty("_Mode")) dropMat.SetFloat("_Mode", 2f);
+                psr.sharedMaterial = dropMat;
+            }
+
+            psFb.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            return psFb;
+        }
+
         private static Item_Base BuildOreWasherItem(
             List<Item_Base> allItems,
             Item_Base plank,
@@ -2410,7 +2588,7 @@ namespace IndustrialRaft.Items
             Sprite icon = ProceduralAssetFactory.CreateOreWasherIcon();
             item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/OreWasher", 5);
             item.settings_Inventory.DisplayName = "工业洗矿磁选机";
-            item.settings_Inventory.Description = "海水湿法磁选/浮选选矿机（工作负载 100W，空闲 0W 待机）。将 2 份矿粉洗选提纯为 3 份高纯精矿（实现 3 倍矿石产出，并附带黏土/沙子/金属矿粉副产物），也可将 2 份沙子水洗淘出 1 份黏土。按 E 投料（Shift+E 批量），按 R 取回产物。";
+            item.settings_Inventory.Description = "3×3 湿法调浆与永磁筒式磁选机组（工作负载 100W，空闲 0W 待机）。将 2 份矿粉经调浆、湿式磁选与脱水刮板洗选为 3 份湿法精矿浆（附带黏土/沙子/金属矿粉副产物，供化学电解槽提纯至 4 倍产出），也可将 2 份沙子水洗淘出 1 份黏土。对准右侧投料口按 E 投料（Shift+E 批量），对准左侧出料区按 E 领取成品。";
 
             Item_Base templateItem;
             Block template = FindCleanPlaceableTemplate(allItems, out templateItem);
@@ -2418,7 +2596,7 @@ namespace IndustrialRaft.Items
             {
                 RegisterPlacementTemplate(item.UniqueIndex, templateItem);
             }
-            Block customPrefab = CreateOreWasherPrefab(template, item);
+            Block customPrefab = CreateOreWasherPrefab(template, item, allItems);
 
             item.settings_buildable = new ItemInstance_Buildable(customPrefab, true, true, false);
             item.settings_usable = new ItemInstance_Usable(
@@ -2451,7 +2629,7 @@ namespace IndustrialRaft.Items
             return item;
         }
 
-        private static Block CreateOreWasherPrefab(Block template, Item_Base item)
+        private static Block CreateOreWasherPrefab(Block template, Item_Base item, List<Item_Base> allItems)
         {
             GameObject rootObj;
             Block block;
@@ -2495,94 +2673,176 @@ namespace IndustrialRaft.Items
             visualRoot.transform.localPosition = Vector3.zero;
             visualRoot.transform.localRotation = Quaternion.identity;
 
-            Material matIron = ProceduralAssetFactory.CreateSolidMaterial("IR_Washer_Iron", new Color(0.19f, 0.22f, 0.26f, 1f), 0.72f, 0.48f, Color.black);
-            Material matTeal = ProceduralAssetFactory.CreateSolidMaterial("IR_Washer_Teal", new Color(0.12f, 0.40f, 0.50f, 1f), 0.42f, 0.58f, Color.black);
-            Material matSteel = ProceduralAssetFactory.CreateSolidMaterial("IR_Washer_Steel", new Color(0.76f, 0.82f, 0.88f, 1f), 0.86f, 0.74f, Color.black);
-            Material matCopper = ProceduralAssetFactory.CreateSolidMaterial("IR_Washer_Copper", new Color(0.86f, 0.48f, 0.20f, 1f), 0.88f, 0.72f, Color.black);
-            Material matDark = ProceduralAssetFactory.CreateSolidMaterial("IR_Washer_Dark", new Color(0.10f, 0.12f, 0.15f, 1f), 0.50f, 0.35f, Color.black);
-            Material matWater = ProceduralAssetFactory.CreateSolidMaterial("IR_Washer_WaterGlow", new Color(0.12f, 0.32f, 0.42f, 1f), 0.10f, 0.82f, Color.black);
-            Material matRed = ProceduralAssetFactory.CreateSolidMaterial("IR_Washer_Red", new Color(0.86f, 0.18f, 0.15f, 1f), 0.40f, 0.60f, Color.black);
-            Material matBlue = ProceduralAssetFactory.CreateSolidMaterial("IR_Washer_Blue", new Color(0.16f, 0.44f, 0.88f, 1f), 0.40f, 0.60f, Color.black);
-            Material matLed = ProceduralAssetFactory.CreateSolidMaterial("IR_Washer_Led", new Color(0.45f, 0.14f, 0.14f, 1f), 0.05f, 0.85f, Color.black);
+            Dictionary<string, Material> matMap = new Dictionary<string, Material>(StringComparer.OrdinalIgnoreCase);
+            Material matIron = ProceduralAssetFactory.CreateWeatheredMaterial(
+                "IR_Wash_CastIron", new Color(0.20f, 0.22f, 0.25f, 1f), 0.68f, 0.42f,
+                ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.65f, 131, 0.90f);
+            Material matSteel = ProceduralAssetFactory.CreateWeatheredMaterial(
+                "IR_Wash_Steel", new Color(0.40f, 0.44f, 0.48f, 1f), 0.72f, 0.48f,
+                ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.58f, 239, 1.00f);
+            Material matTeal = ProceduralAssetFactory.CreateWeatheredMaterial(
+                "IR_Wash_TealHull", new Color(0.14f, 0.36f, 0.42f, 1f), 0.44f, 0.46f,
+                ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.62f, 347, 1.05f);
+            Material matStainless = ProceduralAssetFactory.CreateWeatheredMaterial(
+                "IR_Wash_StainlessDrum", new Color(0.76f, 0.80f, 0.85f, 1f), 0.88f, 0.72f,
+                ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.36f, 449, 1.35f);
+            Material matWood = ProceduralAssetFactory.CreateWeatheredMaterial(
+                "IR_Wash_Wood", new Color(0.46f, 0.31f, 0.19f, 1f), 0.04f, 0.18f,
+                ProceduralAssetFactory.WeatheringStyle.WeatheredWood, 0.95f, 619, 1.15f);
+            Material matCopper = ProceduralAssetFactory.CreateWeatheredMaterial(
+                "IR_Wash_Copper", new Color(0.84f, 0.46f, 0.20f, 1f), 0.86f, 0.66f,
+                ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.36f, 709, 1.30f);
+            Material matBrass = ProceduralAssetFactory.CreateWeatheredMaterial(
+                "IR_Wash_Brass", new Color(0.80f, 0.62f, 0.24f, 1f), 0.82f, 0.62f,
+                ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.35f, 773, 1.30f);
+            Material matCeramic = ProceduralAssetFactory.CreateSolidMaterial("IR_Wash_Ceramic", new Color(0.86f, 0.84f, 0.78f, 1f), 0.05f, 0.72f, Color.black);
+            Material matHazard = ProceduralAssetFactory.CreateWeatheredMaterial(
+                "IR_Wash_Hazard", new Color(0.90f, 0.68f, 0.14f, 1f), 0.14f, 0.42f,
+                ProceduralAssetFactory.WeatheringStyle.HazardStripes, 0.56f, 829, 1.25f);
+            Material matDark = ProceduralAssetFactory.CreateWeatheredMaterial(
+                "IR_Wash_Dark", new Color(0.13f, 0.14f, 0.16f, 1f), 0.42f, 0.40f,
+                ProceduralAssetFactory.WeatheringStyle.DarkConsole, 0.50f, 911, 1.35f);
+            Material matWarnHV = ProceduralAssetFactory.CreateWarningDecalMaterial("IR_Wash_WarnHV", 0);
+            Material matWarnHot = ProceduralAssetFactory.CreateWarningDecalMaterial("IR_Wash_WarnHot", 1);
+            Material matMixSlurry = ProceduralAssetFactory.CreateSolidMaterial("IR_Wash_MixSlurry", new Color(0.12f, 0.32f, 0.36f, 1f), 0.10f, 0.82f, Color.black);
+            Material matStream = ProceduralAssetFactory.CreateSolidMaterial("IR_Wash_SlurryStream", new Color(0.18f, 0.62f, 0.68f, 1f), 0.10f, 0.84f, new Color(0.14f, 0.52f, 0.60f, 1f));
+            Material matBasinFill = ProceduralAssetFactory.CreateSolidMaterial("IR_Wash_BasinFill", new Color(0.20f, 0.34f, 0.38f, 1f), 0.14f, 0.76f, Color.black);
+            Material matLed = ProceduralAssetFactory.CreateSolidMaterial("IR_Wash_Led", new Color(0.45f, 0.14f, 0.14f, 1f), 0.05f, 0.85f, Color.black);
+            Material matBar = ProceduralAssetFactory.CreateSolidMaterial("IR_Wash_Bar", new Color(0.14f, 0.16f, 0.20f, 1f), 0.05f, 0.80f, Color.black);
+            Material matRed = ProceduralAssetFactory.CreateSolidMaterial("IR_Wash_Red", new Color(0.86f, 0.18f, 0.15f, 1f), 0.38f, 0.60f, Color.black);
+            Material matBlue = ProceduralAssetFactory.CreateSolidMaterial("IR_Wash_Blue", new Color(0.16f, 0.44f, 0.88f, 1f), 0.38f, 0.60f, Color.black);
 
-            // 底座与不锈钢青色水洗槽主体
-            CreateVisualPart("BasePlate", PrimitiveType.Cube, visualRoot.transform,
-                new Vector3(0f, 0.07f, 0f), new Vector3(0.96f, 0.14f, 0.88f), Quaternion.identity, matIron);
-            CreateVisualPart("TankBody", PrimitiveType.Cube, visualRoot.transform,
-                new Vector3(0f, 0.42f, -0.02f), new Vector3(0.86f, 0.56f, 0.74f), Quaternion.identity, matTeal);
+            matMap["Mat_CastIron"] = matIron;
+            matMap["Mat_WeatheredSteel"] = matSteel;
+            matMap["Mat_TealHull"] = matTeal;
+            matMap["Mat_StainlessDrum"] = matStainless;
+            matMap["Mat_WoodTrim"] = matWood;
+            matMap["Mat_CopperCoil"] = matCopper;
+            matMap["Mat_Brass"] = matBrass;
+            matMap["Mat_Ceramic"] = matCeramic;
+            matMap["Mat_HazardYellow"] = matHazard;
+            matMap["Mat_DarkPanel"] = matDark;
+            matMap["Mat_WarningHV"] = matWarnHV;
+            matMap["Mat_WarningHot"] = matWarnHot;
+            matMap["Mat_MixSlurry"] = matMixSlurry;
+            matMap["Mat_SlurryStream"] = matStream;
+            matMap["Mat_BasinSlurryFill"] = matBasinFill;
+            matMap["Mat_StatusLed"] = matLed;
+            matMap["Mat_ProgressBar"] = matBar;
+            matMap["Mat_RedTerminal"] = matRed;
+            matMap["Mat_BlueTerminal"] = matBlue;
 
-            // 正面水洗浮选观察窗（运行时青蓝发光脉冲）
-            CreateVisualPart("SightFrame", PrimitiveType.Cube, visualRoot.transform,
-                new Vector3(0f, 0.48f, 0.36f), new Vector3(0.60f, 0.28f, 0.05f), Quaternion.identity, matIron);
-            GameObject waterGlowObj = CreateVisualPart("WaterChamberGlow", PrimitiveType.Cube, visualRoot.transform,
-                new Vector3(0f, 0.48f, 0.382f), new Vector3(0.50f, 0.20f, 0.03f), Quaternion.identity, matWater);
+            Dictionary<string, Renderer> parts = ObjMeshLoader.InstantiateParts(
+                "IndustrialRaft.Assets.ore_washer.obj",
+                visualRoot.transform,
+                matMap,
+                matIron);
 
-            // 上部湿式永磁筒式磁选转鼓（绕局部 X 轴旋转）+ 两侧铜制励磁线圈
-            CreateVisualPart("DrumSupportLeft", PrimitiveType.Cube, visualRoot.transform,
-                new Vector3(-0.36f, 0.86f, -0.02f), new Vector3(0.10f, 0.36f, 0.28f), Quaternion.identity, matIron);
-            CreateVisualPart("DrumSupportRight", PrimitiveType.Cube, visualRoot.transform,
-                new Vector3(0.36f, 0.86f, -0.02f), new Vector3(0.10f, 0.36f, 0.28f), Quaternion.identity, matIron);
-            CreateVisualPart("CoilLeft", PrimitiveType.Cylinder, visualRoot.transform,
-                new Vector3(-0.28f, 0.88f, -0.02f), new Vector3(0.28f, 0.05f, 0.28f), Quaternion.Euler(0f, 0f, 90f), matCopper);
-            CreateVisualPart("CoilRight", PrimitiveType.Cylinder, visualRoot.transform,
-                new Vector3(0.28f, 0.88f, -0.02f), new Vector3(0.28f, 0.05f, 0.28f), Quaternion.Euler(0f, 0f, 90f), matCopper);
+            Renderer tmpRend;
 
-            GameObject drumPivot = new GameObject("MagneticDrumPivot");
+            // 1. 调浆搅拌桨枢轴（Blender (+1.12, -0.20, 1.60) -> Unity (-1.12, 1.60, +0.20)）
+            GameObject agitatorPivot = new GameObject("WasherAgitatorPivot");
+            agitatorPivot.transform.SetParent(visualRoot.transform, false);
+            agitatorPivot.transform.localPosition = new Vector3(-1.12f, 1.60f, 0.20f);
+            agitatorPivot.transform.localRotation = Quaternion.identity;
+            if (parts.TryGetValue("Washer_Agitator", out tmpRend) && tmpRend != null)
+            {
+                tmpRend.transform.SetParent(agitatorPivot.transform, false);
+                tmpRend.transform.localPosition = new Vector3(1.12f, -1.60f, -0.20f);
+            }
+
+            // 2. 湿式永磁筒式磁选转鼓枢轴（Blender (-0.10, +0.32, 1.88) -> Unity (+0.10, 1.88, -0.32)）
+            GameObject drumPivot = new GameObject("WasherMagneticDrumPivot");
             drumPivot.transform.SetParent(visualRoot.transform, false);
-            drumPivot.transform.localPosition = new Vector3(0f, 0.88f, -0.02f);
-            CreateVisualPart("DrumCylinder", PrimitiveType.Cylinder, drumPivot.transform,
-                Vector3.zero, new Vector3(0.30f, 0.23f, 0.30f), Quaternion.Euler(0f, 0f, 90f), matSteel);
-            CreateVisualPart("MagnetStripA", PrimitiveType.Cube, drumPivot.transform,
-                Vector3.zero, new Vector3(0.45f, 0.34f, 0.05f), Quaternion.identity, matCopper);
-            CreateVisualPart("MagnetStripB", PrimitiveType.Cube, drumPivot.transform,
-                Vector3.zero, new Vector3(0.45f, 0.05f, 0.34f), Quaternion.identity, matCopper);
+            drumPivot.transform.localPosition = new Vector3(0.10f, 1.88f, -0.32f);
+            drumPivot.transform.localRotation = Quaternion.identity;
+            if (parts.TryGetValue("Washer_MagneticDrum", out tmpRend) && tmpRend != null)
+            {
+                tmpRend.transform.SetParent(drumPivot.transform, false);
+                tmpRend.transform.localPosition = new Vector3(-0.10f, -1.88f, 0.32f);
+            }
 
-            // 顶部海水喷淋管与侧边进水立管
-            CreateVisualPart("SprayPipeTop", PrimitiveType.Cylinder, visualRoot.transform,
-                new Vector3(0f, 1.14f, -0.02f), new Vector3(0.06f, 0.38f, 0.06f), Quaternion.Euler(0f, 0f, 90f), matSteel);
-            CreateVisualPart("IntakePipeSide", PrimitiveType.Cylinder, visualRoot.transform,
-                new Vector3(-0.42f, 0.64f, -0.22f), new Vector3(0.07f, 0.50f, 0.07f), Quaternion.identity, matSteel);
+            // 3. 前置脱水池精矿液位缩放枢轴（Blender (-0.10, -1.05, 0.615) -> Unity (+0.10, 0.615, +1.05)）
+            GameObject basinFillPivot = new GameObject("WasherBasinFillPivot");
+            basinFillPivot.transform.SetParent(visualRoot.transform, false);
+            basinFillPivot.transform.localPosition = new Vector3(0.10f, 0.615f, 1.05f);
+            basinFillPivot.transform.localRotation = Quaternion.identity;
+            Renderer basinFillRend = null;
+            if (parts.TryGetValue("Washer_BasinSlurryFill", out basinFillRend) && basinFillRend != null)
+            {
+                basinFillRend.transform.SetParent(basinFillPivot.transform, false);
+                basinFillRend.transform.localPosition = new Vector3(-0.10f, -0.615f, -1.05f);
+                basinFillRend.gameObject.SetActive(false);
+            }
 
-            // 正面控制面板与 5 段进度灯条
-            CreateVisualPart("ControlPanel", PrimitiveType.Cube, visualRoot.transform,
-                new Vector3(0f, 0.25f, 0.37f), new Vector3(0.52f, 0.13f, 0.06f), Quaternion.identity, matDark);
+            // 4. 往复脱水刮板推送枢轴（沿 Unity +X 向左侧 9 滚筒暂存区推进）
+            GameObject scraperPivot = new GameObject("WasherScraperPivot");
+            scraperPivot.transform.SetParent(visualRoot.transform, false);
+            scraperPivot.transform.localPosition = Vector3.zero;
+            scraperPivot.transform.localRotation = Quaternion.identity;
+            if (parts.TryGetValue("Washer_ScraperGate", out tmpRend) && tmpRend != null)
+            {
+                tmpRend.transform.SetParent(scraperPivot.transform, false);
+                tmpRend.transform.localPosition = Vector3.zero;
+            }
+
+            // 精矿斜槽液流（默认隐藏，仅 Separating 阶段显示）
+            Renderer slurryStreamRend = null;
+            if (parts.TryGetValue("Washer_SlurryStream", out slurryStreamRend) && slurryStreamRend != null)
+            {
+                slurryStreamRend.gameObject.SetActive(false);
+            }
+
+            // 5. 通用独立物料槽位（IndustrialItemVisuals）：调浆筒原料槽 + 左侧 9 滚筒暂存区 6 格平铺槽
+            MeshRenderer inputSlot = IndustrialItemVisuals.CreateSlotVisual(
+                "WasherInputItemSlot",
+                visualRoot.transform,
+                new Vector3(-1.12f, 1.12f, 0.20f),
+                Quaternion.identity,
+                1.65f);
+
+            MeshRenderer[] stagingSlots = new MeshRenderer[6];
+            for (int s = 0; s < stagingSlots.Length; s++)
+            {
+                float sx = 0.72f + s * 0.24f;
+                stagingSlots[s] = IndustrialItemVisuals.CreateSlotVisual(
+                    "WasherStagingSlot_" + s,
+                    visualRoot.transform,
+                    new Vector3(sx, IndustrialItemVisuals.StandardConveyorSurfaceY, 1.05f),
+                    Quaternion.identity,
+                    1.0f);
+            }
+
+            // 6. 原版风格高压喷淋水花粒子（克隆自原版 Sprinkler/MotorWheel，World 空间向下喷向磁选转鼓）
+            ParticleSystem steamPS = CreateVanillaStyleWaterSpray(
+                visualRoot.transform,
+                new Vector3(0.10f, 2.40f, -0.18f),
+                allItems);
+
             Renderer[] progressBars = new Renderer[5];
             for (int i = 0; i < 5; i++)
             {
-                Material barMat = ProceduralAssetFactory.CreateSolidMaterial("IR_Washer_Bar_" + i, new Color(0.14f, 0.16f, 0.20f, 1f), 0.05f, 0.80f, Color.black);
-                float bx = -0.16f + i * 0.08f;
-                GameObject barObj = CreateVisualPart("ProgressBar_" + i, PrimitiveType.Cube, visualRoot.transform,
-                    new Vector3(bx, 0.25f, 0.405f), new Vector3(0.055f, 0.07f, 0.02f), Quaternion.identity, barMat);
-                progressBars[i] = barObj.GetComponent<Renderer>();
+                if (parts.TryGetValue("Washer_Bar_" + i, out tmpRend))
+                {
+                    progressBars[i] = tmpRend;
+                }
             }
 
-            // 状态指示灯
-            GameObject ledObj = CreateVisualPart("StatusLed", PrimitiveType.Sphere, visualRoot.transform,
-                new Vector3(0.38f, 1.07f, 0.06f), new Vector3(0.10f, 0.10f, 0.10f), Quaternion.identity, matLed);
-
-            // 运行时的青蓝色水洗柔光
+            // 运行时的青蓝色磁选水洗柔光
             GameObject lightObj = new GameObject("WasherWorkLight");
             lightObj.transform.SetParent(rootObj.transform, false);
-            lightObj.transform.localPosition = new Vector3(0f, 0.56f, 0.54f);
+            lightObj.transform.localPosition = new Vector3(0.10f, 2.05f, 0.25f);
             Light workLight = lightObj.AddComponent<Light>();
             workLight.type = LightType.Point;
             workLight.color = new Color(0.18f, 0.86f, 1.00f, 1f);
-            workLight.range = 4.8f;
+            workLight.range = 8.5f;
             workLight.intensity = 0f;
             workLight.shadows = LightShadows.None;
             workLight.enabled = false;
             lightObj.SetActive(false);
 
-            // 正面底部红/蓝接线柱（与 PowerGridManager (±0.06, 0.16, 0.42) 精确对齐）
-            CreateVisualPart("TerminalBox", PrimitiveType.Cube, visualRoot.transform,
-                new Vector3(0f, 0.14f, 0.40f), new Vector3(0.24f, 0.10f, 0.08f), Quaternion.identity, matIron);
-            CreateVisualPart("RedTerminal", PrimitiveType.Cylinder, visualRoot.transform,
-                new Vector3(-0.06f, 0.16f, 0.42f), new Vector3(0.036f, 0.045f, 0.036f), Quaternion.Euler(90f, 0f, 0f), matRed);
-            CreateVisualPart("BlueTerminal", PrimitiveType.Cylinder, visualRoot.transform,
-                new Vector3(0.06f, 0.16f, 0.42f), new Vector3(0.036f, 0.045f, 0.036f), Quaternion.Euler(90f, 0f, 0f), matBlue);
-
-            // 物理与放置重叠碰撞体
-            GameObject bodyColObj = new GameObject("WasherBodyCollider");
+            // 精细化多盒组合碰撞体（9 盒贴合底座、调浆筒、右侧进料滑槽、后右泵组、中央磁选机架、后左澄清桶、脱水池、左侧滚筒台及出口、控制台）
+            GameObject bodyColObj = new GameObject("WasherBodyColliders");
             bodyColObj.transform.SetParent(rootObj.transform, false);
             bodyColObj.transform.localPosition = Vector3.zero;
             int blockLayer = LayerMask.NameToLayer("Block");
@@ -2590,9 +2850,42 @@ namespace IndustrialRaft.Items
             {
                 bodyColObj.layer = blockLayer;
             }
-            BoxCollider mainCollider = bodyColObj.AddComponent<BoxCollider>();
-            mainCollider.center = new Vector3(0f, 0.60f, 0f);
-            mainCollider.size = new Vector3(0.96f, 1.20f, 0.88f);
+            // 1. 3x3 底座平台
+            BoxCollider colBase = bodyColObj.AddComponent<BoxCollider>();
+            colBase.center = new Vector3(0f, 0.18f, 0f);
+            colBase.size = new Vector3(4.20f, 0.36f, 4.20f);
+            // 2. 右侧调浆搅拌筒与顶驱电机
+            BoxCollider colMixTank = bodyColObj.AddComponent<BoxCollider>();
+            colMixTank.center = new Vector3(-1.12f, 1.24f, 0.20f);
+            colMixTank.size = new Vector3(1.38f, 1.82f, 1.38f);
+            // 3. 右侧外伸标准化进料滑槽与法兰口
+            BoxCollider colInletChute = bodyColObj.AddComponent<BoxCollider>();
+            colInletChute.center = new Vector3(-1.92f, 0.91f, 0.20f);
+            colInletChute.size = new Vector3(0.46f, 0.66f, 0.82f);
+            // 4. 后右海水离心泵与压力滤筒
+            BoxCollider colPump = bodyColObj.AddComponent<BoxCollider>();
+            colPump.center = new Vector3(-1.16f, 0.98f, -1.38f);
+            colPump.size = new Vector3(1.38f, 1.28f, 0.92f);
+            // 5. 中央高位湿式永磁筒式磁选机架与槽体
+            BoxCollider colDrumGantry = bodyColObj.AddComponent<BoxCollider>();
+            colDrumGantry.center = new Vector3(0.10f, 1.56f, -0.34f);
+            colDrumGantry.size = new Vector3(2.12f, 2.44f, 1.26f);
+            // 6. 后左尾矿旋流澄清桶
+            BoxCollider colClarifier = bodyColObj.AddComponent<BoxCollider>();
+            colClarifier.center = new Vector3(1.42f, 1.18f, -1.30f);
+            colClarifier.size = new Vector3(1.16f, 1.66f, 1.16f);
+            // 7. 前置脱水浓缩池与刮板龙门
+            BoxCollider colBasin = bodyColObj.AddComponent<BoxCollider>();
+            colBasin.center = new Vector3(0.10f, 0.78f, 1.05f);
+            colBasin.size = new Vector3(1.02f, 0.88f, 0.84f);
+            // 8. 左侧 9 滚筒暂存出料台与标准化左出口法兰
+            BoxCollider colOutletBed = bodyColObj.AddComponent<BoxCollider>();
+            colOutletBed.center = new Vector3(1.36f, 0.82f, 1.05f);
+            colOutletBed.size = new Vector3(1.56f, 0.92f, 0.82f);
+            // 9. 右前控制台
+            BoxCollider colConsole = bodyColObj.AddComponent<BoxCollider>();
+            colConsole.center = new Vector3(-1.32f, 0.78f, 1.46f);
+            colConsole.size = new Vector3(0.62f, 0.84f, 0.46f);
 
             GameObject overlapObj = new GameObject("WasherOverlapBox");
             overlapObj.transform.SetParent(rootObj.transform, false);
@@ -2600,8 +2893,8 @@ namespace IndustrialRaft.Items
             overlapObj.layer = overlapLayer;
             BoxCollider overlapCol = overlapObj.AddComponent<BoxCollider>();
             overlapCol.isTrigger = true;
-            overlapCol.center = new Vector3(0f, 0.56f, 0f);
-            overlapCol.size = new Vector3(0.90f, 1.12f, 0.82f);
+            overlapCol.center = new Vector3(0f, 1.35f, 0f);
+            overlapCol.size = new Vector3(4.08f, 2.70f, 4.08f);
             overlapObj.AddComponent<AdvancedCollision>();
 
             IndustrialProcessorNode node = rootObj.AddComponent<IndustrialProcessorNode>();
@@ -2609,37 +2902,81 @@ namespace IndustrialRaft.Items
             node.machineTypeId = "WASH";
             node.displayName = "工业洗矿磁选机";
             node.ratedPowerW = 100f;
-            node.statusLedRenderer = ledObj.GetComponent<Renderer>();
-            node.chamberGlowRenderer = waterGlowObj.GetComponent<Renderer>();
-            node.progressBarRenderers = progressBars;
-            node.rollerPivotA = drumPivot.transform;
-            node.workLight = workLight;
-
-            RaycastInteractable raycast = rootObj.GetComponent<RaycastInteractable>();
-            if (raycast == null)
+            if (parts.TryGetValue("Washer_StatusLed", out tmpRend)) node.statusLedRenderer = tmpRend;
+            if (parts.TryGetValue("Washer_MixSlurry", out tmpRend))
             {
-                raycast = rootObj.AddComponent<RaycastInteractable>();
+                node.chamberGlowRenderer = tmpRend;
+                node.washerMixSlurryRenderer = tmpRend;
             }
-            raycast.InitRaycastables();
+            node.progressBarRenderers = progressBars;
+            node.workLight = workLight;
+            node.washerAgitatorPivot = agitatorPivot.transform;
+            node.washerDrumPivot = drumPivot.transform;
+            node.washerBasinFillPivot = basinFillPivot.transform;
+            node.washerScraperPivot = scraperPivot.transform;
+            node.washerSlurryStreamRenderer = slurryStreamRend;
+            node.washerBasinFillRenderer = basinFillRend;
+            node.washerInputSlotRenderer = inputSlot;
+            node.washerStagingSlotRenderers = stagingSlots;
+            node.washerSteamPS = steamPS;
 
-            GameObject interactObj = new GameObject("WasherInteractTrigger");
-            interactObj.transform.SetParent(rootObj.transform, false);
-            interactObj.transform.localPosition = Vector3.zero;
             int interactLayer = LayerMask.NameToLayer("RaycastInteractable");
+
+            // 交互分区 A（右侧调浆筒、进料滑槽与磁选转鼓区）—— 专司 E / Shift+E 投料（与取料区严格零重叠）
+            GameObject inputZoneObj = new GameObject("WasherInputInteractZone");
+            inputZoneObj.transform.SetParent(rootObj.transform, false);
+            inputZoneObj.transform.localPosition = Vector3.zero;
             if (interactLayer >= 0)
             {
-                interactObj.layer = interactLayer;
+                inputZoneObj.layer = interactLayer;
             }
-            BoxCollider interactCol = interactObj.AddComponent<BoxCollider>();
-            interactCol.isTrigger = true;
-            interactCol.center = new Vector3(0f, 0.62f, 0.02f);
-            interactCol.size = new Vector3(1.04f, 1.26f, 0.96f);
-            RaycastInteractable_Redirect redirect = interactObj.AddComponent<RaycastInteractable_Redirect>();
-            redirect.SetRaycastInteractableTarget(raycast);
-            node.interactTriggerObject = interactObj;
+            FurnaceInteractZone inputZone = inputZoneObj.AddComponent<FurnaceInteractZone>();
+            inputZone.ownerNode = node;
+            inputZone.zoneMode = FurnaceInteractZoneMode.InputOnly;
+            RaycastInteractable inputRaycast = inputZoneObj.AddComponent<RaycastInteractable>();
+            inputRaycast.InitRaycastables();
 
-            block.onoffColliders = new Collider[] { mainCollider, interactCol };
-            block.blockColliders = new BoxCollider[] { mainCollider };
+            BoxCollider interactInputTank = inputZoneObj.AddComponent<BoxCollider>();
+            interactInputTank.isTrigger = true;
+            interactInputTank.center = new Vector3(-1.35f, 1.32f, -0.05f);
+            interactInputTank.size = new Vector3(1.80f, 1.96f, 1.24f);
+
+            BoxCollider interactInputDrum = inputZoneObj.AddComponent<BoxCollider>();
+            interactInputDrum.isTrigger = true;
+            interactInputDrum.center = new Vector3(0.10f, 1.92f, -0.35f);
+            interactInputDrum.size = new Vector3(2.20f, 1.76f, 1.44f);
+
+            // 交互分区 B（前置脱水浓缩池、刮板区与左侧 9 滚筒出料台）—— 专司 E 键领取成品（Z >= +0.62，与投料区零重叠）
+            GameObject outputZoneObj = new GameObject("WasherOutputInteractZone");
+            outputZoneObj.transform.SetParent(rootObj.transform, false);
+            outputZoneObj.transform.localPosition = Vector3.zero;
+            if (interactLayer >= 0)
+            {
+                outputZoneObj.layer = interactLayer;
+            }
+            FurnaceInteractZone outputZone = outputZoneObj.AddComponent<FurnaceInteractZone>();
+            outputZone.ownerNode = node;
+            outputZone.zoneMode = FurnaceInteractZoneMode.OutputOnly;
+            RaycastInteractable outputRaycast = outputZoneObj.AddComponent<RaycastInteractable>();
+            outputRaycast.InitRaycastables();
+
+            BoxCollider interactOutputBay = outputZoneObj.AddComponent<BoxCollider>();
+            interactOutputBay.isTrigger = true;
+            interactOutputBay.center = new Vector3(0.88f, 0.90f, 1.14f);
+            interactOutputBay.size = new Vector3(2.64f, 1.16f, 1.02f);
+
+            node.interactTriggerObject = inputZoneObj;
+            node.secondaryInteractTriggerObject = outputZoneObj;
+
+            block.onoffColliders = new Collider[]
+            {
+                colBase, colMixTank, colInletChute, colPump, colDrumGantry, colClarifier, colBasin, colOutletBed, colConsole,
+                interactInputTank, interactInputDrum, interactOutputBay
+            };
+            block.blockColliders = new BoxCollider[]
+            {
+                colBase, colMixTank, colInletChute, colPump, colDrumGantry, colClarifier, colBasin, colOutletBed, colConsole
+            };
 
             OccupyingComponent occ = rootObj.GetComponent<OccupyingComponent>();
             if (occ != null)
@@ -2650,9 +2987,10 @@ namespace IndustrialRaft.Items
             if (IndustrialRaftPlugin.Log != null)
             {
                 IndustrialRaftPlugin.Log.LogInfo(string.Format(
-                    "[IndustrialRaft] Built OreWasher prefab (template={0}, dpsType={1})",
+                    "[IndustrialRaft] Built OreWasher 3x3 prefab (template={0}, dpsType={1}, meshParts={2})",
                     template != null ? template.name : "none",
-                    block.dpsType));
+                    block.dpsType,
+                    parts.Count));
             }
 
             return block;
