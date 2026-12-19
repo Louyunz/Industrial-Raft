@@ -358,6 +358,15 @@ namespace IndustrialRaft.Items
                     bestDist = hits[i].distance;
                     best = PowerEndpoint.FromToolChargingStation(station);
                     found = true;
+                    continue;
+                }
+
+                IndustrialProcessorNode proc = col.GetComponentInParent<IndustrialProcessorNode>();
+                if (proc != null && proc.IsPlaced && hits[i].distance < bestDist)
+                {
+                    bestDist = hits[i].distance;
+                    best = PowerEndpoint.FromProcessor(proc);
+                    found = true;
                 }
             }
 

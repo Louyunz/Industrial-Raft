@@ -4,7 +4,7 @@
 
 ## 1. 运行时与构建模型
 
-- **零 `.csproj` 构建**：由 `scripts/build.ps1` 直接调用 .NET Framework `csc.exe` 递归编译 `src/IndustrialRaft/**/*.cs`（当前共 28 个源文件），输出单文件 `build/IndustrialRaft.dll` 并默认部署到 `Raft\BepInEx\plugins\`。
+- **零 `.csproj` 构建**：由 `scripts/build.ps1` 直接调用 .NET Framework `csc.exe` 递归编译 `src/IndustrialRaft/**/*.cs`（当前共 30 个源文件），输出单文件 `build/IndustrialRaft.dll` 并默认部署到 `Raft\BepInEx\plugins\`。
 - **依赖程序集**：Raft `Managed` 目录下的 `mscorlib`、`netstandard`、`System`、`System.Core`、`Assembly-CSharp`、`com.rlabrecque.steamworks.net`、`UnityEngine`（Core/Physics/Animation/InputLegacy/UI）以及 `BepInEx.dll`、`0Harmony.dll`。
 - **资源内嵌**：`industrial_lamp.obj`、`electric_engine.obj`、`charging_station.obj`、4 件电动工具原型 OBJ（`electric_knife/bow/axe/shovel.obj`）与重型电动引擎 FMOD WAV 音频均通过 `/resource:...,IndustrialRaft.Assets.<name>` 直接打入 DLL，运行时零外部文件依赖。
 
@@ -12,7 +12,7 @@
 
 | 目录 / 文件 | 核心职责 |
 | :--- | :--- |
-| `Core/PluginInfo.cs` | 插件元信息与自定义物品号段常量（`90001`–`90012`） |
+| `Core/PluginInfo.cs` | 插件元信息与自定义物品号段常量（`90001`–`90017`） |
 | `Core/IndustrialRaftPlugin.cs` | BepInEx 入口：配置项绑定（调试发放快捷键默认 `F8`）、Harmony 注册、`Update` 驱动持久化延迟恢复、联机同步与 `PowerGridManager.Tick()` |
 | `Items/CustomItemRegistry.cs` | 注入 `ItemManager.allAvailableItems`、定义合成配方、基于原版模板构建并剥离冗余碰撞体的自定义 Prefab 与手持模型 |
 | `Items/IndustrialWrenchBehaviour.cs` | 工业扳手：左键调速/换向/查电网/合闸复位/开关电灯，右键拆除端点连接头并返还（所有变更均经 `IndustrialNetworkSync` 路由） |
@@ -28,6 +28,7 @@
 | `Systems/IndustrialNetworkSync.cs` | 房主权威联机同步层：指令转发、单机增量状态广播、3 秒周期全量快照收敛、末端接线与跳闸复位同步 |
 | `Systems/PowerGridManager.cs` | 电网中心：端点注册表、Raft 坐标邻接与最近电缆吸附、BFS 子网划分、发/储/用能量结算、过载跳闸与合闸复位 |
 | `Systems/PowerRatings.cs` | 功率换算基准（`10 W = 1 BatteryUse/min`）与原版发电/用电设备运行时反射读取 |
+| `Systems/OreProcessingRecipes.cs` | 现实世界矿物倍增配方表（粉碎 1→2 矿粉 + 伴生沙子、电弧炉免木板高速冶炼与砂烧玻璃） |
 | `Systems/PowerWireVisual.cs` | 电缆连接头 3D 管状网格生成（红/蓝双极引线、铜接线耳、密封套管、防穿板主缆） |
 | `Machines/DeckCableNode.cs` | 贴面甲板/墙面电缆节点：动态 6 向管段拉伸（支持电器全长贴合臂）、直通/弯头/接线盒形态切换与电网状态指示灯 |
 | `Machines/PrototypeGeneratorAnimator.cs` | 工业原型电机（实现 `IStatefulMachine`）：燃料管理、1x/2x/3x 挡位、按电网负载动态调耗油与动画 |
@@ -35,6 +36,7 @@
 | `Machines/IndustrialLampNode.cs` | 航海工业电灯（实现 `IStatefulMachine`）：15W 负载、开关控制、兼容 `RaftAAALighting` 阴影代理的点光源与视觉同步 |
 | `Machines/ElectricEngineNode.cs` | 重型电动推进引擎（实现 `IStatefulMachine`）：3×3 中央大明轮、180W 负载、250 地基承重（冗余 300 半速）、前进/倒船换向与明轮/操纵杆动画 |
 | `Machines/ToolChargingStationNode.cs` | 工具充电站（实现 `IStatefulMachine`，TypeId `CHRG`）：额定 `60W` 磁感应充电台（充满自动 `0W` 待机），按 `E` 放入/取回电动工具、实时 3D 展示槽内工具与 5 段进度灯条，拆毁自动返还工具 |
+| `Machines/IndustrialProcessorNode.cs` | 通用工业加工机（实现 `IStatefulMachine`，覆盖 `CRSH` 工业粉碎机 `80W` 与 `EFRC` 工业电弧炉 `140W`）：输入队列、主/副产物缓冲、空闲 `0W` 待机、对辊/电弧熔池视觉动画与 `E`/`Shift+E`/`R` 交互 |
 | `Utils/ObjMeshLoader.cs` | 轻量嵌入式 OBJ 解析器与网格缓存（处理 Blender 右手系到 Unity 左手系转换） |
 | `Utils/ProceduralAssetFactory.cs` | 程序化材质（含标准透明玻璃材质）、图标 `Sprite` 与层设置辅助 |
 
@@ -84,6 +86,9 @@ flowchart TD
 | `90007` | `IR_Placeable_ElectricEngine` | 重型电动推进引擎 | `DPS.Floor` | 木板 x12 + 塑料 x8 + 铜锭 x8 | 3×3 中央大明轮，额定 `180W`，承重 `250` 地基（冗余至 `300` 半速），支持前进/倒船与原版引擎叠加推力 |
 | `90008`–`90011` | `IR_Tool_Electric*` | 电动高频刀 / 电磁复合弓 / 电动链锯斧 / 电动震动铲 | 手持工具 | 金属锭 + 螺栓 + 电路板 + 电池 | 高效率充能工具，耗尽停在 `Uses=1` 不损毁，通过工具充电站或按 `R` 消耗背包电池充能 |
 | `90012` | `IR_Placeable_ToolChargingStation` | 工具充电站 | `DPS.Floor` | 金属锭 x2 + 塑料 x4 + 铜锭 x2 + 电路板 x1 | 充电负载 `60W`（充满 `0W` 待机），约 `6.7s` 从 `0%` 充至 `100%`，紧邻甲板电缆自动并网或接正面红/蓝接线柱 |
+| `90013`–`90015` | `IR_Item_MetalDust` / `CopperDust` / `TitaniumDust` | 金属矿粉 / 铜矿粉 / 钛矿粉 | 堆叠材料（20） | 工业粉碎机加工产出 | 矿物倍增中间产物，放入工业电弧炉 1:1 冶炼为对应金属锭 |
+| `90016` | `IR_Placeable_OreCrusher` | 工业粉碎机 | `DPS.Floor` | 金属锭 x4 + 铜锭 x2 + 螺栓 x4 + 废料 x6 | 额定 `80W`（空闲 `0W`），1 原矿 → 2 矿粉（+25% 沙子），1 石头 → 2 沙子，2 废料 → 1 金属矿粉 |
+| `90017` | `IR_Placeable_ElectricArcFurnace` | 工业电弧炉 | `DPS.Floor` | 金属锭 x6 + 铜锭 x4 + 电路板 x1 + 玻璃 x2 | 额定 `140W`（空闲 `0W`），免木板高速冶炼矿粉/原矿为金属锭，1 沙子 → 1 玻璃 |
 
 ### 模板复用与放置规则代理
 
@@ -95,7 +100,7 @@ flowchart TD
 
 ### 5.1 拓扑构建与视觉贴合
 
-`PowerGridManager` 以 `PowerEndpoint`（支持 `Battery`、`PrototypeGenerator`、`DeckCable`、`BatteryBank`、`IndustrialLamp`、`ElectricEngine` 六类）为图节点，边来自三部分：
+`PowerGridManager` 以 `PowerEndpoint`（支持 `Battery`、`PrototypeGenerator`、`DeckCable`、`BatteryBank`、`IndustrialLamp`、`ElectricEngine`、`ChargingStation`、`Processor` 八类）为图节点，边来自三部分：
 
 1. **电缆间自动邻接**：转换到 `GameManager.Singleton.lockedPivot` 的 Raft 本地坐标判定（随木筏航行/旋转稳定）：
    - 水平相邻：`ay < 0.55` 且单轴间距 `(0.70, 1.95)`、另一轴偏移 `< 0.55`。

@@ -528,6 +528,201 @@ namespace IndustrialRaft.Utils
             return Sprite.Create(tex, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), 100f);
         }
 
+        private static Sprite CreateOreDustIcon(Color primary, Color highlight, Color dark, Color border)
+        {
+            const int size = 128;
+            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.filterMode = FilterMode.Bilinear;
+
+            Color bg = new Color(0.10f, 0.12f, 0.15f, 0.96f);
+            Color tray = new Color(0.24f, 0.27f, 0.31f, 1f);
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    bool isBorder = x < 5 || x >= size - 5 || y < 5 || y >= size - 5;
+                    Color c = isBorder ? border : bg;
+
+                    // 底部金属托盘
+                    if (x >= 20 && x <= 108 && y >= 18 && y <= 28)
+                    {
+                        c = tray;
+                    }
+
+                    // 锥形矿粉堆轮廓
+                    float dx = Mathf.Abs(x - 64f);
+                    float moundTop = 94f - dx * 1.48f;
+                    if (y >= 28 && y <= moundTop && dx <= 44f)
+                    {
+                        // 颗粒噪点纹理
+                        int hash = ((x * 73856093) ^ (y * 19349663)) & 31;
+                        if (x < 62 && hash < 11)
+                        {
+                            c = highlight;
+                        }
+                        else if (x > 66 && hash > 18)
+                        {
+                            c = dark;
+                        }
+                        else
+                        {
+                            c = primary;
+                        }
+                    }
+
+                    // 飘散的细小晶粒高光
+                    if (((x - 32) * (x - 32) + (y - 72) * (y - 72) <= 9)
+                        || ((x - 94) * (x - 94) + (y - 68) * (y - 68) <= 9)
+                        || ((x - 64) * (x - 64) + (y - 104) * (y - 104) <= 9))
+                    {
+                        c = highlight;
+                    }
+
+                    tex.SetPixel(x, y, c);
+                }
+            }
+
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), 100f);
+        }
+
+        public static Sprite CreateMetalDustIcon()
+        {
+            return CreateOreDustIcon(
+                new Color(0.64f, 0.68f, 0.74f, 1f),
+                new Color(0.88f, 0.92f, 0.96f, 1f),
+                new Color(0.36f, 0.40f, 0.46f, 1f),
+                new Color(0.70f, 0.76f, 0.84f, 1f));
+        }
+
+        public static Sprite CreateCopperDustIcon()
+        {
+            return CreateOreDustIcon(
+                new Color(0.86f, 0.46f, 0.22f, 1f),
+                new Color(1.00f, 0.72f, 0.42f, 1f),
+                new Color(0.54f, 0.26f, 0.12f, 1f),
+                new Color(0.94f, 0.56f, 0.24f, 1f));
+        }
+
+        public static Sprite CreateTitaniumDustIcon()
+        {
+            return CreateOreDustIcon(
+                new Color(0.76f, 0.84f, 0.96f, 1f),
+                new Color(0.95f, 0.98f, 1.00f, 1f),
+                new Color(0.46f, 0.54f, 0.68f, 1f),
+                new Color(0.56f, 0.82f, 1.00f, 1f));
+        }
+
+        public static Sprite CreateOreCrusherIcon()
+        {
+            const int size = 128;
+            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.filterMode = FilterMode.Bilinear;
+
+            Color bg = new Color(0.11f, 0.13f, 0.16f, 0.96f);
+            Color border = new Color(0.92f, 0.64f, 0.18f, 1f);
+            Color iron = new Color(0.26f, 0.30f, 0.35f, 1f);
+            Color steel = new Color(0.72f, 0.77f, 0.82f, 1f);
+            Color hazard = new Color(0.96f, 0.72f, 0.16f, 1f);
+            Color chute = new Color(0.18f, 0.20f, 0.24f, 1f);
+
+            Vector2 leftRoller = new Vector2(48f, 58f);
+            Vector2 rightRoller = new Vector2(80f, 58f);
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    bool isBorder = x < 5 || x >= size - 5 || y < 5 || y >= size - 5;
+                    Color c = isBorder ? border : bg;
+
+                    // 底座与机身
+                    if (x >= 20 && x <= 108 && y >= 16 && y <= 26) c = iron;
+                    if (x >= 24 && x <= 104 && y >= 26 && y <= 84) c = chute;
+
+                    // 顶部倒梯形进料漏斗
+                    float funnelHalf = 22f + Mathf.Max(0f, (y - 84f)) * 0.95f;
+                    if (y >= 84 && y <= 110 && Mathf.Abs(x - 64f) <= funnelHalf)
+                    {
+                        c = (y >= 104) ? hazard : iron;
+                    }
+
+                    // 双对滚破碎齿轮
+                    float dL = Vector2.Distance(new Vector2(x, y), leftRoller);
+                    float dR = Vector2.Distance(new Vector2(x, y), rightRoller);
+                    if (dL <= 15f)
+                    {
+                        c = (dL <= 5f) ? hazard : steel;
+                    }
+                    if (dR <= 15f)
+                    {
+                        c = (dR <= 5f) ? hazard : steel;
+                    }
+
+                    // 底部出粉槽
+                    if (x >= 44 && x <= 84 && y >= 24 && y <= 38) c = hazard;
+
+                    tex.SetPixel(x, y, c);
+                }
+            }
+
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), 100f);
+        }
+
+        public static Sprite CreateElectricArcFurnaceIcon()
+        {
+            const int size = 128;
+            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.filterMode = FilterMode.Bilinear;
+
+            Color bg = new Color(0.12f, 0.09f, 0.09f, 0.96f);
+            Color border = new Color(1.00f, 0.46f, 0.14f, 1f);
+            Color iron = new Color(0.24f, 0.26f, 0.30f, 1f);
+            Color graphite = new Color(0.42f, 0.46f, 0.52f, 1f);
+            Color copper = new Color(0.86f, 0.48f, 0.22f, 1f);
+            Color molten = new Color(1.00f, 0.48f, 0.10f, 1f);
+            Color core = new Color(1.00f, 0.88f, 0.36f, 1f);
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    bool isBorder = x < 5 || x >= size - 5 || y < 5 || y >= size - 5;
+                    Color c = isBorder ? border : bg;
+
+                    // 炉体底座与外壳
+                    if (x >= 20 && x <= 108 && y >= 16 && y <= 26) c = iron;
+                    if (x >= 24 && x <= 104 && y >= 26 && y <= 82) c = iron;
+                    if (x >= 26 && x <= 102 && y >= 76 && y <= 82) c = copper;
+
+                    // 中央炽热电弧熔池视窗
+                    if (x >= 38 && x <= 90 && y >= 36 && y <= 66)
+                    {
+                        c = molten;
+                        if (x >= 46 && x <= 82 && y >= 42 && y <= 58)
+                        {
+                            c = core;
+                        }
+                    }
+
+                    // 顶部三根石墨电弧电极与龙门横梁
+                    if (x >= 30 && x <= 98 && y >= 102 && y <= 110) c = copper;
+                    if (((x >= 40 && x <= 48) || (x >= 60 && x <= 68) || (x >= 80 && x <= 88))
+                        && y >= 78 && y <= 112)
+                    {
+                        c = graphite;
+                    }
+
+                    tex.SetPixel(x, y, c);
+                }
+            }
+
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), 100f);
+        }
+
         public static Material CreateLineMaterial(string name, Color color)
         {
             Shader shader = Shader.Find("Sprites/Default");

@@ -91,6 +91,8 @@ namespace IndustrialRaft.Core
             localPlayer.Inventory.AddItem(PluginInfo.ItemNameIndustrialLamp, 2);
             localPlayer.Inventory.AddItem(PluginInfo.ItemNameElectricEngine, 1);
             localPlayer.Inventory.AddItem(PluginInfo.ItemNameToolChargingStation, 1);
+            localPlayer.Inventory.AddItem(PluginInfo.ItemNameOreCrusher, 1);
+            localPlayer.Inventory.AddItem(PluginInfo.ItemNameElectricArcFurnace, 1);
 
             // 2. 各项工具（工业扳手 + 全套电动工具 + 建造锤 + 箭矢）
             localPlayer.Inventory.AddItem(PluginInfo.ItemNameWrench, 1);
@@ -101,13 +103,16 @@ namespace IndustrialRaft.Core
             TryAddVanillaItem(localPlayer.Inventory, "Hammer", 1);
             TryAddVanillaItem(localPlayer.Inventory, "Arrow_Metal", 30);
 
-            // 3. 生存建造与工业合成材料
+            // 3. 生存建造与工业合成材料（含矿石倍增测试原矿）
             TryAddVanillaItem(localPlayer.Inventory, "Plank", 60);
             TryAddVanillaItem(localPlayer.Inventory, "Plastic", 60);
             TryAddVanillaItem(localPlayer.Inventory, "Thatch", 40);
             TryAddVanillaItem(localPlayer.Inventory, "Scrap", 40);
             TryAddVanillaItem(localPlayer.Inventory, "MetalIngot", 30);
             TryAddVanillaItem(localPlayer.Inventory, "CopperIngot", 30);
+            TryAddVanillaItem(localPlayer.Inventory, "MetalOre", 10);
+            TryAddVanillaItem(localPlayer.Inventory, "CopperOre", 10);
+            TryAddVanillaItem(localPlayer.Inventory, "TitaniumOre", 10);
             TryAddVanillaItem(localPlayer.Inventory, "Bolt", 20);
             TryAddVanillaItem(localPlayer.Inventory, "Glass", 20);
             TryAddVanillaItem(localPlayer.Inventory, "CircuitBoard", 10);
@@ -116,7 +121,7 @@ namespace IndustrialRaft.Core
 
             if (localPlayer.canvas != null && localPlayer.canvas.displayTextManager != null)
             {
-                localPlayer.canvas.displayTextManager.ShowText("已发放生存测试套装：风力发电机、工业电网与充电站、全套电动工具及合成材料（背包满将掉落在脚下）", 2, false, 0);
+                localPlayer.canvas.displayTextManager.ShowText("已发放生存测试套装：发电/电网、粉碎机与电弧炉、充电站、全套电动工具及原矿材料（背包满将掉落在脚下）", 2, false, 0);
             }
 
             Log.LogInfo("[IndustrialRaft] Survival debug kit granted to local player inventory.");

@@ -19,6 +19,11 @@ namespace IndustrialRaft.Core
         public const int ItemIndexElectricAxe = 90010;
         public const int ItemIndexElectricShovel = 90011;
         public const int ItemIndexToolChargingStation = 90012;
+        public const int ItemIndexMetalDust = 90013;
+        public const int ItemIndexCopperDust = 90014;
+        public const int ItemIndexTitaniumDust = 90015;
+        public const int ItemIndexOreCrusher = 90016;
+        public const int ItemIndexElectricArcFurnace = 90017;
 
         public const string ItemNameWrench = "IR_IndustrialWrench";
         public const string ItemNamePrototypeGenerator = "IR_Placeable_PrototypeGenerator";
@@ -32,5 +37,10 @@ namespace IndustrialRaft.Core
         public const string ItemNameElectricAxe = "IR_Tool_ElectricAxe";
         public const string ItemNameElectricShovel = "IR_Tool_ElectricShovel";
         public const string ItemNameToolChargingStation = "IR_Placeable_ToolChargingStation";
+        public const string ItemNameMetalDust = "IR_Item_MetalDust";
+        public const string ItemNameCopperDust = "IR_Item_CopperDust";
+        public const string ItemNameTitaniumDust = "IR_Item_TitaniumDust";
+        public const string ItemNameOreCrusher = "IR_Placeable_OreCrusher";
+        public const string ItemNameElectricArcFurnace = "IR_Placeable_ElectricArcFurnace";
     }
 }

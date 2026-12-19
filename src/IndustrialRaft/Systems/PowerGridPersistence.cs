@@ -317,9 +317,10 @@ namespace IndustrialRaft.Systems
             List<IndustrialLampNode> lamps = PowerGridManager.GetIndustrialLampsSnapshot();
             List<ElectricEngineNode> engines = PowerGridManager.GetElectricEnginesSnapshot();
             List<ToolChargingStationNode> stations = PowerGridManager.GetToolChargingStationsSnapshot();
+            List<IndustrialProcessorNode> processors = PowerGridManager.GetProcessorsSnapshot();
             Battery[] allBatteries = r.Kind == PowerEndpointKind.Battery ? UnityEngine.Object.FindObjectsOfType<Battery>() : null;
 
-            return TryResolveEndpoint(r, cables, gens, banks, lamps, engines, stations, allBatteries, out endpoint);
+            return TryResolveEndpoint(r, cables, gens, banks, lamps, engines, stations, processors, allBatteries, out endpoint);
         }
 
         private static string GetCurrentWorldDirectory()
@@ -451,6 +452,11 @@ namespace IndustrialRaft.Systems
                     epRef.SubIndex = 0;
                     epRef.LocalPos = PowerGridManager.GetRaftLocalPosition(ep.ToolChargingStation.transform.position);
                     return true;
+                case PowerEndpointKind.Processor:
+                    epRef.BlockObjectIndex = MachineStateRegistry.GetBlockObjectIndex(ep.Processor.transform);
+                    epRef.SubIndex = 0;
+                    epRef.LocalPos = PowerGridManager.GetRaftLocalPosition(ep.Processor.transform.position);
+                    return true;
                 default:
                     return false;
             }
@@ -581,6 +587,7 @@ namespace IndustrialRaft.Systems
             List<IndustrialLampNode> lamps = PowerGridManager.GetIndustrialLampsSnapshot();
             List<ElectricEngineNode> engines = PowerGridManager.GetElectricEnginesSnapshot();
             List<ToolChargingStationNode> stations = PowerGridManager.GetToolChargingStationsSnapshot();
+            List<IndustrialProcessorNode> processors = PowerGridManager.GetProcessorsSnapshot();
             Battery[] allBatteries = snapshot.Links.Count > 0 ? UnityEngine.Object.FindObjectsOfType<Battery>() : null;
 
             List<KeyValuePair<PowerEndpoint, PowerEndpoint>> resolvedPairs = syncLinksExact
@@ -591,8 +598,8 @@ namespace IndustrialRaft.Systems
             {
                 SavedLinkState s = snapshot.Links[i];
                 PowerEndpoint epA, epB;
-                if (TryResolveEndpoint(s.EndpointA, cables, gens, banks, lamps, engines, stations, allBatteries, out epA)
-                    && TryResolveEndpoint(s.EndpointB, cables, gens, banks, lamps, engines, stations, allBatteries, out epB))
+                if (TryResolveEndpoint(s.EndpointA, cables, gens, banks, lamps, engines, stations, processors, allBatteries, out epA)
+                    && TryResolveEndpoint(s.EndpointB, cables, gens, banks, lamps, engines, stations, processors, allBatteries, out epB))
                 {
                     if (resolvedPairs != null)
                     {
@@ -701,6 +708,7 @@ namespace IndustrialRaft.Systems
             List<IndustrialLampNode> lamps,
             List<ElectricEngineNode> engines,
             List<ToolChargingStationNode> stations,
+            List<IndustrialProcessorNode> processors,
             Battery[] allBatteries,
             out PowerEndpoint endpoint)
         {
@@ -757,6 +765,15 @@ namespace IndustrialRaft.Systems
                     if (station != null)
                     {
                         endpoint = PowerEndpoint.FromToolChargingStation(station);
+                        return true;
+                    }
+                    return false;
+
+                case PowerEndpointKind.Processor:
+                    IndustrialProcessorNode proc = MatchComponent(processors, epRef.BlockObjectIndex, epRef.LocalPos);
+                    if (proc != null)
+                    {
+                        endpoint = PowerEndpoint.FromProcessor(proc);
                         return true;
                     }
                     return false;
