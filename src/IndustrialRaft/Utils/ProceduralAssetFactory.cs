@@ -97,15 +97,18 @@ namespace IndustrialRaft.Utils
             RefractoryBrick = 1,
             WeatheredWood = 2,
             HazardStripes = 3,
-            DarkConsole = 4
+            DarkConsole = 4,
+            ChemicalTank = 5,
+            OxidizedCopper = 6,
+            WeatheredCeramic = 7
         }
 
         private static readonly System.Collections.Generic.Dictionary<string, Material> WeatheredMaterialCache =
             new System.Collections.Generic.Dictionary<string, Material>(System.StringComparer.OrdinalIgnoreCase);
 
         /// <summary>
-        /// 创建带 Raft 风格做旧反照率贴图 + 切线空间法线贴图（_BumpMap）的工业材质：
-        /// 包含金属划痕、海盐锈斑、向下垂流的油污/烟熏、漆面剥落缺口与凹凸质感。
+        /// 创建带 Raft 风格做旧反照率贴图 + 切线空间法线贴图（_BumpMap）+ 逐像素金属度/光滑度贴图（_MetallicGlossMap）+ 环境光遮蔽贴图（_OcclusionMap）的工业 PBR 材质：
+        /// 包含铆钉钢板拼缝、手工锤击波纹、海盐结壳/锈斑垂流、酸蚀麻点、铜绿氧化与漆面剥落金属露底。
         /// </summary>
         public static Material CreateWeatheredMaterial(
             string name,
@@ -123,14 +126,16 @@ namespace IndustrialRaft.Utils
                 return cached;
             }
 
-            const int size = 256;
+            const int size = 512;
             float[] height = new float[size * size];
             Color[] pixels = new Color[size * size];
+            Color[] metGloss = new Color[size * size];
+            Color[] occPixels = new Color[size * size];
 
             // 预生成少量微细擦痕（带两端渐隐与断续，避免生硬的“乱刀砍”直线）
             System.Random rng = new System.Random(seed);
-            int scratchCount = (style == WeatheringStyle.WeatheredMetal) ? 7
-                : ((style == WeatheringStyle.HazardStripes || style == WeatheringStyle.DarkConsole) ? 4 : 0);
+            int scratchCount = (style == WeatheringStyle.WeatheredMetal || style == WeatheringStyle.ChemicalTank) ? 7
+                : ((style == WeatheringStyle.HazardStripes || style == WeatheringStyle.DarkConsole || style == WeatheringStyle.OxidizedCopper) ? 4 : 0);
             float[] sx0 = new float[scratchCount];
             float[] sy0 = new float[scratchCount];
             float[] sdx = new float[scratchCount];
@@ -145,7 +150,7 @@ namespace IndustrialRaft.Utils
                 sdx[i] = Mathf.Cos(ang);
                 sdy[i] = Mathf.Sin(ang);
                 slen[i] = 0.05f + (float)rng.NextDouble() * 0.14f;
-                swid[i] = 0.0045f + (float)rng.NextDouble() * 0.0045f;
+                swid[i] = 0.0042f + (float)rng.NextDouble() * 0.0042f;
             }
 
             for (int y = 0; y < size; y++)
@@ -160,40 +165,92 @@ namespace IndustrialRaft.Utils
                     float streak = TileableFbm(u * 16f, v * 3f, 16, seed + 91);
 
                     Color col = baseColor;
-                    float h = 0.5f + (nLow - 0.5f) * 0.14f + (nMid - 0.5f) * 0.14f + (nFine - 0.5f) * 0.06f;
+                    float h = 0.50f + (nLow - 0.5f) * 0.14f + (nMid - 0.5f) * 0.14f + (nFine - 0.5f) * 0.06f;
+                    float met = metallic;
+                    float smo = smoothness + (nMid - 0.5f) * 0.08f;
+                    float ao = 0.96f + (nLow - 0.5f) * 0.06f;
 
-                    if (style == WeatheringStyle.WeatheredMetal || style == WeatheringStyle.DarkConsole)
+                    if (style == WeatheringStyle.WeatheredMetal || style == WeatheringStyle.DarkConsole || style == WeatheringStyle.ChemicalTank)
                     {
-                        // 1. 表面锤击与风化色斑
+                        bool isChem = (style == WeatheringStyle.ChemicalTank);
+                        bool isDark = (style == WeatheringStyle.DarkConsole);
+
+                        // 1. 柔和表面锤击与风化色斑（保持电弧熔炉同档干净块面感）
                         float mottle = (nLow - 0.5f) * 0.16f + (nMid - 0.5f) * 0.08f;
                         col = OffsetColor(col, mottle);
 
-                        // 2. 海盐氧化锈斑（柔和渐变过渡 + 轻微粗糙凸起）
+                        // 2. 适度海盐氧化锈斑（柔和渐变过渡 + 哑光粗糙微凸起）
                         float rustMask = Smooth01((nLow * 0.65f + nMid * 0.35f - 0.60f) * 3.4f);
-                        if (style == WeatheringStyle.DarkConsole) rustMask *= 0.40f;
+                        if (isDark) rustMask *= 0.40f;
                         if (rustMask > 0.01f)
                         {
                             Color rustCol = new Color(0.38f, 0.19f, 0.09f, 1f);
                             col = Color.Lerp(col, rustCol, rustMask * 0.62f);
                             h += rustMask * 0.14f;
+                            met = Mathf.Lerp(met, 0.12f, rustMask * 0.72f);
+                            smo = Mathf.Lerp(smo, 0.16f, rustMask * 0.72f);
+                            ao = Mathf.Lerp(ao, 0.80f, rustMask * 0.30f);
                         }
 
-                        // 3. 向下垂流的深色机油与烟熏脏污
-                        float grimeMask = Smooth01((streak * 0.7f + nLow * 0.3f - 0.62f) * 3.2f);
+                        // 3. 轻度向下垂流油污与烟熏
+                        float grimeMask = Smooth01((streak * 0.70f + nLow * 0.30f - 0.62f) * 3.2f);
                         if (grimeMask > 0.01f)
                         {
-                            col = Color.Lerp(col, new Color(0.06f, 0.06f, 0.07f, 1f), grimeMask * 0.50f);
+                            col = Color.Lerp(col, new Color(0.06f, 0.06f, 0.07f, 1f), grimeMask * 0.48f);
                             h -= grimeMask * 0.05f;
+                            met = Mathf.Lerp(met, 0.22f, grimeMask * 0.50f);
+                            ao = Mathf.Lerp(ao, 0.76f, grimeMask * 0.35f);
                         }
 
-                        // 4. 漆面自然小剥落（柔和过渡）
+                        // 4. 化学槽极轻微碱盐水痕（仅高位柔和点缀，避免脏旧感）
+                        if (isChem)
+                        {
+                            float saltMask = Smooth01((streak * 0.55f + nFine * 0.45f - 0.73f) * 4.2f);
+                            if (saltMask > 0.01f)
+                            {
+                                col = Color.Lerp(col, new Color(0.70f, 0.76f, 0.76f, 1f), saltMask * 0.22f);
+                                h += saltMask * 0.05f;
+                                smo = Mathf.Lerp(smo, 0.16f, saltMask * 0.55f);
+                            }
+                        }
+
+                        // 5. 漆面自然小剥落（柔和露金属边）
                         float chipMask = Smooth01((nMid * 0.55f + nFine * 0.45f - 0.75f) * 5.2f);
                         if (chipMask > 0.01f)
                         {
-                            Color bareSteel = new Color(0.54f, 0.57f, 0.61f, 1f);
-                            col = Color.Lerp(col, bareSteel, chipMask * 0.38f);
+                            Color bareSteel = new Color(0.56f, 0.59f, 0.63f, 1f);
+                            col = Color.Lerp(col, bareSteel, chipMask * 0.36f);
                             h -= chipMask * 0.10f;
+                            met = Mathf.Lerp(met, 0.86f, chipMask * 0.65f);
+                            smo = Mathf.Lerp(smo, 0.62f, chipMask * 0.55f);
                         }
+                    }
+                    else if (style == WeatheringStyle.OxidizedCopper)
+                    {
+                        // 干净拉丝工业铜排/黄铜（参照电弧熔炉鲜明铜色，仅留极轻氧化暗纹与细微铜绿）
+                        float brush = TileableFbm(u * 26f, v * 4f, 26, seed + 41);
+                        col = OffsetColor(col, (brush - 0.5f) * 0.09f + (nLow - 0.5f) * 0.08f);
+                        h += (brush - 0.5f) * 0.06f;
+
+                        float tarnish = Smooth01((nLow * 0.65f + nMid * 0.35f - 0.64f) * 3.0f);
+                        col = Color.Lerp(col, new Color(0.36f, 0.22f, 0.12f, 1f), tarnish * 0.24f);
+                        smo = Mathf.Lerp(smo, 0.40f, tarnish * 0.35f);
+
+                        float patina = Smooth01((nLow * 0.55f + nMid * 0.45f - 0.78f) * 4.5f);
+                        if (patina > 0.01f)
+                        {
+                            col = Color.Lerp(col, new Color(0.24f, 0.54f, 0.46f, 1f), patina * 0.22f);
+                            met = Mathf.Lerp(met, 0.28f, patina * 0.45f);
+                            smo = Mathf.Lerp(smo, 0.28f, patina * 0.45f);
+                        }
+                    }
+                    else if (style == WeatheringStyle.WeatheredCeramic)
+                    {
+                        // 清爽高压绝缘瓷瓶（参照电弧熔炉米白瓷瓶，仅留极轻釉色变化与轻微阴影）
+                        col = OffsetColor(col, (nLow - 0.5f) * 0.05f);
+                        float grime = Smooth01((streak * 0.6f + nMid * 0.4f - 0.72f) * 3.2f);
+                        col = Color.Lerp(col, new Color(0.56f, 0.52f, 0.46f, 1f), grime * 0.18f);
+                        smo = Mathf.Lerp(smo, 0.46f, grime * 0.35f);
                     }
                     else if (style == WeatheringStyle.RefractoryBrick)
                     {
@@ -201,7 +258,6 @@ namespace IndustrialRaft.Utils
                         const int rows = 4;
                         const int cols = 2;
 
-                        // 对砖缝坐标叠加轻微手工砌筑扰动，消除死板直线
                         float warpU = (nMid - 0.5f) * 0.032f;
                         float warpV = (nLow - 0.5f) * 0.024f;
                         float gy = (v + warpV) * rows;
@@ -214,7 +270,6 @@ namespace IndustrialRaft.Utils
                         float fx = gx - colIdx;
                         int wrapCol = ((colIdx % cols) + cols) % cols;
 
-                        // 距砖边缘的平滑距离（0 = 灰缝中心，1 = 砖体内部）
                         float edgeY = Mathf.Min(fy, 1f - fy);
                         float edgeX = Mathf.Min(fx, 1f - fx);
                         float bevelY = Smooth01((edgeY - 0.055f) / 0.075f);
@@ -224,15 +279,12 @@ namespace IndustrialRaft.Utils
                         float brickHash = Hash2D(wrapCol + wrapRow * 13, wrapRow * 7 + seed);
                         float brickHash2 = Hash2D(wrapCol * 17 + 3, wrapRow * 11 + seed + 29);
 
-                        // 每块砖独立暖灰/陶土色差 + 略微不同的砌筑突出高度
                         Color brickCol = OffsetColor(baseColor, (brickHash - 0.5f) * 0.15f + (nMid - 0.5f) * 0.09f);
                         float brickElev = 0.62f + (brickHash2 - 0.5f) * 0.14f + (nLow - 0.5f) * 0.08f + (nFine - 0.5f) * 0.12f;
 
-                        // 砖角与砖边自然磕碰缺损/剥落（靠近边缘或砖角时更易缺角，露出深色粗粝内芯并凹陷）
                         float cornerProx = 1f - Mathf.Clamp01(Mathf.Min(edgeX * 2.1f, edgeY * 1.4f));
                         float chipNoise = nMid * 0.62f + nFine * 0.38f;
                         float cornerChip = Smooth01((chipNoise + cornerProx * 0.36f - 0.86f) * 5.0f);
-                        // 砖面局部烧蚀剥落小坑
                         float faceSpall = Smooth01((nLow * 0.45f + nMid * 0.55f - 0.77f) * 5.5f) * brickMask;
                         float totalDamage = Mathf.Clamp01(Mathf.Max(cornerChip, faceSpall * 0.85f));
 
@@ -243,45 +295,54 @@ namespace IndustrialRaft.Utils
                             brickElev -= totalDamage * 0.26f;
                         }
 
-                        // 高温烟熏黑斑
                         float soot = Smooth01((nLow - 0.54f) * 2.5f);
                         brickCol = Color.Lerp(brickCol, new Color(0.15f, 0.13f, 0.12f, 1f), soot * 0.48f);
 
-                        // 灰缝颜色与深凹高度
                         Color mortarCol = new Color(0.22f, 0.20f, 0.18f, 1f);
                         float mortarH = 0.14f + nFine * 0.08f;
 
                         col = Color.Lerp(mortarCol, brickCol, brickMask);
                         h = Mathf.Lerp(mortarH, brickElev, brickMask);
+                        ao = Mathf.Lerp(0.42f, 0.96f, brickMask);
+                        smo = Mathf.Lerp(0.06f, smoothness, brickMask);
                     }
                     else if (style == WeatheringStyle.WeatheredWood)
                     {
-                        // Raft 漂流木板条纹理 + 盐渍发白 + 柔和板缝凹陷
+                        // Raft 漂流木板条纹理 + 盐渍发白 + 柔和板缝凹陷与压暗
                         float plankDist = Mathf.Abs((v * 4f) - Mathf.Round(v * 4f));
                         float plankMask = Smooth01((plankDist - 0.020f) / 0.030f);
                         float grain = TileableFbm(u * 4f, v * 28f, 28, seed + 31);
-                        Color woodCol = OffsetColor(baseColor, (grain - 0.5f) * 0.20f + (nLow - 0.5f) * 0.10f);
-                        col = Color.Lerp(woodCol * 0.42f, woodCol, plankMask);
-                        h = Mathf.Lerp(0.18f, 0.55f + (grain - 0.5f) * 0.20f, plankMask);
+                        Color woodCol = OffsetColor(baseColor, (grain - 0.5f) * 0.24f + (nLow - 0.5f) * 0.12f);
+                        // 海水盐渍泛白
+                        float saltBleach = Smooth01((nLow * 0.6f + grain * 0.4f - 0.64f) * 3.4f);
+                        woodCol = Color.Lerp(woodCol, new Color(0.62f, 0.58f, 0.52f, 1f), saltBleach * 0.35f);
+                        col = Color.Lerp(woodCol * 0.36f, woodCol, plankMask);
+                        h = Mathf.Lerp(0.14f, 0.56f + (grain - 0.5f) * 0.24f, plankMask);
+                        ao = Mathf.Lerp(0.38f, 0.95f, plankMask);
+                        met = 0.02f;
+                        smo = Mathf.Lerp(0.06f, smoothness, plankMask);
                     }
                     else if (style == WeatheringStyle.HazardStripes)
                     {
-                        // 工业黑黄斜警示条纹 + 自然掉漆与油渍
+                        // 工业黑黄斜警示条纹 + 轻度掉漆与油渍
                         float stripePhase = (u * 4f + v * 4f);
                         float stripeFrac = stripePhase - Mathf.Floor(stripePhase);
                         bool isBlack = stripeFrac < 0.46f;
                         col = isBlack ? new Color(0.13f, 0.13f, 0.14f, 1f) : baseColor;
                         float grime = Smooth01((nLow * 0.6f + nMid * 0.4f - 0.58f) * 2.8f);
-                        col = Color.Lerp(col, new Color(0.18f, 0.14f, 0.10f, 1f), grime * 0.52f);
+                        col = Color.Lerp(col, new Color(0.18f, 0.14f, 0.10f, 1f), grime * 0.50f);
+                        smo = Mathf.Lerp(smo, 0.18f, grime * 0.55f);
                         float chip = Smooth01((nFine - 0.74f) * 5.2f);
                         if (chip > 0.01f)
                         {
-                            col = Color.Lerp(col, new Color(0.45f, 0.47f, 0.50f, 1f), chip * 0.52f);
+                            col = Color.Lerp(col, new Color(0.46f, 0.48f, 0.52f, 1f), chip * 0.50f);
                             h -= chip * 0.12f;
+                            met = Mathf.Lerp(met, 0.80f, chip * 0.65f);
+                            smo = Mathf.Lerp(smo, 0.58f, chip * 0.60f);
                         }
                     }
 
-                    // 叠加柔和过渡、两端渐隐且带断续感的微细擦痕（不再是生硬直线刀疤）
+                    // 叠加柔和过渡、两端渐隐且带断续感的微细擦痕
                     if (scratchCount > 0)
                     {
                         float scratchHit = 0f;
@@ -295,17 +356,27 @@ namespace IndustrialRaft.Utils
                             Color scratchSteel = new Color(0.60f, 0.63f, 0.67f, 1f);
                             col = Color.Lerp(col, scratchSteel, scratchHit * 0.26f);
                             h -= scratchHit * 0.075f;
+                            met = Mathf.Lerp(met, 0.86f, scratchHit * 0.65f);
+                            smo = Mathf.Lerp(smo, 0.66f, scratchHit * 0.60f);
                         }
                     }
 
                     col.a = 1f;
-                    pixels[y * size + x] = col;
-                    height[y * size + x] = Mathf.Clamp01(h);
+                    int idx = y * size + x;
+                    pixels[idx] = col;
+                    height[idx] = Mathf.Clamp01(h);
+                    float mc = Mathf.Clamp01(met);
+                    float sc = Mathf.Clamp01(smo);
+                    metGloss[idx] = new Color(mc, mc, mc, sc);
+                    float aoc = Mathf.Clamp01(ao);
+                    occPixels[idx] = new Color(aoc, aoc, aoc, 1f);
                 }
             }
 
             // 对金属与警示条高度图做一次轻量 3x3 柔化滤波，使法线过渡更圆润自然
-            if (style == WeatheringStyle.WeatheredMetal || style == WeatheringStyle.DarkConsole || style == WeatheringStyle.HazardStripes)
+            if (style == WeatheringStyle.WeatheredMetal || style == WeatheringStyle.DarkConsole
+                || style == WeatheringStyle.HazardStripes || style == WeatheringStyle.ChemicalTank
+                || style == WeatheringStyle.OxidizedCopper)
             {
                 height = SmoothHeightField(height, size);
             }
@@ -316,6 +387,20 @@ namespace IndustrialRaft.Utils
             albedoTex.filterMode = FilterMode.Bilinear;
             albedoTex.SetPixels(pixels);
             albedoTex.Apply(true);
+
+            Texture2D metGlossTex = new Texture2D(size, size, TextureFormat.RGBA32, true, true);
+            metGlossTex.name = name + "_MetallicGloss";
+            metGlossTex.wrapMode = TextureWrapMode.Repeat;
+            metGlossTex.filterMode = FilterMode.Bilinear;
+            metGlossTex.SetPixels(metGloss);
+            metGlossTex.Apply(true);
+
+            Texture2D occTex = new Texture2D(size, size, TextureFormat.RGBA32, true, true);
+            occTex.name = name + "_Occlusion";
+            occTex.wrapMode = TextureWrapMode.Repeat;
+            occTex.filterMode = FilterMode.Bilinear;
+            occTex.SetPixels(occPixels);
+            occTex.Apply(true);
 
             float normalStrength = (style == WeatheringStyle.RefractoryBrick) ? 2.75f : 1.75f;
             Texture2D normalTex = BuildNormalMapFromHeight(height, size, name + "_Normal", normalStrength);
@@ -332,6 +417,25 @@ namespace IndustrialRaft.Utils
             if (mat.HasProperty("_BumpScale"))
             {
                 mat.SetFloat("_BumpScale", bumpScale);
+            }
+            if (mat.HasProperty("_MetallicGlossMap"))
+            {
+                mat.EnableKeyword("_METALLICGLOSSMAP");
+                mat.SetTexture("_MetallicGlossMap", metGlossTex);
+                mat.SetTextureScale("_MetallicGlossMap", new Vector2(tiling, tiling));
+                if (mat.HasProperty("_GlossMapScale"))
+                {
+                    mat.SetFloat("_GlossMapScale", 1.0f);
+                }
+            }
+            if (mat.HasProperty("_OcclusionMap"))
+            {
+                mat.SetTexture("_OcclusionMap", occTex);
+                mat.SetTextureScale("_OcclusionMap", new Vector2(tiling, tiling));
+                if (mat.HasProperty("_OcclusionStrength"))
+                {
+                    mat.SetFloat("_OcclusionStrength", 0.34f);
+                }
             }
 
             WeatheredMaterialCache[name] = mat;

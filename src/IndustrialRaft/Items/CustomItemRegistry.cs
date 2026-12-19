@@ -369,7 +369,7 @@ namespace IndustrialRaft.Items
             if (_chemicalElectrolyzerItem != null && _chemicalElectrolyzerItem.settings_Inventory != null)
             {
                 _chemicalElectrolyzerItem.settings_Inventory.DisplayName = "工业化学电解槽";
-                _chemicalElectrolyzerItem.settings_Inventory.Description = "高功率直流电化学精炼与氯碱电解槽（工作负载 180W，空闲 0W 待机）。将 3 份湿法精矿浆脱水脱盐并电积精炼为 4 份电解晶/海绵钛（实现 4 倍矿石产出并伴生爆炸粉末/金属矿粉），也可将 4 份沙子配合卤水电解制取爆炸粉末。按 E 投料（Shift+E 批量），按 R 取回产物。";
+                _chemicalElectrolyzerItem.settings_Inventory.Description = "3×3 高功率直流电化学精炼与氯碱电解机组（工作负载 180W，空闲 0W 待机）。将 3 份湿法精矿浆经酸浸溶料、阴极电积、桁车吊运与液压剥片精炼为 4 份电解晶/海绵钛（实现 4 倍矿石产出并伴生爆炸粉末/金属矿粉），也可将 4 份沙子配合卤水电解制取爆炸粉末。对准右侧酸浸投料口按 E 投料（Shift+E 批量），对准左侧出料区按 E 领取成品。";
             }
         }
 
@@ -1409,7 +1409,7 @@ namespace IndustrialRaft.Items
             Sprite icon = ProceduralAssetFactory.CreateOreCrusherIcon();
             item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/OreCrusher", 5);
             item.settings_Inventory.DisplayName = "工业粉碎机";
-            item.settings_Inventory.Description = "双辊工业破碎机（工作负载 80W，空闲 0W 待机）。可将金属/铜/钛原矿粉碎为双倍矿粉（25% 伴生沙子），也可将石头粉碎为沙子或从废料回收金属矿粉。按 E 投料（Shift+E 批量），按 R 取回产物。";
+            item.settings_Inventory.Description = "3×2 重型颚式工业矿石粉碎机（工作负载 80W，空闲 0W 待机）。可将金属/铜/钛原矿粉碎为双倍矿粉（25% 伴生沙子），也可将石头粉碎为沙子或从废料回收金属矿粉。对准右侧进料槽或破碎主机按 E 投料（Shift+E 批量），对准左侧出料滚筒台按 E 领取产物。";
 
             Item_Base templateItem;
             Block template = FindCleanPlaceableTemplate(allItems, out templateItem);
@@ -1417,7 +1417,7 @@ namespace IndustrialRaft.Items
             {
                 RegisterPlacementTemplate(item.UniqueIndex, templateItem);
             }
-            Block customPrefab = CreateOreCrusherPrefab(template, item);
+            Block customPrefab = CreateOreCrusherPrefab(template, item, allItems);
 
             item.settings_buildable = new ItemInstance_Buildable(customPrefab, true, true, false);
             item.settings_usable = new ItemInstance_Usable(
@@ -1450,7 +1450,7 @@ namespace IndustrialRaft.Items
             return item;
         }
 
-        private static Block CreateOreCrusherPrefab(Block template, Item_Base item)
+        private static Block CreateOreCrusherPrefab(Block template, Item_Base item, List<Item_Base> allItems)
         {
             GameObject rootObj;
             Block block;
@@ -1494,90 +1494,148 @@ namespace IndustrialRaft.Items
             visualRoot.transform.localPosition = Vector3.zero;
             visualRoot.transform.localRotation = Quaternion.identity;
 
-            Material matIron = ProceduralAssetFactory.CreateSolidMaterial("IR_Crusher_Iron", new Color(0.20f, 0.22f, 0.25f, 1f), 0.72f, 0.45f, Color.black);
-            Material matBody = ProceduralAssetFactory.CreateSolidMaterial("IR_Crusher_Body", new Color(0.28f, 0.33f, 0.38f, 1f), 0.62f, 0.50f, Color.black);
-            Material matSteel = ProceduralAssetFactory.CreateSolidMaterial("IR_Crusher_Steel", new Color(0.74f, 0.78f, 0.84f, 1f), 0.85f, 0.72f, Color.black);
-            Material matHazard = ProceduralAssetFactory.CreateSolidMaterial("IR_Crusher_Hazard", new Color(0.92f, 0.66f, 0.14f, 1f), 0.28f, 0.52f, Color.black);
-            Material matDark = ProceduralAssetFactory.CreateSolidMaterial("IR_Crusher_Dark", new Color(0.11f, 0.12f, 0.14f, 1f), 0.50f, 0.35f, Color.black);
-            Material matRed = ProceduralAssetFactory.CreateSolidMaterial("IR_Crusher_Red", new Color(0.86f, 0.18f, 0.15f, 1f), 0.40f, 0.60f, Color.black);
-            Material matBlue = ProceduralAssetFactory.CreateSolidMaterial("IR_Crusher_Blue", new Color(0.16f, 0.44f, 0.88f, 1f), 0.40f, 0.60f, Color.black);
+            Dictionary<string, Material> matMap = new Dictionary<string, Material>(StringComparer.OrdinalIgnoreCase);
+            Material matIron = ProceduralAssetFactory.CreateWeatheredMaterial(
+                "IR_Crusher_CastIron", new Color(0.20f, 0.22f, 0.25f, 1f), 0.68f, 0.42f,
+                ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.60f, 113, 0.90f);
+            Material matSteel = ProceduralAssetFactory.CreateWeatheredMaterial(
+                "IR_Crusher_Steel", new Color(0.40f, 0.43f, 0.47f, 1f), 0.72f, 0.48f,
+                ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.56f, 223, 1.00f);
+            Material matHull = ProceduralAssetFactory.CreateWeatheredMaterial(
+                "IR_Crusher_Hull", new Color(0.24f, 0.34f, 0.38f, 1f), 0.48f, 0.46f,
+                ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.58f, 331, 1.05f);
+            Material matManganese = ProceduralAssetFactory.CreateWeatheredMaterial(
+                "IR_Crusher_Manganese", new Color(0.66f, 0.69f, 0.74f, 1f), 0.86f, 0.66f,
+                ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.36f, 439, 1.35f);
+            Material matFlywheel = ProceduralAssetFactory.CreateWeatheredMaterial(
+                "IR_Crusher_Flywheel", new Color(0.56f, 0.20f, 0.15f, 1f), 0.44f, 0.48f,
+                ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.52f, 541, 1.15f);
+            Material matWood = ProceduralAssetFactory.CreateWeatheredMaterial(
+                "IR_Crusher_Wood", new Color(0.46f, 0.31f, 0.19f, 1f), 0.04f, 0.18f,
+                ProceduralAssetFactory.WeatheringStyle.WeatheredWood, 0.95f, 643, 1.15f);
+            Material matHazard = ProceduralAssetFactory.CreateWeatheredMaterial(
+                "IR_Crusher_Hazard", new Color(0.90f, 0.68f, 0.14f, 1f), 0.14f, 0.42f,
+                ProceduralAssetFactory.WeatheringStyle.HazardStripes, 0.56f, 751, 1.25f);
+            Material matDark = ProceduralAssetFactory.CreateWeatheredMaterial(
+                "IR_Crusher_Dark", new Color(0.13f, 0.14f, 0.16f, 1f), 0.42f, 0.40f,
+                ProceduralAssetFactory.WeatheringStyle.DarkConsole, 0.48f, 853, 1.35f);
+            Material matRubber = ProceduralAssetFactory.CreateSolidMaterial("IR_Crusher_Rubber", new Color(0.11f, 0.12f, 0.13f, 1f), 0.08f, 0.28f, Color.black);
+            Material matBrass = ProceduralAssetFactory.CreateWeatheredMaterial(
+                "IR_Crusher_Brass", new Color(0.80f, 0.62f, 0.24f, 1f), 0.82f, 0.62f,
+                ProceduralAssetFactory.WeatheringStyle.OxidizedCopper, 0.32f, 929, 1.30f);
+            Material matWarnHV = ProceduralAssetFactory.CreateWarningDecalMaterial("IR_Crusher_WarnHV", 0);
+            Material matWarnHot = ProceduralAssetFactory.CreateWarningDecalMaterial("IR_Crusher_WarnHot", 1);
             Material matLed = ProceduralAssetFactory.CreateSolidMaterial("IR_Crusher_Led", new Color(0.45f, 0.14f, 0.14f, 1f), 0.05f, 0.85f, Color.black);
+            Material matBar = ProceduralAssetFactory.CreateSolidMaterial("IR_Crusher_Bar", new Color(0.14f, 0.16f, 0.20f, 1f), 0.05f, 0.80f, Color.black);
+            Material matRed = ProceduralAssetFactory.CreateSolidMaterial("IR_Crusher_Red", new Color(0.86f, 0.18f, 0.15f, 1f), 0.38f, 0.60f, Color.black);
+            Material matBlue = ProceduralAssetFactory.CreateSolidMaterial("IR_Crusher_Blue", new Color(0.16f, 0.44f, 0.88f, 1f), 0.38f, 0.60f, Color.black);
 
-            // 重型铸铁底座与机架侧壁
-            CreateVisualPart("BasePlate", PrimitiveType.Cube, visualRoot.transform,
-                new Vector3(0f, 0.07f, 0f), new Vector3(0.92f, 0.14f, 0.88f), Quaternion.identity, matIron);
-            CreateVisualPart("LeftWall", PrimitiveType.Cube, visualRoot.transform,
-                new Vector3(-0.36f, 0.48f, 0f), new Vector3(0.12f, 0.68f, 0.74f), Quaternion.identity, matBody);
-            CreateVisualPart("RightWall", PrimitiveType.Cube, visualRoot.transform,
-                new Vector3(0.36f, 0.48f, 0f), new Vector3(0.12f, 0.68f, 0.74f), Quaternion.identity, matBody);
-            CreateVisualPart("BackWall", PrimitiveType.Cube, visualRoot.transform,
-                new Vector3(0f, 0.48f, -0.32f), new Vector3(0.64f, 0.68f, 0.10f), Quaternion.identity, matBody);
-            CreateVisualPart("ChamberCavity", PrimitiveType.Cube, visualRoot.transform,
-                new Vector3(0f, 0.44f, -0.02f), new Vector3(0.58f, 0.46f, 0.48f), Quaternion.identity, matDark);
+            matMap["Mat_CastIron"] = matIron;
+            matMap["Mat_WeatheredSteel"] = matSteel;
+            matMap["Mat_CrusherHull"] = matHull;
+            matMap["Mat_ManganeseJaw"] = matManganese;
+            matMap["Mat_FlywheelRed"] = matFlywheel;
+            matMap["Mat_WoodTrim"] = matWood;
+            matMap["Mat_HazardYellow"] = matHazard;
+            matMap["Mat_RubberBelt"] = matRubber;
+            matMap["Mat_DarkPanel"] = matDark;
+            matMap["Mat_Brass"] = matBrass;
+            matMap["Mat_WarningHV"] = matWarnHV;
+            matMap["Mat_WarningHot"] = matWarnHot;
+            matMap["Mat_StatusLed"] = matLed;
+            matMap["Mat_ProgressBar"] = matBar;
+            matMap["Mat_RedTerminal"] = matRed;
+            matMap["Mat_BlueTerminal"] = matBlue;
 
-            // 顶部进料漏斗（四斜面围板 + 黄色警示边）
-            CreateVisualPart("HopperFront", PrimitiveType.Cube, visualRoot.transform,
-                new Vector3(0f, 0.96f, 0.30f), new Vector3(0.84f, 0.32f, 0.05f), Quaternion.Euler(24f, 0f, 0f), matBody);
-            CreateVisualPart("HopperBack", PrimitiveType.Cube, visualRoot.transform,
-                new Vector3(0f, 0.96f, -0.30f), new Vector3(0.84f, 0.32f, 0.05f), Quaternion.Euler(-24f, 0f, 0f), matBody);
-            CreateVisualPart("HopperLeft", PrimitiveType.Cube, visualRoot.transform,
-                new Vector3(-0.38f, 0.96f, 0f), new Vector3(0.05f, 0.32f, 0.72f), Quaternion.Euler(0f, 0f, 20f), matBody);
-            CreateVisualPart("HopperRight", PrimitiveType.Cube, visualRoot.transform,
-                new Vector3(0.38f, 0.96f, 0f), new Vector3(0.05f, 0.32f, 0.72f), Quaternion.Euler(0f, 0f, -20f), matBody);
-            CreateVisualPart("HopperRim", PrimitiveType.Cube, visualRoot.transform,
-                new Vector3(0f, 1.10f, 0f), new Vector3(0.88f, 0.05f, 0.76f), Quaternion.identity, matHazard);
+            Dictionary<string, Renderer> parts = ObjMeshLoader.InstantiateParts(
+                "IndustrialRaft.Assets.ore_crusher.obj",
+                visualRoot.transform,
+                matMap,
+                matIron);
 
-            // 双对滚带齿破碎钢辊（绕局部 X 轴对向旋转）
-            GameObject rollerPivotA = new GameObject("RollerPivotA");
-            rollerPivotA.transform.SetParent(visualRoot.transform, false);
-            rollerPivotA.transform.localPosition = new Vector3(0f, 0.68f, 0.13f);
-            CreateVisualPart("RollerCoreA", PrimitiveType.Cylinder, rollerPivotA.transform,
-                Vector3.zero, new Vector3(0.20f, 0.28f, 0.20f), Quaternion.Euler(0f, 0f, 90f), matSteel);
-            CreateVisualPart("RollerTeethA1", PrimitiveType.Cube, rollerPivotA.transform,
-                Vector3.zero, new Vector3(0.54f, 0.25f, 0.05f), Quaternion.identity, matHazard);
-            CreateVisualPart("RollerTeethA2", PrimitiveType.Cube, rollerPivotA.transform,
-                Vector3.zero, new Vector3(0.54f, 0.05f, 0.25f), Quaternion.identity, matHazard);
+            Renderer tmpRend;
 
-            GameObject rollerPivotB = new GameObject("RollerPivotB");
-            rollerPivotB.transform.SetParent(visualRoot.transform, false);
-            rollerPivotB.transform.localPosition = new Vector3(0f, 0.68f, -0.13f);
-            CreateVisualPart("RollerCoreB", PrimitiveType.Cylinder, rollerPivotB.transform,
-                Vector3.zero, new Vector3(0.20f, 0.28f, 0.20f), Quaternion.Euler(0f, 0f, 90f), matSteel);
-            CreateVisualPart("RollerTeethB1", PrimitiveType.Cube, rollerPivotB.transform,
-                Vector3.zero, new Vector3(0.54f, 0.25f, 0.05f), Quaternion.Euler(45f, 0f, 0f), matHazard);
-            CreateVisualPart("RollerTeethB2", PrimitiveType.Cube, rollerPivotB.transform,
-                Vector3.zero, new Vector3(0.54f, 0.05f, 0.25f), Quaternion.Euler(45f, 0f, 0f), matHazard);
+            // 1. 重型飞轮旋转枢轴（Blender (-0.20, -0.50, 1.88) -> Unity (+0.20, 1.88, +0.50)）
+            GameObject flywheelPivot = new GameObject("CrusherFlywheelPivot");
+            flywheelPivot.transform.SetParent(visualRoot.transform, false);
+            flywheelPivot.transform.localPosition = new Vector3(0.20f, 1.88f, 0.50f);
+            flywheelPivot.transform.localRotation = Quaternion.identity;
+            if (parts.TryGetValue("Crusher_Flywheel", out tmpRend) && tmpRend != null)
+            {
+                tmpRend.transform.SetParent(flywheelPivot.transform, false);
+                tmpRend.transform.localPosition = new Vector3(-0.20f, -1.88f, -0.50f);
+            }
 
-            // 正面出粉导槽与仪表控制盒
-            CreateVisualPart("OutputChute", PrimitiveType.Cube, visualRoot.transform,
-                new Vector3(0f, 0.28f, 0.34f), new Vector3(0.46f, 0.10f, 0.28f), Quaternion.Euler(22f, 0f, 0f), matIron);
-            CreateVisualPart("ControlPanel", PrimitiveType.Cube, visualRoot.transform,
-                new Vector3(0f, 0.50f, 0.37f), new Vector3(0.52f, 0.16f, 0.06f), Quaternion.identity, matDark);
+            // 2. 后置皮带从动轮枢轴（Blender (-0.20, +0.86, 1.88) -> Unity (+0.20, 1.88, -0.86)）
+            GameObject rearSheavePivot = new GameObject("CrusherRearSheavePivot");
+            rearSheavePivot.transform.SetParent(visualRoot.transform, false);
+            rearSheavePivot.transform.localPosition = new Vector3(0.20f, 1.88f, -0.86f);
+            rearSheavePivot.transform.localRotation = Quaternion.identity;
+            if (parts.TryGetValue("Crusher_RearSheave", out tmpRend) && tmpRend != null)
+            {
+                tmpRend.transform.SetParent(rearSheavePivot.transform, false);
+                tmpRend.transform.localPosition = new Vector3(-0.20f, -1.88f, 0.86f);
+            }
 
-            // 5 段进度灯条
+            // 3. 驱动电机主动皮带轮枢轴（Blender (+1.06, +0.86, 0.92) -> Unity (-1.06, 0.92, -0.86)）
+            GameObject motorPulleyPivot = new GameObject("CrusherMotorPulleyPivot");
+            motorPulleyPivot.transform.SetParent(visualRoot.transform, false);
+            motorPulleyPivot.transform.localPosition = new Vector3(-1.06f, 0.92f, -0.86f);
+            motorPulleyPivot.transform.localRotation = Quaternion.identity;
+            if (parts.TryGetValue("Crusher_MotorPulley", out tmpRend) && tmpRend != null)
+            {
+                tmpRend.transform.SetParent(motorPulleyPivot.transform, false);
+                tmpRend.transform.localPosition = new Vector3(1.06f, -0.92f, 0.86f);
+            }
+
+            // 4. 动颚偏心摆动枢轴（Blender (-0.20, +0.16, 1.88) -> Unity (+0.20, 1.88, -0.16)）
+            GameObject movingJawPivot = new GameObject("CrusherMovingJawPivot");
+            movingJawPivot.transform.SetParent(visualRoot.transform, false);
+            movingJawPivot.transform.localPosition = new Vector3(0.20f, 1.88f, -0.16f);
+            movingJawPivot.transform.localRotation = Quaternion.identity;
+            if (parts.TryGetValue("Crusher_MovingJaw", out tmpRend) && tmpRend != null)
+            {
+                tmpRend.transform.SetParent(movingJawPivot.transform, false);
+                tmpRend.transform.localPosition = new Vector3(-0.20f, -1.88f, 0.16f);
+            }
+
+            // 5. 5 段进度灯条
             Renderer[] progressBars = new Renderer[5];
             for (int i = 0; i < 5; i++)
             {
-                Material barMat = ProceduralAssetFactory.CreateSolidMaterial("IR_Crusher_Bar_" + i, new Color(0.14f, 0.16f, 0.20f, 1f), 0.05f, 0.80f, Color.black);
-                float bx = -0.16f + i * 0.08f;
-                GameObject barObj = CreateVisualPart("ProgressBar_" + i, PrimitiveType.Cube, visualRoot.transform,
-                    new Vector3(bx, 0.50f, 0.405f), new Vector3(0.055f, 0.08f, 0.02f), Quaternion.identity, barMat);
-                progressBars[i] = barObj.GetComponent<Renderer>();
+                if (parts.TryGetValue("Crusher_ProgressBar_" + i, out tmpRend) && tmpRend != null)
+                {
+                    progressBars[i] = tmpRend;
+                }
             }
 
-            // 顶部状态指示灯
-            GameObject ledObj = CreateVisualPart("StatusLed", PrimitiveType.Sphere, visualRoot.transform,
-                new Vector3(0.36f, 0.88f, 0.34f), new Vector3(0.10f, 0.10f, 0.10f), Quaternion.identity, matLed);
+            // 6. 独立 3D 物料展示槽位（全部复用 IndustrialItemVisuals 物料库）
+            MeshRenderer inputSlot = IndustrialItemVisuals.CreateSlotVisual(
+                "CrusherInputSlot",
+                visualRoot.transform,
+                new Vector3(-1.72f, IndustrialItemVisuals.StandardConveyorSurfaceY, 0.18f),
+                Quaternion.identity,
+                1.05f);
 
-            // 正面底部红/蓝接线柱（与 PowerGridManager (±0.06, 0.16, 0.42) 精确对齐）
-            CreateVisualPart("TerminalBox", PrimitiveType.Cube, visualRoot.transform,
-                new Vector3(0f, 0.14f, 0.40f), new Vector3(0.24f, 0.10f, 0.08f), Quaternion.identity, matIron);
-            CreateVisualPart("RedTerminal", PrimitiveType.Cylinder, visualRoot.transform,
-                new Vector3(-0.06f, 0.16f, 0.42f), new Vector3(0.036f, 0.045f, 0.036f), Quaternion.Euler(90f, 0f, 0f), matRed);
-            CreateVisualPart("BlueTerminal", PrimitiveType.Cylinder, visualRoot.transform,
-                new Vector3(0.06f, 0.16f, 0.42f), new Vector3(0.036f, 0.045f, 0.036f), Quaternion.Euler(90f, 0f, 0f), matBlue);
+            MeshRenderer[] stagingSlots = new MeshRenderer[6];
+            for (int s = 0; s < stagingSlots.Length; s++)
+            {
+                float sx = 0.62f + s * 0.23f;
+                stagingSlots[s] = IndustrialItemVisuals.CreateSlotVisual(
+                    "CrusherStagingSlot_" + s,
+                    visualRoot.transform,
+                    new Vector3(sx, IndustrialItemVisuals.StandardConveyorSurfaceY, 0.42f),
+                    Quaternion.identity,
+                    1.0f);
+            }
 
-            // 物理与放置重叠碰撞体
+            // 7. 破碎腔扬尘粒子（克隆原版 World 空间烟尘 ParticleSystem，置于破碎口正上方）
+            ParticleSystem dustPS = CreateVanillaStyleChimneySmoke(
+                visualRoot.transform,
+                new Vector3(-0.08f, 1.92f, -0.16f),
+                allItems);
+
+            // 8. 多盒紧贴 Block 层物理碰撞体（覆盖底座、进料门/振动给料机、中央颚破主机与飞轮、驱动电机、左侧出料滚筒台、控制台）
             GameObject bodyColObj = new GameObject("CrusherBodyCollider");
             bodyColObj.transform.SetParent(rootObj.transform, false);
             bodyColObj.transform.localPosition = Vector3.zero;
@@ -1586,9 +1644,33 @@ namespace IndustrialRaft.Items
             {
                 bodyColObj.layer = blockLayer;
             }
-            BoxCollider mainCollider = bodyColObj.AddComponent<BoxCollider>();
-            mainCollider.center = new Vector3(0f, 0.56f, 0f);
-            mainCollider.size = new Vector3(0.92f, 1.12f, 0.88f);
+            BoxCollider colBase = bodyColObj.AddComponent<BoxCollider>();
+            colBase.center = new Vector3(0f, 0.14f, 0f);
+            colBase.size = new Vector3(3.96f, 0.28f, 2.64f);
+
+            BoxCollider colInletFeeder = bodyColObj.AddComponent<BoxCollider>();
+            colInletFeeder.center = new Vector3(-1.32f, 0.96f, 0.08f);
+            colInletFeeder.size = new Vector3(1.36f, 1.32f, 0.88f);
+
+            BoxCollider colMainCrusher = bodyColObj.AddComponent<BoxCollider>();
+            colMainCrusher.center = new Vector3(-0.02f, 1.28f, -0.16f);
+            colMainCrusher.size = new Vector3(1.36f, 2.00f, 1.28f);
+
+            BoxCollider colFlywheel = bodyColObj.AddComponent<BoxCollider>();
+            colFlywheel.center = new Vector3(0.20f, 1.88f, 0.50f);
+            colFlywheel.size = new Vector3(1.04f, 1.04f, 0.22f);
+
+            BoxCollider colMotor = bodyColObj.AddComponent<BoxCollider>();
+            colMotor.center = new Vector3(-1.06f, 0.78f, -0.78f);
+            colMotor.size = new Vector3(0.84f, 1.00f, 0.84f);
+
+            BoxCollider colOutletBed = bodyColObj.AddComponent<BoxCollider>();
+            colOutletBed.center = new Vector3(1.24f, 0.80f, 0.42f);
+            colOutletBed.size = new Vector3(1.52f, 0.96f, 0.84f);
+
+            BoxCollider colConsole = bodyColObj.AddComponent<BoxCollider>();
+            colConsole.center = new Vector3(1.36f, 0.80f, 1.04f);
+            colConsole.size = new Vector3(0.64f, 1.04f, 0.44f);
 
             GameObject overlapObj = new GameObject("CrusherOverlapBox");
             overlapObj.transform.SetParent(rootObj.transform, false);
@@ -1596,8 +1678,8 @@ namespace IndustrialRaft.Items
             overlapObj.layer = overlapLayer;
             BoxCollider overlapCol = overlapObj.AddComponent<BoxCollider>();
             overlapCol.isTrigger = true;
-            overlapCol.center = new Vector3(0f, 0.52f, 0f);
-            overlapCol.size = new Vector3(0.86f, 1.04f, 0.82f);
+            overlapCol.center = new Vector3(0f, 1.14f, 0f);
+            overlapCol.size = new Vector3(3.84f, 2.28f, 2.52f);
             overlapObj.AddComponent<AdvancedCollision>();
 
             IndustrialProcessorNode node = rootObj.AddComponent<IndustrialProcessorNode>();
@@ -1605,36 +1687,73 @@ namespace IndustrialRaft.Items
             node.machineTypeId = "CRSH";
             node.displayName = "工业粉碎机";
             node.ratedPowerW = 80f;
-            node.statusLedRenderer = ledObj.GetComponent<Renderer>();
+            if (parts.TryGetValue("Crusher_StatusLed", out tmpRend)) node.statusLedRenderer = tmpRend;
             node.progressBarRenderers = progressBars;
-            node.rollerPivotA = rollerPivotA.transform;
-            node.rollerPivotB = rollerPivotB.transform;
+            node.crusherFlywheelPivot = flywheelPivot.transform;
+            node.crusherRearSheavePivot = rearSheavePivot.transform;
+            node.crusherMotorPulleyPivot = motorPulleyPivot.transform;
+            node.crusherMovingJawPivot = movingJawPivot.transform;
+            node.crusherInputSlotRenderer = inputSlot;
+            node.crusherStagingSlotRenderers = stagingSlots;
+            node.crusherDustPS = dustPS;
 
-            RaycastInteractable raycast = rootObj.GetComponent<RaycastInteractable>();
-            if (raycast == null)
-            {
-                raycast = rootObj.AddComponent<RaycastInteractable>();
-            }
-            raycast.InitRaycastables();
-
-            GameObject interactObj = new GameObject("CrusherInteractTrigger");
-            interactObj.transform.SetParent(rootObj.transform, false);
-            interactObj.transform.localPosition = Vector3.zero;
             int interactLayer = LayerMask.NameToLayer("RaycastInteractable");
+
+            // 交互分区 A（右侧进料口、振动给料机与中央颚破主机）—— 专司 E / Shift+E 投料（X <= +0.58，与取料区严格零重叠）
+            GameObject inputZoneObj = new GameObject("CrusherInputInteractZone");
+            inputZoneObj.transform.SetParent(rootObj.transform, false);
+            inputZoneObj.transform.localPosition = Vector3.zero;
             if (interactLayer >= 0)
             {
-                interactObj.layer = interactLayer;
+                inputZoneObj.layer = interactLayer;
             }
-            BoxCollider interactCol = interactObj.AddComponent<BoxCollider>();
-            interactCol.isTrigger = true;
-            interactCol.center = new Vector3(0f, 0.58f, 0.02f);
-            interactCol.size = new Vector3(1.00f, 1.18f, 0.96f);
-            RaycastInteractable_Redirect redirect = interactObj.AddComponent<RaycastInteractable_Redirect>();
-            redirect.SetRaycastInteractableTarget(raycast);
-            node.interactTriggerObject = interactObj;
+            FurnaceInteractZone inputZone = inputZoneObj.AddComponent<FurnaceInteractZone>();
+            inputZone.ownerNode = node;
+            inputZone.zoneMode = FurnaceInteractZoneMode.InputOnly;
+            RaycastInteractable inputRaycast = inputZoneObj.AddComponent<RaycastInteractable>();
+            inputRaycast.InitRaycastables();
 
-            block.onoffColliders = new Collider[] { mainCollider, interactCol };
-            block.blockColliders = new BoxCollider[] { mainCollider };
+            BoxCollider interactInputFeeder = inputZoneObj.AddComponent<BoxCollider>();
+            interactInputFeeder.isTrigger = true;
+            interactInputFeeder.center = new Vector3(-1.38f, 1.06f, 0.14f);
+            interactInputFeeder.size = new Vector3(1.32f, 1.48f, 1.00f);
+
+            BoxCollider interactInputJaw = inputZoneObj.AddComponent<BoxCollider>();
+            interactInputJaw.isTrigger = true;
+            interactInputJaw.center = new Vector3(-0.08f, 1.32f, -0.12f);
+            interactInputJaw.size = new Vector3(1.32f, 2.12f, 1.34f);
+
+            // 交互分区 B（左侧 9 滚筒出料暂存台与出料口）—— 专司 E 键领取成品（X >= +0.64，与投料区零重叠）
+            GameObject outputZoneObj = new GameObject("CrusherOutputInteractZone");
+            outputZoneObj.transform.SetParent(rootObj.transform, false);
+            outputZoneObj.transform.localPosition = Vector3.zero;
+            if (interactLayer >= 0)
+            {
+                outputZoneObj.layer = interactLayer;
+            }
+            FurnaceInteractZone outputZone = outputZoneObj.AddComponent<FurnaceInteractZone>();
+            outputZone.ownerNode = node;
+            outputZone.zoneMode = FurnaceInteractZoneMode.OutputOnly;
+            RaycastInteractable outputRaycast = outputZoneObj.AddComponent<RaycastInteractable>();
+            outputRaycast.InitRaycastables();
+
+            BoxCollider interactOutputBay = outputZoneObj.AddComponent<BoxCollider>();
+            interactOutputBay.isTrigger = true;
+            interactOutputBay.center = new Vector3(1.35f, 0.84f, 0.44f);
+            interactOutputBay.size = new Vector3(1.42f, 1.12f, 0.96f);
+
+            node.interactTriggerObject = inputZoneObj;
+            node.secondaryInteractTriggerObject = outputZoneObj;
+
+            block.onoffColliders = new Collider[]
+            {
+                colBase, colInletFeeder, colMainCrusher, colFlywheel, colMotor, colOutletBed, colConsole,
+                interactInputFeeder, interactInputJaw, interactOutputBay
+            };
+            block.blockColliders = new BoxCollider[]
+            {
+                colBase, colInletFeeder, colMainCrusher, colFlywheel, colMotor, colOutletBed, colConsole
+            };
 
             OccupyingComponent occ = rootObj.GetComponent<OccupyingComponent>();
             if (occ != null)
@@ -1645,9 +1764,10 @@ namespace IndustrialRaft.Items
             if (IndustrialRaftPlugin.Log != null)
             {
                 IndustrialRaftPlugin.Log.LogInfo(string.Format(
-                    "[IndustrialRaft] Built OreCrusher prefab (template={0}, dpsType={1})",
+                    "[IndustrialRaft] Built OreCrusher 3x2 prefab (template={0}, dpsType={1}, meshParts={2})",
                     template != null ? template.name : "none",
-                    block.dpsType));
+                    block.dpsType,
+                    parts.Count));
             }
 
             return block;
@@ -2880,7 +3000,7 @@ namespace IndustrialRaft.Items
             Sprite icon = ProceduralAssetFactory.CreateChemicalElectrolyzerIcon();
             item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/ChemicalElectrolyzer", 5);
             item.settings_Inventory.DisplayName = "工业化学电解槽";
-            item.settings_Inventory.Description = "高功率直流电化学精炼与氯碱电解槽（工作负载 180W，空闲 0W 待机）。将 3 份高纯精矿电解精炼为 4 份电解晶/海绵钛（实现 4 倍矿石产出并伴生爆炸粉末/金属矿粉），也可将 4 份沙子配合卤水电解制取爆炸粉末。按 E 投料（Shift+E 批量），按 R 取回产物。";
+            item.settings_Inventory.Description = "3×3 高功率直流电化学精炼与氯碱电解机组（工作负载 180W，空闲 0W 待机）。将 3 份湿法精矿浆经酸浸溶料、阴极电积、桁车吊运与液压剥片精炼为 4 份电解晶/海绵钛（实现 4 倍矿石产出并伴生爆炸粉末/金属矿粉），也可将 4 份沙子配合卤水电解制取爆炸粉末。对准右侧酸浸投料口按 E 投料（Shift+E 批量），对准左侧出料区按 E 领取成品。";
 
             Item_Base templateItem;
             Block template = FindCleanPlaceableTemplate(allItems, out templateItem);
@@ -2888,7 +3008,7 @@ namespace IndustrialRaft.Items
             {
                 RegisterPlacementTemplate(item.UniqueIndex, templateItem);
             }
-            Block customPrefab = CreateChemicalElectrolyzerPrefab(template, item);
+            Block customPrefab = CreateChemicalElectrolyzerPrefab(template, item, allItems);
 
             item.settings_buildable = new ItemInstance_Buildable(customPrefab, true, true, false);
             item.settings_usable = new ItemInstance_Usable(
@@ -2922,7 +3042,7 @@ namespace IndustrialRaft.Items
             return item;
         }
 
-        private static Block CreateChemicalElectrolyzerPrefab(Block template, Item_Base item)
+        private static Block CreateChemicalElectrolyzerPrefab(Block template, Item_Base item, List<Item_Base> allItems)
         {
             GameObject rootObj;
             Block block;
@@ -2966,87 +3086,166 @@ namespace IndustrialRaft.Items
             visualRoot.transform.localPosition = Vector3.zero;
             visualRoot.transform.localRotation = Quaternion.identity;
 
-            Material matIron = ProceduralAssetFactory.CreateSolidMaterial("IR_Elec_Iron", new Color(0.18f, 0.20f, 0.25f, 1f), 0.72f, 0.48f, Color.black);
-            Material matCobalt = ProceduralAssetFactory.CreateSolidMaterial("IR_Elec_Cobalt", new Color(0.20f, 0.18f, 0.38f, 1f), 0.46f, 0.56f, Color.black);
-            Material matCopper = ProceduralAssetFactory.CreateSolidMaterial("IR_Elec_Copper", new Color(0.88f, 0.48f, 0.20f, 1f), 0.90f, 0.74f, Color.black);
-            Material matSteel = ProceduralAssetFactory.CreateSolidMaterial("IR_Elec_Steel", new Color(0.74f, 0.80f, 0.88f, 1f), 0.86f, 0.72f, Color.black);
-            Material matDark = ProceduralAssetFactory.CreateSolidMaterial("IR_Elec_Dark", new Color(0.10f, 0.10f, 0.14f, 1f), 0.50f, 0.35f, Color.black);
-            Material matChamber = ProceduralAssetFactory.CreateSolidMaterial("IR_Elec_ChamberGlow", new Color(0.18f, 0.12f, 0.28f, 1f), 0.10f, 0.85f, Color.black);
-            Material matRed = ProceduralAssetFactory.CreateSolidMaterial("IR_Elec_Red", new Color(0.86f, 0.18f, 0.15f, 1f), 0.40f, 0.60f, Color.black);
-            Material matBlue = ProceduralAssetFactory.CreateSolidMaterial("IR_Elec_Blue", new Color(0.16f, 0.44f, 0.88f, 1f), 0.40f, 0.60f, Color.black);
+            Dictionary<string, Material> matMap = new Dictionary<string, Material>(StringComparer.OrdinalIgnoreCase);
+            Material matIron = ProceduralAssetFactory.CreateWeatheredMaterial(
+                "IR_Elec_CastIron", new Color(0.19f, 0.21f, 0.25f, 1f), 0.68f, 0.42f,
+                ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.60f, 149, 0.90f);
+            Material matSteel = ProceduralAssetFactory.CreateWeatheredMaterial(
+                "IR_Elec_Steel", new Color(0.40f, 0.44f, 0.49f, 1f), 0.72f, 0.48f,
+                ProceduralAssetFactory.WeatheringStyle.ChemicalTank, 0.58f, 251, 1.00f);
+            Material matCobalt = ProceduralAssetFactory.CreateWeatheredMaterial(
+                "IR_Elec_CobaltHull", new Color(0.18f, 0.23f, 0.36f, 1f), 0.46f, 0.46f,
+                ProceduralAssetFactory.WeatheringStyle.ChemicalTank, 0.60f, 353, 1.05f);
+            Material matStainless = ProceduralAssetFactory.CreateWeatheredMaterial(
+                "IR_Elec_StainlessPlate", new Color(0.76f, 0.80f, 0.86f, 1f), 0.86f, 0.68f,
+                ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.36f, 457, 1.35f);
+            Material matGraphite = ProceduralAssetFactory.CreateWeatheredMaterial(
+                "IR_Elec_Graphite", new Color(0.15f, 0.16f, 0.19f, 1f), 0.42f, 0.44f,
+                ProceduralAssetFactory.WeatheringStyle.DarkConsole, 0.44f, 523, 1.25f);
+            Material matWood = ProceduralAssetFactory.CreateWeatheredMaterial(
+                "IR_Elec_Wood", new Color(0.46f, 0.31f, 0.19f, 1f), 0.04f, 0.18f,
+                ProceduralAssetFactory.WeatheringStyle.WeatheredWood, 0.95f, 631, 1.15f);
+            Material matCopper = ProceduralAssetFactory.CreateWeatheredMaterial(
+                "IR_Elec_Copper", new Color(0.84f, 0.45f, 0.20f, 1f), 0.86f, 0.66f,
+                ProceduralAssetFactory.WeatheringStyle.OxidizedCopper, 0.34f, 719, 1.30f);
+            Material matBrass = ProceduralAssetFactory.CreateWeatheredMaterial(
+                "IR_Elec_Brass", new Color(0.78f, 0.60f, 0.23f, 1f), 0.82f, 0.62f,
+                ProceduralAssetFactory.WeatheringStyle.OxidizedCopper, 0.32f, 787, 1.30f);
+            Material matCeramic = ProceduralAssetFactory.CreateWeatheredMaterial(
+                "IR_Elec_Ceramic", new Color(0.86f, 0.84f, 0.78f, 1f), 0.05f, 0.72f,
+                ProceduralAssetFactory.WeatheringStyle.WeatheredCeramic, 0.26f, 811, 1.50f);
+            Material matHazard = ProceduralAssetFactory.CreateWeatheredMaterial(
+                "IR_Elec_Hazard", new Color(0.90f, 0.68f, 0.14f, 1f), 0.14f, 0.42f,
+                ProceduralAssetFactory.WeatheringStyle.HazardStripes, 0.56f, 839, 1.25f);
+            Material matDark = ProceduralAssetFactory.CreateWeatheredMaterial(
+                "IR_Elec_Dark", new Color(0.13f, 0.14f, 0.16f, 1f), 0.42f, 0.40f,
+                ProceduralAssetFactory.WeatheringStyle.DarkConsole, 0.48f, 919, 1.35f);
+            Material matWarnHV = ProceduralAssetFactory.CreateWarningDecalMaterial("IR_Elec_WarnHV", 0);
+            Material matWarnHot = ProceduralAssetFactory.CreateWarningDecalMaterial("IR_Elec_WarnHot", 1);
+            Material matElectrolyte = ProceduralAssetFactory.CreateSolidMaterial("IR_Elec_Electrolyte", new Color(0.28f, 0.20f, 0.62f, 1f), 0.08f, 0.84f, Color.black);
+            Material matCrystalDep = ProceduralAssetFactory.CreateSolidMaterial("IR_Elec_CrystalDeposit", new Color(0.78f, 0.86f, 0.96f, 1f), 0.86f, 0.78f, new Color(0.32f, 0.44f, 0.78f, 1f));
             Material matLed = ProceduralAssetFactory.CreateSolidMaterial("IR_Elec_Led", new Color(0.45f, 0.14f, 0.14f, 1f), 0.05f, 0.85f, Color.black);
+            Material matBar = ProceduralAssetFactory.CreateSolidMaterial("IR_Elec_Bar", new Color(0.14f, 0.16f, 0.20f, 1f), 0.05f, 0.80f, Color.black);
+            Material matRed = ProceduralAssetFactory.CreateSolidMaterial("IR_Elec_Red", new Color(0.86f, 0.18f, 0.15f, 1f), 0.38f, 0.60f, Color.black);
+            Material matBlue = ProceduralAssetFactory.CreateSolidMaterial("IR_Elec_Blue", new Color(0.16f, 0.44f, 0.88f, 1f), 0.38f, 0.60f, Color.black);
 
-            // 重型底座与耐腐蚀钴紫电解槽体
-            CreateVisualPart("BasePlate", PrimitiveType.Cube, visualRoot.transform,
-                new Vector3(0f, 0.07f, 0f), new Vector3(0.98f, 0.14f, 0.90f), Quaternion.identity, matIron);
-            CreateVisualPart("ElectrolyzerTank", PrimitiveType.Cube, visualRoot.transform,
-                new Vector3(-0.04f, 0.52f, -0.02f), new Vector3(0.76f, 0.76f, 0.74f), Quaternion.identity, matCobalt);
+            matMap["Mat_CastIron"] = matIron;
+            matMap["Mat_WeatheredSteel"] = matSteel;
+            matMap["Mat_CobaltHull"] = matCobalt;
+            matMap["Mat_StainlessPlate"] = matStainless;
+            matMap["Mat_GraphiteAnode"] = matGraphite;
+            matMap["Mat_WoodTrim"] = matWood;
+            matMap["Mat_CopperBusbar"] = matCopper;
+            matMap["Mat_Brass"] = matBrass;
+            matMap["Mat_Ceramic"] = matCeramic;
+            matMap["Mat_HazardYellow"] = matHazard;
+            matMap["Mat_DarkPanel"] = matDark;
+            matMap["Mat_WarningHV"] = matWarnHV;
+            matMap["Mat_WarningHot"] = matWarnHot;
+            matMap["Mat_ElectrolyteBath"] = matElectrolyte;
+            matMap["Mat_CrystalDeposit"] = matCrystalDep;
+            matMap["Mat_StatusLed"] = matLed;
+            matMap["Mat_ProgressBar"] = matBar;
+            matMap["Mat_RedTerminal"] = matRed;
+            matMap["Mat_BlueTerminal"] = matBlue;
 
-            // 正面电化学反应腔视窗（运行时紫电发光脉冲）
-            CreateVisualPart("ChamberFrame", PrimitiveType.Cube, visualRoot.transform,
-                new Vector3(-0.04f, 0.58f, 0.355f), new Vector3(0.56f, 0.34f, 0.05f), Quaternion.identity, matIron);
-            GameObject chamberGlowObj = CreateVisualPart("ElectrolyteGlow", PrimitiveType.Cube, visualRoot.transform,
-                new Vector3(-0.04f, 0.58f, 0.378f), new Vector3(0.46f, 0.24f, 0.03f), Quaternion.identity, matChamber);
+            Dictionary<string, Renderer> parts = ObjMeshLoader.InstantiateParts(
+                "IndustrialRaft.Assets.chemical_electrolyzer.obj",
+                visualRoot.transform,
+                matMap,
+                matIron);
 
-            // 右侧卤水/氯气冷凝罐与铜箍
-            CreateVisualPart("CondenserTank", PrimitiveType.Cylinder, visualRoot.transform,
-                new Vector3(0.40f, 0.56f, -0.06f), new Vector3(0.22f, 0.40f, 0.22f), Quaternion.identity, matSteel);
-            CreateVisualPart("CondenserBandTop", PrimitiveType.Cylinder, visualRoot.transform,
-                new Vector3(0.40f, 0.78f, -0.06f), new Vector3(0.24f, 0.03f, 0.24f), Quaternion.identity, matCopper);
-            CreateVisualPart("CondenserBandBot", PrimitiveType.Cylinder, visualRoot.transform,
-                new Vector3(0.40f, 0.34f, -0.06f), new Vector3(0.24f, 0.03f, 0.24f), Quaternion.identity, matCopper);
+            Renderer tmpRend;
 
-            // 顶部 4 块垂直阴/阳极电极板 + 直流铜母排 + 整流器顶箱
-            for (int e = 0; e < 4; e++)
+            // 1. 顶部龙门桁车平移枢轴（沿 Unity +Z 从电解槽移动 +1.26m 至前置剥片工位）
+            GameObject hoistTravelPivot = new GameObject("ElecHoistTravelPivot");
+            hoistTravelPivot.transform.SetParent(visualRoot.transform, false);
+            hoistTravelPivot.transform.localPosition = Vector3.zero;
+            hoistTravelPivot.transform.localRotation = Quaternion.identity;
+            if (parts.TryGetValue("Elec_HoistCarriage", out tmpRend) && tmpRend != null)
             {
-                float ex = -0.25f + e * 0.14f;
-                CreateVisualPart("ElectrodePlate_" + e, PrimitiveType.Cube, visualRoot.transform,
-                    new Vector3(ex, 1.04f, -0.02f), new Vector3(0.05f, 0.34f, 0.44f), Quaternion.identity, (e % 2 == 0) ? matSteel : matCopper);
+                tmpRend.transform.SetParent(hoistTravelPivot.transform, false);
+                tmpRend.transform.localPosition = Vector3.zero;
             }
-            CreateVisualPart("DcBusbar", PrimitiveType.Cube, visualRoot.transform,
-                new Vector3(-0.04f, 1.22f, -0.02f), new Vector3(0.76f, 0.07f, 0.18f), Quaternion.identity, matCopper);
-            CreateVisualPart("RectifierHood", PrimitiveType.Cube, visualRoot.transform,
-                new Vector3(-0.04f, 1.32f, -0.02f), new Vector3(0.48f, 0.14f, 0.34f), Quaternion.identity, matIron);
 
-            // 正面控制面板与 5 段进度灯条
-            CreateVisualPart("ControlPanel", PrimitiveType.Cube, visualRoot.transform,
-                new Vector3(-0.04f, 0.30f, 0.365f), new Vector3(0.52f, 0.13f, 0.06f), Quaternion.identity, matDark);
+            // 2. 阴极板组垂直起吊枢轴（挂在桁车下，沿 Unity +Y 吊升 +0.96m 越过铜母排）
+            GameObject cathodeLiftPivot = new GameObject("ElecCathodeLiftPivot");
+            cathodeLiftPivot.transform.SetParent(hoistTravelPivot.transform, false);
+            cathodeLiftPivot.transform.localPosition = Vector3.zero;
+            cathodeLiftPivot.transform.localRotation = Quaternion.identity;
+            if (parts.TryGetValue("Elec_CathodeRack", out tmpRend) && tmpRend != null)
+            {
+                tmpRend.transform.SetParent(cathodeLiftPivot.transform, false);
+                tmpRend.transform.localPosition = Vector3.zero;
+            }
+            Renderer cathodeCrystalsRend = null;
+            if (parts.TryGetValue("Elec_CathodeCrystals", out cathodeCrystalsRend) && cathodeCrystalsRend != null)
+            {
+                cathodeCrystalsRend.transform.SetParent(cathodeLiftPivot.transform, false);
+                cathodeCrystalsRend.transform.localPosition = Vector3.zero;
+                cathodeCrystalsRend.gameObject.SetActive(false);
+            }
+
+            // 3. 前置液压剥片钳枢轴（沿 Unity -Y 下压 -0.22m 刮落阴极电解晶）
+            GameObject stripperJawsPivot = new GameObject("ElecStripperJawsPivot");
+            stripperJawsPivot.transform.SetParent(visualRoot.transform, false);
+            stripperJawsPivot.transform.localPosition = Vector3.zero;
+            stripperJawsPivot.transform.localRotation = Quaternion.identity;
+            if (parts.TryGetValue("Elec_StripperJaws", out tmpRend) && tmpRend != null)
+            {
+                tmpRend.transform.SetParent(stripperJawsPivot.transform, false);
+                tmpRend.transform.localPosition = Vector3.zero;
+            }
+
+            // 4. 5 段前置加工进度灯条
             Renderer[] progressBars = new Renderer[5];
             for (int i = 0; i < 5; i++)
             {
-                Material barMat = ProceduralAssetFactory.CreateSolidMaterial("IR_Elec_Bar_" + i, new Color(0.14f, 0.16f, 0.20f, 1f), 0.05f, 0.80f, Color.black);
-                float bx = -0.20f + i * 0.08f;
-                GameObject barObj = CreateVisualPart("ProgressBar_" + i, PrimitiveType.Cube, visualRoot.transform,
-                    new Vector3(bx, 0.30f, 0.400f), new Vector3(0.055f, 0.07f, 0.02f), Quaternion.identity, barMat);
-                progressBars[i] = barObj.GetComponent<Renderer>();
+                if (parts.TryGetValue("Elec_Bar_" + i, out tmpRend))
+                {
+                    progressBars[i] = tmpRend;
+                }
             }
 
-            // 顶部状态指示灯
-            GameObject ledObj = CreateVisualPart("StatusLed", PrimitiveType.Sphere, visualRoot.transform,
-                new Vector3(0.28f, 1.02f, 0.30f), new Vector3(0.10f, 0.10f, 0.10f), Quaternion.identity, matLed);
+            // 5. 复用 IndustrialItemVisuals 独立通用物料槽（右侧酸浸溶料槽原料 + 左侧 9 滚筒暂存区 6 槽成品）
+            MeshRenderer inputSlot = IndustrialItemVisuals.CreateSlotVisual(
+                "ElecInputItemSlot",
+                visualRoot.transform,
+                new Vector3(-1.34f, 1.05f, 0.18f),
+                Quaternion.identity,
+                1.50f);
 
-            // 电解运行时的电浆紫点光源
+            MeshRenderer[] stagingSlots = new MeshRenderer[6];
+            for (int s = 0; s < 6; s++)
+            {
+                float sx = 0.72f + s * 0.24f;
+                stagingSlots[s] = IndustrialItemVisuals.CreateSlotVisual(
+                    "ElecStagingSlot_" + s,
+                    visualRoot.transform,
+                    new Vector3(sx, IndustrialItemVisuals.StandardConveyorSurfaceY, 1.08f),
+                    Quaternion.identity,
+                    1.0f);
+            }
+
+            // 6. 电解运行时的电浆紫点光源 + 酸雾洗涤塔原版风格排气烟雾粒子（Blender (-1.52, +1.34, 2.86) -> Unity (+1.52, 2.86, -1.34)）
             GameObject lightObj = new GameObject("ElectrolyzerWorkLight");
             lightObj.transform.SetParent(rootObj.transform, false);
-            lightObj.transform.localPosition = new Vector3(-0.04f, 0.62f, 0.56f);
+            lightObj.transform.localPosition = new Vector3(0.10f, 1.15f, 0.50f);
             Light workLight = lightObj.AddComponent<Light>();
             workLight.type = LightType.Point;
             workLight.color = new Color(0.68f, 0.36f, 1.00f, 1f);
-            workLight.range = 5.2f;
+            workLight.range = 6.2f;
             workLight.intensity = 0f;
             workLight.shadows = LightShadows.None;
             workLight.enabled = false;
             lightObj.SetActive(false);
 
-            // 正面底部红/蓝接线柱（与 PowerGridManager (±0.06, 0.16, 0.42) 精确对齐）
-            CreateVisualPart("TerminalBox", PrimitiveType.Cube, visualRoot.transform,
-                new Vector3(0f, 0.14f, 0.40f), new Vector3(0.24f, 0.10f, 0.08f), Quaternion.identity, matIron);
-            CreateVisualPart("RedTerminal", PrimitiveType.Cylinder, visualRoot.transform,
-                new Vector3(-0.06f, 0.16f, 0.42f), new Vector3(0.036f, 0.045f, 0.036f), Quaternion.Euler(90f, 0f, 0f), matRed);
-            CreateVisualPart("BlueTerminal", PrimitiveType.Cylinder, visualRoot.transform,
-                new Vector3(0.06f, 0.16f, 0.42f), new Vector3(0.036f, 0.045f, 0.036f), Quaternion.Euler(90f, 0f, 0f), matBlue);
+            ParticleSystem mistPS = CreateVanillaStyleChimneySmoke(
+                visualRoot.transform,
+                new Vector3(1.52f, 2.86f, -1.34f),
+                allItems);
 
-            // 物理与放置重叠碰撞体
+            // 7. 多盒紧贴物理碰撞体（覆盖底座、酸浸罐、右侧进料滑槽、整流变压器、电解主槽与龙门架、洗涤塔、剥片工位、9滚筒出料台、控制台）
             GameObject bodyColObj = new GameObject("ElectrolyzerBodyCollider");
             bodyColObj.transform.SetParent(rootObj.transform, false);
             bodyColObj.transform.localPosition = Vector3.zero;
@@ -3055,9 +3254,41 @@ namespace IndustrialRaft.Items
             {
                 bodyColObj.layer = blockLayer;
             }
-            BoxCollider mainCollider = bodyColObj.AddComponent<BoxCollider>();
-            mainCollider.center = new Vector3(0f, 0.70f, 0f);
-            mainCollider.size = new Vector3(0.98f, 1.40f, 0.90f);
+            BoxCollider colBase = bodyColObj.AddComponent<BoxCollider>();
+            colBase.center = new Vector3(0f, 0.17f, 0f);
+            colBase.size = new Vector3(4.20f, 0.34f, 4.20f);
+
+            BoxCollider colLeachTank = bodyColObj.AddComponent<BoxCollider>();
+            colLeachTank.center = new Vector3(-1.34f, 1.12f, 0.18f);
+            colLeachTank.size = new Vector3(1.24f, 1.56f, 1.24f);
+
+            BoxCollider colInletChute = bodyColObj.AddComponent<BoxCollider>();
+            colInletChute.center = new Vector3(-1.98f, 0.92f, 0.18f);
+            colInletChute.size = new Vector3(0.36f, 0.68f, 0.84f);
+
+            BoxCollider colRectifier = bodyColObj.AddComponent<BoxCollider>();
+            colRectifier.center = new Vector3(-1.22f, 1.12f, -1.42f);
+            colRectifier.size = new Vector3(1.26f, 1.56f, 1.12f);
+
+            BoxCollider colBathAndGantry = bodyColObj.AddComponent<BoxCollider>();
+            colBathAndGantry.center = new Vector3(0.10f, 1.60f, -0.18f);
+            colBathAndGantry.size = new Vector3(2.04f, 2.52f, 1.54f);
+
+            BoxCollider colScrubber = bodyColObj.AddComponent<BoxCollider>();
+            colScrubber.center = new Vector3(1.52f, 1.60f, -1.34f);
+            colScrubber.size = new Vector3(1.02f, 2.52f, 1.02f);
+
+            BoxCollider colStripper = bodyColObj.AddComponent<BoxCollider>();
+            colStripper.center = new Vector3(0.10f, 0.84f, 1.08f);
+            colStripper.size = new Vector3(1.08f, 0.98f, 0.88f);
+
+            BoxCollider colOutletBed = bodyColObj.AddComponent<BoxCollider>();
+            colOutletBed.center = new Vector3(1.36f, 0.86f, 1.08f);
+            colOutletBed.size = new Vector3(1.54f, 0.92f, 0.86f);
+
+            BoxCollider colConsole = bodyColObj.AddComponent<BoxCollider>();
+            colConsole.center = new Vector3(-1.32f, 0.78f, 1.48f);
+            colConsole.size = new Vector3(0.64f, 0.88f, 0.50f);
 
             GameObject overlapObj = new GameObject("ElectrolyzerOverlapBox");
             overlapObj.transform.SetParent(rootObj.transform, false);
@@ -3065,8 +3296,8 @@ namespace IndustrialRaft.Items
             overlapObj.layer = overlapLayer;
             BoxCollider overlapCol = overlapObj.AddComponent<BoxCollider>();
             overlapCol.isTrigger = true;
-            overlapCol.center = new Vector3(0f, 0.64f, 0f);
-            overlapCol.size = new Vector3(0.92f, 1.28f, 0.84f);
+            overlapCol.center = new Vector3(0f, 1.44f, 0f);
+            overlapCol.size = new Vector3(4.08f, 2.88f, 4.08f);
             overlapObj.AddComponent<AdvancedCollision>();
 
             IndustrialProcessorNode node = rootObj.AddComponent<IndustrialProcessorNode>();
@@ -3074,36 +3305,75 @@ namespace IndustrialRaft.Items
             node.machineTypeId = "ELEC";
             node.displayName = "工业化学电解槽";
             node.ratedPowerW = 180f;
-            node.statusLedRenderer = ledObj.GetComponent<Renderer>();
-            node.chamberGlowRenderer = chamberGlowObj.GetComponent<Renderer>();
+            if (parts.TryGetValue("Elec_StatusLed", out tmpRend)) node.statusLedRenderer = tmpRend;
+            if (parts.TryGetValue("Elec_ElectrolyteBath", out tmpRend)) node.chamberGlowRenderer = tmpRend;
             node.progressBarRenderers = progressBars;
             node.workLight = workLight;
+            node.elecHoistTravelPivot = hoistTravelPivot.transform;
+            node.elecCathodeLiftPivot = cathodeLiftPivot.transform;
+            node.elecStripperJawsPivot = stripperJawsPivot.transform;
+            node.elecCathodeCrystalsRenderer = cathodeCrystalsRend;
+            node.elecInputSlotRenderer = inputSlot;
+            node.elecStagingSlotRenderers = stagingSlots;
+            node.elecMistPS = mistPS;
 
-            RaycastInteractable raycast = rootObj.GetComponent<RaycastInteractable>();
-            if (raycast == null)
-            {
-                raycast = rootObj.AddComponent<RaycastInteractable>();
-            }
-            raycast.InitRaycastables();
-
-            GameObject interactObj = new GameObject("ElectrolyzerInteractTrigger");
-            interactObj.transform.SetParent(rootObj.transform, false);
-            interactObj.transform.localPosition = Vector3.zero;
             int interactLayer = LayerMask.NameToLayer("RaycastInteractable");
+
+            // 交互分区 A（右侧酸浸溶料槽、进料滑槽与中央电解主槽）—— 专司 E / Shift+E 投料（与取料区严格零重叠）
+            GameObject inputZoneObj = new GameObject("ElecInputInteractZone");
+            inputZoneObj.transform.SetParent(rootObj.transform, false);
+            inputZoneObj.transform.localPosition = Vector3.zero;
             if (interactLayer >= 0)
             {
-                interactObj.layer = interactLayer;
+                inputZoneObj.layer = interactLayer;
             }
-            BoxCollider interactCol = interactObj.AddComponent<BoxCollider>();
-            interactCol.isTrigger = true;
-            interactCol.center = new Vector3(0f, 0.72f, 0.02f);
-            interactCol.size = new Vector3(1.06f, 1.44f, 0.98f);
-            RaycastInteractable_Redirect redirect = interactObj.AddComponent<RaycastInteractable_Redirect>();
-            redirect.SetRaycastInteractableTarget(raycast);
-            node.interactTriggerObject = interactObj;
+            FurnaceInteractZone inputZone = inputZoneObj.AddComponent<FurnaceInteractZone>();
+            inputZone.ownerNode = node;
+            inputZone.zoneMode = FurnaceInteractZoneMode.InputOnly;
+            RaycastInteractable inputRaycast = inputZoneObj.AddComponent<RaycastInteractable>();
+            inputRaycast.InitRaycastables();
 
-            block.onoffColliders = new Collider[] { mainCollider, interactCol };
-            block.blockColliders = new BoxCollider[] { mainCollider };
+            BoxCollider interactInputLeach = inputZoneObj.AddComponent<BoxCollider>();
+            interactInputLeach.isTrigger = true;
+            interactInputLeach.center = new Vector3(-1.38f, 1.24f, 0.08f);
+            interactInputLeach.size = new Vector3(1.76f, 1.88f, 1.24f);
+
+            BoxCollider interactInputBath = inputZoneObj.AddComponent<BoxCollider>();
+            interactInputBath.isTrigger = true;
+            interactInputBath.center = new Vector3(0.10f, 1.58f, -0.22f);
+            interactInputBath.size = new Vector3(2.16f, 2.28f, 1.44f);
+
+            // 交互分区 B（前置剥片工位与左侧 9 滚筒出料台）—— 专司 E 键领取成品（Z >= +0.63，与投料区零重叠）
+            GameObject outputZoneObj = new GameObject("ElecOutputInteractZone");
+            outputZoneObj.transform.SetParent(rootObj.transform, false);
+            outputZoneObj.transform.localPosition = Vector3.zero;
+            if (interactLayer >= 0)
+            {
+                outputZoneObj.layer = interactLayer;
+            }
+            FurnaceInteractZone outputZone = outputZoneObj.AddComponent<FurnaceInteractZone>();
+            outputZone.ownerNode = node;
+            outputZone.zoneMode = FurnaceInteractZoneMode.OutputOnly;
+            RaycastInteractable outputRaycast = outputZoneObj.AddComponent<RaycastInteractable>();
+            outputRaycast.InitRaycastables();
+
+            BoxCollider interactOutputBay = outputZoneObj.AddComponent<BoxCollider>();
+            interactOutputBay.isTrigger = true;
+            interactOutputBay.center = new Vector3(0.86f, 0.92f, 1.12f);
+            interactOutputBay.size = new Vector3(2.64f, 1.16f, 0.98f);
+
+            node.interactTriggerObject = inputZoneObj;
+            node.secondaryInteractTriggerObject = outputZoneObj;
+
+            block.onoffColliders = new Collider[]
+            {
+                colBase, colLeachTank, colInletChute, colRectifier, colBathAndGantry, colScrubber, colStripper, colOutletBed, colConsole,
+                interactInputLeach, interactInputBath, interactOutputBay
+            };
+            block.blockColliders = new BoxCollider[]
+            {
+                colBase, colLeachTank, colInletChute, colRectifier, colBathAndGantry, colScrubber, colStripper, colOutletBed, colConsole
+            };
 
             OccupyingComponent occ = rootObj.GetComponent<OccupyingComponent>();
             if (occ != null)
@@ -3114,9 +3384,10 @@ namespace IndustrialRaft.Items
             if (IndustrialRaftPlugin.Log != null)
             {
                 IndustrialRaftPlugin.Log.LogInfo(string.Format(
-                    "[IndustrialRaft] Built ChemicalElectrolyzer prefab (template={0}, dpsType={1})",
+                    "[IndustrialRaft] Built ChemicalElectrolyzer 3x3 prefab (template={0}, dpsType={1}, meshParts={2})",
                     template != null ? template.name : "none",
-                    block.dpsType));
+                    block.dpsType,
+                    parts.Count));
             }
 
             return block;

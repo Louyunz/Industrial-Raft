@@ -90,6 +90,16 @@ if (Test-Path -LiteralPath $washerObj) {
     $argsList += "/resource:$washerObj,IndustrialRaft.Assets.ore_washer.obj"
 }
 
+$electrolyzerObj = Join-Path $repoRoot 'assets\models\chemical_electrolyzer\chemical_electrolyzer.obj'
+if (Test-Path -LiteralPath $electrolyzerObj) {
+    $argsList += "/resource:$electrolyzerObj,IndustrialRaft.Assets.chemical_electrolyzer.obj"
+}
+
+$crusherObj = Join-Path $repoRoot 'assets\models\ore_crusher\ore_crusher.obj'
+if (Test-Path -LiteralPath $crusherObj) {
+    $argsList += "/resource:$crusherObj,IndustrialRaft.Assets.ore_crusher.obj"
+}
+
 $itemsObjDir = Join-Path $repoRoot 'assets\models\items'
 $itemObjMap = @{
     'item_ingot.obj'   = 'IndustrialRaft.Assets.item_ingot.obj'

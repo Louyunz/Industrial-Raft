@@ -59,6 +59,24 @@ namespace IndustrialRaft.Machines
         public MeshRenderer[] washerStagingSlotRenderers;
         public ParticleSystem washerSteamPS;
 
+        // 工业化学电解槽（3x3）专属联动动画部件与通用物料槽位
+        public Transform elecHoistTravelPivot;
+        public Transform elecCathodeLiftPivot;
+        public Transform elecStripperJawsPivot;
+        public Renderer elecCathodeCrystalsRenderer;
+        public MeshRenderer elecInputSlotRenderer;
+        public MeshRenderer[] elecStagingSlotRenderers;
+        public ParticleSystem elecMistPS;
+
+        // 工业粉碎机（3x2 颚式破碎机）专属联动动画部件与通用物料槽位
+        public Transform crusherFlywheelPivot;
+        public Transform crusherRearSheavePivot;
+        public Transform crusherMotorPulleyPivot;
+        public Transform crusherMovingJawPivot;
+        public MeshRenderer crusherInputSlotRenderer;
+        public MeshRenderer[] crusherStagingSlotRenderers;
+        public ParticleSystem crusherDustPS;
+
         /// <summary>
         /// 自动化物流预留状态：当外部传送带/分拣器吸附到右侧出料口时由物流节点置为 true。
         /// </summary>
@@ -75,6 +93,14 @@ namespace IndustrialRaft.Machines
                 {
                     return new Vector3(-2.10f, IndustrialItemVisuals.StandardConveyorSurfaceY, 0.20f);
                 }
+                if (machineKind == ProcessorMachineKind.ChemicalElectrolyzer)
+                {
+                    return new Vector3(-2.10f, IndustrialItemVisuals.StandardConveyorSurfaceY, 0.18f);
+                }
+                if (machineKind == ProcessorMachineKind.OreCrusher)
+                {
+                    return new Vector3(-1.98f, IndustrialItemVisuals.StandardConveyorSurfaceY, 0.18f);
+                }
                 return new Vector3(-1.94f, 1.78f, -0.30f);
             }
         }
@@ -87,6 +113,14 @@ namespace IndustrialRaft.Machines
                 {
                     return new Vector3(2.10f, IndustrialItemVisuals.StandardConveyorSurfaceY, 1.05f);
                 }
+                if (machineKind == ProcessorMachineKind.ChemicalElectrolyzer)
+                {
+                    return new Vector3(2.10f, IndustrialItemVisuals.StandardConveyorSurfaceY, 1.08f);
+                }
+                if (machineKind == ProcessorMachineKind.OreCrusher)
+                {
+                    return new Vector3(1.98f, IndustrialItemVisuals.StandardConveyorSurfaceY, 0.42f);
+                }
                 return new Vector3(1.94f, IndustrialItemVisuals.StandardConveyorSurfaceY, 0.88f);
             }
         }
@@ -96,11 +130,13 @@ namespace IndustrialRaft.Machines
         /// </summary>
         public Vector3 GetCableBaseWorldPosition()
         {
-            if (machineKind == ProcessorMachineKind.ElectricArcFurnace)
+            if (machineKind == ProcessorMachineKind.ElectricArcFurnace
+                || machineKind == ProcessorMachineKind.OreCrusher)
             {
                 return transform.TransformPoint(new Vector3(0f, DeckCableNode.CableCenterHeight, 1.28f));
             }
-            if (machineKind == ProcessorMachineKind.OreWasher)
+            if (machineKind == ProcessorMachineKind.OreWasher
+                || machineKind == ProcessorMachineKind.ChemicalElectrolyzer)
             {
                 return transform.TransformPoint(new Vector3(0f, DeckCableNode.CableCenterHeight, 2.08f));
             }
@@ -139,6 +175,33 @@ namespace IndustrialRaft.Machines
             Dewatering = 2,
             ScrapingToRollers = 3
         }
+
+        private enum ElectrolyzerHarvestStage
+        {
+            Idle = 0,
+            LiftingCathodes = 1,
+            TranslatingToStripper = 2,
+            StrippingCrystals = 3,
+            ReturningCrane = 4
+        }
+
+        // 工业化学电解槽顺序收获状态机（电积完成 -> 1.桁车垂直吊出阴极板组 -> 2.沿轨道前移至剥片工位 -> 3.液压剥片钳逐批刮落晶体至9滚筒暂存区 -> 4.空阴极板归位入槽）
+        private const float ElecLiftDuration = 1.05f;
+        private const float ElecTranslateDuration = 1.00f;
+        private const float ElecStripStepDuration = 0.50f;
+        private const float ElecReturnDuration = 1.15f;
+        private const float ElecCathodeMaxLiftY = 0.96f;
+        private const float ElecCathodeStripY = 0.36f;
+        private const float ElecHoistTravelZ = 1.26f;
+        private const float ElecStripperStrokeY = -0.22f;
+        private ElectrolyzerHarvestStage _elecStage = ElectrolyzerHarvestStage.Idle;
+        private float _elecStageTimer;
+        private int _elecPendingTotal;
+        private int _elecPendingVisualSteps;
+        private int _elecPendingVisualDone;
+        private int _elecPendingTransferred;
+        private bool _elecStripTriggeredThisStep;
+        private Material _elecCathodeCrystalsMat;
 
         // 洗矿磁选机顺序出料状态机（洗选完成 -> 1.磁选精矿顺槽排入脱水池 -> 2.静置脱水浓缩 -> 3.刮板逐批推送至滚筒暂存区）
         private const float WasherSeparateDuration = 1.25f;
@@ -331,6 +394,10 @@ namespace IndustrialRaft.Machines
             {
                 _washerBasinFillMat = washerBasinFillRenderer.material;
             }
+            if (elecCathodeCrystalsRenderer != null)
+            {
+                _elecCathodeCrystalsMat = elecCathodeCrystalsRenderer.material;
+            }
             if (progressBarRenderers != null && progressBarRenderers.Length > 0)
             {
                 _progressBarMats = new Material[progressBarRenderers.Length];
@@ -507,9 +574,11 @@ namespace IndustrialRaft.Machines
             int outIdx = recipe.ResolvedOutputIndex;
             if (outIdx != 0)
             {
-                if (machineKind == ProcessorMachineKind.ElectricArcFurnace || machineKind == ProcessorMachineKind.OreWasher)
+                if (machineKind == ProcessorMachineKind.ElectricArcFurnace
+                    || machineKind == ProcessorMachineKind.OreWasher
+                    || machineKind == ProcessorMachineKind.ChemicalElectrolyzer)
                 {
-                    // 整批加工期间成品留在机内（炉膛熔池 / 磁选湿法槽），待整批完成后按顺序出料流水线推送至暂存区
+                    // 整批加工期间成品留在机内（炉膛熔池 / 磁选湿法槽 / 电解阴极板），待整批完成后按顺序出料流水线推送至暂存区
                     _moltenItemIndex = outIdx;
                     _moltenCount = Mathf.Min(MaxOutputBuffer - _outputCount, _moltenCount + recipe.OutputCount);
                 }
@@ -545,6 +614,10 @@ namespace IndustrialRaft.Machines
                 {
                     StartWasherDischargeSequence();
                 }
+                else if (machineKind == ProcessorMachineKind.ChemicalElectrolyzer && _moltenCount > 0)
+                {
+                    StartElectrolyzerHarvestSequence();
+                }
                 PowerGridManager.RecalculatePowerGrid(0f);
             }
         }
@@ -562,6 +635,21 @@ namespace IndustrialRaft.Machines
             _washerScrapeTriggeredThisStep = false;
             _washerStage = WasherDischargeStage.Separating;
             _washerStageTimer = 0f;
+        }
+
+        private void StartElectrolyzerHarvestSequence()
+        {
+            if (_moltenCount <= 0 || _moltenItemIndex == 0)
+            {
+                return;
+            }
+            _elecPendingTotal = _moltenCount;
+            _elecPendingVisualSteps = Mathf.Clamp(_elecPendingTotal, 1, 6);
+            _elecPendingVisualDone = 0;
+            _elecPendingTransferred = 0;
+            _elecStripTriggeredThisStep = false;
+            _elecStage = ElectrolyzerHarvestStage.LiftingCathodes;
+            _elecStageTimer = 0f;
         }
 
         private void StartFurnaceCastSequence()
@@ -723,7 +811,7 @@ namespace IndustrialRaft.Machines
                 }
             }
 
-            // 5. 工业电弧炉 / 工业洗矿磁选机专属机械联动
+            // 5. 工业电弧炉 / 工业洗矿磁选机 / 工业化学电解槽 / 工业粉碎机专属机械联动
             if (machineKind == ProcessorMachineKind.ElectricArcFurnace)
             {
                 ApplyElectricArcFurnaceVisuals(dt, active, impendingExplosion);
@@ -731,6 +819,89 @@ namespace IndustrialRaft.Machines
             else if (machineKind == ProcessorMachineKind.OreWasher)
             {
                 ApplyOreWasherVisuals(dt, active);
+            }
+            else if (machineKind == ProcessorMachineKind.ChemicalElectrolyzer)
+            {
+                ApplyChemicalElectrolyzerVisuals(dt, active);
+            }
+            else if (machineKind == ProcessorMachineKind.OreCrusher)
+            {
+                ApplyOreCrusherVisuals(dt, active);
+            }
+        }
+
+        private float _crusherJawPhase;
+
+        private void ApplyOreCrusherVisuals(float dt, bool active)
+        {
+            // 1. 飞轮、后皮带轮与电机驱动轮按真实传动比（0.40/0.14 ≈ 2.85x）联动旋转，动颚往复摆动破碎
+            if (active)
+            {
+                float flywheelSpeed = 420f; // deg/s
+                if (crusherFlywheelPivot != null)
+                {
+                    crusherFlywheelPivot.Rotate(Vector3.forward, flywheelSpeed * dt, Space.Self);
+                }
+                if (crusherRearSheavePivot != null)
+                {
+                    crusherRearSheavePivot.Rotate(Vector3.forward, flywheelSpeed * dt, Space.Self);
+                }
+                if (crusherMotorPulleyPivot != null)
+                {
+                    crusherMotorPulleyPivot.Rotate(Vector3.forward, flywheelSpeed * 2.85f * dt, Space.Self);
+                }
+                if (crusherMovingJawPivot != null)
+                {
+                    _crusherJawPhase += dt * 15.0f;
+                    float swingDeg = Mathf.Sin(_crusherJawPhase) * 5.2f;
+                    crusherMovingJawPivot.localRotation = Quaternion.Euler(0f, 0f, swingDeg);
+                }
+            }
+            else if (crusherMovingJawPivot != null)
+            {
+                crusherMovingJawPivot.localRotation = Quaternion.Slerp(
+                    crusherMovingJawPivot.localRotation,
+                    Quaternion.identity,
+                    Mathf.Clamp01(dt * 8f));
+            }
+
+            // 2. 破碎腔扬尘粒子（原版克隆 World 空间 ParticleSystem）
+            if (crusherDustPS != null)
+            {
+                if (active)
+                {
+                    if (!crusherDustPS.gameObject.activeSelf) crusherDustPS.gameObject.SetActive(true);
+                    ParticleSystem.EmissionModule em = crusherDustPS.emission;
+                    em.enabled = true;
+                    if (!crusherDustPS.isPlaying) crusherDustPS.Play();
+                }
+                else if (crusherDustPS.isPlaying)
+                {
+                    crusherDustPS.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+                }
+            }
+
+            // 3. 进料振动给料槽独立 3D 原矿模型刷新
+            if (crusherInputSlotRenderer != null)
+            {
+                IndustrialItemVisuals.ApplyItemToSlot(
+                    crusherInputSlotRenderer,
+                    _inputCount > 0 ? _inputItemIndex : 0,
+                    0f);
+            }
+
+            // 4. 左侧 9 滚筒出料暂存台独立 3D 矿粉/沙子模型刷新
+            if (crusherStagingSlotRenderers != null && crusherStagingSlotRenderers.Length > 0)
+            {
+                int visualCount = Mathf.Clamp(_outputCount, 0, crusherStagingSlotRenderers.Length);
+                int showItem = _outputCount > 0 ? _outputItemIndex : 0;
+                for (int i = 0; i < crusherStagingSlotRenderers.Length; i++)
+                {
+                    IndustrialItemVisuals.ApplyItemToSlot(
+                        crusherStagingSlotRenderers[i],
+                        (i < visualCount) ? showItem : 0,
+                        0f);
+                }
             }
         }
 
@@ -779,6 +950,10 @@ namespace IndustrialRaft.Machines
                 return false;
             }
             if (machineKind == ProcessorMachineKind.OreWasher && _washerStage != WasherDischargeStage.Idle)
+            {
+                return false;
+            }
+            if (machineKind == ProcessorMachineKind.ChemicalElectrolyzer && _elecStage != ElectrolyzerHarvestStage.Idle)
             {
                 return false;
             }
@@ -1010,6 +1185,210 @@ namespace IndustrialRaft.Machines
                 {
                     IndustrialItemVisuals.ApplyItemToSlot(
                         washerStagingSlotRenderers[i],
+                        i < visibleCount ? _outputItemIndex : 0,
+                        0f);
+                }
+            }
+        }
+
+        private void ApplyChemicalElectrolyzerVisuals(float dt, bool active)
+        {
+            // 容错：若读档后发现阴极板上仍有待剥离电解晶且已无待加工原料，自动启动桁车吊运剥片流程
+            if (_elecStage == ElectrolyzerHarvestStage.Idle && _moltenCount > 0 && !CanProcessNextBatch)
+            {
+                StartElectrolyzerHarvestSequence();
+            }
+
+            // 1. 酸雾洗涤塔排气粒子（电解进行或刚吊出阴极时持续排雾）
+            bool shouldMist = active || _elecStage == ElectrolyzerHarvestStage.LiftingCathodes;
+            if (elecMistPS != null)
+            {
+                if (shouldMist)
+                {
+                    if (!elecMistPS.gameObject.activeSelf)
+                    {
+                        elecMistPS.gameObject.SetActive(true);
+                    }
+                    var emis = elecMistPS.emission;
+                    emis.enabled = true;
+                    emis.rateOverTimeMultiplier = active ? 9.0f : 4.5f;
+                    if (!elecMistPS.isPlaying)
+                    {
+                        elecMistPS.Play(true);
+                    }
+                }
+                else if (elecMistPS.isPlaying)
+                {
+                    elecMistPS.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+                }
+            }
+
+            // 2. 4 阶段顺序收获状态机：LiftingCathodes -> TranslatingToStripper -> StrippingCrystals -> ReturningCrane -> Idle
+            if (dt > 0f && _elecStage != ElectrolyzerHarvestStage.Idle)
+            {
+                _elecStageTimer += dt;
+                if (_elecStage == ElectrolyzerHarvestStage.LiftingCathodes)
+                {
+                    if (_elecStageTimer >= ElecLiftDuration)
+                    {
+                        _elecStage = ElectrolyzerHarvestStage.TranslatingToStripper;
+                        _elecStageTimer = 0f;
+                    }
+                }
+                else if (_elecStage == ElectrolyzerHarvestStage.TranslatingToStripper)
+                {
+                    if (_elecStageTimer >= ElecTranslateDuration)
+                    {
+                        _elecStage = ElectrolyzerHarvestStage.StrippingCrystals;
+                        _elecStageTimer = 0f;
+                        _elecStripTriggeredThisStep = false;
+                    }
+                }
+                else if (_elecStage == ElectrolyzerHarvestStage.StrippingCrystals)
+                {
+                    float stepRatio = _elecStageTimer / ElecStripStepDuration;
+                    if (stepRatio >= 0.65f && !_elecStripTriggeredThisStep)
+                    {
+                        _elecStripTriggeredThisStep = true;
+                        int stepIdx = _elecPendingVisualDone + 1;
+                        int targetTransferred = (stepIdx >= _elecPendingVisualSteps)
+                            ? _elecPendingTotal
+                            : Mathf.CeilToInt((float)_elecPendingTotal * stepIdx / _elecPendingVisualSteps);
+                        int delta = Mathf.Clamp(targetTransferred - _elecPendingTransferred, 0, _moltenCount);
+                        if (delta > 0 && _moltenItemIndex != 0)
+                        {
+                            _outputItemIndex = _moltenItemIndex;
+                            _outputCount = Mathf.Min(MaxOutputBuffer, _outputCount + delta);
+                            _moltenCount -= delta;
+                            _elecPendingTransferred += delta;
+                        }
+                    }
+
+                    if (_elecStageTimer >= ElecStripStepDuration)
+                    {
+                        _elecPendingVisualDone++;
+                        _elecStageTimer = 0f;
+                        _elecStripTriggeredThisStep = false;
+                        if (_elecPendingVisualDone >= _elecPendingVisualSteps || _moltenCount <= 0)
+                        {
+                            if (_moltenCount > 0 && _moltenItemIndex != 0)
+                            {
+                                _outputItemIndex = _moltenItemIndex;
+                                _outputCount = Mathf.Min(MaxOutputBuffer, _outputCount + _moltenCount);
+                            }
+                            _moltenCount = 0;
+                            _moltenItemIndex = 0;
+                            _elecStage = ElectrolyzerHarvestStage.ReturningCrane;
+                            _elecStageTimer = 0f;
+                        }
+                    }
+                }
+                else if (_elecStage == ElectrolyzerHarvestStage.ReturningCrane)
+                {
+                    if (_elecStageTimer >= ElecReturnDuration)
+                    {
+                        _elecStage = ElectrolyzerHarvestStage.Idle;
+                        _elecStageTimer = 0f;
+                    }
+                }
+            }
+
+            // 3. 桁车水平移动、阴极板组垂直起吊、液压剥片钳行程与阴极结晶层同步
+            float travelZ = 0f;
+            float liftY = 0f;
+            float jawOffsetY = 0f;
+            bool showCrystals = false;
+
+            if (_elecStage == ElectrolyzerHarvestStage.LiftingCathodes)
+            {
+                float t = Mathf.Clamp01(_elecStageTimer / ElecLiftDuration);
+                liftY = Mathf.SmoothStep(0f, ElecCathodeMaxLiftY, t);
+                showCrystals = true;
+            }
+            else if (_elecStage == ElectrolyzerHarvestStage.TranslatingToStripper)
+            {
+                float t = Mathf.Clamp01(_elecStageTimer / ElecTranslateDuration);
+                travelZ = Mathf.SmoothStep(0f, ElecHoistTravelZ, t);
+                liftY = ElecCathodeMaxLiftY;
+                showCrystals = true;
+            }
+            else if (_elecStage == ElectrolyzerHarvestStage.StrippingCrystals)
+            {
+                travelZ = ElecHoistTravelZ;
+                liftY = ElecCathodeStripY;
+                float st = Mathf.Clamp01(_elecStageTimer / ElecStripStepDuration);
+                jawOffsetY = st < 0.65f
+                    ? Mathf.SmoothStep(0f, ElecStripperStrokeY, st / 0.65f)
+                    : Mathf.SmoothStep(ElecStripperStrokeY, 0f, (st - 0.65f) / 0.35f);
+                showCrystals = _moltenCount > 0;
+            }
+            else if (_elecStage == ElectrolyzerHarvestStage.ReturningCrane)
+            {
+                float t = Mathf.Clamp01(_elecStageTimer / ElecReturnDuration);
+                if (t < 0.25f)
+                {
+                    travelZ = ElecHoistTravelZ;
+                    liftY = Mathf.SmoothStep(ElecCathodeStripY, ElecCathodeMaxLiftY, t / 0.25f);
+                }
+                else if (t < 0.70f)
+                {
+                    travelZ = Mathf.SmoothStep(ElecHoistTravelZ, 0f, (t - 0.25f) / 0.45f);
+                    liftY = ElecCathodeMaxLiftY;
+                }
+                else
+                {
+                    travelZ = 0f;
+                    liftY = Mathf.SmoothStep(ElecCathodeMaxLiftY, 0f, (t - 0.70f) / 0.30f);
+                }
+                showCrystals = false;
+            }
+            else
+            {
+                // 空闲或电解析出中：阴极板浸入电解液槽内，随电解进度或机内累积结晶逐渐显现
+                showCrystals = _moltenCount > 0 || (active && ProgressRatio > 0.25f);
+            }
+
+            if (elecHoistTravelPivot != null)
+            {
+                elecHoistTravelPivot.localPosition = new Vector3(0f, 0f, travelZ);
+            }
+            if (elecCathodeLiftPivot != null)
+            {
+                elecCathodeLiftPivot.localPosition = new Vector3(0f, liftY, 0f);
+            }
+            if (elecStripperJawsPivot != null)
+            {
+                elecStripperJawsPivot.localPosition = new Vector3(0f, jawOffsetY, 0f);
+            }
+
+            if (elecCathodeCrystalsRenderer != null)
+            {
+                if (elecCathodeCrystalsRenderer.gameObject.activeSelf != showCrystals)
+                {
+                    elecCathodeCrystalsRenderer.gameObject.SetActive(showCrystals);
+                }
+                if (showCrystals && _elecCathodeCrystalsMat != null)
+                {
+                    float glow = active ? (0.45f + 0.25f * Mathf.Sin(Time.time * 14f)) : 0.22f;
+                    Color baseCol = new Color(0.76f, 0.86f, 0.96f, 1f);
+                    SetMatColor(_elecCathodeCrystalsMat, baseCol, new Color(0.42f, 0.56f, 0.95f, 1f) * glow);
+                }
+            }
+
+            // 4. 通用独立物料模型刷新（酸浸溶料槽原料槽 + 左侧 9 滚筒暂存区成品槽）
+            if (elecInputSlotRenderer != null)
+            {
+                IndustrialItemVisuals.ApplyItemToSlot(elecInputSlotRenderer, _inputCount > 0 ? _inputItemIndex : 0, 0f);
+            }
+            if (elecStagingSlotRenderers != null && elecStagingSlotRenderers.Length > 0)
+            {
+                int visibleCount = (_outputCount > 0 && _outputItemIndex != 0)
+                    ? Mathf.Min(_outputCount, elecStagingSlotRenderers.Length)
+                    : 0;
+                for (int i = 0; i < elecStagingSlotRenderers.Length; i++)
+                {
+                    IndustrialItemVisuals.ApplyItemToSlot(
+                        elecStagingSlotRenderers[i],
                         i < visibleCount ? _outputItemIndex : 0,
                         0f);
                 }
@@ -1788,7 +2167,9 @@ namespace IndustrialRaft.Machines
             }
             if (_moltenCount > 0)
             {
-                string inMachineLabel = (machineKind == ProcessorMachineKind.OreWasher) ? "机内洗选精矿" : "炉内熔融";
+                string inMachineLabel = (machineKind == ProcessorMachineKind.OreWasher)
+                    ? "机内洗选精矿"
+                    : (machineKind == ProcessorMachineKind.ChemicalElectrolyzer ? "阴极电积结晶" : "炉内熔融");
                 bufPart += string.Format(" | {0}：{1}×{2}", inMachineLabel, OreProcessingRecipes.GetDisplayName(_moltenItemIndex), _moltenCount);
             }
             if (_outputCount > 0)
@@ -1811,6 +2192,10 @@ namespace IndustrialRaft.Machines
                 {
                     actionPart = " | 手持矿粉/沙子按 E 投入洗矿磁选（2 矿粉→3 湿法精矿浆）";
                 }
+                else if (machineKind == ProcessorMachineKind.ChemicalElectrolyzer)
+                {
+                    actionPart = " | 手持湿法精矿浆/沙子按 E 投入化学电解（3 精矿浆→4 电解晶）";
+                }
                 else
                 {
                     actionPart = " | 手持电解晶/矿粉/原矿/沙子按 E 投入电弧烧炼";
@@ -1824,15 +2209,33 @@ namespace IndustrialRaft.Machines
                 }
                 else if (_moltenCount > 0)
                 {
-                    actionPart = (machineKind == ProcessorMachineKind.OreWasher)
-                        ? " | 精矿浆正在磁选脱水推料，请稍候"
-                        : " | 熔融金属正在连铸切割，请稍候";
+                    if (machineKind == ProcessorMachineKind.OreWasher)
+                    {
+                        actionPart = " | 精矿浆正在磁选脱水推料，请稍候";
+                    }
+                    else if (machineKind == ProcessorMachineKind.ChemicalElectrolyzer)
+                    {
+                        actionPart = " | 桁车正在起吊阴极板剥离电解晶，请稍候";
+                    }
+                    else
+                    {
+                        actionPart = " | 熔融金属正在连铸切割，请稍候";
+                    }
                 }
                 else
                 {
-                    actionPart = (machineKind == ProcessorMachineKind.OreWasher)
-                        ? " | 暂无成品（请对准右侧调浆投料口按 E 投料）"
-                        : " | 暂无成品（请对准上方炉体投料）";
+                    if (machineKind == ProcessorMachineKind.OreWasher)
+                    {
+                        actionPart = " | 暂无成品（请对准右侧调浆投料口按 E 投料）";
+                    }
+                    else if (machineKind == ProcessorMachineKind.ChemicalElectrolyzer)
+                    {
+                        actionPart = " | 暂无成品（请对准右侧酸浸溶料口按 E 投料）";
+                    }
+                    else
+                    {
+                        actionPart = " | 暂无成品（请对准上方炉体投料）";
+                    }
                 }
             }
             else if (canInsertHeld)
