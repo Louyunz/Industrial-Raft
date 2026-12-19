@@ -26,6 +26,231 @@ namespace IndustrialRaft.Items
     }
 
     /// <summary>
+    /// 电磁复合弓程序化拉弓动画：直接绑定原版弓 Animator 驱动的弓弦骨骼（vanillaStringBone，
+    /// 由原版动画剪辑与人物左手 1:1 严格同步），确保 3 点 V 形弓弦、搭箭位置与人物拉弦手
+    /// 在第一/第三人称下 100% 精准贴合零穿模，并按实际拉距弯曲上下复合弓片与增强电磁导轨辉光。
+    /// </summary>
+    public class ElectricBowAnimator : MonoBehaviour
+    {
+        public ChargeMeter chargeMeter;
+        public Animator bowAnimator;
+        public Transform meshRoot;
+        public Transform upperLimbPivot;
+        public Transform lowerLimbPivot;
+        public Transform upperStringAnchor;
+        public Transform lowerStringAnchor;
+        public Transform vanillaStringBone;
+        public Transform drawingHandTransform;
+        public LineRenderer stringLine;
+        public Renderer ledRenderer;
+        public Vector3 baseLocalPos;
+
+        private float _smoothCharge;
+        private float _prevTarget;
+        private float _twangTime = 10f;
+        private bool _capturedRestBone;
+        private Vector3 _restBoneLocalPos;
+        private Material _ledMatInstance;
+        private Material _stringMatInstance;
+        private static readonly Color BaseCyan = new Color(0.12f, 0.94f, 1.00f);
+
+        private void Awake()
+        {
+            if (chargeMeter == null)
+            {
+                chargeMeter = GetComponent<ChargeMeter>();
+            }
+            if (bowAnimator != null)
+            {
+                bowAnimator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+            }
+            ResolveDrawingHand();
+        }
+
+        private void ResolveDrawingHand()
+        {
+            if (drawingHandTransform != null)
+            {
+                return;
+            }
+            Network_Player player = GetComponentInParent<Network_Player>();
+            if (player == null)
+            {
+                return;
+            }
+            if (player.Animator != null && player.Animator.anim != null && player.Animator.anim.isHuman)
+            {
+                Transform leftHand = player.Animator.anim.GetBoneTransform(HumanBodyBones.LeftHand);
+                Transform rightHand = player.Animator.anim.GetBoneTransform(HumanBodyBones.RightHand);
+                if (leftHand != null && rightHand != null)
+                {
+                    drawingHandTransform = transform.IsChildOf(rightHand) ? leftHand : rightHand;
+                    return;
+                }
+            }
+            // Generic 骨骼兜底：按骨骼名查找 LeftHandParent / LeftHand / Hand_L
+            Transform[] all = player.GetComponentsInChildren<Transform>(true);
+            for (int i = 0; i < all.Length; i++)
+            {
+                string n = all[i].name;
+                if (n.IndexOf("LeftHand", StringComparison.OrdinalIgnoreCase) >= 0
+                    || n.IndexOf("Hand_L", StringComparison.OrdinalIgnoreCase) >= 0
+                    || n.IndexOf("L_Hand", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    if (!transform.IsChildOf(all[i]))
+                    {
+                        drawingHandTransform = all[i];
+                        return;
+                    }
+                }
+            }
+        }
+
+        private void LateUpdate()
+        {
+            if (meshRoot == null)
+            {
+                return;
+            }
+            if (bowAnimator != null && bowAnimator.cullingMode != AnimatorCullingMode.AlwaysAnimate)
+            {
+                bowAnimator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+            }
+            if (drawingHandTransform == null)
+            {
+                ResolveDrawingHand();
+            }
+
+            float target = (chargeMeter != null) ? Mathf.Clamp01(chargeMeter.ChargeNormal) : 0f;
+            if (_prevTarget > 0.15f && target <= 0.01f)
+            {
+                _twangTime = 0f;
+            }
+            _prevTarget = target;
+
+            float speed = (target > _smoothCharge) ? 16f : 32f;
+            _smoothCharge = Mathf.MoveTowards(_smoothCharge, target, Time.deltaTime * speed);
+            _twangTime += Time.deltaTime;
+
+            // 放箭后 0.28s 内的阻尼回弹余振
+            float twang = (_twangTime < 0.28f)
+                ? Mathf.Sin(_twangTime * 68f) * Mathf.Exp(-_twangTime * 12f)
+                : 0f;
+
+            // 先读取上下弓弦端点（meshRoot 局部坐标）
+            Vector3 topPt = (upperStringAnchor != null)
+                ? meshRoot.InverseTransformPoint(upperStringAnchor.position)
+                : new Vector3(0f, 0.385f, 0.205f);
+            Vector3 botPt = (lowerStringAnchor != null)
+                ? meshRoot.InverseTransformPoint(lowerStringAnchor.position)
+                : new Vector3(0f, -0.385f, 0.205f);
+            Vector3 restMid = (topPt + botPt) * 0.5f;
+
+            // 优先使用原版弓 Animator 驱动的弓弦骨骼（与人物左手 1:1 严格对齐），其次使用左手骨骼
+            Vector3 midPt = restMid;
+            float pullAmount = 0f;
+
+            if (vanillaStringBone != null)
+            {
+                Vector3 boneLocal = meshRoot.InverseTransformPoint(vanillaStringBone.position);
+                if (!_capturedRestBone && target <= 0.01f)
+                {
+                    _restBoneLocalPos = boneLocal;
+                    _capturedRestBone = true;
+                }
+                Vector3 delta = _capturedRestBone ? (boneLocal - _restBoneLocalPos) : Vector3.zero;
+                float bonePullDist = delta.magnitude;
+                if (bonePullDist > 0.005f)
+                {
+                    // 直接叠加原版弓弦骨骼的真实位移，1:1 贴合人物拉弦手与箭尾
+                    midPt = restMid + delta;
+                    pullAmount = Mathf.Clamp01(bonePullDist / 0.34f);
+                }
+                else if (Mathf.Abs(twang) > 0.001f)
+                {
+                    midPt = new Vector3(restMid.x, restMid.y, restMid.z + twang * 0.04f);
+                }
+            }
+            else if (_smoothCharge > 0.005f)
+            {
+                float blend = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(_smoothCharge * 1.8f));
+                if (drawingHandTransform != null)
+                {
+                    Vector3 handLocal = meshRoot.InverseTransformPoint(drawingHandTransform.position);
+                    handLocal.z = Mathf.Clamp(handLocal.z, restMid.z, restMid.z + 0.38f);
+                    handLocal.x = Mathf.Clamp(handLocal.x, -0.14f, 0.14f);
+                    handLocal.y = Mathf.Clamp(handLocal.y, -0.18f, 0.18f);
+                    midPt = Vector3.Lerp(restMid, handLocal, blend);
+                }
+                else
+                {
+                    midPt = new Vector3(0f, 0f, restMid.z + _smoothCharge * 0.24f);
+                }
+                pullAmount = Mathf.Clamp01((midPt.z - restMid.z) / 0.28f);
+            }
+            else if (Mathf.Abs(twang) > 0.001f)
+            {
+                midPt = new Vector3(0f, 0f, restMid.z + twang * 0.04f);
+            }
+
+            // 1. 按实际拉距弯曲上下复合弓片（与原版拉弦骨骼同步）
+            float flexDeg = pullAmount * 14f + twang * 4.0f;
+            if (upperLimbPivot != null)
+            {
+                upperLimbPivot.localRotation = Quaternion.Euler(-flexDeg, 0f, 0f);
+            }
+            if (lowerLimbPivot != null)
+            {
+                lowerLimbPivot.localRotation = Quaternion.Euler(flexDeg, 0f, 0f);
+            }
+
+            // 弓片弯曲后刷新一次上下锚点，确保弓弦与滑轮 100% 贴合不脱节
+            if (upperStringAnchor != null) topPt = meshRoot.InverseTransformPoint(upperStringAnchor.position);
+            if (lowerStringAnchor != null) botPt = meshRoot.InverseTransformPoint(lowerStringAnchor.position);
+
+            // 2. 更新 3 点 V 形弓弦
+            if (stringLine != null)
+            {
+                stringLine.SetPosition(0, topPt);
+                stringLine.SetPosition(1, midPt);
+                stringLine.SetPosition(2, botPt);
+
+                if (_stringMatInstance == null)
+                {
+                    _stringMatInstance = stringLine.material;
+                }
+                if (_stringMatInstance != null && _stringMatInstance.HasProperty("_EmissionColor"))
+                {
+                    _stringMatInstance.SetColor("_EmissionColor", BaseCyan * (_smoothCharge * 1.8f));
+                }
+            }
+
+            // 3. 满充能电磁高频微震（不强行偏移弓身 Z，保持弓把紧贴右手）
+            Vector3 offset = Vector3.zero;
+            if (_smoothCharge > 0.65f)
+            {
+                float amp = (_smoothCharge - 0.65f) * 0.005f;
+                offset.x = Mathf.Sin(Time.time * 75f) * amp;
+                offset.y = Mathf.Cos(Time.time * 88f) * amp;
+            }
+            meshRoot.localPosition = baseLocalPos + offset;
+
+            // 4. 电磁导轨青色 LED 随蓄力增强自发光
+            if (ledRenderer != null)
+            {
+                if (_ledMatInstance == null)
+                {
+                    _ledMatInstance = ledRenderer.material;
+                }
+                if (_ledMatInstance != null && _ledMatInstance.HasProperty("_EmissionColor"))
+                {
+                    _ledMatInstance.SetColor("_EmissionColor", BaseCyan * (1.2f + _smoothCharge * 4.2f));
+                }
+            }
+        }
+    }
+
+    /// <summary>
     /// 电动工具套装（电动刀、电动弓、电动斧、电动铲）的物品构造、占位模型克隆、高效参数调优与充放电核心系统。
     /// </summary>
     public static class ElectricToolSystem
@@ -48,6 +273,10 @@ namespace IndustrialRaft.Items
             typeof(MeleeWeapon).GetField("sphereRadius", BindingFlags.Instance | BindingFlags.NonPublic);
         private static readonly FieldInfo BowAnimatorField =
             typeof(ThrowableComponent_Bow).GetField("bowAnimator", BindingFlags.Instance | BindingFlags.NonPublic);
+        private static readonly FieldInfo ThrowableModelEnablerField =
+            typeof(ThrowableComponent).GetField("throwableModelEnabler", BindingFlags.Instance | BindingFlags.NonPublic);
+        private static readonly FieldInfo BarGradientField =
+            typeof(Item_Base).GetField("barGradient", BindingFlags.Instance | BindingFlags.NonPublic);
         private static readonly FieldInfo ChargeSpeedField =
             typeof(ChargeMeter).GetField("chargeSpeed", BindingFlags.Instance | BindingFlags.NonPublic);
         private static readonly FieldInfo ThrowForceField =
@@ -142,6 +371,10 @@ namespace IndustrialRaft.Items
             Item_Base item = ScriptableObject.CreateInstance<Item_Base>();
             item.name = uniqueName;
             item.Initialize(uniqueIndex, uniqueName, maxCharge);
+            if (BarGradientField != null)
+            {
+                BarGradientField.SetValue(item, CreateElectricChargeGradient());
+            }
 
             item.settings_cookable = new ItemInstance_Cookable(1, 1f, new Cost());
             item.settings_consumeable = new ItemInstance_Consumeable(0f, 0f, 0f, 0f, false, new Cost(), FoodType.None, FoodForm.None);
@@ -157,25 +390,28 @@ namespace IndustrialRaft.Items
             {
                 ItemInstance_Usable tu = template.settings_usable;
                 float cd = Mathf.Max(0.12f, tu.UseButtonCooldown * cooldownMultiplier);
+                // 注意 ItemInstance_Usable 构造参数顺序：
+                // (useButtonName, useButtonCooldown, consumeUseAmount, isUsable, allowHoldButton,
+                //  animationOnSelect, animationOnUse, forceAnimationIndex, setTriggering, lockDuringCooldown, resetTrigger)
                 item.settings_usable = new ItemInstance_Usable(
                     tu.GetUseButtonName(),
                     cd,
                     tu.ConsumeUseAmount,
+                    tu.IsUsable(),
                     tu.AllowHoldButton(),
-                    tu.LockItemDuringCooldown,
                     tu.AnimationOnSelect,
                     tu.AnimationOnUse,
                     tu.ForceAnimationIndex,
                     tu.SetTriggering,
-                    tu.IsUsable(),
+                    tu.LockItemDuringCooldown,
                     tu.ResetTriggerOnDeselect);
             }
             else
             {
                 item.settings_usable = new ItemInstance_Usable(
-                    "LMB", 0.3f, 0, true, false,
+                    "LMB", 0.3f, 0, true, true,
                     PlayerAnimation.Index_4_HammerAxe, PlayerAnimation.Trigger_ItemHitTrigger,
-                    false, false, true, "ItemHitTrigger");
+                    false, false, false, "ItemHitTrigger");
             }
 
             ItemInstance_Recipe recipe = new ItemInstance_Recipe(CraftingCategory.Tools, true, true, string.Empty, 0);
@@ -281,9 +517,20 @@ namespace IndustrialRaft.Items
 
             templateConn.obj.SetActive(wasTemplateActive);
 
-            // 克隆手部骨骼挂点上的所有可视模型并做工业青色临时占位染色
+            // 克隆手部骨骼挂点上的所有可视模型并替换为嵌入式 Blender 原型 OBJ
+            ItemObjectEnabler origArrowEnabler = null;
+            if (kind == ElectricToolKind.Bow && ThrowableModelEnablerField != null)
+            {
+                ThrowableComponent origTc = templateConn.obj.GetComponent<ThrowableComponent>();
+                if (origTc != null)
+                {
+                    origArrowEnabler = ThrowableModelEnablerField.GetValue(origTc) as ItemObjectEnabler;
+                }
+            }
+
             List<GameObject> clonedVisuals = new List<GameObject>();
             Dictionary<GameObject, GameObject> visualMap = new Dictionary<GameObject, GameObject>();
+            bool replacedAnyVisual = false;
             if (templateConn.objs != null)
             {
                 for (int i = 0; i < templateConn.objs.Count; i++)
@@ -301,7 +548,16 @@ namespace IndustrialRaft.Items
                     cloneVis.transform.localPosition = srcVis.transform.localPosition;
                     cloneVis.transform.localRotation = srcVis.transform.localRotation;
                     cloneVis.transform.localScale = srcVis.transform.localScale;
-                    ReplaceWithEmbeddedObjModel(cloneVis, kind);
+
+                    // 弓的 arrow 挂点（ItemObjectEnabler）保留原版箭矢渲染，仅替换弓身可视节点
+                    bool isArrowHolder = (kind == ElectricToolKind.Bow) &&
+                        ((origArrowEnabler != null && (origArrowEnabler.gameObject == srcVis || origArrowEnabler.transform.IsChildOf(srcVis.transform)))
+                         || srcVis.GetComponentInChildren<ItemObjectEnabler>(true) != null);
+                    if (!isArrowHolder)
+                    {
+                        ReplaceWithEmbeddedObjModel(cloneVis, kind);
+                        replacedAnyVisual = true;
+                    }
                     cloneVis.SetActive(false);
 
                     srcVis.SetActive(srcActive);
@@ -309,7 +565,7 @@ namespace IndustrialRaft.Items
                     visualMap[srcVis] = cloneVis;
                 }
             }
-            if (clonedVisuals.Count == 0)
+            if (!replacedAnyVisual)
             {
                 ReplaceWithEmbeddedObjModel(clonedObj, kind);
             }
@@ -370,25 +626,107 @@ namespace IndustrialRaft.Items
             Dictionary<GameObject, GameObject> visualMap,
             ElectricToolKind kind)
         {
-            if (kind == ElectricToolKind.Bow && BowAnimatorField != null)
+            if (kind == ElectricToolKind.Bow)
             {
                 ThrowableComponent_Bow bow = clonedObj.GetComponent<ThrowableComponent_Bow>();
                 if (bow != null)
                 {
-                    Animator origAnim = BowAnimatorField.GetValue(bow) as Animator;
-                    if (origAnim != null)
+                    if (BowAnimatorField != null)
                     {
-                        foreach (KeyValuePair<GameObject, GameObject> kv in visualMap)
+                        Animator origAnim = BowAnimatorField.GetValue(bow) as Animator;
+                        if (origAnim != null)
                         {
-                            if (origAnim.transform == kv.Key.transform || origAnim.transform.IsChildOf(kv.Key.transform))
+                            foreach (KeyValuePair<GameObject, GameObject> kv in visualMap)
                             {
-                                Animator clonedAnim = kv.Value.GetComponentInChildren<Animator>(true);
-                                if (clonedAnim != null)
+                                if (origAnim.transform == kv.Key.transform || origAnim.transform.IsChildOf(kv.Key.transform))
                                 {
-                                    BowAnimatorField.SetValue(bow, clonedAnim);
+                                    Animator clonedAnim = kv.Value.GetComponentInChildren<Animator>(true);
+                                    if (clonedAnim != null)
+                                    {
+                                        BowAnimatorField.SetValue(bow, clonedAnim);
+                                    }
+                                    break;
                                 }
-                                break;
                             }
+                        }
+                    }
+                    if (ThrowableModelEnablerField != null)
+                    {
+                        ItemObjectEnabler origEnabler = ThrowableModelEnablerField.GetValue(bow) as ItemObjectEnabler;
+                        Transform handAnchor = null;
+                        if (origEnabler != null)
+                        {
+                            // 若 enabler 本身在 visualMap 的克隆节点中，直接重定向到克隆版 enabler
+                            foreach (KeyValuePair<GameObject, GameObject> kv in visualMap)
+                            {
+                                if (origEnabler.transform == kv.Key.transform || origEnabler.transform.IsChildOf(kv.Key.transform))
+                                {
+                                    ItemObjectEnabler clonedEnabler = kv.Value.GetComponentInChildren<ItemObjectEnabler>(true);
+                                    if (clonedEnabler != null)
+                                    {
+                                        ThrowableModelEnablerField.SetValue(bow, clonedEnabler);
+                                        origEnabler = clonedEnabler;
+                                    }
+                                    handAnchor = kv.Value.transform;
+                                    break;
+                                }
+                            }
+
+                            // 检查 enabler 的每个箭矢模型引用：若指向未激活的旧 visual，则重定向到克隆 visual；
+                            // 若挂在外部左手骨骼上，确保其渲染器启用并记录左手骨骼作为拉弦手锚点！
+                            ItemModelConnection[] arrowConns = origEnabler.GetObjectConnections();
+                            if (arrowConns != null)
+                            {
+                                for (int i = 0; i < arrowConns.Length; i++)
+                                {
+                                    ItemModelConnection ac = arrowConns[i];
+                                    if (ac == null || ac.model == null)
+                                    {
+                                        continue;
+                                    }
+                                    foreach (KeyValuePair<GameObject, GameObject> kv in visualMap)
+                                    {
+                                        if (ac.model == kv.Key || ac.model.transform.IsChildOf(kv.Key.transform))
+                                        {
+                                            Transform matched = FindDescendantByName(kv.Value.transform, ac.model.name);
+                                            if (matched != null)
+                                            {
+                                                ac.model = matched.gameObject;
+                                            }
+                                            break;
+                                        }
+                                    }
+                                    // 确保箭矢模型本身的 Renderer 全部处于启用状态
+                                    Renderer[] arrowRenderers = ac.model.GetComponentsInChildren<Renderer>(true);
+                                    for (int rIdx = 0; rIdx < arrowRenderers.Length; rIdx++)
+                                    {
+                                        if (arrowRenderers[rIdx] != null)
+                                        {
+                                            arrowRenderers[rIdx].enabled = true;
+                                        }
+                                    }
+                                    if (handAnchor == null && ac.model.transform.parent != null && !ac.model.transform.IsChildOf(clonedObj.transform))
+                                    {
+                                        handAnchor = ac.model.transform.parent;
+                                    }
+                                }
+                            }
+
+                            if (IndustrialRaftPlugin.Log != null)
+                            {
+                                IndustrialRaftPlugin.Log.LogInfo(string.Format(
+                                    "[IndustrialRaft] Bow arrow enabler='{0}' (parent='{1}'), conns={2}, handAnchor='{3}'",
+                                    origEnabler.name,
+                                    origEnabler.transform.parent != null ? origEnabler.transform.parent.name : "null",
+                                    arrowConns != null ? arrowConns.Length : 0,
+                                    handAnchor != null ? handAnchor.name : "null"));
+                            }
+                        }
+
+                        ElectricBowAnimator bowAnim = clonedObj.GetComponentInChildren<ElectricBowAnimator>(true);
+                        if (bowAnim != null && handAnchor != null)
+                        {
+                            bowAnim.drawingHandTransform = handAnchor;
                         }
                     }
                 }
@@ -552,49 +890,218 @@ namespace IndustrialRaft.Items
             }
         }
 
+        private static Gradient CreateElectricChargeGradient()
+        {
+            Gradient g = new Gradient();
+            g.SetKeys(
+                new GradientColorKey[]
+                {
+                    new GradientColorKey(new Color(0.95f, 0.22f, 0.18f), 0.0f),
+                    new GradientColorKey(new Color(0.98f, 0.78f, 0.16f), 0.35f),
+                    new GradientColorKey(new Color(0.18f, 0.88f, 0.98f), 1.0f)
+                },
+                new GradientAlphaKey[]
+                {
+                    new GradientAlphaKey(1f, 0f),
+                    new GradientAlphaKey(1f, 1f)
+                });
+            return g;
+        }
+
         private static void ReplaceWithEmbeddedObjModel(GameObject root, ElectricToolKind kind)
         {
             if (root == null) return;
             string resName = GetObjResourceName(kind);
             if (string.IsNullOrEmpty(resName)) return;
 
-            // 隐藏原版占位网格渲染器（保留所有子节点 Transform / Animator / shovelHead 挂点）
+            // 对弓仅保留 throwableModelEnabler.GetObjectConnections() 里的箭矢模型，
+            // 其余原版弓身网格（SkinnedMeshRenderer / MeshRenderer）全部隐藏，避免原版弓叠加显示！
+            // 注意：此时 root 处于 SetActive(false)，必须用 GetComponent<ThrowableComponent>() 而非 GetComponentInParent！
+            List<Transform> preservedArrowRoots = null;
+            Transform vanillaStringBone = null;
+            Animator vanillaBowAnimator = null;
+            if (kind == ElectricToolKind.Bow)
+            {
+                ThrowableComponent tc = root.GetComponent<ThrowableComponent>();
+                if (tc != null)
+                {
+                    if (BowAnimatorField != null)
+                    {
+                        vanillaBowAnimator = BowAnimatorField.GetValue(tc) as Animator;
+                        if (vanillaBowAnimator != null)
+                        {
+                            vanillaBowAnimator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+                        }
+                    }
+                    if (ThrowableModelEnablerField != null)
+                    {
+                        ItemObjectEnabler modelEnabler = ThrowableModelEnablerField.GetValue(tc) as ItemObjectEnabler;
+                        if (modelEnabler != null)
+                        {
+                            ItemModelConnection[] arrowConns = modelEnabler.GetObjectConnections();
+                            if (arrowConns != null && arrowConns.Length > 0)
+                            {
+                                preservedArrowRoots = new List<Transform>(arrowConns.Length);
+                                for (int a = 0; a < arrowConns.Length; a++)
+                                {
+                                    if (arrowConns[a] != null && arrowConns[a].model != null)
+                                    {
+                                        preservedArrowRoots.Add(arrowConns[a].model.transform);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 查找原版弓 SkinnedMeshRenderer 的弓弦骨骼（用于 1:1 驱动动态弓弦拉距与人物左手对齐）
+                SkinnedMeshRenderer smr = root.GetComponentInChildren<SkinnedMeshRenderer>(true);
+                if (smr != null && smr.bones != null && smr.bones.Length > 0)
+                {
+                    System.Text.StringBuilder sb = new System.Text.StringBuilder();
+                    Transform bestByZ = null;
+                    float bestZ = float.MinValue;
+                    for (int b = 0; b < smr.bones.Length; b++)
+                    {
+                        Transform bone = smr.bones[b];
+                        if (bone == null) continue;
+                        if (sb.Length > 0) sb.Append(", ");
+                        sb.Append(bone.name);
+                        if (bone.name.IndexOf("string", StringComparison.OrdinalIgnoreCase) >= 0
+                            || bone.name.IndexOf("cord", StringComparison.OrdinalIgnoreCase) >= 0
+                            || bone.name.IndexOf("nock", StringComparison.OrdinalIgnoreCase) >= 0
+                            || bone.name.IndexOf("mid", StringComparison.OrdinalIgnoreCase) >= 0)
+                        {
+                            vanillaStringBone = bone;
+                        }
+                        Vector3 lp = root.transform.InverseTransformPoint(bone.position);
+                        if (lp.z > bestZ)
+                        {
+                            bestZ = lp.z;
+                            bestByZ = bone;
+                        }
+                    }
+                    if (vanillaStringBone == null)
+                    {
+                        vanillaStringBone = bestByZ;
+                    }
+                    if (IndustrialRaftPlugin.Log != null)
+                    {
+                        IndustrialRaftPlugin.Log.LogInfo(string.Format(
+                            "[IndustrialRaft] Bow SMR bones=[{0}], pickedStringBone='{1}'",
+                            sb.ToString(), vanillaStringBone != null ? vanillaStringBone.name : "null"));
+                    }
+                }
+            }
+
+            bool hasOrigBounds = false;
+            Vector3 minPt = new Vector3(float.MaxValue, float.MaxValue, float.MaxValue);
+            Vector3 maxPt = new Vector3(float.MinValue, float.MinValue, float.MinValue);
+
             Renderer[] origRenderers = root.GetComponentsInChildren<Renderer>(true);
             for (int i = 0; i < origRenderers.Length; i++)
             {
                 Renderer r = origRenderers[i];
+                bool isArrowMesh = false;
+                if (preservedArrowRoots != null)
+                {
+                    for (int a = 0; a < preservedArrowRoots.Count; a++)
+                    {
+                        Transform ar = preservedArrowRoots[a];
+                        if (ar != null && (r.transform == ar || r.transform.IsChildOf(ar)))
+                        {
+                            isArrowMesh = true;
+                            break;
+                        }
+                    }
+                }
+                if (isArrowMesh)
+                {
+                    continue;
+                }
+                Mesh m = null;
+                if (r is MeshRenderer)
+                {
+                    MeshFilter mf = r.GetComponent<MeshFilter>();
+                    if (mf != null) m = mf.sharedMesh;
+                }
+                else if (r is SkinnedMeshRenderer)
+                {
+                    m = ((SkinnedMeshRenderer)r).sharedMesh;
+                }
+
+                if (m != null)
+                {
+                    Bounds b = m.bounds;
+                    Vector3 c = b.center;
+                    Vector3 e = b.extents;
+                    Matrix4x4 mat = root.transform.worldToLocalMatrix * r.transform.localToWorldMatrix;
+                    for (int sx = -1; sx <= 1; sx += 2)
+                    {
+                        for (int sy = -1; sy <= 1; sy += 2)
+                        {
+                            for (int sz = -1; sz <= 1; sz += 2)
+                            {
+                                Vector3 corner = mat.MultiplyPoint3x4(c + new Vector3(e.x * sx, e.y * sy, e.z * sz));
+                                minPt = Vector3.Min(minPt, corner);
+                                maxPt = Vector3.Max(maxPt, corner);
+                                hasOrigBounds = true;
+                            }
+                        }
+                    }
+                }
+
                 if (r is MeshRenderer || r is SkinnedMeshRenderer)
                 {
                     r.enabled = false;
                 }
             }
 
+            Vector3 origCenter = hasOrigBounds ? (minPt + maxPt) * 0.5f : Vector3.zero;
+            Vector3 origSize = hasOrigBounds ? (maxPt - minPt) : Vector3.zero;
+            Vector3 rs = root.transform.localScale;
+            float invScaleX = Mathf.Abs(rs.x) > 1e-4f ? (1f / rs.x) : 1f;
+            float invScaleY = Mathf.Abs(rs.y) > 1e-4f ? (1f / rs.y) : 1f;
+            float invScaleZ = Mathf.Abs(rs.z) > 1e-4f ? (1f / rs.z) : 1f;
+            Vector3 unitComp = new Vector3(invScaleX, invScaleY, invScaleZ);
+
+            if (IndustrialRaftPlugin.Log != null)
+            {
+                IndustrialRaftPlugin.Log.LogInfo(string.Format(
+                    "[IndustrialRaft] Mounted {0} on {1} (localScale={2}, origCenter={3}, origSize={4}, preservedArrows={5})",
+                    kind, root.name, rs, origCenter, origSize, preservedArrowRoots != null ? preservedArrowRoots.Count : 0));
+            }
+
             GameObject meshRoot = new GameObject("ElectricToolMeshRoot");
             meshRoot.layer = root.layer;
             meshRoot.transform.SetParent(root.transform, false);
 
-            // 按 Raft 手部骨骼坐标对齐 4 件现实原型工具的握持朝向与比例
+            // 依据实测原版包围盒对齐 4 件工具的朝向与尺寸：
+            // - Knife : 原版沿 +Y (0.70m)、刃口朝 +Z -> Euler(85, 180, 0)
+            // - Axe   : 原版沿 +Y (0.55m)、刃口朝 +X -> Euler(82, -90, 0)
+            // - Shovel: 原版沿 +Z (1.52m, center.z=+0.73) -> Euler(0, 180, 0) 使 -Z 铲头对齐 +Z
+            // - Bow   : 原版沿 Y (1.20m)、弓把朝 -Z、弓弦朝 +Z -> identity + 1.55x 缩放
             switch (kind)
             {
                 case ElectricToolKind.Knife:
                     meshRoot.transform.localPosition = new Vector3(0f, 0.02f, 0f);
-                    meshRoot.transform.localRotation = Quaternion.Euler(-85f, 0f, 0f);
-                    meshRoot.transform.localScale = Vector3.one * 1.05f;
+                    meshRoot.transform.localRotation = Quaternion.Euler(85f, 180f, 0f);
+                    meshRoot.transform.localScale = unitComp * 1.05f;
                     break;
                 case ElectricToolKind.Axe:
                     meshRoot.transform.localPosition = new Vector3(0f, 0.04f, 0f);
-                    meshRoot.transform.localRotation = Quaternion.Euler(-82f, 0f, 0f);
-                    meshRoot.transform.localScale = Vector3.one * 1.05f;
+                    meshRoot.transform.localRotation = Quaternion.Euler(82f, -90f, 0f);
+                    meshRoot.transform.localScale = unitComp * 1.05f;
                     break;
                 case ElectricToolKind.Shovel:
-                    meshRoot.transform.localPosition = new Vector3(0f, 0.05f, 0f);
-                    meshRoot.transform.localRotation = Quaternion.Euler(85f, 0f, 0f);
-                    meshRoot.transform.localScale = Vector3.one * 1.0f;
+                    meshRoot.transform.localPosition = new Vector3(0f, 0f, 0.16f);
+                    meshRoot.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+                    meshRoot.transform.localScale = unitComp * 1.35f;
                     break;
                 case ElectricToolKind.Bow:
-                    meshRoot.transform.localPosition = Vector3.zero;
+                    meshRoot.transform.localPosition = new Vector3(0f, 0f, -0.04f);
                     meshRoot.transform.localRotation = Quaternion.identity;
-                    meshRoot.transform.localScale = Vector3.one * 1.0f;
+                    meshRoot.transform.localScale = unitComp * 1.35f;
                     break;
             }
 
@@ -607,6 +1114,89 @@ namespace IndustrialRaft.Items
                 {
                     kv.Value.gameObject.layer = root.layer;
                 }
+            }
+
+            // 为电磁复合弓挂载动态拉弦、弓片弯曲与充能动画组件
+            if (kind == ElectricToolKind.Bow)
+            {
+                // 隐藏静态主弦与两根不参与变形的静态副缆，避免出现“三根弦/悬空黑线”
+                string[] hideStaticStrings = { "Bow_String", "Bow_Cable1", "Bow_Cable2" };
+                for (int s = 0; s < hideStaticStrings.Length; s++)
+                {
+                    Renderer sr;
+                    if (parts.TryGetValue(hideStaticStrings[s], out sr) && sr != null)
+                    {
+                        sr.enabled = false;
+                    }
+                }
+
+                // 在上下弓片槽位置建立铰链枢轴，把弓片和滑轮挂进去以实现真实的拉弓弯曲动画
+                GameObject upPivot = new GameObject("Bow_UpperLimbPivot");
+                upPivot.layer = root.layer;
+                upPivot.transform.SetParent(meshRoot.transform, false);
+                upPivot.transform.localPosition = new Vector3(0f, 0.272f, -0.008f);
+
+                GameObject dnPivot = new GameObject("Bow_LowerLimbPivot");
+                dnPivot.layer = root.layer;
+                dnPivot.transform.SetParent(meshRoot.transform, false);
+                dnPivot.transform.localPosition = new Vector3(0f, -0.272f, -0.008f);
+
+                string[] upPartNames = { "Bow_LimbUp_-1", "Bow_LimbUp_1", "Bow_CamUp", "Bow_CamUpHub" };
+                for (int i = 0; i < upPartNames.Length; i++)
+                {
+                    Renderer r;
+                    if (parts.TryGetValue(upPartNames[i], out r) && r != null)
+                    {
+                        r.transform.SetParent(upPivot.transform, true);
+                    }
+                }
+                string[] dnPartNames = { "Bow_LimbDn_-1", "Bow_LimbDn_1", "Bow_CamDn", "Bow_CamDnHub" };
+                for (int i = 0; i < dnPartNames.Length; i++)
+                {
+                    Renderer r;
+                    if (parts.TryGetValue(dnPartNames[i], out r) && r != null)
+                    {
+                        r.transform.SetParent(dnPivot.transform, true);
+                    }
+                }
+
+                GameObject upAnchor = new GameObject("Bow_UpperStringAnchor");
+                upAnchor.transform.SetParent(upPivot.transform, false);
+                upAnchor.transform.localPosition = new Vector3(0f, 0.385f - 0.272f, 0.205f - (-0.008f));
+
+                GameObject dnAnchor = new GameObject("Bow_LowerStringAnchor");
+                dnAnchor.transform.SetParent(dnPivot.transform, false);
+                dnAnchor.transform.localPosition = new Vector3(0f, -0.385f - (-0.272f), 0.205f - (-0.008f));
+
+                GameObject dynStrObj = new GameObject("Bow_DynamicString");
+                dynStrObj.layer = root.layer;
+                dynStrObj.transform.SetParent(meshRoot.transform, false);
+                LineRenderer lr = dynStrObj.AddComponent<LineRenderer>();
+                lr.useWorldSpace = false;
+                lr.positionCount = 3;
+                lr.startWidth = 0.012f;
+                lr.endWidth = 0.012f;
+                lr.sharedMaterial = ProceduralAssetFactory.CreateSolidMaterial(
+                    "IR_Bow_StringMat", new Color(0.76f, 0.86f, 0.92f), 0.35f, 0.65f, new Color(0.05f, 0.35f, 0.42f));
+                lr.SetPosition(0, new Vector3(0f, 0.385f, 0.205f));
+                lr.SetPosition(1, new Vector3(0f, 0.000f, 0.205f));
+                lr.SetPosition(2, new Vector3(0f, -0.385f, 0.205f));
+
+                Renderer ledRen;
+                parts.TryGetValue("Bow_EMLed", out ledRen);
+
+                ElectricBowAnimator bowAnim = root.AddComponent<ElectricBowAnimator>();
+                bowAnim.chargeMeter = root.GetComponent<ChargeMeter>();
+                bowAnim.bowAnimator = vanillaBowAnimator;
+                bowAnim.vanillaStringBone = vanillaStringBone;
+                bowAnim.meshRoot = meshRoot.transform;
+                bowAnim.upperLimbPivot = upPivot.transform;
+                bowAnim.lowerLimbPivot = dnPivot.transform;
+                bowAnim.upperStringAnchor = upAnchor.transform;
+                bowAnim.lowerStringAnchor = dnAnchor.transform;
+                bowAnim.stringLine = lr;
+                bowAnim.ledRenderer = ledRen;
+                bowAnim.baseLocalPos = meshRoot.transform.localPosition;
             }
         }
 
