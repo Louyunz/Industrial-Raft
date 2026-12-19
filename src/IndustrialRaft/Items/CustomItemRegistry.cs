@@ -1353,7 +1353,10 @@ namespace IndustrialRaft.Items
             block.snapsToQuads = true;
             block.isRotateable = true;
             block.canRotateFreely = false;
+            block.perpendicularAxis = Axis.Y;
+            block.forceRotationToQuadDirection = false;
             block.rotateAmount = 90f;
+            block.snapRotateAmount = 90f;
             block.dpsType = DPS.Floor;
 
             int overlapLayer;
@@ -1455,6 +1458,9 @@ namespace IndustrialRaft.Items
                 tmpRend.transform.localPosition = new Vector3(-1.36f, -1.10f, 1.24f);
             }
 
+            // 正向推力方向指示箭头（位于前甲板桥面，严格指向 rootObj.transform.forward / +Z，放置预览与实机均可见）
+            CreateEngineDirectionArrow(rootObj.transform, ElectricEngineNode.CenterLocalOffset + new Vector3(0f, 0.115f, 1.78f), matHazard);
+
             // 分段低干涉物理碰撞体（左/右电机舱、前/后甲板桥、中央明轮罩）
             GameObject bodyColObj = new GameObject("EngineBodyCollider");
             bodyColObj.transform.SetParent(rootObj.transform, false);
@@ -1545,6 +1551,46 @@ namespace IndustrialRaft.Items
             }
 
             return block;
+        }
+
+        private static void CreateEngineDirectionArrow(Transform parent, Vector3 localPos, Material arrowMat)
+        {
+            GameObject arrowRoot = new GameObject("ForwardDirectionArrow");
+            arrowRoot.transform.SetParent(parent, false);
+            arrowRoot.transform.localPosition = localPos;
+            arrowRoot.transform.localRotation = Quaternion.identity;
+
+            // 箭杆（沿 +Z 指向引擎正前方）
+            GameObject shaft = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            shaft.name = "ArrowShaft";
+            shaft.transform.SetParent(arrowRoot.transform, false);
+            shaft.transform.localPosition = new Vector3(0f, 0f, -0.06f);
+            shaft.transform.localScale = new Vector3(0.11f, 0.025f, 0.36f);
+            UnityEngine.Object.Destroy(shaft.GetComponent<Collider>());
+            Renderer shaftRend = shaft.GetComponent<Renderer>();
+            if (shaftRend != null && arrowMat != null) shaftRend.sharedMaterial = arrowMat;
+
+            // 左侧斜翼（汇合于 +Z 尖端）
+            GameObject leftWing = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            leftWing.name = "ArrowWingLeft";
+            leftWing.transform.SetParent(arrowRoot.transform, false);
+            leftWing.transform.localPosition = new Vector3(-0.11f, 0f, 0.13f);
+            leftWing.transform.localRotation = Quaternion.Euler(0f, 45f, 0f);
+            leftWing.transform.localScale = new Vector3(0.095f, 0.025f, 0.30f);
+            UnityEngine.Object.Destroy(leftWing.GetComponent<Collider>());
+            Renderer leftRend = leftWing.GetComponent<Renderer>();
+            if (leftRend != null && arrowMat != null) leftRend.sharedMaterial = arrowMat;
+
+            // 右侧斜翼（汇合于 +Z 尖端）
+            GameObject rightWing = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            rightWing.name = "ArrowWingRight";
+            rightWing.transform.SetParent(arrowRoot.transform, false);
+            rightWing.transform.localPosition = new Vector3(0.11f, 0f, 0.13f);
+            rightWing.transform.localRotation = Quaternion.Euler(0f, -45f, 0f);
+            rightWing.transform.localScale = new Vector3(0.095f, 0.025f, 0.30f);
+            UnityEngine.Object.Destroy(rightWing.GetComponent<Collider>());
+            Renderer rightRend = rightWing.GetComponent<Renderer>();
+            if (rightRend != null && arrowMat != null) rightRend.sharedMaterial = arrowMat;
         }
 
         private static Quaternion GetSurfaceUpRotationForAxis(Axis axis)

@@ -161,7 +161,9 @@ namespace IndustrialRaft.Machines
 
             if (IndustrialRaftPlugin.Log != null)
             {
-                IndustrialRaftPlugin.Log.LogInfo("[IndustrialRaft] ElectricEngine placed.");
+                IndustrialRaftPlugin.Log.LogInfo(string.Format(
+                    "[IndustrialRaft] ElectricEngine placed (localEuler={0}, worldFwd={1}).",
+                    transform.localEulerAngles, transform.forward));
             }
         }
 
@@ -201,6 +203,12 @@ namespace IndustrialRaft.Machines
             PowerGridManager.RecalculatePowerGrid(0f);
             PropulsionPatches.RequestRecalculateMotors();
             UpdateVisuals(0f);
+            if (IndustrialRaftPlugin.Log != null)
+            {
+                IndustrialRaftPlugin.Log.LogInfo(string.Format(
+                    "[IndustrialRaft] ElectricEngine power={0}, fwd={1}, running={2}, pushDir={3}",
+                    _switchOn, _forward, IsRunning, PushDirection));
+            }
         }
 
         public void ToggleDirection()
@@ -212,11 +220,17 @@ namespace IndustrialRaft.Machines
             _forward = !_forward;
             PropulsionPatches.RequestRecalculateMotors();
             UpdateVisuals(0f);
+            if (IndustrialRaftPlugin.Log != null)
+            {
+                IndustrialRaftPlugin.Log.LogInfo(string.Format(
+                    "[IndustrialRaft] ElectricEngine direction={0}, running={1}, pushDir={2}",
+                    _forward ? "Forward" : "Reverse", IsRunning, PushDirection));
+            }
         }
 
         public string GetStatusLabel()
         {
-            string dirStr = _forward ? "前进" : "倒船";
+            string dirStr = _forward ? "正向（沿箭头）" : "倒船（逆箭头）";
             if (_isGridTripped)
             {
                 return "重型电动推进引擎 [电网过载跳闸] | 按 E 合闸复位";
@@ -339,11 +353,11 @@ namespace IndustrialRaft.Machines
 
         private void UpdateVisuals(float dt)
         {
-            // 1. 中央大明轮平滑转动动画（绕局部 X 轴）
+            // 1. 中央大明轮平滑转动动画（VisualRoot 已绕 Y 旋转 180°，负向绕局部 X 旋转可使入水桨叶向 -Z 划水、推动船体向 +Z 前进）
             float targetWheelSpeed = 0f;
             if (IsRunning)
             {
-                float dirSign = _forward ? 1f : -1f;
+                float dirSign = _forward ? -1f : 1f;
                 float loadScale = 1f;
                 Raft raft = ComponentManager<Raft>.Value;
                 if (raft != null && raft.IsAnchored)

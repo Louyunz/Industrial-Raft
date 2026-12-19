@@ -26,11 +26,54 @@ namespace IndustrialRaft.Patches
         private static readonly FieldInfo BlockCreatorSelectedBlockField =
             typeof(BlockCreator).GetField("selectedBlock", BindingFlags.Instance | BindingFlags.NonPublic);
 
+        private static Quaternion _lastTrackedRaftRotation = Quaternion.identity;
+        private static bool _hasTrackedRaftRotation;
+
         public static void RequestRecalculateMotors()
         {
             if (RecalculateMotorsMethod != null)
             {
                 RecalculateMotorsMethod.Invoke(null, null);
+            }
+        }
+
+        [HarmonyPatch(typeof(RaftVelocityManager), "Update")]
+        [HarmonyPostfix]
+        private static void RaftVelocityManager_Update_Postfix()
+        {
+            List<ElectricEngineNode> engines = PowerGridManager.GetElectricEnginesSnapshot();
+            if (engines == null || engines.Count == 0)
+            {
+                _hasTrackedRaftRotation = false;
+                return;
+            }
+
+            bool anyRunning = false;
+            for (int i = 0; i < engines.Count; i++)
+            {
+                if (engines[i] != null && engines[i].IsRunning)
+                {
+                    anyRunning = true;
+                    break;
+                }
+            }
+            if (!anyRunning)
+            {
+                return;
+            }
+
+            Raft raft = ComponentManager<Raft>.Value;
+            if (raft == null)
+            {
+                return;
+            }
+
+            Quaternion currentRot = raft.transform.rotation;
+            if (!_hasTrackedRaftRotation || Quaternion.Angle(_lastTrackedRaftRotation, currentRot) > 0.5f)
+            {
+                _lastTrackedRaftRotation = currentRot;
+                _hasTrackedRaftRotation = true;
+                RequestRecalculateMotors();
             }
         }
 
@@ -67,6 +110,12 @@ namespace IndustrialRaft.Patches
 
             if (anyAdded)
             {
+                // 避免相反朝向引擎推力抵消时因浮点误差残留微小非零向量导致船体偏航
+                if (dir.sqrMagnitude < 0.001f)
+                {
+                    dir = Vector3.zero;
+                }
+
                 if (MotorDirectionField != null)
                 {
                     MotorDirectionField.SetValue(null, dir);
@@ -74,6 +123,13 @@ namespace IndustrialRaft.Patches
                 RaftVelocityManager.motorStrength = strength;
                 RaftVelocityManager.extraMotorStrength = extraStrength;
                 RaftVelocityManager.motorSpeed = speed;
+
+                Raft raft = ComponentManager<Raft>.Value;
+                if (raft != null)
+                {
+                    _lastTrackedRaftRotation = raft.transform.rotation;
+                    _hasTrackedRaftRotation = true;
+                }
             }
         }
 
