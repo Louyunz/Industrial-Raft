@@ -74,6 +74,8 @@ namespace IndustrialRaft.Machines
         public Transform crusherMotorPulleyPivot;
         public Transform crusherMovingJawPivot;
         public MeshRenderer crusherInputSlotRenderer;
+        public MeshRenderer[] crusherFeedTravelRenderers;
+        public MeshRenderer[] crusherChamberOreRenderers;
         public MeshRenderer[] crusherStagingSlotRenderers;
         public ParticleSystem crusherDustPS;
 
@@ -99,7 +101,7 @@ namespace IndustrialRaft.Machines
                 }
                 if (machineKind == ProcessorMachineKind.OreCrusher)
                 {
-                    return new Vector3(-1.98f, IndustrialItemVisuals.StandardConveyorSurfaceY, 0.18f);
+                    return new Vector3(-1.98f, IndustrialItemVisuals.StandardConveyorSurfaceY, -0.08f);
                 }
                 return new Vector3(-1.94f, 1.78f, -0.30f);
             }
@@ -159,6 +161,51 @@ namespace IndustrialRaft.Machines
         private int _byproductItemIndex;
         private int _byproductCount;
         private float _progressSeconds;
+
+        // 工业粉碎机耦合流程状态：临时进料仓（_inputCount） -> 倾斜振动给料机（Transit） -> 颚破破碎腔（Chamber）
+        private const float CrusherFeedDuration = 1.65f;
+        private int _crusherTransitItemIndex;
+        private int _crusherTransitCount;
+        private float _crusherTransitProgress;
+        private int _crusherChamberItemIndex;
+        private int _crusherChamberCount;
+
+        private bool HasCrusherInFlight
+        {
+            get { return machineKind == ProcessorMachineKind.OreCrusher && (_crusherTransitCount > 0 || _crusherChamberCount > 0); }
+        }
+
+        private int CrusherActiveInputItemIndex
+        {
+            get
+            {
+                if (_crusherChamberCount > 0 && _crusherChamberItemIndex != 0) return _crusherChamberItemIndex;
+                if (_crusherTransitCount > 0 && _crusherTransitItemIndex != 0) return _crusherTransitItemIndex;
+                return _inputItemIndex;
+            }
+        }
+
+        private int TotalQueuedInputCount
+        {
+            get
+            {
+                if (machineKind == ProcessorMachineKind.OreCrusher)
+                {
+                    return _inputCount + _crusherTransitCount + _crusherChamberCount;
+                }
+                return _inputCount;
+            }
+        }
+
+        private int EffectiveQueuedInputItemIndex
+        {
+            get
+            {
+                if (_inputCount > 0 && _inputItemIndex != 0) return _inputItemIndex;
+                if (machineKind == ProcessorMachineKind.OreCrusher) return CrusherActiveInputItemIndex;
+                return _inputItemIndex;
+            }
+        }
 
         private enum FurnaceCastStage
         {
@@ -290,14 +337,44 @@ namespace IndustrialRaft.Machines
 
         public OreProcessingRecipe ActiveRecipe
         {
-            get { return OreProcessingRecipes.FindRecipeByInputIndex(machineKind, _inputItemIndex); }
+            get
+            {
+                int idx = (machineKind == ProcessorMachineKind.OreCrusher) ? CrusherActiveInputItemIndex : _inputItemIndex;
+                return OreProcessingRecipes.FindRecipeByInputIndex(machineKind, idx);
+            }
         }
 
         public bool CanProcessNextBatch
         {
             get
             {
-                if (!_isPlaced || _inputItemIndex == 0 || _inputCount <= 0)
+                if (!_isPlaced)
+                {
+                    return false;
+                }
+                if (HasCrusherInFlight)
+                {
+                    OreProcessingRecipe inFlightRecipe = ActiveRecipe;
+                    if (inFlightRecipe == null)
+                    {
+                        return false;
+                    }
+                    if (inFlightRecipe.ExplodesOnProcess)
+                    {
+                        return true;
+                    }
+                    int inFlightOut = inFlightRecipe.ResolvedOutputIndex;
+                    if (inFlightOut == 0)
+                    {
+                        return false;
+                    }
+                    if (_outputCount > 0 && _outputItemIndex != inFlightOut)
+                    {
+                        return false;
+                    }
+                    return _outputCount + inFlightRecipe.OutputCount <= MaxOutputBuffer;
+                }
+                if (_inputItemIndex == 0 || _inputCount <= 0)
                 {
                     return false;
                 }
@@ -468,10 +545,16 @@ namespace IndustrialRaft.Machines
                 return;
             }
             GiveItemToInventory(localPlayer.Inventory, _inputItemIndex, _inputCount);
+            GiveItemToInventory(localPlayer.Inventory, _crusherTransitItemIndex, _crusherTransitCount);
+            GiveItemToInventory(localPlayer.Inventory, _crusherChamberItemIndex, _crusherChamberCount);
             GiveItemToInventory(localPlayer.Inventory, _moltenItemIndex, _moltenCount);
             GiveItemToInventory(localPlayer.Inventory, _outputItemIndex, _outputCount);
             GiveItemToInventory(localPlayer.Inventory, _byproductItemIndex, _byproductCount);
             _inputCount = 0;
+            _crusherTransitCount = 0;
+            _crusherTransitItemIndex = 0;
+            _crusherChamberCount = 0;
+            _crusherChamberItemIndex = 0;
             _moltenCount = 0;
             _outputCount = 0;
             _byproductCount = 0;
@@ -537,13 +620,20 @@ namespace IndustrialRaft.Machines
 
             if (IsActivelyProcessing)
             {
-                OreProcessingRecipe recipe = ActiveRecipe;
-                if (recipe != null)
+                if (machineKind == ProcessorMachineKind.OreCrusher)
                 {
-                    _progressSeconds += dt;
-                    if (_progressSeconds >= recipe.DurationSeconds)
+                    UpdateOreCrusherProcess(dt);
+                }
+                else
+                {
+                    OreProcessingRecipe recipe = ActiveRecipe;
+                    if (recipe != null)
                     {
-                        CompleteOneBatch(recipe);
+                        _progressSeconds += dt;
+                        if (_progressSeconds >= recipe.DurationSeconds)
+                        {
+                            CompleteOneBatch(recipe);
+                        }
                     }
                 }
             }
@@ -553,6 +643,175 @@ namespace IndustrialRaft.Machines
             }
 
             ApplyVisuals(dt);
+        }
+
+        private bool CanCrusherPullFromInputBuffer(int reservedOutputCount)
+        {
+            if (_inputItemIndex == 0 || _inputCount <= 0)
+            {
+                return false;
+            }
+            OreProcessingRecipe nextRecipe = OreProcessingRecipes.FindRecipeByInputIndex(machineKind, _inputItemIndex);
+            if (nextRecipe == null || _inputCount < nextRecipe.InputCount)
+            {
+                return false;
+            }
+            if (nextRecipe.ExplodesOnProcess)
+            {
+                return true;
+            }
+            int outIdx = nextRecipe.ResolvedOutputIndex;
+            if (outIdx == 0)
+            {
+                return false;
+            }
+            if (_outputCount > 0 && _outputItemIndex != outIdx)
+            {
+                return false;
+            }
+            return _outputCount + reservedOutputCount + nextRecipe.OutputCount <= MaxOutputBuffer;
+        }
+
+        private bool TryStartCrusherFeedFromBuffer(int reservedOutputCount)
+        {
+            if (_crusherTransitCount > 0 || !CanCrusherPullFromInputBuffer(reservedOutputCount))
+            {
+                return false;
+            }
+            OreProcessingRecipe recipe = OreProcessingRecipes.FindRecipeByInputIndex(machineKind, _inputItemIndex);
+            if (recipe == null)
+            {
+                return false;
+            }
+            int itemIdx = _inputItemIndex;
+            int takeCount = recipe.InputCount;
+            _inputCount -= takeCount;
+            if (_inputCount <= 0)
+            {
+                _inputCount = 0;
+                _inputItemIndex = 0;
+            }
+            _crusherTransitItemIndex = itemIdx;
+            _crusherTransitCount = takeCount;
+            _crusherTransitProgress = 0f;
+            return true;
+        }
+
+        private void DropCrusherTransitIntoChamber()
+        {
+            if (_crusherTransitCount <= 0 || _crusherChamberCount > 0)
+            {
+                return;
+            }
+            _crusherChamberItemIndex = _crusherTransitItemIndex;
+            _crusherChamberCount = _crusherTransitCount;
+            _crusherTransitItemIndex = 0;
+            _crusherTransitCount = 0;
+            _crusherTransitProgress = 0f;
+            _progressSeconds = 0f;
+        }
+
+        private void UpdateOreCrusherProcess(float dt)
+        {
+            // 1. 破碎腔与给料传送带均为空时，先从临时进料仓取 1 批矿石上振动给料机（上料期间不计破碎进度）
+            if (_crusherChamberCount == 0 && _crusherTransitCount == 0)
+            {
+                TryStartCrusherFeedFromBuffer(0);
+            }
+
+            // 2. 推进倾斜振动给料机上的矿石爬坡落斗进度
+            if (_crusherTransitCount > 0)
+            {
+                _crusherTransitProgress += dt / CrusherFeedDuration;
+                if (_crusherTransitProgress >= 1f)
+                {
+                    if (_crusherChamberCount == 0)
+                    {
+                        DropCrusherTransitIntoChamber();
+                    }
+                    else
+                    {
+                        // 预上料提前到达斜槽上唇，等待当前破碎腔出料后立刻落斗衔接
+                        _crusherTransitProgress = 0.99f;
+                    }
+                }
+            }
+
+            // 3. 仅当矿石真正落入颚破破碎腔后才开始粉碎并推进进度；快结束时提前从临时进料仓拿取下一块矿石
+            if (_crusherChamberCount > 0)
+            {
+                OreProcessingRecipe recipe = OreProcessingRecipes.FindRecipeByInputIndex(machineKind, _crusherChamberItemIndex);
+                if (recipe == null)
+                {
+                    _crusherChamberCount = 0;
+                    _crusherChamberItemIndex = 0;
+                    _progressSeconds = 0f;
+                    return;
+                }
+
+                _progressSeconds += dt;
+
+                float remaining = recipe.DurationSeconds - _progressSeconds;
+                float prefetchWindow = Mathf.Min(CrusherFeedDuration, recipe.DurationSeconds * 0.45f);
+                if (_crusherTransitCount == 0 && remaining <= prefetchWindow)
+                {
+                    TryStartCrusherFeedFromBuffer(recipe.OutputCount);
+                }
+
+                if (_progressSeconds >= recipe.DurationSeconds)
+                {
+                    CompleteCrusherChamberBatch(recipe);
+                }
+            }
+        }
+
+        private void CompleteCrusherChamberBatch(OreProcessingRecipe recipe)
+        {
+            if (recipe.ExplodesOnProcess)
+            {
+                TriggerSteamExplosion();
+                return;
+            }
+
+            _progressSeconds = 0f;
+            _crusherChamberCount = 0;
+            _crusherChamberItemIndex = 0;
+
+            int outIdx = recipe.ResolvedOutputIndex;
+            if (outIdx != 0)
+            {
+                _outputItemIndex = outIdx;
+                _outputCount = Mathf.Min(MaxOutputBuffer, _outputCount + recipe.OutputCount);
+            }
+
+            if (recipe.ByproductCount > 0 && recipe.ByproductChance > 0f)
+            {
+                int byIdx = recipe.ResolvedByproductIndex;
+                if (byIdx != 0 && (_byproductCount == 0 || _byproductItemIndex == byIdx)
+                    && _byproductCount + recipe.ByproductCount <= MaxByproductBuffer)
+                {
+                    if (UnityEngine.Random.value <= recipe.ByproductChance)
+                    {
+                        _byproductItemIndex = byIdx;
+                        _byproductCount += recipe.ByproductCount;
+                    }
+                }
+            }
+
+            // 若预上料的下一块矿石已抵达上唇，立即无缝落斗开碎；否则若临时仓仍有余料且未预上料则启动上料
+            if (_crusherTransitCount > 0 && _crusherTransitProgress >= 0.99f)
+            {
+                DropCrusherTransitIntoChamber();
+            }
+            else if (_crusherTransitCount == 0)
+            {
+                TryStartCrusherFeedFromBuffer(0);
+            }
+
+            if (!CanProcessNextBatch)
+            {
+                PowerGridManager.RecalculatePowerGrid(0f);
+            }
         }
 
         private void CompleteOneBatch(OreProcessingRecipe recipe)
@@ -832,10 +1091,157 @@ namespace IndustrialRaft.Machines
 
         private float _crusherJawPhase;
 
+        // 通用出料滚筒队列推进动画状态（所有 4 台加工设备共享：已有产物先向出口平推，新增产物再逐个滚上传送带）
+        private Vector3[] _stagingRestPositions;
+        private Vector3 _stagingEntryPosition;
+        private bool _stagingLayoutCached;
+        private int _stagedTrackedOutputCount = -1;
+        private int _stagedVisibleCount;
+        private int _stagedPendingArrivals;
+        private float _stagedShiftProgress;
+        private const float StagingShiftDuration = 0.48f;
+
+        private void UpdateStagingConveyorVisuals(MeshRenderer[] slots, float dt, float newestHeat)
+        {
+            if (slots == null || slots.Length == 0)
+            {
+                return;
+            }
+
+            // 首次缓存各暂存槽静止本地坐标与内侧出料口起点（从 slot[0] 向内反推 1.15 个槽距）
+            if (!_stagingLayoutCached || _stagingRestPositions == null || _stagingRestPositions.Length != slots.Length)
+            {
+                _stagingRestPositions = new Vector3[slots.Length];
+                for (int i = 0; i < slots.Length; i++)
+                {
+                    _stagingRestPositions[i] = slots[i] != null ? slots[i].transform.localPosition : Vector3.zero;
+                }
+                Vector3 step = slots.Length >= 2
+                    ? (_stagingRestPositions[1] - _stagingRestPositions[0])
+                    : new Vector3(0.24f, 0f, 0f);
+                _stagingEntryPosition = _stagingRestPositions[0] - step * 1.15f;
+                _stagingLayoutCached = true;
+            }
+
+            int actualCount = (_outputItemIndex != 0 && _outputCount > 0) ? _outputCount : 0;
+
+            // 1. 同步目标成品数量：首次/读档直接对齐，运行时新增则逐个入队平推
+            if (_stagedTrackedOutputCount < 0)
+            {
+                _stagedTrackedOutputCount = actualCount;
+                _stagedVisibleCount = Mathf.Min(actualCount, slots.Length);
+                _stagedPendingArrivals = 0;
+                _stagedShiftProgress = 0f;
+            }
+            else if (actualCount == 0)
+            {
+                _stagedTrackedOutputCount = 0;
+                _stagedVisibleCount = 0;
+                _stagedPendingArrivals = 0;
+                _stagedShiftProgress = 0f;
+            }
+            else if (actualCount > _stagedTrackedOutputCount)
+            {
+                int added = actualCount - _stagedTrackedOutputCount;
+                _stagedTrackedOutputCount = actualCount;
+                int maxNewOnBelt = Mathf.Max(0, slots.Length - _stagedVisibleCount);
+                _stagedPendingArrivals = Mathf.Min(_stagedPendingArrivals + added, maxNewOnBelt);
+            }
+            else if (actualCount < _stagedTrackedOutputCount)
+            {
+                _stagedTrackedOutputCount = actualCount;
+                int targetTotal = Mathf.Min(actualCount, slots.Length);
+                if (_stagedVisibleCount + _stagedPendingArrivals > targetTotal)
+                {
+                    int excess = (_stagedVisibleCount + _stagedPendingArrivals) - targetTotal;
+                    int trimPending = Mathf.Min(_stagedPendingArrivals, excess);
+                    _stagedPendingArrivals -= trimPending;
+                    excess -= trimPending;
+                    if (excess > 0)
+                    {
+                        _stagedVisibleCount = Mathf.Max(0, _stagedVisibleCount - excess);
+                    }
+                    if (_stagedPendingArrivals == 0)
+                    {
+                        _stagedShiftProgress = 0f;
+                    }
+                }
+            }
+
+            // 2. 推进单件出料动画：已有产物先向出口移动（0..0.72），随后新产物从落料口滑上 slot[0]（0.22..1.0）
+            if (_stagedPendingArrivals > 0 && dt > 0f)
+            {
+                _stagedShiftProgress += dt / StagingShiftDuration;
+                while (_stagedShiftProgress >= 1f && _stagedPendingArrivals > 0)
+                {
+                    _stagedShiftProgress -= 1f;
+                    _stagedVisibleCount = Mathf.Min(slots.Length, _stagedVisibleCount + 1);
+                    _stagedPendingArrivals--;
+                }
+                if (_stagedPendingArrivals <= 0)
+                {
+                    _stagedShiftProgress = 0f;
+                }
+            }
+
+            // 3. 刷新每个槽位的模型、位置与余温
+            bool isShifting = _stagedPendingArrivals > 0 && actualCount > 0;
+            if (!isShifting)
+            {
+                for (int i = 0; i < slots.Length; i++)
+                {
+                    MeshRenderer slot = slots[i];
+                    if (slot == null) continue;
+                    slot.transform.localPosition = _stagingRestPositions[i];
+                    int slotItem = (i < _stagedVisibleCount) ? _outputItemIndex : 0;
+                    float heat = (i == 0 && slotItem != 0) ? newestHeat : 0f;
+                    IndustrialItemVisuals.ApplyItemToSlot(slot, slotItem, heat);
+                }
+                return;
+            }
+
+            float u = Mathf.Clamp01(_stagedShiftProgress);
+            // 已有产物领先启动向出口滑动；若传送带原本为空，新产物直接从落料口滑出
+            float tExisting = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(u / 0.72f));
+            float tNew = (_stagedVisibleCount == 0)
+                ? Mathf.SmoothStep(0f, 1f, u)
+                : Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((u - 0.22f) / 0.78f));
+            bool showNew = (_stagedVisibleCount == 0) || (u >= 0.16f);
+
+            // slot[0] 负责承载新出炉/新落料的产品，从 _stagingEntryPosition 平滑滚向 _stagingRestPositions[0]
+            if (slots[0] != null)
+            {
+                slots[0].transform.localPosition = Vector3.Lerp(_stagingEntryPosition, _stagingRestPositions[0], tNew);
+                IndustrialItemVisuals.ApplyItemToSlot(slots[0], showNew ? _outputItemIndex : 0, showNew ? newestHeat : 0f);
+            }
+
+            // slot[k+1] 承载原本停在 pos[k] 的已有产物，先向前（出口方向）平推至 pos[k+1]
+            int movingExisting = Mathf.Min(_stagedVisibleCount, slots.Length - 1);
+            for (int k = 0; k < movingExisting; k++)
+            {
+                int slotIdx = k + 1;
+                MeshRenderer slot = slots[slotIdx];
+                if (slot == null) continue;
+                slot.transform.localPosition = Vector3.Lerp(_stagingRestPositions[k], _stagingRestPositions[slotIdx], tExisting);
+                IndustrialItemVisuals.ApplyItemToSlot(slot, _outputItemIndex, 0f);
+            }
+
+            for (int i = movingExisting + 1; i < slots.Length; i++)
+            {
+                MeshRenderer slot = slots[i];
+                if (slot == null) continue;
+                slot.transform.localPosition = _stagingRestPositions[i];
+                IndustrialItemVisuals.ApplyItemToSlot(slot, 0, 0f);
+            }
+        }
+
         private void ApplyOreCrusherVisuals(float dt, bool active)
         {
-            // 1. 飞轮、后皮带轮与电机驱动轮按真实传动比（0.40/0.14 ≈ 2.85x）联动旋转，动颚往复摆动破碎
-            if (active)
+            bool isCrushing = active && _crusherChamberCount > 0;
+            bool isFeeding = active && _crusherTransitCount > 0;
+
+            // 1. 仅当矿石实际进入破碎腔（isCrushing）时全速运转并摆动动颚；仅上料爬坡时电机低速预转、动颚不空摆
+            if (isCrushing)
             {
                 float flywheelSpeed = 420f; // deg/s
                 if (crusherFlywheelPivot != null)
@@ -857,18 +1263,28 @@ namespace IndustrialRaft.Machines
                     crusherMovingJawPivot.localRotation = Quaternion.Euler(0f, 0f, swingDeg);
                 }
             }
-            else if (crusherMovingJawPivot != null)
+            else
             {
-                crusherMovingJawPivot.localRotation = Quaternion.Slerp(
-                    crusherMovingJawPivot.localRotation,
-                    Quaternion.identity,
-                    Mathf.Clamp01(dt * 8f));
+                if (isFeeding)
+                {
+                    float idleSpin = 90f;
+                    if (crusherFlywheelPivot != null) crusherFlywheelPivot.Rotate(Vector3.forward, idleSpin * dt, Space.Self);
+                    if (crusherRearSheavePivot != null) crusherRearSheavePivot.Rotate(Vector3.forward, idleSpin * dt, Space.Self);
+                    if (crusherMotorPulleyPivot != null) crusherMotorPulleyPivot.Rotate(Vector3.forward, idleSpin * 2.85f * dt, Space.Self);
+                }
+                if (crusherMovingJawPivot != null)
+                {
+                    crusherMovingJawPivot.localRotation = Quaternion.Slerp(
+                        crusherMovingJawPivot.localRotation,
+                        Quaternion.identity,
+                        Mathf.Clamp01(dt * 8f));
+                }
             }
 
-            // 2. 破碎腔扬尘粒子（原版克隆 World 空间 ParticleSystem）
+            // 2. 破碎腔扬尘粒子：仅当破碎腔内有矿石正在破碎时开启
             if (crusherDustPS != null)
             {
-                if (active)
+                if (isCrushing)
                 {
                     if (!crusherDustPS.gameObject.activeSelf) crusherDustPS.gameObject.SetActive(true);
                     ParticleSystem.EmissionModule em = crusherDustPS.emission;
@@ -881,28 +1297,139 @@ namespace IndustrialRaft.Machines
                 }
             }
 
-            // 3. 进料振动给料槽独立 3D 原矿模型刷新
+            // 3. 进料口临时存储槽：仅反映临时进料仓（_inputCount）中剩余待上料的矿石
             if (crusherInputSlotRenderer != null)
             {
                 IndustrialItemVisuals.ApplyItemToSlot(
                     crusherInputSlotRenderer,
-                    _inputCount > 0 ? _inputItemIndex : 0,
+                    (_inputCount > 0 && _inputItemIndex != 0) ? _inputItemIndex : 0,
                     0f);
             }
 
-            // 4. 左侧 9 滚筒出料暂存台独立 3D 矿粉/沙子模型刷新
-            if (crusherStagingSlotRenderers != null && crusherStagingSlotRenderers.Length > 0)
+            // 4. 倾斜振动给料机传送槽：严格与 _crusherTransitCount / _crusherTransitProgress 绑定（绝不凭空循环刷矿）
+            if (crusherFeedTravelRenderers != null && crusherFeedTravelRenderers.Length > 0)
             {
-                int visualCount = Mathf.Clamp(_outputCount, 0, crusherStagingSlotRenderers.Length);
-                int showItem = _outputCount > 0 ? _outputItemIndex : 0;
-                for (int i = 0; i < crusherStagingSlotRenderers.Length; i++)
+                bool showTransit = _crusherTransitCount > 0 && _crusherTransitItemIndex != 0;
+                for (int f = 0; f < crusherFeedTravelRenderers.Length; f++)
                 {
-                    IndustrialItemVisuals.ApplyItemToSlot(
-                        crusherStagingSlotRenderers[i],
-                        (i < visualCount) ? showItem : 0,
-                        0f);
+                    MeshRenderer slot = crusherFeedTravelRenderers[f];
+                    if (slot == null) continue;
+                    if (f > 0 || !showTransit)
+                    {
+                        IndustrialItemVisuals.ApplyItemToSlot(slot, 0, 0f);
+                        continue;
+                    }
+
+                    float u = Mathf.Clamp01(_crusherTransitProgress);
+                    Vector3 pos;
+                    float scale = 1.0f;
+                    if (u < 0.78f)
+                    {
+                        // 沿 34° 倾斜振动给料槽爬坡（Unity X: -1.82 -> -0.52, Y: 0.65 -> 1.48, Z: -0.08）
+                        float t = u / 0.78f;
+                        float vibeY = active ? (Mathf.Abs(Mathf.Sin(u * 26f * Mathf.PI)) * 0.018f) : 0f;
+                        float vibeZ = active ? (Mathf.Sin(u * 13f * Mathf.PI) * 0.022f) : 0f;
+                        pos = new Vector3(
+                            Mathf.Lerp(-1.82f, -0.52f, t),
+                            Mathf.Lerp(IndustrialItemVisuals.StandardConveyorSurfaceY, 1.48f, t) + vibeY,
+                            -0.08f + vibeZ);
+                        if (u < 0.08f)
+                        {
+                            scale = Mathf.Lerp(0.45f, 1.0f, u / 0.08f);
+                        }
+                        slot.transform.localRotation = Quaternion.Euler(
+                            t * 140f,
+                            t * 90f,
+                            -34f + (active ? Mathf.Sin(u * 30f) * 7f : 0f));
+                    }
+                    else
+                    {
+                        // 越过上唇沿抛物线坠落进颚破破碎腔（Unity X: -0.52 -> -0.22, Z: -0.08 -> -0.15）
+                        float p = (u - 0.78f) / 0.22f;
+                        float arcY = 1.48f + 0.14f * Mathf.Sin(p * Mathf.PI) - 0.34f * p * p;
+                        pos = new Vector3(
+                            Mathf.Lerp(-0.52f, -0.22f, p),
+                            arcY,
+                            Mathf.Lerp(-0.08f, -0.15f, p));
+                        scale = Mathf.Lerp(1.0f, 0.80f, p * p);
+                        slot.transform.localRotation = Quaternion.Euler(
+                            140f + p * 200f,
+                            90f + p * 110f,
+                            -34f - p * 150f);
+                    }
+
+                    slot.transform.localPosition = pos;
+                    slot.transform.localScale = Vector3.one * scale;
+                    IndustrialItemVisuals.ApplyItemToSlot(slot, _crusherTransitItemIndex, 0f);
                 }
             }
+
+            // 5. 颚破破碎腔内部待碎矿石：仅当 _crusherChamberCount > 0 时显示，并随破碎进度由整块逐步碎裂缩小
+            if (crusherChamberOreRenderers != null && crusherChamberOreRenderers.Length > 0)
+            {
+                bool showChamberOre = _crusherChamberCount > 0 && _crusherChamberItemIndex != 0;
+                float prog = ProgressRatio;
+                float jawSin = isCrushing ? Mathf.Sin(_crusherJawPhase) : 0f;
+                float squeeze01 = Mathf.Clamp01(jawSin);
+                for (int c = 0; c < crusherChamberOreRenderers.Length; c++)
+                {
+                    MeshRenderer slot = crusherChamberOreRenderers[c];
+                    if (slot == null) continue;
+
+                    bool slotVisible = false;
+                    float baseScale = 1.0f;
+                    if (showChamberOre)
+                    {
+                        if (prog < 0.35f)
+                        {
+                            // 刚落入料斗：1 块完整原矿位于中心受压
+                            slotVisible = (c == 1);
+                            baseScale = 1.04f;
+                        }
+                        else if (prog < 0.70f)
+                        {
+                            // 破碎中段：裂解为 2 块中等碎矿翻滚挤压
+                            slotVisible = (c == 0 || c == 2);
+                            baseScale = 0.78f;
+                        }
+                        else
+                        {
+                            // 破碎尾声：碎成 3 块细小碎石并向下沉降排出
+                            slotVisible = true;
+                            float tailT = Mathf.Clamp01((prog - 0.70f) / 0.30f);
+                            baseScale = Mathf.Lerp(0.64f, 0.42f, tailT);
+                        }
+                    }
+
+                    if (!slotVisible)
+                    {
+                        IndustrialItemVisuals.ApplyItemToSlot(slot, 0, 0f);
+                        continue;
+                    }
+
+                    float phaseOffset = c * 1.15f;
+                    float baseZ = -0.32f + c * 0.16f;
+                    float sinkY = Mathf.Lerp(0f, -0.14f, prog);
+                    float baseY = ((c == 1) ? 1.40f : 1.32f) + sinkY;
+                    float joltY = isCrushing ? (Mathf.Abs(Mathf.Sin(_crusherJawPhase + phaseOffset)) * 0.06f) : 0f;
+                    float shiftX = isCrushing ? (-0.21f - squeeze01 * 0.045f + Mathf.Sin(_crusherJawPhase * 0.5f + phaseOffset) * 0.015f) : -0.21f;
+                    float shiftZ = baseZ + (isCrushing ? Mathf.Cos(_crusherJawPhase * 0.7f + phaseOffset) * 0.025f : 0f);
+
+                    slot.transform.localPosition = new Vector3(shiftX, baseY + joltY, shiftZ);
+                    float sx = baseScale * (1f - squeeze01 * 0.16f);
+                    float syz = baseScale * (1f + squeeze01 * 0.07f);
+                    slot.transform.localScale = new Vector3(sx, syz, syz);
+                    if (isCrushing)
+                    {
+                        float tumble = _crusherJawPhase * 28f + c * 110f;
+                        slot.transform.localRotation = Quaternion.Euler(tumble * 0.8f, tumble * 1.1f, tumble * 0.6f);
+                    }
+                    IndustrialItemVisuals.ApplyItemToSlot(slot, _crusherChamberItemIndex, 0f);
+                }
+            }
+
+            // 6. 左侧 9 滚筒出料暂存台队列推进动画（已有矿粉先向出口平推，新增矿粉逐个滚上传送带）
+            UpdateStagingConveyorVisuals(crusherStagingSlotRenderers, dt, 0f);
         }
 
         // =========================================================================
@@ -920,11 +1447,12 @@ namespace IndustrialRaft.Machines
             {
                 return false;
             }
-            if (_inputCount > 0 && _inputItemIndex != itemIndex)
+            int activeItem = EffectiveQueuedInputItemIndex;
+            if (TotalQueuedInputCount > 0 && activeItem != 0 && activeItem != itemIndex)
             {
                 return false;
             }
-            int space = MaxInputQueue - _inputCount;
+            int space = MaxInputQueue - TotalQueuedInputCount;
             if (space <= 0)
             {
                 return false;
@@ -1171,24 +1699,12 @@ namespace IndustrialRaft.Machines
                 }
             }
 
-            // 6. 通用独立物料模型刷新（调浆筒原料槽 + 左侧 9 滚筒暂存区成品槽）
+            // 6. 通用独立物料模型刷新（调浆筒原料槽 + 左侧 9 滚筒暂存区成品队列推进动画）
             if (washerInputSlotRenderer != null)
             {
                 IndustrialItemVisuals.ApplyItemToSlot(washerInputSlotRenderer, _inputCount > 0 ? _inputItemIndex : 0, 0f);
             }
-            if (washerStagingSlotRenderers != null && washerStagingSlotRenderers.Length > 0)
-            {
-                int visibleCount = (_outputCount > 0 && _outputItemIndex != 0)
-                    ? Mathf.Min(_outputCount, washerStagingSlotRenderers.Length)
-                    : 0;
-                for (int i = 0; i < washerStagingSlotRenderers.Length; i++)
-                {
-                    IndustrialItemVisuals.ApplyItemToSlot(
-                        washerStagingSlotRenderers[i],
-                        i < visibleCount ? _outputItemIndex : 0,
-                        0f);
-                }
-            }
+            UpdateStagingConveyorVisuals(washerStagingSlotRenderers, dt, 0f);
         }
 
         private void ApplyChemicalElectrolyzerVisuals(float dt, bool active)
@@ -1375,24 +1891,12 @@ namespace IndustrialRaft.Machines
                 }
             }
 
-            // 4. 通用独立物料模型刷新（酸浸溶料槽原料槽 + 左侧 9 滚筒暂存区成品槽）
+            // 4. 通用独立物料模型刷新（酸浸溶料槽原料槽 + 左侧 9 滚筒暂存区成品队列推进动画）
             if (elecInputSlotRenderer != null)
             {
                 IndustrialItemVisuals.ApplyItemToSlot(elecInputSlotRenderer, _inputCount > 0 ? _inputItemIndex : 0, 0f);
             }
-            if (elecStagingSlotRenderers != null && elecStagingSlotRenderers.Length > 0)
-            {
-                int visibleCount = (_outputCount > 0 && _outputItemIndex != 0)
-                    ? Mathf.Min(_outputCount, elecStagingSlotRenderers.Length)
-                    : 0;
-                for (int i = 0; i < elecStagingSlotRenderers.Length; i++)
-                {
-                    IndustrialItemVisuals.ApplyItemToSlot(
-                        elecStagingSlotRenderers[i],
-                        i < visibleCount ? _outputItemIndex : 0,
-                        0f);
-                }
-            }
+            UpdateStagingConveyorVisuals(elecStagingSlotRenderers, dt, 0f);
         }
 
         private void ApplyElectricArcFurnaceVisuals(float dt, bool active, bool impendingExplosion)
@@ -1624,22 +2128,8 @@ namespace IndustrialRaft.Machines
                 }
             }
 
-            // E. 切割机后方冷却暂存滚筒区：仅展示已经切割完成的 _outputCount 独立标准单块金属锭/玻璃块（绝不提前出现、绝不叠块！）
-            if (furnaceStagingSlotRenderers != null && furnaceStagingSlotRenderers.Length > 0)
-            {
-                int visibleCount = (_outputItemIndex != 0 && _outputCount > 0)
-                    ? Mathf.Min(_outputCount, furnaceStagingSlotRenderers.Length)
-                    : 0;
-                for (int i = 0; i < furnaceStagingSlotRenderers.Length; i++)
-                {
-                    MeshRenderer slot = furnaceStagingSlotRenderers[i];
-                    if (slot == null) continue;
-                    int slotItem = (i < visibleCount) ? _outputItemIndex : 0;
-                    // 刚切下的最后一块带轻微余温，随后自然冷却
-                    float heat = (i == visibleCount - 1) ? _recentCutHeat : 0f;
-                    IndustrialItemVisuals.ApplyItemToSlot(slot, slotItem, heat);
-                }
-            }
+            // E. 切割机后方冷却暂存滚筒区：已有金属锭先向出口平推，刚切下的新锭带余温逐个滑上传送带
+            UpdateStagingConveyorVisuals(furnaceStagingSlotRenderers, dt, _recentCutHeat);
 
             // F. 传送带输出滑出动画（接入传送带提取时，单块独立成品沿滚筒滑向标准化出口门）
             if (furnaceOutputSlidePivot != null)
@@ -1916,8 +2406,8 @@ namespace IndustrialRaft.Machines
 
         public void WriteState(Dictionary<string, string> data)
         {
-            data["inItem"] = _inputItemIndex.ToString();
-            data["inCnt"] = _inputCount.ToString();
+            data["inItem"] = EffectiveQueuedInputItemIndex.ToString();
+            data["inCnt"] = TotalQueuedInputCount.ToString();
             data["molItem"] = _moltenItemIndex.ToString();
             data["molCnt"] = _moltenCount.ToString();
             data["outItem"] = _outputItemIndex.ToString();
@@ -1932,6 +2422,11 @@ namespace IndustrialRaft.Machines
             if (data == null) return;
             _inputItemIndex = IndustrialRaft.Compat.ItemRegistryCompat.RemapLegacyItemIndex(StateCodec.GetInt(data, "inItem", _inputItemIndex));
             _inputCount = Mathf.Clamp(StateCodec.GetInt(data, "inCnt", _inputCount), 0, MaxInputQueue);
+            _crusherTransitItemIndex = 0;
+            _crusherTransitCount = 0;
+            _crusherTransitProgress = 0f;
+            _crusherChamberItemIndex = 0;
+            _crusherChamberCount = 0;
             _moltenItemIndex = IndustrialRaft.Compat.ItemRegistryCompat.RemapLegacyItemIndex(StateCodec.GetInt(data, "molItem", _moltenItemIndex));
             _moltenCount = Mathf.Clamp(StateCodec.GetInt(data, "molCnt", _moltenCount), 0, MaxOutputBuffer);
             _outputItemIndex = IndustrialRaft.Compat.ItemRegistryCompat.RemapLegacyItemIndex(StateCodec.GetInt(data, "outItem", _outputItemIndex));
@@ -1943,6 +2438,7 @@ namespace IndustrialRaft.Machines
             if (_moltenCount <= 0) _moltenItemIndex = 0;
             if (_outputCount <= 0) _outputItemIndex = 0;
             if (_byproductCount <= 0) _byproductItemIndex = 0;
+            _stagedTrackedOutputCount = -1;
             PowerGridManager.RecalculatePowerGrid(0f);
             ApplyVisuals(0f);
         }
@@ -1959,12 +2455,13 @@ namespace IndustrialRaft.Machines
                     feedback = "无效的输入物料";
                     return false;
                 }
-                if (_inputCount > 0 && _inputItemIndex != itemIdx)
+                int activeItem = EffectiveQueuedInputItemIndex;
+                if (TotalQueuedInputCount > 0 && activeItem != 0 && activeItem != itemIdx)
                 {
                     feedback = "请先等当前批次加工完成";
                     return false;
                 }
-                int space = MaxInputQueue - _inputCount;
+                int space = MaxInputQueue - TotalQueuedInputCount;
                 int add = Mathf.Min(space, count);
                 if (add <= 0)
                 {
@@ -2041,10 +2538,11 @@ namespace IndustrialRaft.Machines
                 ? OreProcessingRecipes.FindRecipe(machineKind, held.baseItem)
                 : null;
 
+            int activeQueuedItem = EffectiveQueuedInputItemIndex;
             bool canInsertHeld = allowInput
                 && heldRecipe != null
-                && (_inputCount == 0 || _inputItemIndex == held.baseItem.UniqueIndex)
-                && _inputCount < MaxInputQueue;
+                && (TotalQueuedInputCount == 0 || activeQueuedItem == 0 || activeQueuedItem == held.baseItem.UniqueIndex)
+                && TotalQueuedInputCount < MaxInputQueue;
 
             if (MyInput.GetButtonDown("Interact"))
             {
@@ -2059,7 +2557,7 @@ namespace IndustrialRaft.Machines
                 {
                     bool batch = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
                     int want = batch ? Mathf.Min(5, held.Amount) : 1;
-                    int space = MaxInputQueue - _inputCount;
+                    int space = MaxInputQueue - TotalQueuedInputCount;
                     int toInsert = Mathf.Min(want, space);
                     if (toInsert > 0)
                     {
@@ -2137,12 +2635,19 @@ namespace IndustrialRaft.Machines
             string statePart;
             if (IsActivelyProcessing)
             {
-                statePart = string.Format("加工中 {0}% ({1:0}W)", Mathf.RoundToInt(ProgressRatio * 100f), ratedPowerW);
+                if (machineKind == ProcessorMachineKind.OreCrusher && _crusherChamberCount == 0 && _crusherTransitCount > 0)
+                {
+                    statePart = string.Format("给料上料中 ({0:0}W)", ratedPowerW);
+                }
+                else
+                {
+                    statePart = string.Format("加工中 {0}% ({1:0}W)", Mathf.RoundToInt(ProgressRatio * 100f), ratedPowerW);
+                }
             }
-            else if (_inputCount > 0 && !CanProcessNextBatch)
+            else if (TotalQueuedInputCount > 0 && !CanProcessNextBatch)
             {
                 OreProcessingRecipe r = ActiveRecipe;
-                if (r != null && _inputCount < r.InputCount)
+                if (r != null && TotalQueuedInputCount < r.InputCount)
                 {
                     statePart = string.Format("原料不足（需 {0} 个）", r.InputCount);
                 }
@@ -2151,7 +2656,7 @@ namespace IndustrialRaft.Machines
                     statePart = "出料仓已满（请先领取）";
                 }
             }
-            else if (_inputCount > 0 && !_isGridPowered)
+            else if (TotalQueuedInputCount > 0 && !_isGridPowered)
             {
                 statePart = string.Format("电力不足（需 {0:0}W）", ratedPowerW);
             }
@@ -2161,9 +2666,10 @@ namespace IndustrialRaft.Machines
             }
 
             string bufPart = string.Empty;
-            if (_inputCount > 0)
+            if (TotalQueuedInputCount > 0)
             {
-                bufPart += string.Format(" | 待加工：{0}×{1}", OreProcessingRecipes.GetDisplayName(_inputItemIndex), _inputCount);
+                int qItem = EffectiveQueuedInputItemIndex;
+                bufPart += string.Format(" | 待加工：{0}×{1}", OreProcessingRecipes.GetDisplayName(qItem), TotalQueuedInputCount);
             }
             if (_moltenCount > 0)
             {
@@ -2187,6 +2693,10 @@ namespace IndustrialRaft.Machines
                 if (canInsertHeld)
                 {
                     actionPart = string.Format(" | 按 E 投入（Shift+E×5）：{0}", heldRecipe.Label);
+                }
+                else if (machineKind == ProcessorMachineKind.OreCrusher)
+                {
+                    actionPart = " | 手持原矿/石头/废料按 E 投入粉碎（原矿 1→2 矿粉）";
                 }
                 else if (machineKind == ProcessorMachineKind.OreWasher)
                 {
@@ -2224,7 +2734,11 @@ namespace IndustrialRaft.Machines
                 }
                 else
                 {
-                    if (machineKind == ProcessorMachineKind.OreWasher)
+                    if (machineKind == ProcessorMachineKind.OreCrusher)
+                    {
+                        actionPart = " | 暂无成品（请对准右侧振动给料口按 E 投料）";
+                    }
+                    else if (machineKind == ProcessorMachineKind.OreWasher)
                     {
                         actionPart = " | 暂无成品（请对准右侧调浆投料口按 E 投料）";
                     }

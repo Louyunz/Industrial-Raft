@@ -1566,26 +1566,26 @@ namespace IndustrialRaft.Items
                 tmpRend.transform.localPosition = new Vector3(-0.20f, -1.88f, -0.50f);
             }
 
-            // 2. 后置皮带从动轮枢轴（Blender (-0.20, +0.86, 1.88) -> Unity (+0.20, 1.88, -0.86)）
+            // 2. 后置皮带从动轮枢轴（Blender (-0.20, +0.94, 1.88) -> Unity (+0.20, 1.88, -0.94)）
             GameObject rearSheavePivot = new GameObject("CrusherRearSheavePivot");
             rearSheavePivot.transform.SetParent(visualRoot.transform, false);
-            rearSheavePivot.transform.localPosition = new Vector3(0.20f, 1.88f, -0.86f);
+            rearSheavePivot.transform.localPosition = new Vector3(0.20f, 1.88f, -0.94f);
             rearSheavePivot.transform.localRotation = Quaternion.identity;
             if (parts.TryGetValue("Crusher_RearSheave", out tmpRend) && tmpRend != null)
             {
                 tmpRend.transform.SetParent(rearSheavePivot.transform, false);
-                tmpRend.transform.localPosition = new Vector3(-0.20f, -1.88f, 0.86f);
+                tmpRend.transform.localPosition = new Vector3(-0.20f, -1.88f, 0.94f);
             }
 
-            // 3. 驱动电机主动皮带轮枢轴（Blender (+1.06, +0.86, 0.92) -> Unity (-1.06, 0.92, -0.86)）
+            // 3. 驱动电机主动皮带轮枢轴（Blender (+1.06, +0.94, 0.92) -> Unity (-1.06, 0.92, -0.94)）
             GameObject motorPulleyPivot = new GameObject("CrusherMotorPulleyPivot");
             motorPulleyPivot.transform.SetParent(visualRoot.transform, false);
-            motorPulleyPivot.transform.localPosition = new Vector3(-1.06f, 0.92f, -0.86f);
+            motorPulleyPivot.transform.localPosition = new Vector3(-1.06f, 0.92f, -0.94f);
             motorPulleyPivot.transform.localRotation = Quaternion.identity;
             if (parts.TryGetValue("Crusher_MotorPulley", out tmpRend) && tmpRend != null)
             {
                 tmpRend.transform.SetParent(motorPulleyPivot.transform, false);
-                tmpRend.transform.localPosition = new Vector3(1.06f, -0.92f, 0.86f);
+                tmpRend.transform.localPosition = new Vector3(1.06f, -0.92f, 0.94f);
             }
 
             // 4. 动颚偏心摆动枢轴（Blender (-0.20, +0.16, 1.88) -> Unity (+0.20, 1.88, -0.16)）
@@ -1610,12 +1610,38 @@ namespace IndustrialRaft.Items
             }
 
             // 6. 独立 3D 物料展示槽位（全部复用 IndustrialItemVisuals 物料库）
+            // 进料口待机槽（与对齐后的进料门/给料槽同轴 Z=-0.08）
             MeshRenderer inputSlot = IndustrialItemVisuals.CreateSlotVisual(
                 "CrusherInputSlot",
                 visualRoot.transform,
-                new Vector3(-1.72f, IndustrialItemVisuals.StandardConveyorSurfaceY, 0.18f),
+                new Vector3(-1.74f, IndustrialItemVisuals.StandardConveyorSurfaceY, -0.08f),
                 Quaternion.identity,
                 1.05f);
+
+            // 倾斜振动给料机爬坡+落斗动画槽（2 组交替沿 34° 斜槽爬升并抛落进颚破斗）
+            MeshRenderer[] feedTravelSlots = new MeshRenderer[2];
+            for (int f = 0; f < feedTravelSlots.Length; f++)
+            {
+                feedTravelSlots[f] = IndustrialItemVisuals.CreateSlotVisual(
+                    "CrusherFeedTravelSlot_" + f,
+                    visualRoot.transform,
+                    new Vector3(-1.74f, IndustrialItemVisuals.StandardConveyorSurfaceY, -0.08f),
+                    Quaternion.identity,
+                    1.00f);
+            }
+
+            // 颚破破碎腔内部待碎矿石槽（3 组位于定颚与动颚齿板之间，随动颚摆动翻滚挤压）
+            MeshRenderer[] chamberOreSlots = new MeshRenderer[3];
+            for (int c = 0; c < chamberOreSlots.Length; c++)
+            {
+                float cz = -0.32f + c * 0.16f;
+                chamberOreSlots[c] = IndustrialItemVisuals.CreateSlotVisual(
+                    "CrusherChamberOreSlot_" + c,
+                    visualRoot.transform,
+                    new Vector3(-0.21f, 1.32f + (c == 1 ? 0.08f : 0f), cz),
+                    Quaternion.identity,
+                    0.96f);
+            }
 
             MeshRenderer[] stagingSlots = new MeshRenderer[6];
             for (int s = 0; s < stagingSlots.Length; s++)
@@ -1649,7 +1675,7 @@ namespace IndustrialRaft.Items
             colBase.size = new Vector3(3.96f, 0.28f, 2.64f);
 
             BoxCollider colInletFeeder = bodyColObj.AddComponent<BoxCollider>();
-            colInletFeeder.center = new Vector3(-1.32f, 0.96f, 0.08f);
+            colInletFeeder.center = new Vector3(-1.32f, 0.96f, -0.08f);
             colInletFeeder.size = new Vector3(1.36f, 1.32f, 0.88f);
 
             BoxCollider colMainCrusher = bodyColObj.AddComponent<BoxCollider>();
@@ -1661,7 +1687,7 @@ namespace IndustrialRaft.Items
             colFlywheel.size = new Vector3(1.04f, 1.04f, 0.22f);
 
             BoxCollider colMotor = bodyColObj.AddComponent<BoxCollider>();
-            colMotor.center = new Vector3(-1.06f, 0.78f, -0.78f);
+            colMotor.center = new Vector3(-1.06f, 0.78f, -0.86f);
             colMotor.size = new Vector3(0.84f, 1.00f, 0.84f);
 
             BoxCollider colOutletBed = bodyColObj.AddComponent<BoxCollider>();
@@ -1694,6 +1720,8 @@ namespace IndustrialRaft.Items
             node.crusherMotorPulleyPivot = motorPulleyPivot.transform;
             node.crusherMovingJawPivot = movingJawPivot.transform;
             node.crusherInputSlotRenderer = inputSlot;
+            node.crusherFeedTravelRenderers = feedTravelSlots;
+            node.crusherChamberOreRenderers = chamberOreSlots;
             node.crusherStagingSlotRenderers = stagingSlots;
             node.crusherDustPS = dustPS;
 
@@ -1715,7 +1743,7 @@ namespace IndustrialRaft.Items
 
             BoxCollider interactInputFeeder = inputZoneObj.AddComponent<BoxCollider>();
             interactInputFeeder.isTrigger = true;
-            interactInputFeeder.center = new Vector3(-1.38f, 1.06f, 0.14f);
+            interactInputFeeder.center = new Vector3(-1.38f, 1.06f, -0.08f);
             interactInputFeeder.size = new Vector3(1.32f, 1.48f, 1.00f);
 
             BoxCollider interactInputJaw = inputZoneObj.AddComponent<BoxCollider>();

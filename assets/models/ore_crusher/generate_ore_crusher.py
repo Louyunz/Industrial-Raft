@@ -368,32 +368,29 @@ def build_ore_crusher():
 
     # =========================================================================
     # 2. Stage 1: Right-Side Standardized Conveyor Inlet & Vibrating Grizzly Feeder
-    #    Inlet Portal: bx = +1.98 (Unity X = -1.98), by = -0.18 (Unity Z = +0.18)
+    #    Inlet Portal: bx = +1.98 (Unity X = -1.98), by = +0.08 (Unity Z = -0.08)
+    #    100% collinear with the inclined feeder trough & central jaw hopper!
     #    Belt surface: bz = 0.65m (CONVEYOR_SURFACE_Z), Inner W = 0.64m, Clear H = 0.52m
     # =========================================================================
-    inlet_y = -0.18
+    inlet_y = 0.08
     bm_inlet = bmesh.new()
     # Real 4-sided hollow standardized conveyor inlet portal (bx: +1.62 .. +1.98)
     add_hollow_duct_x(bm_inlet, 1.62, 1.98, inlet_y, CONVEYOR_SURFACE_Z, CONVEYOR_INNER_W, CONVEYOR_CLEAR_H, 0.06)
     # Portal vertical support columns down to deck (Z: 0.28 .. 0.59)
     for sy in (inlet_y - 0.33, inlet_y + 0.33):
         add_box(bm_inlet, (1.80, sy, 0.435), (0.12, 0.08, 0.31))
-        add_box(bm_inlet, (1.14, sy, 0.62), (0.10, 0.08, 0.68))
 
-    # Inclined vibrating grizzly feeder trough (rises smoothly from bx=+1.64, bz=0.65 up to bx=+0.48, bz=1.50)
-    # Centered at by = +0.00 (bridges smoothly from inlet y=-0.18 into crusher hopper y=+0.16)
+    # Inclined vibrating grizzly feeder trough (100% aligned to inlet_y = +0.08!)
+    # Rises smoothly from inlet portal floor (bx=+1.64, bz=0.65) into jaw hopper mouth (bx=+0.48, bz=1.50)
     feeder_ang = math.radians(34.0)
-    # Feeder floor pan (flush with inlet portal floor at bx=+1.64, bz=0.65)
-    add_box(bm_inlet, (1.06, -0.02, 1.05), (1.42, 0.66, 0.05), rot_euler=(0.0, feeder_ang, 0.0))
-    # Feeder left & right side walls (open top so player sees ore feeding!)
-    add_box(bm_inlet, (1.06, -0.37, 1.22), (1.42, 0.048, 0.34), rot_euler=(0.0, feeder_ang, 0.0))
-    add_box(bm_inlet, (1.06,  0.33, 1.22), (1.42, 0.048, 0.34), rot_euler=(0.0, feeder_ang, 0.0))
-    # Transition guide cheek plates from inlet portal to feeder
-    add_box(bm_inlet, (1.60, -0.49, 0.86), (0.14, 0.04, 0.44))
-    add_box(bm_inlet, (1.60,  0.19, 0.86), (0.14, 0.04, 0.44))
-    # 4 heavy steel coil-spring vibration mounts under feeder
+    # Feeder floor pan (flush width CONVEYOR_OUTER_W = 0.76m matching portal)
+    add_box(bm_inlet, (1.06, inlet_y, 1.05), (1.42, CONVEYOR_OUTER_W - 0.04, 0.05), rot_euler=(0.0, feeder_ang, 0.0))
+    # Feeder left & right side walls (exact same Y = inlet_y +/- 0.35m as portal side walls!)
+    add_box(bm_inlet, (1.06, inlet_y - 0.35, 1.22), (1.42, 0.056, 0.34), rot_euler=(0.0, feeder_ang, 0.0))
+    add_box(bm_inlet, (1.06, inlet_y + 0.35, 1.22), (1.42, 0.056, 0.34), rot_euler=(0.0, feeder_ang, 0.0))
+    # 4 heavy steel coil-spring vibration mounts under feeder (centered cleanly under trough)
     for sx, sz in ((1.42, 0.78), (0.82, 1.18)):
-        for sy in (-0.30, 0.26):
+        for sy in (inlet_y - 0.28, inlet_y + 0.28):
             add_cyl(bm_inlet, (sx, sy, sz - 0.14), 0.046, 0.046, 0.24, segs=12)
             add_box(bm_inlet, (sx, sy, (0.28 + sz - 0.26) * 0.5), (0.09, 0.09, max(0.08, sz - 0.54)))
     create_mesh_obj("Crusher_FeederAssembly", bm_inlet, mat_steel, smooth=False, bevel_width=0.005)
@@ -403,12 +400,12 @@ def build_ore_crusher():
     for rx in (1.70, 1.82, 1.93):
         add_cyl(bm_in_rol, (rx, inlet_y, CONVEYOR_SURFACE_Z - 0.032), 0.032, 0.032, CONVEYOR_INNER_W - 0.03,
                 segs=14, rot_euler=(math.pi * 0.5, 0.0, 0.0))
-    # Grizzly bar ribs resting flush on inclined feeder pan
+    # Grizzly bar ribs resting flush on inclined feeder pan (exact same inlet_y = +0.08)
     for g in range(5):
         t = (g - 2) * 0.24
         gx = 1.06 + t * math.cos(feeder_ang)
         gz = 1.09 - t * math.sin(feeder_ang)
-        add_box(bm_in_rol, (gx, -0.02, gz), (0.04, 0.60, 0.032), rot_euler=(0.0, feeder_ang, 0.0))
+        add_box(bm_in_rol, (gx, inlet_y, gz), (0.04, CONVEYOR_INNER_W - 0.04, 0.032), rot_euler=(0.0, feeder_ang, 0.0))
     create_mesh_obj("Crusher_InletRollers", bm_in_rol, mat_manganese, smooth=True)
 
     # =========================================================================
@@ -479,7 +476,7 @@ def build_ore_crusher():
 
     # Heavy Eccentric Drive Shaft (runs through both pillow blocks from flywheel to rear sheave)
     bm_shaft = bmesh.new()
-    add_cyl(bm_shaft, (-0.20, 0.18, 1.88), 0.075, 0.075, 1.56, segs=18, rot_euler=(math.pi * 0.5, 0.0, 0.0))
+    add_cyl(bm_shaft, (-0.20, 0.22, 1.88), 0.075, 0.075, 1.64, segs=18, rot_euler=(math.pi * 0.5, 0.0, 0.0))
     create_mesh_obj("Crusher_EccentricShaft", bm_shaft, mat_steel, smooth=True)
 
     # Iconic Heavy Spoked Cast-Iron Flywheel (front side at by = -0.50, pivot (-0.20, -0.50, 1.88))
@@ -497,9 +494,9 @@ def build_ore_crusher():
     add_box(bm_fly, (fly_c[0], fly_c[1], fly_c[2] - 0.34), (0.34, 0.11, 0.09))
     create_mesh_obj("Crusher_Flywheel", bm_fly, mat_flywheel, smooth=False, bevel_width=0.005)
 
-    # Rear Grooved V-Belt Driven Sheave (rear side at by = +0.86, pivot (-0.20, +0.86, 1.88))
+    # Rear Grooved V-Belt Driven Sheave (rear side at by = +0.94, pivot (-0.20, +0.94, 1.88))
     bm_sheave = bmesh.new()
-    sh_c = (-0.20, 0.86, 1.88)
+    sh_c = (-0.20, 0.94, 1.88)
     add_hollow_ring_y(bm_sheave, sh_c, 0.40, 0.30, 0.12, segs=28)
     add_cyl(bm_sheave, sh_c, 0.12, 0.12, 0.14, segs=16, rot_euler=(math.pi * 0.5, 0.0, 0.0))
     for k in range(6):
@@ -509,49 +506,46 @@ def build_ore_crusher():
         add_box(bm_sheave, (sx, sh_c[1], sz), (0.22, 0.055, 0.060), rot_euler=(0.0, -ang, 0.0))
     create_mesh_obj("Crusher_RearSheave", bm_sheave, mat_iron, smooth=False, bevel_width=0.004)
 
-    # Rear-Right Industrial Electric Drive Motor (centered bx=+1.06, by=+0.78, bz=0.92)
-    mot_x, mot_y, mot_z = 1.06, 0.78, 0.92
+    # Rear-Right Industrial Electric Drive Motor (centered bx=+1.06, by=+0.86, bz=0.92 — clear of aligned feeder)
+    mot_x, mot_y, mot_z = 1.06, 0.86, 0.92
     bm_mot = bmesh.new()
     # Welded steel motor pedestal (Z: 0.28 .. 0.66)
-    add_box(bm_mot, (mot_x, mot_y, 0.47), (0.64, 0.64, 0.38))
-    add_box(bm_mot, (mot_x, mot_y, 0.68), (0.70, 0.68, 0.04))
-    # Main TEFC ribbed cylindrical motor stator housing (axis along Y, length 0.52m)
-    add_cyl(bm_mot, (mot_x, mot_y - 0.10, mot_z), 0.23, 0.23, 0.52, segs=20, rot_euler=(math.pi * 0.5, 0.0, 0.0))
+    add_box(bm_mot, (mot_x, mot_y, 0.47), (0.64, 0.54, 0.38))
+    add_box(bm_mot, (mot_x, mot_y, 0.68), (0.70, 0.58, 0.04))
+    # Main TEFC ribbed cylindrical motor stator housing (axis along Y, length 0.40m -> by: +0.62 .. +1.02)
+    add_cyl(bm_mot, (mot_x, mot_y - 0.04, mot_z), 0.23, 0.23, 0.40, segs=20, rot_euler=(math.pi * 0.5, 0.0, 0.0))
     # 10 external longitudinal cooling fins around motor body
     for f in range(10):
         ang = 2.0 * math.pi * f / 10.0
         fx = mot_x + math.cos(ang) * 0.245
         fz = mot_z + math.sin(ang) * 0.245
-        add_box(bm_mot, (fx, mot_y - 0.10, fz), (0.036, 0.44, 0.018), rot_euler=(0.0, -ang, 0.0))
+        add_box(bm_mot, (fx, mot_y - 0.04, fz), (0.036, 0.34, 0.018), rot_euler=(0.0, -ang, 0.0))
     # Motor rear fan shroud + top conduit junction box + shaft
-    add_cyl(bm_mot, (mot_x, mot_y - 0.38, mot_z), 0.21, 0.18, 0.10, segs=18, rot_euler=(math.pi * 0.5, 0.0, 0.0))
-    add_box(bm_mot, (mot_x, mot_y - 0.08, mot_z + 0.27), (0.18, 0.20, 0.14))
-    add_cyl(bm_mot, (mot_x, mot_y + 0.12, mot_z), 0.045, 0.045, 0.22, segs=12, rot_euler=(math.pi * 0.5, 0.0, 0.0))
+    add_cyl(bm_mot, (mot_x, mot_y - 0.28, mot_z), 0.21, 0.18, 0.08, segs=18, rot_euler=(math.pi * 0.5, 0.0, 0.0))
+    add_box(bm_mot, (mot_x, mot_y - 0.04, mot_z + 0.27), (0.18, 0.20, 0.14))
+    add_cyl(bm_mot, (mot_x, mot_y + 0.16, mot_z), 0.045, 0.045, 0.22, segs=12, rot_euler=(math.pi * 0.5, 0.0, 0.0))
     create_mesh_obj("Crusher_DriveMotor", bm_mot, mat_hull, smooth=True)
 
-    # Motor Drive Pulley (pivot at (1.06, +0.86, 0.92) -> Unity (-1.06, 0.92, -0.86))
+    # Motor Drive Pulley (pivot at (1.06, +0.94, 0.92) -> Unity (-1.06, 0.92, -0.94))
     bm_mpul = bmesh.new()
-    add_cyl(bm_mpul, (mot_x, 0.86, mot_z), 0.14, 0.14, 0.12, segs=20, rot_euler=(math.pi * 0.5, 0.0, 0.0))
+    add_cyl(bm_mpul, (mot_x, 0.94, mot_z), 0.14, 0.14, 0.12, segs=20, rot_euler=(math.pi * 0.5, 0.0, 0.0))
     create_mesh_obj("Crusher_MotorPulley", bm_mpul, mat_iron, smooth=True)
 
-    # Dual Rubber V-Belts connecting Motor Pulley (1.06, 0.86, 0.92) <-> Rear Sheave (-0.20, 0.86, 1.88)
+    # Dual Rubber V-Belts connecting Motor Pulley (1.06, 0.94, 0.92) <-> Rear Sheave (-0.20, 0.94, 1.88)
     bm_belt = bmesh.new()
     for by_off in (-0.032, 0.032):
-        # Upper & lower tangent runs
-        add_belt_strip(bm_belt, (mot_x + 0.09, 0.86 + by_off, mot_z + 0.11),
-                       (-0.20 + 0.24, 0.86 + by_off, 1.88 + 0.32), 0.024, 0.026)
-        add_belt_strip(bm_belt, (mot_x - 0.09, 0.86 + by_off, mot_z - 0.11),
-                       (-0.20 - 0.24, 0.86 + by_off, 1.88 - 0.32), 0.024, 0.026)
+        add_belt_strip(bm_belt, (mot_x + 0.09, 0.94 + by_off, mot_z + 0.11),
+                       (-0.20 + 0.24, 0.94 + by_off, 1.88 + 0.32), 0.024, 0.026)
+        add_belt_strip(bm_belt, (mot_x - 0.09, 0.94 + by_off, mot_z - 0.11),
+                       (-0.20 - 0.24, 0.94 + by_off, 1.88 - 0.32), 0.024, 0.026)
     create_mesh_obj("Crusher_VBelts", bm_belt, mat_rubber, smooth=False)
 
-    # Industrial Yellow Safety Belt Guard Frame (rear face offset cleanly behind belts at by = +0.98)
+    # Industrial Yellow Safety Belt Guard Frame (rear face offset cleanly behind belts at by = +1.06)
     bm_guard = bmesh.new()
-    # Upper & lower guard rails aligned precisely with the V-belt slope (rot_y = +37 deg)
-    add_box(bm_guard, (0.42, 0.98, 1.56), (1.62, 0.035, 0.08), rot_euler=(0.0, math.radians(37.0), 0.0))
-    add_box(bm_guard, (0.42, 0.98, 1.18), (1.56, 0.035, 0.06), rot_euler=(0.0, math.radians(37.0), 0.0))
-    # Vertical stanchions anchored cleanly to the deck (Z: 0.28 .. rail height)
-    add_box(bm_guard, (-0.24, 0.98, 1.16), (0.06, 0.06, 1.76))
-    add_box(bm_guard, ( 1.08, 0.98, 0.66), (0.06, 0.06, 0.76))
+    add_box(bm_guard, (0.42, 1.06, 1.56), (1.62, 0.035, 0.08), rot_euler=(0.0, math.radians(37.0), 0.0))
+    add_box(bm_guard, (0.42, 1.06, 1.18), (1.56, 0.035, 0.06), rot_euler=(0.0, math.radians(37.0), 0.0))
+    add_box(bm_guard, (-0.24, 1.06, 1.16), (0.06, 0.06, 1.76))
+    add_box(bm_guard, ( 1.08, 1.06, 0.66), (0.06, 0.06, 0.76))
     create_mesh_obj("Crusher_BeltGuard", bm_guard, mat_hazard, smooth=False, bevel_width=0.004)
 
     # =========================================================================
