@@ -4,9 +4,9 @@
 
 ## 1. 运行时与构建模型
 
-- **零 `.csproj` 构建**：由 `scripts/build.ps1` 直接调用 .NET Framework `csc.exe` 递归编译 `src/IndustrialRaft/**/*.cs`（当前共 30 个源文件），输出单文件 `build/IndustrialRaft.dll` 并默认部署到 `Raft\BepInEx\plugins\`。
+- **零 `.csproj` 构建**：由 `scripts/build.ps1` 直接调用 .NET Framework `csc.exe` 递归编译 `src/IndustrialRaft/**/*.cs`（当前共 31 个源文件），输出单文件 `build/IndustrialRaft.dll` 并默认部署到 `Raft\BepInEx\plugins\`。
 - **依赖程序集**：Raft `Managed` 目录下的 `mscorlib`、`netstandard`、`System`、`System.Core`、`Assembly-CSharp`、`com.rlabrecque.steamworks.net`、`UnityEngine`（Core/Physics/Animation/InputLegacy/UI）以及 `BepInEx.dll`、`0Harmony.dll`。
-- **资源内嵌**：`industrial_lamp.obj`、`electric_engine.obj`、`charging_station.obj`、4 件电动工具原型 OBJ（`electric_knife/bow/axe/shovel.obj`）与重型电动引擎 FMOD WAV 音频均通过 `/resource:...,IndustrialRaft.Assets.<name>` 直接打入 DLL，运行时零外部文件依赖。
+- **资源内嵌**：`industrial_lamp.obj`、`electric_engine.obj`、`charging_station.obj`、`electric_arc_furnace.obj`、6 个通用独立物料 OBJ（`item_ingot/glass/ore/dust/slurry/crystal.obj`）、4 件电动工具原型 OBJ（`electric_knife/bow/axe/shovel.obj`）与重型电动引擎 FMOD WAV 音频均通过 `/resource:...,IndustrialRaft.Assets.<name>` 直接打入 DLL，运行时零外部文件依赖。
 
 ## 2. 模块分层与职责
 
@@ -201,12 +201,21 @@ flowchart TD
 2. **静态与活动枢轴资产**：
    - `assets/models/industrial_lamp/industrial_lamp.obj`（11 部件、6,568 三角面）：灯泡与点光源 `(0, 1.165, +0.205)`、红/蓝接线柱 `(±0.036, 0.070, +0.169)`。
    - `assets/models/electric_engine/electric_engine.obj`（16 部件、17,584 三角面）：3×3 甲板中央大明轮电动引擎。因 OBJ 顶点在模型空间烘焙，Prefab 为明轮（`PaddleWheelPivot`）、油门杆（`ThrottleLeverPivot`）和换向杆（`DirectionLeverPivot`）创建独立枢轴节点并反向补偿子节点 `localPosition`，实现平滑旋转与拨杆动画；右前接线盒红/蓝接线柱 `(1.44 / 1.72, 0.42, 1.81)` 与 `PowerGridManager` 对齐。
-3. **船体推进管线对接（`PropulsionPatches`）**：
+   - `assets/models/electric_arc_furnace/electric_arc_furnace.obj`（28 部件、27,544 三角面，3×2 地基规模 `3.96m × 2.64m × 3.64m`）：Raft 风格铆钉铁架 + 纯程序化流形耐火砖圆筒炉膛与真实开放出铁口 + 后左现实排布三相油浸式电炉变压器（槽钢底座、双侧集油管散热片阵列、顶部储油柜与油位视窗、3 根四层伞裙陶瓷高压套管与三相平行重型铜母排）+ 前置熔融浇注池 + 紧凑液压剪切切割机（`Furnace_CutterFrame` / `Furnace_CutterBlade`）+ 切割机后方 9 滚筒冷却暂存区，左/右侧均按统一标准配置进出料法兰接口（`AutoInletLocalPosition` / `AutoOutletLocalPosition`）。Prefab 采用 **7 盒精细化组合碰撞体**（底座、炉膛、龙门立柱、油浸变压器、浇注滚筒台、切割机龙门、控制台）消除空气墙，并配超大无阻挡 `RaycastInteractable` 交互区方便投取料；挂载炉盖铰链枢轴（`FurnaceLidPivot`）、三相电极升降枢轴（`FurnaceElectrodePivot`）、铸坯平移缩放枢轴（`FurnaceBilletPivot`）、切割机刀头升降枢轴（`FurnaceCutterBladePivot`）、传送带滑出枢轴（`FurnaceOutputSlidePivot`）以及克隆自原版熔炉的烟囱烟雾 `ParticleSystem`（`furnaceChimneySmokePS`）。整批熔炼期间成品以炉内熔融态（`_moltenCount`）保留于炉膛内，整批完成后严格按 **浇注升液 → 浇注池冷却凝固 → 铸坯送进切割机逐刀切断并飞溅火花 → 暂存滚筒区一字平铺出现独立标准金属锭** 的 4 阶段顺序流水线演出；前底座红/蓝接线柱 `(±0.15, 0.30, +1.355)` 与自动电缆吸附基点 `(0, 0.017, +1.28)` 均与 `PowerGridManager` 对齐。
+3. **通用独立物料建模与统一传送带接口标准（跨建筑强制规范）**：
+   - **独立物料模型库（`assets/models/items/` + `Utils/IndustrialItemVisuals.cs`）**：所有金属锭、玻璃、原矿、矿粉/沙子、湿法精矿浆、电解晶等工业物料均**独立建模**为标准单件 OBJ（`item_ingot.obj`、`item_glass.obj`、`item_ore.obj`、`item_dust.obj`、`item_slurry.obj`、`item_crystal.obj`），统一遵循**底面贴齐 `Y=0`、水平居中于局部原点**规范，运行时由 `IndustrialItemVisuals` 单例缓存共享 `Mesh` 并按物品自动匹配材质与冷却自发光。严禁在单台机器的 OBJ 中硬编码重复物料模型，以确保各加工机、暂存区、传送带与分拣器之间的 100% 视觉通用。
+   - **统一传送带自动化接口尺寸标准**（集中定义于 `IndustrialItemVisuals` 常量，所有后续工业设备与传送带/物流节点必须严格对齐）：
+     - 通道内宽 `StandardConveyorInnerWidth = 0.64m`
+     - 外框/法兰宽 `StandardConveyorOuterWidth = 0.76m`
+     - 接口通行净高 `StandardConveyorClearHeight = 0.52m`
+     - 地面级承载面（滚筒/皮带顶面）基准高度 `StandardConveyorSurfaceY = 0.65m`
+     - 物料尺寸包络：所有独立物料单件水平尺寸须严格小于 `0.64m`（如标准金属锭 `0.21m × 0.35m × 0.11m`、玻璃块 `0.25m × 0.25m × 0.10m`），保证在任何符合标准的接口与传送带上无穿模通行。
+4. **船体推进管线对接（`PropulsionPatches`）**：
    - 通过 Harmony Postfix 挂钩 `RaftVelocityManager.RecalculateMotors`，将所有正在供电运转的 `ElectricEngineNode` 叠加到 `motorDirection`、`motorStrength`、`extraMotorStrength` 与 `motorSpeed`，原生复用木筏物理推进、舵轮转向、抛锚阻力与多人位置同步。
-4. **嵌入式 FMOD 3D 空间音效管线（`ElectricEngineAudio`）**：
+5. **嵌入式 FMOD 3D 空间音效管线（`ElectricEngineAudio`）**：
    - 物理合成的 3 段 WAV（`electric_engine_start.wav` 5.6s / `electric_engine_loop.wav` 4.0s / `electric_engine_stop.wav` 4.8s）作为嵌入资源打包进 `IndustrialRaft.dll`，运行时通过 Raft 原生 `FMODUnity.RuntimeManager.CoreSystem`（`MODE.OPENMEMORY | MODE._3D | MODE.CREATESAMPLE`）直接加载到内存，不依赖 Unity Audio。
    - 运行循环采用 `MODE.LOOP_NORMAL` 实现采样级严格零间断循环；启动→运行（`0.45s`）与运行→停机（`0.095s`，停机 `110ms` 即刻触发高压接触器脱扣）均采用等功率 `cos/sin` 交叉淡化，并实时读取 `vca:/master` 与 `vca:/sfx` 音量滑块与大明轮中心 3D 空间衰减（`3.5m–32m`）。
-5. **高效率可充电电动工具套装（`ElectricToolSystem` & `ElectricToolPatches`）**：
+6. **高效率可充电电动工具套装（`ElectricToolSystem` & `ElectricToolPatches`）**：
    - 新增 4 件工具类物品：`IR_Tool_ElectricKnife`（90008 电动高频刀）、`IR_Tool_ElectricBow`（90009 电磁复合弓）、`IR_Tool_ElectricAxe`（90010 电动链锯斧）、`IR_Tool_ElectricShovel`（90011 电动震动铲），均参照现实工业原型在 Blender 中建模（`assets/models/electric_tools/electric_*.obj`）并嵌入 DLL，保留原版手部骨骼动画与 `AnimationEventCaller` 事件绑定。
    - 以原生 `ItemInstance.Uses` 映射电量条，通过 `PlayerInventory.RemoveStacksFromSlot` 拦截保证电量耗尽（`Uses == 1`）不损毁工具且禁止继续使用；支持对准 `BatteryBankNode` 按 `E` 消耗电网储能（满充 `15 Wh`）或手持按 `R` 消耗背包原版电池应急充能。
 

@@ -347,9 +347,18 @@ namespace IndustrialRaft.Systems
             if (Kind == PowerEndpointKind.Processor && Processor != null)
             {
                 Transform t = Processor.transform;
-                posRed = t.TransformPoint(new Vector3(-0.06f, 0.16f, 0.42f));
-                posBlue = t.TransformPoint(new Vector3(0.06f, 0.16f, 0.42f));
-                posJunction = t.TransformPoint(new Vector3(0f, 0.14f, 0.50f));
+                if (Processor.machineKind == ProcessorMachineKind.ElectricArcFurnace)
+                {
+                    posRed = t.TransformPoint(new Vector3(-0.15f, 0.30f, 1.355f));
+                    posBlue = t.TransformPoint(new Vector3(0.15f, 0.30f, 1.355f));
+                    posJunction = t.TransformPoint(new Vector3(0f, 0.26f, 1.54f));
+                }
+                else
+                {
+                    posRed = t.TransformPoint(new Vector3(-0.06f, 0.16f, 0.42f));
+                    posBlue = t.TransformPoint(new Vector3(0.06f, 0.16f, 0.42f));
+                    posJunction = t.TransformPoint(new Vector3(0f, 0.14f, 0.50f));
+                }
                 exitDir = (t.forward - t.up * 0.18f).normalized;
                 return;
             }
@@ -1373,7 +1382,7 @@ namespace IndustrialRaft.Systems
                 {
                     continue;
                 }
-                Vector3 procBasePos = GetApplianceCableBasePosition(Processors[p].transform);
+                Vector3 procBasePos = Processors[p].GetCableBaseWorldPosition();
                 AddApplianceArmTarget(applianceArmsByCable, FindNearestCableNodeForAppliance(procBasePos), procBasePos);
             }
 
@@ -1511,7 +1520,7 @@ namespace IndustrialRaft.Systems
             {
                 IndustrialProcessorNode proc = Processors[p];
                 if (proc == null || !proc.IsPlaced) continue;
-                DeckCableNode nearest = FindNearestCableNodeForAppliance(GetApplianceCableBasePosition(proc.transform));
+                DeckCableNode nearest = FindNearestCableNodeForAppliance(proc.GetCableBaseWorldPosition());
                 if (nearest != null)
                 {
                     PowerEndpoint epCable = PowerEndpoint.FromCableNode(nearest);

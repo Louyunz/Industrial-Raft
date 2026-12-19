@@ -29,6 +29,7 @@ $refs = @(
     (Join-Path $managed 'UnityEngine.dll'),
     (Join-Path $managed 'UnityEngine.CoreModule.dll'),
     (Join-Path $managed 'UnityEngine.PhysicsModule.dll'),
+    (Join-Path $managed 'UnityEngine.ParticleSystemModule.dll'),
     (Join-Path $managed 'UnityEngine.AnimationModule.dll'),
     (Join-Path $managed 'UnityEngine.InputLegacyModule.dll'),
     (Join-Path $managed 'UnityEngine.UI.dll'),
@@ -77,6 +78,27 @@ if (Test-Path -LiteralPath $engineObj) {
 $stationObj = Join-Path $repoRoot 'assets\models\charging_station\charging_station.obj'
 if (Test-Path -LiteralPath $stationObj) {
     $argsList += "/resource:$stationObj,IndustrialRaft.Assets.charging_station.obj"
+}
+
+$furnaceObj = Join-Path $repoRoot 'assets\models\electric_arc_furnace\electric_arc_furnace.obj'
+if (Test-Path -LiteralPath $furnaceObj) {
+    $argsList += "/resource:$furnaceObj,IndustrialRaft.Assets.electric_arc_furnace.obj"
+}
+
+$itemsObjDir = Join-Path $repoRoot 'assets\models\items'
+$itemObjMap = @{
+    'item_ingot.obj'   = 'IndustrialRaft.Assets.item_ingot.obj'
+    'item_glass.obj'   = 'IndustrialRaft.Assets.item_glass.obj'
+    'item_ore.obj'     = 'IndustrialRaft.Assets.item_ore.obj'
+    'item_dust.obj'    = 'IndustrialRaft.Assets.item_dust.obj'
+    'item_slurry.obj'  = 'IndustrialRaft.Assets.item_slurry.obj'
+    'item_crystal.obj' = 'IndustrialRaft.Assets.item_crystal.obj'
+}
+foreach ($kv in $itemObjMap.GetEnumerator()) {
+    $objPath = Join-Path $itemsObjDir $kv.Key
+    if (Test-Path -LiteralPath $objPath) {
+        $argsList += "/resource:$objPath,$($kv.Value)"
+    }
 }
 
 $toolsObjDir = Join-Path $repoRoot 'assets\models\electric_tools'

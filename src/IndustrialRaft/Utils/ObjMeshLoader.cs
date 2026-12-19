@@ -234,15 +234,45 @@ namespace IndustrialRaft.Utils
                 {
                     mesh.SetNormals(b.Normals);
                 }
-                if (b.Uvs.Count == b.Vertices.Count)
-                {
-                    mesh.SetUVs(0, b.Uvs);
-                }
                 mesh.SetTriangles(b.Triangles, 0);
                 if (b.Normals.Count != b.Vertices.Count)
                 {
                     mesh.RecalculateNormals();
                 }
+
+                if (rawUvs.Count > 0 && b.Uvs.Count == b.Vertices.Count)
+                {
+                    mesh.SetUVs(0, b.Uvs);
+                }
+                else
+                {
+                    // 自动按面法线主轴生成 1m=1UV 的无拉伸盒式投影 UV，确保法线贴图与做旧贴图在所有网格上正常生效
+                    Vector3[] norms = mesh.normals;
+                    List<Vector2> autoUvs = new List<Vector2>(b.Vertices.Count);
+                    for (int vi = 0; vi < b.Vertices.Count; vi++)
+                    {
+                        Vector3 v = b.Vertices[vi];
+                        Vector3 n = (norms != null && vi < norms.Length) ? norms[vi] : Vector3.up;
+                        float ax = Mathf.Abs(n.x);
+                        float ay = Mathf.Abs(n.y);
+                        float az = Mathf.Abs(n.z);
+                        if (ay >= ax && ay >= az)
+                        {
+                            autoUvs.Add(new Vector2(v.x, v.z));
+                        }
+                        else if (ax >= ay && ax >= az)
+                        {
+                            autoUvs.Add(new Vector2(v.z, v.y));
+                        }
+                        else
+                        {
+                            autoUvs.Add(new Vector2(v.x, v.y));
+                        }
+                    }
+                    mesh.SetUVs(0, autoUvs);
+                }
+
+                mesh.RecalculateTangents();
                 mesh.RecalculateBounds();
 
                 ParsedPart part = new ParsedPart();

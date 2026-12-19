@@ -32,6 +32,50 @@ namespace IndustrialRaft.Machines
         public Transform rollerPivotB;
         public Light workLight;
         public GameObject interactTriggerObject;
+        public GameObject secondaryInteractTriggerObject;
+
+        // 电弧炉专属联动动画部件与通用物料槽位
+        public Transform furnaceLidPivot;
+        public Transform furnaceElectrodePivot;
+        public Transform furnaceBilletPivot;
+        public Transform furnaceCutterBladePivot;
+        public Transform furnaceOutputSlidePivot;
+        public Renderer furnaceMoltenStreamRenderer;
+        public Renderer furnaceMoldFillRenderer;
+        public MeshRenderer furnaceInputSlotRenderer;
+        public MeshRenderer[] furnaceStagingSlotRenderers;
+        public MeshRenderer furnaceSlidingSlotRenderer;
+        public ParticleSystem furnaceChimneySmokePS;
+
+        /// <summary>
+        /// 自动化物流预留状态：当外部传送带/分拣器吸附到右侧出料口时由物流节点置为 true。
+        /// </summary>
+        public bool HasConnectedOutputConveyor;
+
+        /// <summary>
+        /// 标准化自动化接口本地坐标（3x2 电弧炉：统一传送带内宽 0.64m / 净高 0.52m / 基准面 Y=0.65m）。
+        /// </summary>
+        public Vector3 AutoInletLocalPosition
+        {
+            get { return new Vector3(-1.94f, 1.78f, -0.30f); }
+        }
+
+        public Vector3 AutoOutletLocalPosition
+        {
+            get { return new Vector3(1.94f, IndustrialItemVisuals.StandardConveyorSurfaceY, 0.88f); }
+        }
+
+        /// <summary>
+        /// 返回机台自动吸附甲板电缆的基准世界坐标（3x2 电弧炉采用前接线盒位置，便于在炉前铺设甲板电缆自动并网）。
+        /// </summary>
+        public Vector3 GetCableBaseWorldPosition()
+        {
+            if (machineKind == ProcessorMachineKind.ElectricArcFurnace)
+            {
+                return transform.TransformPoint(new Vector3(0f, DeckCableNode.CableCenterHeight, 1.28f));
+            }
+            return transform.position + transform.up * DeckCableNode.CableCenterHeight;
+        }
 
         private bool _isPlaced;
         private bool _isGridPowered;
@@ -42,15 +86,67 @@ namespace IndustrialRaft.Machines
 
         private int _inputItemIndex;
         private int _inputCount;
+        private int _moltenItemIndex;
+        private int _moltenCount;
         private int _outputItemIndex;
         private int _outputCount;
         private int _byproductItemIndex;
         private int _byproductCount;
         private float _progressSeconds;
 
+        private enum FurnaceCastStage
+        {
+            Idle = 0,
+            Pouring = 1,
+            Cooling = 2,
+            FeedingAndCutting = 3
+        }
+
+        // 电弧炉动画状态机（3x2 规模：整批熔完 -> 1.浇注液面上升 -> 2.浇注池冷却凝固 -> 3.铸坯滑向切割机逐块切断 -> 4.切割后才在暂存区出现独立金属锭）
+        private const float ElectrodeMaxLiftY = 0.85f;
+        private const float ConveyorSlideDistX = 1.65f;
+        private const float BilletStartX = -0.56f;
+        private const float CutterWorldLocalX = -0.06f;
+        private const float CutterBladeStrokeY = -0.33f;
+        private const float PourPhaseDuration = 1.40f;
+        private const float CoolPhaseDuration = 1.55f;
+        private const float CutStepDuration = 0.58f;
+
+        private float _lidOpenAngle = -68f;
+        private float _electrodeLiftY = ElectrodeMaxLiftY;
+        private FurnaceCastStage _castStage = FurnaceCastStage.Idle;
+        private float _castStageTimer;
+        private int _lastPouredItemIndex;
+        private int _pendingCutTotal;
+        private int _pendingCutVisualSteps;
+        private int _pendingCutVisualDone;
+        private int _pendingCutTransferred;
+        private bool _cutTriggeredThisStep;
+        private float _recentCutHeat;
+
+        private float _conveyorSlideTimer;
+        private const float ConveyorSlideDuration = 0.90f;
+        private int _slidingOutputItemIndex;
+        private float _sparkSpawnTimer;
+        private readonly List<FurnaceParticle> _activeParticles = new List<FurnaceParticle>();
+        private static Material _sharedSparkMat;
+
         private Material _statusLedMat;
         private Material _chamberGlowMat;
+        private Material _moltenStreamMat;
+        private Material _moldFillMat;
         private Material[] _progressBarMats;
+
+        private class FurnaceParticle
+        {
+            public Transform Tr;
+            public Vector3 Velocity;
+            public float Age;
+            public float MaxAge;
+            public float StartScale;
+            public float EndScale;
+            public bool IsSpark;
+        }
 
         private string _feedbackMessage;
         private float _feedbackTimer;
@@ -106,7 +202,11 @@ namespace IndustrialRaft.Machines
                 {
                     return false;
                 }
-                if (_outputCount + recipe.OutputCount > MaxOutputBuffer)
+                if (_moltenCount > 0 && _moltenItemIndex != outIdx)
+                {
+                    return false;
+                }
+                if (_outputCount + _moltenCount + recipe.OutputCount > MaxOutputBuffer)
                 {
                     return false;
                 }
@@ -157,6 +257,14 @@ namespace IndustrialRaft.Machines
             {
                 _chamberGlowMat = chamberGlowRenderer.material;
             }
+            if (furnaceMoltenStreamRenderer != null)
+            {
+                _moltenStreamMat = furnaceMoltenStreamRenderer.material;
+            }
+            if (furnaceMoldFillRenderer != null)
+            {
+                _moldFillMat = furnaceMoldFillRenderer.material;
+            }
             if (progressBarRenderers != null && progressBarRenderers.Length > 0)
             {
                 _progressBarMats = new Material[progressBarRenderers.Length];
@@ -203,6 +311,7 @@ namespace IndustrialRaft.Machines
 
         private void OnDestroy()
         {
+            ClearFurnaceParticles();
             if (_isPlaced)
             {
                 if (!_exploded)
@@ -226,9 +335,11 @@ namespace IndustrialRaft.Machines
                 return;
             }
             GiveItemToInventory(localPlayer.Inventory, _inputItemIndex, _inputCount);
+            GiveItemToInventory(localPlayer.Inventory, _moltenItemIndex, _moltenCount);
             GiveItemToInventory(localPlayer.Inventory, _outputItemIndex, _outputCount);
             GiveItemToInventory(localPlayer.Inventory, _byproductItemIndex, _byproductCount);
             _inputCount = 0;
+            _moltenCount = 0;
             _outputCount = 0;
             _byproductCount = 0;
         }
@@ -249,16 +360,23 @@ namespace IndustrialRaft.Machines
 
         private void EnsureInteractTriggerLayer()
         {
-            if (interactTriggerObject == null)
-            {
-                return;
-            }
             int rayLayer = LayerMask.NameToLayer("RaycastInteractable");
-            if (rayLayer >= 0)
+            if (interactTriggerObject != null)
             {
-                interactTriggerObject.layer = rayLayer;
+                if (rayLayer >= 0)
+                {
+                    interactTriggerObject.layer = rayLayer;
+                }
+                interactTriggerObject.SetActive(true);
             }
-            interactTriggerObject.SetActive(true);
+            if (secondaryInteractTriggerObject != null)
+            {
+                if (rayLayer >= 0)
+                {
+                    secondaryInteractTriggerObject.layer = rayLayer;
+                }
+                secondaryInteractTriggerObject.SetActive(true);
+            }
         }
 
         public void SetGridState(bool powered, bool tripped)
@@ -323,8 +441,17 @@ namespace IndustrialRaft.Machines
             int outIdx = recipe.ResolvedOutputIndex;
             if (outIdx != 0)
             {
-                _outputItemIndex = outIdx;
-                _outputCount = Mathf.Min(MaxOutputBuffer, _outputCount + recipe.OutputCount);
+                if (machineKind == ProcessorMachineKind.ElectricArcFurnace)
+                {
+                    // 整批熔炼期间成品留在炉膛熔池内，不提前放至外部模具/暂存区
+                    _moltenItemIndex = outIdx;
+                    _moltenCount = Mathf.Min(MaxOutputBuffer - _outputCount, _moltenCount + recipe.OutputCount);
+                }
+                else
+                {
+                    _outputItemIndex = outIdx;
+                    _outputCount = Mathf.Min(MaxOutputBuffer, _outputCount + recipe.OutputCount);
+                }
             }
 
             if (recipe.ByproductCount > 0 && recipe.ByproductChance > 0f)
@@ -343,8 +470,29 @@ namespace IndustrialRaft.Machines
 
             if (!CanProcessNextBatch)
             {
+                // 整批原料全部熔炼完成时，启动“浇注 -> 冷却 -> 移动送坯 -> 切割机切断 -> 暂存区出锭”顺序流水线
+                if (machineKind == ProcessorMachineKind.ElectricArcFurnace && _moltenCount > 0)
+                {
+                    StartFurnaceCastSequence();
+                }
                 PowerGridManager.RecalculatePowerGrid(0f);
             }
+        }
+
+        private void StartFurnaceCastSequence()
+        {
+            if (_moltenCount <= 0 || _moltenItemIndex == 0)
+            {
+                return;
+            }
+            _lastPouredItemIndex = _moltenItemIndex;
+            _pendingCutTotal = _moltenCount;
+            _pendingCutVisualSteps = Mathf.Clamp(_pendingCutTotal, 1, 6);
+            _pendingCutVisualDone = 0;
+            _pendingCutTransferred = 0;
+            _cutTriggeredThisStep = false;
+            _castStage = FurnaceCastStage.Pouring;
+            _castStageTimer = 0f;
         }
 
         private void ApplyVisuals(float dt)
@@ -489,6 +637,577 @@ namespace IndustrialRaft.Machines
                     }
                 }
             }
+
+            // 5. 工业电弧炉专属机械联动：炉盖开合、三相电极升降、炉膛原料模型、熔融浇注与凝固、传送带滑出、烟雾与电弧火花
+            if (machineKind == ProcessorMachineKind.ElectricArcFurnace)
+            {
+                ApplyElectricArcFurnaceVisuals(dt, active, impendingExplosion);
+            }
+        }
+
+        // =========================================================================
+        // 自动化物流预留接口（供后续传送带/漏斗/分拣器调用）
+        // =========================================================================
+
+        public bool TryInsertFromAutomation(int itemIndex, int count)
+        {
+            if (!_isPlaced || itemIndex == 0 || count <= 0)
+            {
+                return false;
+            }
+            Item_Base item = ItemManager.GetItemByIndex(itemIndex);
+            if (item == null || OreProcessingRecipes.FindRecipe(machineKind, item) == null)
+            {
+                return false;
+            }
+            if (_inputCount > 0 && _inputItemIndex != itemIndex)
+            {
+                return false;
+            }
+            int space = MaxInputQueue - _inputCount;
+            if (space <= 0)
+            {
+                return false;
+            }
+            int add = Mathf.Min(space, count);
+            _inputItemIndex = itemIndex;
+            _inputCount += add;
+            PowerGridManager.RecalculatePowerGrid(0f);
+            return true;
+        }
+
+        public bool TryExtractForAutomation(out int itemIndex, out int count)
+        {
+            itemIndex = 0;
+            count = 0;
+            if (!_isPlaced || _outputCount <= 0 || _outputItemIndex == 0)
+            {
+                return false;
+            }
+            // 电弧炉若正在浇注/冷却/切割中，等待切割完毕后再滑出到传送带
+            if (machineKind == ProcessorMachineKind.ElectricArcFurnace && _castStage != FurnaceCastStage.Idle)
+            {
+                return false;
+            }
+            itemIndex = _outputItemIndex;
+            count = 1;
+            _outputCount--;
+            if (_outputCount <= 0)
+            {
+                _outputCount = 0;
+                _outputItemIndex = 0;
+            }
+            if (machineKind == ProcessorMachineKind.ElectricArcFurnace && HasConnectedOutputConveyor)
+            {
+                TriggerConveyorOutputSlide(itemIndex);
+            }
+            PowerGridManager.RecalculatePowerGrid(0f);
+            return true;
+        }
+
+        public void TriggerConveyorOutputSlide(int itemIndex)
+        {
+            _slidingOutputItemIndex = itemIndex;
+            _conveyorSlideTimer = ConveyorSlideDuration;
+        }
+
+        private void ApplyElectricArcFurnaceVisuals(float dt, bool active, bool impendingExplosion)
+        {
+            if (dt > 0f && _conveyorSlideTimer > 0f)
+            {
+                _conveyorSlideTimer = Mathf.Max(0f, _conveyorSlideTimer - dt);
+                if (_conveyorSlideTimer <= 0f)
+                {
+                    _slidingOutputItemIndex = 0;
+                }
+            }
+            if (dt > 0f && _recentCutHeat > 0f)
+            {
+                _recentCutHeat = Mathf.Max(0f, _recentCutHeat - dt * 0.35f);
+            }
+
+            // 容错：若读档后发现炉内有未浇注的熔融金属且已无待加工原料，自动启动浇注切割流程
+            if (_castStage == FurnaceCastStage.Idle && _moltenCount > 0 && !CanProcessNextBatch)
+            {
+                StartFurnaceCastSequence();
+            }
+
+            // 推进连铸连切 4 阶段状态机：Pouring -> Cooling -> FeedingAndCutting -> Idle
+            float bladeOffsetY = 0f;
+            float billetOffsetX = BilletStartX;
+            float billetScaleX = 1f;
+            float billetScaleY = 1f;
+            float billetHeat = 0f;
+            bool showBillet = false;
+
+            if (_castStage != FurnaceCastStage.Idle)
+            {
+                if (dt > 0f)
+                {
+                    _castStageTimer += dt;
+                }
+
+                if (_castStage == FurnaceCastStage.Pouring)
+                {
+                    float pourT = Mathf.Clamp01(_castStageTimer / PourPhaseDuration);
+                    showBillet = true;
+                    billetOffsetX = BilletStartX;
+                    billetScaleX = 1f;
+                    billetScaleY = Mathf.Lerp(0.12f, 1.0f, pourT);
+                    billetHeat = 1.0f;
+
+                    if (_castStageTimer >= PourPhaseDuration)
+                    {
+                        _castStage = FurnaceCastStage.Cooling;
+                        _castStageTimer = 0f;
+                    }
+                }
+                else if (_castStage == FurnaceCastStage.Cooling)
+                {
+                    float coolT = Mathf.Clamp01(_castStageTimer / CoolPhaseDuration);
+                    showBillet = true;
+                    billetOffsetX = BilletStartX;
+                    billetScaleX = 1f;
+                    billetScaleY = 1f;
+                    // 从炽热熔融橙红(1.0)平滑冷却至暗红余温金属坯(0.24)
+                    billetHeat = Mathf.Lerp(1.0f, 0.24f, coolT);
+
+                    if (_castStageTimer >= CoolPhaseDuration)
+                    {
+                        _castStage = FurnaceCastStage.FeedingAndCutting;
+                        _castStageTimer = 0f;
+                        _cutTriggeredThisStep = false;
+                    }
+                }
+                else if (_castStage == FurnaceCastStage.FeedingAndCutting)
+                {
+                    float stepT = Mathf.Clamp01(_castStageTimer / CutStepDuration);
+                    int totalSteps = Mathf.Max(1, _pendingCutVisualSteps);
+                    float remainFracBefore = Mathf.Max(0.15f, 1f - ((float)_pendingCutVisualDone / totalSteps));
+                    float remainFracAfter = Mathf.Max(0f, 1f - ((float)(_pendingCutVisualDone + 1) / totalSteps));
+
+                    // 0.00 -> 0.52：冷却铸坯沿轨道向切割机（Unity X = -0.06）推进送坯
+                    // 0.52 -> 0.72：液压剪切刀头快速下压切断铸坯
+                    // 0.72 -> 1.00：刀头抬起复位，准备下一刀
+                    if (stepT < 0.52f)
+                    {
+                        float feedT = stepT / 0.52f;
+                        float smoothFeed = feedT * feedT * (3f - 2f * feedT);
+                        showBillet = true;
+                        billetScaleX = remainFracBefore;
+                        // 铸坯前端（右缘）从浇注池平滑推送至穿过切割机刃口
+                        float startX = BilletStartX + (1f - remainFracBefore) * 0.24f;
+                        float targetX = CutterWorldLocalX - (0.38f * remainFracBefore) + 0.14f;
+                        billetOffsetX = Mathf.Lerp(startX, targetX, smoothFeed);
+                        billetHeat = 0.22f;
+                        bladeOffsetY = 0f;
+                    }
+                    else if (stepT < 0.72f)
+                    {
+                        float cutT = (stepT - 0.52f) / 0.20f;
+                        bladeOffsetY = Mathf.Lerp(0f, CutterBladeStrokeY, cutT);
+                        showBillet = true;
+                        billetScaleX = _cutTriggeredThisStep ? remainFracAfter : remainFracBefore;
+                        billetOffsetX = CutterWorldLocalX - (0.38f * billetScaleX) + (_cutTriggeredThisStep ? -0.02f : 0.14f);
+                        billetHeat = 0.20f;
+
+                        // 刀头触底瞬间：真正切断 1 份产物 -> 飞溅切割火花 -> 暂存区出现独立金属锭！
+                        if (!_cutTriggeredThisStep && cutT >= 0.75f)
+                        {
+                            _cutTriggeredThisStep = true;
+                            TransferOneCutStepToOutput();
+                            for (int sp = 0; sp < 5; sp++)
+                            {
+                                SpawnFurnaceSpark(2, false);
+                            }
+                        }
+                    }
+                    else
+                    {
+                        float retT = (stepT - 0.72f) / 0.28f;
+                        bladeOffsetY = Mathf.Lerp(CutterBladeStrokeY, 0f, retT);
+                        showBillet = remainFracAfter > 0.02f;
+                        billetScaleX = remainFracAfter;
+                        billetOffsetX = CutterWorldLocalX - (0.38f * remainFracAfter) - 0.02f;
+                        billetHeat = 0.18f;
+                    }
+
+                    if (_castStageTimer >= CutStepDuration)
+                    {
+                        if (!_cutTriggeredThisStep)
+                        {
+                            _cutTriggeredThisStep = true;
+                            TransferOneCutStepToOutput();
+                        }
+                        _pendingCutVisualDone++;
+                        _castStageTimer = 0f;
+                        _cutTriggeredThisStep = false;
+
+                        if (_pendingCutVisualDone >= totalSteps || _moltenCount <= 0)
+                        {
+                            // 兜底转出任何剩余尾数，结束切割流程
+                            FlushRemainingMoltenToOutput();
+                            _castStage = FurnaceCastStage.Idle;
+                            showBillet = false;
+                            bladeOffsetY = 0f;
+                        }
+                    }
+                }
+            }
+
+            bool isPouring = _castStage == FurnaceCastStage.Pouring;
+
+            // A. 炉盖开合与三相电极升降时序联动（3x2 规模）：
+            //    运行时（非浇注阶段）：炉盖先合拢至 0°，随后电极下插至 0.0m；
+            //    整批完成后/待机时：电极先升起至 ElectrodeMaxLiftY 避让炉盖，随后炉盖向后掀开至 -68°。
+            bool wantClosed = active && !isPouring;
+            if (wantClosed)
+            {
+                _lidOpenAngle = Mathf.MoveTowards(_lidOpenAngle, 0f, (dt > 0f ? dt : 0.016f) * 185f);
+                if (_lidOpenAngle > -16f)
+                {
+                    _electrodeLiftY = Mathf.MoveTowards(_electrodeLiftY, 0f, (dt > 0f ? dt : 0.016f) * 2.3f);
+                }
+            }
+            else
+            {
+                _electrodeLiftY = Mathf.MoveTowards(_electrodeLiftY, ElectrodeMaxLiftY, (dt > 0f ? dt : 0.016f) * 2.8f);
+                if (_electrodeLiftY > ElectrodeMaxLiftY * 0.58f)
+                {
+                    _lidOpenAngle = Mathf.MoveTowards(_lidOpenAngle, -68f, (dt > 0f ? dt : 0.016f) * 165f);
+                }
+            }
+
+            if (furnaceLidPivot != null)
+            {
+                furnaceLidPivot.localRotation = Quaternion.Euler(_lidOpenAngle, 0f, 0f);
+            }
+            if (furnaceElectrodePivot != null)
+            {
+                Vector3 lp = furnaceElectrodePivot.localPosition;
+                furnaceElectrodePivot.localPosition = new Vector3(lp.x, _electrodeLiftY, lp.z);
+            }
+            if (furnaceCutterBladePivot != null)
+            {
+                furnaceCutterBladePivot.localPosition = new Vector3(0f, bladeOffsetY, 0f);
+            }
+
+            // B. 炉膛内通用独立原料模型（待机开盖/装料时清晰可见，使用 IndustrialItemVisuals 统一模型库）
+            if (furnaceInputSlotRenderer != null)
+            {
+                int inVisualIdx = (_inputCount > 0 && _inputItemIndex != 0) ? _inputItemIndex : 0;
+                IndustrialItemVisuals.ApplyItemToSlot(furnaceInputSlotRenderer, inVisualIdx, 0f);
+            }
+
+            // C. 熔融金属液流（仅在整批完成后的浇注阶段从开口出铁口倾泻入浇注池）
+            int activePourItemIdx = _lastPouredItemIndex != 0 ? _lastPouredItemIndex : (_moltenItemIndex != 0 ? _moltenItemIndex : _outputItemIndex);
+            if (furnaceMoltenStreamRenderer != null)
+            {
+                if (furnaceMoltenStreamRenderer.gameObject.activeSelf != isPouring)
+                {
+                    furnaceMoltenStreamRenderer.gameObject.SetActive(isPouring);
+                }
+                if (isPouring && _moltenStreamMat != null)
+                {
+                    float pulse = 0.88f + 0.24f * Mathf.Sin(Time.time * 24f);
+                    Color moltenCol = GetMoltenColorForItem(activePourItemIdx);
+                    SetMatColor(_moltenStreamMat, moltenCol, moltenCol * (2.8f * pulse));
+                }
+            }
+
+            // D. 浇注池内熔融/冷却/送坯金属铸坯（先浇注升满 -> 冷却变暗 -> 向切割机移动送坯并逐刀缩短）
+            if (furnaceMoldFillRenderer != null)
+            {
+                if (furnaceMoldFillRenderer.gameObject.activeSelf != showBillet)
+                {
+                    furnaceMoldFillRenderer.gameObject.SetActive(showBillet);
+                }
+                if (showBillet)
+                {
+                    if (furnaceBilletPivot != null)
+                    {
+                        furnaceBilletPivot.localPosition = new Vector3(billetOffsetX, 0.62f, 0.88f);
+                        furnaceBilletPivot.localScale = new Vector3(Mathf.Max(0.02f, billetScaleX), billetScaleY, 1f);
+                    }
+                    if (_moldFillMat != null)
+                    {
+                        Color cooledCol = GetOutputBaseColor(activePourItemIdx);
+                        Color hotCol = GetMoltenColorForItem(activePourItemIdx);
+                        Color curBase = Color.Lerp(cooledCol, hotCol, billetHeat * 0.90f);
+                        Color curEmis = hotCol * (billetHeat * billetHeat * 2.8f);
+                        SetMatColor(_moldFillMat, curBase, curEmis);
+                    }
+                }
+            }
+
+            // E. 切割机后方冷却暂存滚筒区：仅展示已经切割完成的 _outputCount 独立标准单块金属锭/玻璃块（绝不提前出现、绝不叠块！）
+            if (furnaceStagingSlotRenderers != null && furnaceStagingSlotRenderers.Length > 0)
+            {
+                int visibleCount = (_outputItemIndex != 0 && _outputCount > 0)
+                    ? Mathf.Min(_outputCount, furnaceStagingSlotRenderers.Length)
+                    : 0;
+                for (int i = 0; i < furnaceStagingSlotRenderers.Length; i++)
+                {
+                    MeshRenderer slot = furnaceStagingSlotRenderers[i];
+                    if (slot == null) continue;
+                    int slotItem = (i < visibleCount) ? _outputItemIndex : 0;
+                    // 刚切下的最后一块带轻微余温，随后自然冷却
+                    float heat = (i == visibleCount - 1) ? _recentCutHeat : 0f;
+                    IndustrialItemVisuals.ApplyItemToSlot(slot, slotItem, heat);
+                }
+            }
+
+            // F. 传送带输出滑出动画（接入传送带提取时，单块独立成品沿滚筒滑向标准化出口门）
+            if (furnaceOutputSlidePivot != null)
+            {
+                float slideX = 0f;
+                if (_conveyorSlideTimer > 0f)
+                {
+                    float st = 1f - (_conveyorSlideTimer / ConveyorSlideDuration);
+                    slideX = Mathf.Lerp(0f, ConveyorSlideDistX, st * st * (3f - 2f * st));
+                }
+                furnaceOutputSlidePivot.localPosition = new Vector3(slideX, 0f, 0f);
+            }
+            if (furnaceSlidingSlotRenderer != null)
+            {
+                int slideIdx = _conveyorSlideTimer > 0f ? _slidingOutputItemIndex : 0;
+                IndustrialItemVisuals.ApplyItemToSlot(furnaceSlidingSlotRenderer, slideIdx, 0f);
+            }
+
+            // G. 原版风格烟囱粒子烟雾 + 电弧/浇注/切割火花
+            bool electrodesInserted = active && _electrodeLiftY < 0.18f;
+            bool shouldSmoke = electrodesInserted || impendingExplosion;
+            if (furnaceChimneySmokePS != null)
+            {
+                var emis = furnaceChimneySmokePS.emission;
+                emis.rateOverTimeMultiplier = impendingExplosion ? 22f : 7.5f;
+                if (shouldSmoke)
+                {
+                    if (!furnaceChimneySmokePS.isPlaying)
+                    {
+                        furnaceChimneySmokePS.Play(true);
+                    }
+                }
+                else if (furnaceChimneySmokePS.isPlaying)
+                {
+                    furnaceChimneySmokePS.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+                }
+            }
+
+            if (dt > 0f)
+            {
+                if (electrodesInserted || impendingExplosion)
+                {
+                    _sparkSpawnTimer -= dt;
+                    if (_sparkSpawnTimer <= 0f)
+                    {
+                        _sparkSpawnTimer = impendingExplosion ? 0.03f : UnityEngine.Random.Range(0.06f, 0.14f);
+                        SpawnFurnaceSpark(0, impendingExplosion);
+                    }
+                }
+                else if (isPouring)
+                {
+                    _sparkSpawnTimer -= dt;
+                    if (_sparkSpawnTimer <= 0f)
+                    {
+                        _sparkSpawnTimer = 0.08f;
+                        SpawnFurnaceSpark(1, false);
+                    }
+                }
+
+                UpdateFurnaceParticles(dt);
+            }
+        }
+
+        private void TransferOneCutStepToOutput()
+        {
+            if (_moltenCount <= 0 || _moltenItemIndex == 0)
+            {
+                return;
+            }
+            int totalSteps = Mathf.Max(1, _pendingCutVisualSteps);
+            int targetCumul = Mathf.RoundToInt((float)_pendingCutTotal * (_pendingCutVisualDone + 1) / totalSteps);
+            int delta = Mathf.Clamp(targetCumul - _pendingCutTransferred, 1, _moltenCount);
+            if (_pendingCutVisualDone + 1 >= totalSteps)
+            {
+                delta = _moltenCount;
+            }
+
+            _outputItemIndex = _moltenItemIndex;
+            _outputCount = Mathf.Min(MaxOutputBuffer, _outputCount + delta);
+            _moltenCount -= delta;
+            _pendingCutTransferred += delta;
+            _recentCutHeat = 0.35f;
+
+            if (_moltenCount <= 0)
+            {
+                _moltenCount = 0;
+                _moltenItemIndex = 0;
+            }
+        }
+
+        private void FlushRemainingMoltenToOutput()
+        {
+            if (_moltenCount > 0 && _moltenItemIndex != 0)
+            {
+                _outputItemIndex = _moltenItemIndex;
+                _outputCount = Mathf.Min(MaxOutputBuffer, _outputCount + _moltenCount);
+                _moltenCount = 0;
+                _moltenItemIndex = 0;
+            }
+        }
+
+        private static bool IsGlassItem(int itemIndex)
+        {
+            if (itemIndex == 0) return false;
+            Item_Base item = ItemManager.GetItemByIndex(itemIndex);
+            return item != null && item.UniqueName == "Glass";
+        }
+
+        private static Color GetOutputBaseColor(int itemIndex)
+        {
+            Item_Base item = ItemManager.GetItemByIndex(itemIndex);
+            string uname = item != null ? item.UniqueName : string.Empty;
+            if (uname == "CopperIngot") return new Color(0.88f, 0.48f, 0.22f, 1f);
+            if (uname == "TitaniumIngot") return new Color(0.82f, 0.87f, 0.94f, 1f);
+            if (uname == "Glass") return new Color(0.56f, 0.86f, 0.96f, 0.86f);
+            return new Color(0.72f, 0.76f, 0.80f, 1f); // MetalIngot
+        }
+
+        private static Color GetMoltenColorForItem(int itemIndex)
+        {
+            if (IsGlassItem(itemIndex))
+            {
+                return new Color(1.0f, 0.72f, 0.28f, 1f);
+            }
+            return new Color(1.0f, 0.50f, 0.10f, 1f);
+        }
+
+        /// <summary>
+        /// 喷射电弧/浇注/切割火花：sourceType 0=炉盖缝电弧, 1=浇注池飞溅, 2=液压切割机刃口飞溅。
+        /// </summary>
+        private void SpawnFurnaceSpark(int sourceType, bool urgent)
+        {
+            if (_activeParticles.Count >= 40)
+            {
+                return;
+            }
+
+            if (_sharedSparkMat == null)
+            {
+                _sharedSparkMat = ProceduralAssetFactory.CreateSolidMaterial(
+                    "IR_Furnace_ArcSpark",
+                    new Color(1.0f, 0.86f, 0.32f, 1f),
+                    0f, 0.2f,
+                    new Color(1.0f, 0.72f, 0.16f, 1f) * 3.2f);
+            }
+
+            GameObject go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            go.name = "IR_FurnaceSpark";
+            Destroy(go.GetComponent<Collider>());
+            go.GetComponent<Renderer>().sharedMaterial = _sharedSparkMat;
+            go.transform.SetParent(transform, false);
+
+            FurnaceParticle p = new FurnaceParticle();
+            p.Tr = go.transform;
+            p.IsSpark = true;
+
+            Vector3 origin;
+            if (sourceType == 2)
+            {
+                origin = new Vector3(
+                    CutterWorldLocalX + UnityEngine.Random.Range(-0.04f, 0.04f),
+                    0.74f + UnityEngine.Random.Range(-0.04f, 0.06f),
+                    0.88f + UnityEngine.Random.Range(-0.22f, 0.22f));
+                p.Velocity = new Vector3(
+                    UnityEngine.Random.Range(-1.4f, 2.2f),
+                    UnityEngine.Random.Range(1.4f, 2.8f),
+                    UnityEngine.Random.Range(-1.8f, 1.8f));
+                p.MaxAge = UnityEngine.Random.Range(0.24f, 0.45f);
+                p.StartScale = 0.042f;
+                p.EndScale = 0.006f;
+            }
+            else if (sourceType == 1)
+            {
+                origin = new Vector3(
+                    -0.52f + UnityEngine.Random.Range(-0.22f, 0.22f),
+                    0.78f,
+                    0.88f + UnityEngine.Random.Range(-0.18f, 0.18f));
+                p.Velocity = new Vector3(
+                    UnityEngine.Random.Range(-1.85f, 1.85f),
+                    UnityEngine.Random.Range(1.90f, 3.20f),
+                    UnityEngine.Random.Range(-1.85f, 1.85f));
+                p.MaxAge = UnityEngine.Random.Range(0.32f, 0.62f);
+                p.StartScale = 0.048f;
+                p.EndScale = 0.008f;
+            }
+            else
+            {
+                origin = new Vector3(
+                    -0.52f + UnityEngine.Random.Range(-0.45f, 0.45f),
+                    2.12f,
+                    -0.30f + UnityEngine.Random.Range(-0.45f, 0.45f));
+                p.Velocity = new Vector3(
+                    UnityEngine.Random.Range(-1.85f, 1.85f),
+                    UnityEngine.Random.Range(1.90f, urgent ? 4.5f : 3.20f),
+                    UnityEngine.Random.Range(-1.85f, 1.85f));
+                p.MaxAge = UnityEngine.Random.Range(0.32f, 0.62f);
+                p.StartScale = urgent ? 0.075f : 0.048f;
+                p.EndScale = 0.008f;
+            }
+
+            p.Tr.localPosition = origin;
+            p.Tr.localScale = Vector3.one * p.StartScale;
+            _activeParticles.Add(p);
+        }
+
+        private void UpdateFurnaceParticles(float dt)
+        {
+            for (int i = _activeParticles.Count - 1; i >= 0; i--)
+            {
+                FurnaceParticle p = _activeParticles[i];
+                if (p == null || p.Tr == null)
+                {
+                    _activeParticles.RemoveAt(i);
+                    continue;
+                }
+                p.Age += dt;
+                if (p.Age >= p.MaxAge)
+                {
+                    Destroy(p.Tr.gameObject);
+                    _activeParticles.RemoveAt(i);
+                    continue;
+                }
+                float t = p.Age / p.MaxAge;
+                if (p.IsSpark)
+                {
+                    p.Velocity.y -= 6.8f * dt;
+                    p.Tr.Rotate(new Vector3(420f, 360f, 280f) * dt, Space.Self);
+                }
+                else
+                {
+                    p.Velocity *= Mathf.Max(0f, 1f - 0.55f * dt);
+                }
+                p.Tr.localPosition += p.Velocity * dt;
+                float s = p.IsSpark
+                    ? Mathf.Lerp(p.StartScale, p.EndScale, t)
+                    : (t < 0.72f
+                        ? Mathf.Lerp(p.StartScale, p.EndScale, t / 0.72f)
+                        : Mathf.Lerp(p.EndScale, 0.01f, (t - 0.72f) / 0.28f));
+                p.Tr.localScale = Vector3.one * Mathf.Max(0.004f, s);
+            }
+        }
+
+        private void ClearFurnaceParticles()
+        {
+            for (int i = 0; i < _activeParticles.Count; i++)
+            {
+                if (_activeParticles[i] != null && _activeParticles[i].Tr != null)
+                {
+                    Destroy(_activeParticles[i].Tr.gameObject);
+                }
+            }
+            _activeParticles.Clear();
         }
 
         private static void SetMatColor(Material mat, Color baseCol, Color emisCol)
@@ -510,6 +1229,8 @@ namespace IndustrialRaft.Machines
         {
             data["inItem"] = _inputItemIndex.ToString();
             data["inCnt"] = _inputCount.ToString();
+            data["molItem"] = _moltenItemIndex.ToString();
+            data["molCnt"] = _moltenCount.ToString();
             data["outItem"] = _outputItemIndex.ToString();
             data["outCnt"] = _outputCount.ToString();
             data["byItem"] = _byproductItemIndex.ToString();
@@ -522,12 +1243,15 @@ namespace IndustrialRaft.Machines
             if (data == null) return;
             _inputItemIndex = StateCodec.GetInt(data, "inItem", _inputItemIndex);
             _inputCount = Mathf.Clamp(StateCodec.GetInt(data, "inCnt", _inputCount), 0, MaxInputQueue);
+            _moltenItemIndex = StateCodec.GetInt(data, "molItem", _moltenItemIndex);
+            _moltenCount = Mathf.Clamp(StateCodec.GetInt(data, "molCnt", _moltenCount), 0, MaxOutputBuffer);
             _outputItemIndex = StateCodec.GetInt(data, "outItem", _outputItemIndex);
             _outputCount = Mathf.Clamp(StateCodec.GetInt(data, "outCnt", _outputCount), 0, MaxOutputBuffer);
             _byproductItemIndex = StateCodec.GetInt(data, "byItem", _byproductItemIndex);
             _byproductCount = Mathf.Clamp(StateCodec.GetInt(data, "byCnt", _byproductCount), 0, MaxByproductBuffer);
             _progressSeconds = Mathf.Max(0f, StateCodec.GetFloat(data, "prog", _progressSeconds));
             if (_inputCount <= 0) _inputItemIndex = 0;
+            if (_moltenCount <= 0) _moltenItemIndex = 0;
             if (_outputCount <= 0) _outputItemIndex = 0;
             if (_byproductCount <= 0) _byproductItemIndex = 0;
             PowerGridManager.RecalculatePowerGrid(0f);
@@ -602,6 +1326,11 @@ namespace IndustrialRaft.Machines
 
         public void OnIsRayed()
         {
+            HandleZoneRayed(FurnaceInteractZoneMode.All);
+        }
+
+        public void HandleZoneRayed(FurnaceInteractZoneMode zoneMode)
+        {
             if (!_isPlaced || CanvasHelper.ActiveMenu != MenuType.None)
             {
                 return;
@@ -615,12 +1344,16 @@ namespace IndustrialRaft.Machines
 
             _isHovered = true;
 
+            bool allowInput = zoneMode != FurnaceInteractZoneMode.OutputOnly;
+            bool allowOutput = zoneMode != FurnaceInteractZoneMode.InputOnly;
+
             ItemInstance held = localPlayer.Inventory != null ? localPlayer.Inventory.GetSelectedHotbarItem() : null;
-            OreProcessingRecipe heldRecipe = (held != null && held.Valid)
+            OreProcessingRecipe heldRecipe = (allowInput && held != null && held.Valid)
                 ? OreProcessingRecipes.FindRecipe(machineKind, held.baseItem)
                 : null;
 
-            bool canInsertHeld = heldRecipe != null
+            bool canInsertHeld = allowInput
+                && heldRecipe != null
                 && (_inputCount == 0 || _inputItemIndex == held.baseItem.UniqueIndex)
                 && _inputCount < MaxInputQueue;
 
@@ -656,32 +1389,15 @@ namespace IndustrialRaft.Machines
                         _feedbackTimer = 1.6f;
                     }
                 }
-                else if (HasOutputReady)
+                else if (allowOutput && HasOutputReady)
                 {
                     CollectOutputsToPlayer(localPlayer.Inventory);
-                }
-            }
-            else if (Input.GetKeyDown(KeyCode.R))
-            {
-                if (HasOutputReady)
-                {
-                    CollectOutputsToPlayer(localPlayer.Inventory);
-                }
-                else if (_inputCount > 0)
-                {
-                    int inIdx = _inputItemIndex;
-                    int inCnt = _inputCount;
-                    string fb;
-                    IndustrialNetworkSync.RequestMachineCommand(this, "eject", null, out fb);
-                    GiveItemToInventory(localPlayer.Inventory, inIdx, inCnt);
-                    _feedbackMessage = string.Format("已退回 {0} ×{1}", OreProcessingRecipes.GetDisplayName(inIdx), inCnt);
-                    _feedbackTimer = 1.6f;
                 }
             }
 
             string text = !string.IsNullOrEmpty(_feedbackMessage)
                 ? _feedbackMessage
-                : BuildStatusPrompt(heldRecipe, canInsertHeld);
+                : BuildStatusPrompt(heldRecipe, canInsertHeld, zoneMode);
             localPlayer.canvas.displayTextManager.ShowText(text, 2, false, 0);
         }
 
@@ -712,11 +1428,21 @@ namespace IndustrialRaft.Machines
             _feedbackTimer = 1.8f;
         }
 
-        private string BuildStatusPrompt(OreProcessingRecipe heldRecipe, bool canInsertHeld)
+        private string BuildStatusPrompt(OreProcessingRecipe heldRecipe, bool canInsertHeld, FurnaceInteractZoneMode zoneMode)
         {
+            string zoneTitle = displayName;
+            if (zoneMode == FurnaceInteractZoneMode.InputOnly)
+            {
+                zoneTitle = displayName + " · 投料口";
+            }
+            else if (zoneMode == FurnaceInteractZoneMode.OutputOnly)
+            {
+                zoneTitle = displayName + " · 取料区";
+            }
+
             if (_isGridTripped)
             {
-                return string.Format("{0} [⚡ 电网过载跳闸] | 按 E 合闸复位", displayName);
+                return string.Format("{0} [⚡ 电网过载跳闸] | 按 E 合闸复位", zoneTitle);
             }
 
             string statePart;
@@ -750,6 +1476,10 @@ namespace IndustrialRaft.Machines
             {
                 bufPart += string.Format(" | 待加工：{0}×{1}", OreProcessingRecipes.GetDisplayName(_inputItemIndex), _inputCount);
             }
+            if (_moltenCount > 0)
+            {
+                bufPart += string.Format(" | 炉内熔融：{0}×{1}", OreProcessingRecipes.GetDisplayName(_moltenItemIndex), _moltenCount);
+            }
             if (_outputCount > 0)
             {
                 bufPart += string.Format(" | 成品：{0}×{1}", OreProcessingRecipes.GetDisplayName(_outputItemIndex), _outputCount);
@@ -760,17 +1490,39 @@ namespace IndustrialRaft.Machines
             }
 
             string actionPart;
-            if (canInsertHeld)
+            if (zoneMode == FurnaceInteractZoneMode.InputOnly)
             {
-                actionPart = string.Format(" | 按 E 投入（Shift+E×5）：{0}", heldRecipe.Label);
+                if (canInsertHeld)
+                {
+                    actionPart = string.Format(" | 按 E 投入（Shift+E×5）：{0}", heldRecipe.Label);
+                }
+                else
+                {
+                    actionPart = " | 手持电解晶/矿粉/原矿/沙子按 E 投入电弧烧炼";
+                }
+            }
+            else if (zoneMode == FurnaceInteractZoneMode.OutputOnly)
+            {
                 if (HasOutputReady)
                 {
-                    actionPart += " / 按 R 领成品";
+                    actionPart = " | 按 E 领取成品";
                 }
+                else if (_moltenCount > 0)
+                {
+                    actionPart = " | 熔融金属正在连铸切割，请稍候";
+                }
+                else
+                {
+                    actionPart = " | 暂无成品（请对准上方炉体投料）";
+                }
+            }
+            else if (canInsertHeld)
+            {
+                actionPart = string.Format(" | 按 E 投入（Shift+E×5）：{0}", heldRecipe.Label);
             }
             else if (HasOutputReady)
             {
-                actionPart = " | 按 E 或 R 领取成品";
+                actionPart = " | 按 E 领取成品";
             }
             else
             {
@@ -792,7 +1544,7 @@ namespace IndustrialRaft.Machines
                 }
             }
 
-            return string.Format("{0} [{1}]{2}{3}", displayName, statePart, bufPart, actionPart);
+            return string.Format("{0} [{1}]{2}{3}", zoneTitle, statePart, bufPart, actionPart);
         }
 
         private void TriggerSteamExplosion()
@@ -875,16 +1627,60 @@ namespace IndustrialRaft.Machines
         }
     }
 
+    public enum FurnaceInteractZoneMode
+    {
+        All = 0,
+        InputOnly = 1,
+        OutputOnly = 2
+    }
+
     /// <summary>
-    /// 电弧炉水汽爆沸喷炉爆炸特效（自毁式纯程序化 3D 火球 + 过热蒸汽云 + 飞溅灼热炉渣 + 闪光）。
+    /// 分区交互代理：挂在电弧炉“上方炉体投料区”与“下方冷却取料区”子物体上，
+    /// 使玩家瞄准炉体/进料口时专司投料，瞄准下方浇注/滚筒暂存区时专司取产物。
+    /// </summary>
+    public sealed class FurnaceInteractZone : MonoBehaviour, IRaycastable
+    {
+        public IndustrialProcessorNode ownerNode;
+        public FurnaceInteractZoneMode zoneMode = FurnaceInteractZoneMode.InputOnly;
+
+        public void OnIsRayed()
+        {
+            if (ownerNode != null)
+            {
+                ownerNode.HandleZoneRayed(zoneMode);
+            }
+        }
+
+        public void OnRayEnter()
+        {
+            if (ownerNode != null)
+            {
+                ownerNode.OnRayEnter();
+            }
+        }
+
+        public void OnRayExit()
+        {
+            if (ownerNode != null)
+            {
+                ownerNode.OnRayExit();
+            }
+        }
+    }
+
+    /// <summary>
+    /// 电弧炉水汽爆沸喷炉大爆炸特效（自毁式纯程序化巨型火球 + 双层扩张冲击波环 + 过热蒸汽蘑菇云 + 28 块飞溅灼热炉渣/砖块 + 强闪光）。
     /// </summary>
     public sealed class FurnaceExplosionVfx : MonoBehaviour
     {
         private float _elapsed;
-        private const float Duration = 1.9f;
+        private const float Duration = 2.6f;
 
         private Transform _fireball;
         private Material _fireballMat;
+        private Transform _shockRingA;
+        private Transform _shockRingB;
+        private Material _shockMat;
         private Light _flashLight;
         private readonly List<Transform> _steamPuffs = new List<Transform>();
         private readonly List<Vector3> _steamVelocities = new List<Vector3>();
@@ -903,70 +1699,93 @@ namespace IndustrialRaft.Machines
         {
             _fireballMat = ProceduralAssetFactory.CreateSolidMaterial(
                 "IR_Blast_Fireball",
-                new Color(1.0f, 0.72f, 0.18f, 1f),
+                new Color(1.0f, 0.82f, 0.26f, 1f),
                 0f, 0.2f,
-                new Color(1.0f, 0.56f, 0.12f, 1f) * 3.0f);
+                new Color(1.0f, 0.62f, 0.14f, 1f) * 4.2f);
 
             GameObject fb = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             fb.name = "FireballCore";
             fb.transform.SetParent(transform, false);
-            fb.transform.localScale = Vector3.one * 0.4f;
+            fb.transform.localScale = Vector3.one * 0.6f;
             Destroy(fb.GetComponent<Collider>());
             fb.GetComponent<Renderer>().sharedMaterial = _fireballMat;
             _fireball = fb.transform;
 
+            _shockMat = ProceduralAssetFactory.CreateSolidMaterial(
+                "IR_Blast_Shockwave",
+                new Color(1.0f, 0.78f, 0.36f, 1f),
+                0f, 0.15f,
+                new Color(1.0f, 0.68f, 0.22f, 1f) * 2.8f);
+
+            GameObject ringA = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            ringA.name = "ShockwaveRingA";
+            ringA.transform.SetParent(transform, false);
+            ringA.transform.localScale = new Vector3(0.8f, 0.04f, 0.8f);
+            Destroy(ringA.GetComponent<Collider>());
+            ringA.GetComponent<Renderer>().sharedMaterial = _shockMat;
+            _shockRingA = ringA.transform;
+
+            GameObject ringB = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            ringB.name = "ShockwaveRingB";
+            ringB.transform.SetParent(transform, false);
+            ringB.transform.localPosition = new Vector3(0f, 0.45f, 0f);
+            ringB.transform.localScale = new Vector3(0.5f, 0.03f, 0.5f);
+            Destroy(ringB.GetComponent<Collider>());
+            ringB.GetComponent<Renderer>().sharedMaterial = _shockMat;
+            _shockRingB = ringB.transform;
+
             Material steamMat = ProceduralAssetFactory.CreateSolidMaterial(
                 "IR_Blast_Steam",
-                new Color(0.92f, 0.94f, 0.96f, 1f),
+                new Color(0.88f, 0.90f, 0.92f, 1f),
                 0f, 0.1f,
-                new Color(0.35f, 0.36f, 0.40f, 1f));
+                new Color(0.32f, 0.30f, 0.32f, 1f));
 
-            for (int i = 0; i < 8; i++)
+            for (int i = 0; i < 14; i++)
             {
                 GameObject puff = GameObject.CreatePrimitive(PrimitiveType.Sphere);
                 puff.name = "SteamPuff_" + i;
                 puff.transform.SetParent(transform, false);
-                puff.transform.localPosition = UnityEngine.Random.insideUnitSphere * 0.35f;
-                puff.transform.localScale = Vector3.one * UnityEngine.Random.Range(0.35f, 0.65f);
+                puff.transform.localPosition = UnityEngine.Random.insideUnitSphere * 0.55f;
+                puff.transform.localScale = Vector3.one * UnityEngine.Random.Range(0.45f, 0.85f);
                 Destroy(puff.GetComponent<Collider>());
                 puff.GetComponent<Renderer>().sharedMaterial = steamMat;
                 _steamPuffs.Add(puff.transform);
                 _steamVelocities.Add(new Vector3(
-                    UnityEngine.Random.Range(-1.8f, 1.8f),
-                    UnityEngine.Random.Range(2.4f, 4.8f),
-                    UnityEngine.Random.Range(-1.8f, 1.8f)));
+                    UnityEngine.Random.Range(-2.6f, 2.6f),
+                    UnityEngine.Random.Range(3.2f, 6.8f),
+                    UnityEngine.Random.Range(-2.6f, 2.6f)));
             }
 
             Material slagMat = ProceduralAssetFactory.CreateSolidMaterial(
                 "IR_Blast_Slag",
                 new Color(1.0f, 0.34f, 0.06f, 1f),
                 0.3f, 0.4f,
-                new Color(1.0f, 0.42f, 0.08f, 1f) * 2.4f);
+                new Color(1.0f, 0.48f, 0.10f, 1f) * 3.0f);
 
-            for (int i = 0; i < 14; i++)
+            for (int i = 0; i < 28; i++)
             {
                 GameObject chunk = GameObject.CreatePrimitive(PrimitiveType.Cube);
                 chunk.name = "HotSlag_" + i;
                 chunk.transform.SetParent(transform, false);
-                chunk.transform.localPosition = UnityEngine.Random.insideUnitSphere * 0.25f;
-                chunk.transform.localScale = Vector3.one * UnityEngine.Random.Range(0.08f, 0.18f);
+                chunk.transform.localPosition = UnityEngine.Random.insideUnitSphere * 0.35f;
+                chunk.transform.localScale = Vector3.one * UnityEngine.Random.Range(0.08f, 0.24f);
                 chunk.transform.localRotation = UnityEngine.Random.rotation;
                 Destroy(chunk.GetComponent<Collider>());
                 chunk.GetComponent<Renderer>().sharedMaterial = slagMat;
                 _debris.Add(chunk.transform);
                 _debrisVelocities.Add(new Vector3(
-                    UnityEngine.Random.Range(-5.2f, 5.2f),
-                    UnityEngine.Random.Range(3.2f, 7.6f),
-                    UnityEngine.Random.Range(-5.2f, 5.2f)));
+                    UnityEngine.Random.Range(-7.5f, 7.5f),
+                    UnityEngine.Random.Range(4.0f, 10.5f),
+                    UnityEngine.Random.Range(-7.5f, 7.5f)));
             }
 
             GameObject lightObj = new GameObject("BlastFlashLight");
             lightObj.transform.SetParent(transform, false);
             _flashLight = lightObj.AddComponent<Light>();
             _flashLight.type = LightType.Point;
-            _flashLight.color = new Color(1.0f, 0.58f, 0.18f, 1f);
-            _flashLight.range = 16f;
-            _flashLight.intensity = 7.5f;
+            _flashLight.color = new Color(1.0f, 0.64f, 0.20f, 1f);
+            _flashLight.range = 24f;
+            _flashLight.intensity = 12.0f;
             _flashLight.shadows = LightShadows.None;
         }
 
@@ -984,22 +1803,22 @@ namespace IndustrialRaft.Machines
 
             if (_fireball != null)
             {
-                if (t < 0.38f)
+                if (t < 0.40f)
                 {
-                    float ft = t / 0.38f;
-                    float scale = Mathf.Lerp(0.4f, 3.2f, Mathf.Sqrt(ft));
+                    float ft = t / 0.40f;
+                    float scale = Mathf.Lerp(0.6f, 5.2f, Mathf.Sqrt(ft));
                     _fireball.localScale = Vector3.one * scale;
                     if (_fireballMat != null)
                     {
-                        Color col = Color.Lerp(new Color(1.0f, 0.92f, 0.55f, 1f), new Color(0.85f, 0.18f, 0.04f, 1f), ft);
+                        Color col = Color.Lerp(new Color(1.0f, 0.96f, 0.68f, 1f), new Color(0.85f, 0.16f, 0.03f, 1f), ft);
                         _fireballMat.color = col;
-                        _fireballMat.SetColor("_EmissionColor", col * Mathf.Lerp(3.5f, 0.4f, ft));
+                        _fireballMat.SetColor("_EmissionColor", col * Mathf.Lerp(4.5f, 0.45f, ft));
                     }
                 }
                 else
                 {
-                    float shrink = Mathf.Clamp01(1f - (t - 0.38f) / 0.25f);
-                    _fireball.localScale = Vector3.one * (3.2f * shrink);
+                    float shrink = Mathf.Clamp01(1f - (t - 0.40f) / 0.28f);
+                    _fireball.localScale = Vector3.one * (5.2f * shrink);
                     if (shrink <= 0.01f)
                     {
                         _fireball.gameObject.SetActive(false);
@@ -1007,10 +1826,38 @@ namespace IndustrialRaft.Machines
                 }
             }
 
+            if (_shockRingA != null)
+            {
+                float st = Mathf.Clamp01(_elapsed / 0.55f);
+                float r = Mathf.Lerp(0.8f, 8.8f, Mathf.Sqrt(st));
+                float h = Mathf.Lerp(0.08f, 0.005f, st);
+                _shockRingA.localScale = new Vector3(r, h, r);
+                if (st >= 0.99f && _shockRingA.gameObject.activeSelf)
+                {
+                    _shockRingA.gameObject.SetActive(false);
+                }
+            }
+
+            if (_shockRingB != null)
+            {
+                float st = Mathf.Clamp01((_elapsed - 0.08f) / 0.65f);
+                if (_elapsed >= 0.08f && st < 0.99f)
+                {
+                    float r = Mathf.Lerp(0.6f, 6.4f, Mathf.Sqrt(st));
+                    float h = Mathf.Lerp(0.06f, 0.005f, st);
+                    _shockRingB.localScale = new Vector3(r, h, r);
+                    _shockRingB.localPosition = new Vector3(0f, 0.45f + st * 2.2f, 0f);
+                }
+                else if (st >= 0.99f && _shockRingB.gameObject.activeSelf)
+                {
+                    _shockRingB.gameObject.SetActive(false);
+                }
+            }
+
             if (_flashLight != null)
             {
-                float lt = Mathf.Clamp01(1f - _elapsed / 0.65f);
-                _flashLight.intensity = 7.5f * lt * lt;
+                float lt = Mathf.Clamp01(1f - _elapsed / 0.90f);
+                _flashLight.intensity = 12.0f * lt * lt;
                 if (lt <= 0.01f && _flashLight.gameObject.activeSelf)
                 {
                     _flashLight.enabled = false;
@@ -1022,11 +1869,11 @@ namespace IndustrialRaft.Machines
             {
                 Transform puff = _steamPuffs[i];
                 if (puff == null) continue;
-                _steamVelocities[i] *= Mathf.Max(0f, 1f - 1.6f * dt);
+                _steamVelocities[i] *= Mathf.Max(0f, 1f - 1.45f * dt);
                 puff.position += _steamVelocities[i] * dt;
-                float s = t < 0.55f
-                    ? Mathf.Lerp(0.45f, 1.85f, t / 0.55f)
-                    : Mathf.Lerp(1.85f, 0.02f, (t - 0.55f) / 0.45f);
+                float s = t < 0.58f
+                    ? Mathf.Lerp(0.65f, 2.85f, t / 0.58f)
+                    : Mathf.Lerp(2.85f, 0.02f, (t - 0.58f) / 0.42f);
                 puff.localScale = Vector3.one * Mathf.Max(0.01f, s);
             }
 
@@ -1038,7 +1885,7 @@ namespace IndustrialRaft.Machines
                 v.y -= 13.5f * dt;
                 _debrisVelocities[i] = v;
                 chunk.position += v * dt;
-                chunk.Rotate(new Vector3(320f, 240f, 180f) * dt, Space.Self);
+                chunk.Rotate(new Vector3(360f, 280f, 210f) * dt, Space.Self);
             }
         }
     }
