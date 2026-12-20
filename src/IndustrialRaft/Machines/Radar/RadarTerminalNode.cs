@@ -1,0 +1,833 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Reflection;
+using IndustrialRaft.Compat;
+using IndustrialRaft.Core;
+using IndustrialRaft.Systems;
+using UnityEngine;
+
+namespace IndustrialRaft.Machines
+{
+    /// <summary>
+    /// 独立式军用相控阵雷达终端与阳离子炮火控台（29028，约 2×1 甲板、1 层高，额定 40W）：
+    /// 彻底移除 2D 弹窗 UI，全部通过 3D 控制台的 22 组实体按钮/旋钮/保险护罩 + 主 PPI 可点击雷达屏直接操控，
+    /// 并在三联 MFD 屏幕上以高对比度军用像素图形实时渲染 PPI 扫描屏、频率导航屏与阳离子炮火控遥测屏。
+    /// </summary>
+    public partial class RadarTerminalNode : MonoBehaviour, IRaycastable, IStatefulMachine
+    {
+        public const string TypeId = "RTERM";
+        public const float RatedPowerW = 40f;
+        public const string ControlManifestResource = "IndustrialRaft.Assets.radar_terminal_instruments.txt";
+
+        private const int ScopeSize = 256;
+        private const int AuxW = 192;
+        private const int AuxH = 224;
+
+        private static readonly List<RadarTerminalNode> ActiveTerminals = new List<RadarTerminalNode>();
+        private static readonly float[] StandardRanges = new float[] { 250f, 500f, 1500f, 3000f };
+        private static readonly float[] TerrainRanges = new float[] { 150f, 300f, 500f };
+
+        private enum LeftMfdPage
+        {
+            Nav = 0,
+            Grid = 1,
+            Ship = 2
+        }
+
+        private enum RightMfdPage
+        {
+            Fire = 0,
+            BioList = 1,
+            GunBay = 2
+        }
+
+        private enum BioThreatFilter
+        {
+            All = 0,
+            HostileAndBoss = 1,
+            BossOnly = 2
+        }
+
+        public struct ControlManifestEntry
+        {
+            public string ControlId;
+            public string PartName;
+            public Vector3 LocalPivot;
+            public Vector3 LocalAxis;
+            public Vector3 ColliderSize;
+        }
+
+        private class ControlRigRuntime
+        {
+            public string ControlId;
+            public Transform Pivot;
+            public Vector3 BaseLocalPos;
+            public Quaternion BaseLocalRot;
+            public Vector3 LocalAxis;
+            public Renderer Rend;
+            public Material Mat;
+            public float PressAnim; // 1 -> 0 弹簧回弹
+        }
+
+        public Renderer mainScreenRenderer;
+        public Renderer leftScreenRenderer;
+        public Renderer rightScreenRenderer;
+        public Renderer statusLedRenderer;
+        public Renderer rackLedsRenderer;
+        public GameObject interactTriggerObject;
+
+        private bool _isPlaced;
+        private bool _switchOn = true;
+        private bool _isPowered;
+        private bool _isGridTripped;
+
+        // 军用火控与数据链状态
+        private PhasedArrayRadarNode _linkedRadar;
+        private bool _weaponsArmed;
+        private float _armGuardAngleDeg;
+        private readonly float[] _dialAngleDeg = new float[4];
+        private Vector3 _trackballEuler;
+        private Vector3 _trackballTargetEuler;
+
+        private bool _hasSelectedEntity;
+        private uint _selectedEntityIndex;
+        private string _selectedEntityName = string.Empty;
+        private bool _hasMarkedWorldPos;
+        private Vector3 _markedWorldPos;
+        private string _markedCoordLabel = string.Empty;
+        private int _selectedCannonIndex = -1; // -1 = 自动选择就绪炮塔
+
+        // 左右副屏多页军用 MFD 状态
+        private LeftMfdPage _leftPage = LeftMfdPage.Nav;
+        private RightMfdPage _rightPage = RightMfdPage.Fire;
+        private BioThreatFilter _bioFilter = BioThreatFilter.All;
+
+        private string _fireShortStatus = "READY";
+        private float _fireStatusTimer;
+        private string _leftShortStatus = "OK";
+        private float _leftStatusTimer;
+
+        // 运行时三联屏离屏纹理与像素缓冲
+        private Texture2D _mainTex;
+        private Color32[] _mainPx;
+        private Texture2D _leftTex;
+        private Color32[] _leftPx;
+        private Texture2D _rightTex;
+        private Color32[] _rightPx;
+
+        private Material _mainScreenMat;
+        private Material _leftScreenMat;
+        private Material _rightScreenMat;
+        private Material _statusLedMat;
+        private Material _rackLedsMat;
+
+        private float _screenRedrawTimer;
+        private float _auxRedrawTimer;
+
+        [NonSerialized]
+        private Dictionary<string, ControlRigRuntime> _controlRigs;
+
+        private bool _isHovered;
+
+        public static List<RadarTerminalNode> GetActiveTerminalsSnapshot()
+        {
+            for (int i = ActiveTerminals.Count - 1; i >= 0; i--)
+            {
+                if (ActiveTerminals[i] == null)
+                {
+                    ActiveTerminals.RemoveAt(i);
+                }
+            }
+            return new List<RadarTerminalNode>(ActiveTerminals);
+        }
+
+        public static int GetActiveTerminalCount()
+        {
+            int count = 0;
+            for (int i = ActiveTerminals.Count - 1; i >= 0; i--)
+            {
+                if (ActiveTerminals[i] == null)
+                {
+                    ActiveTerminals.RemoveAt(i);
+                    continue;
+                }
+                if (ActiveTerminals[i].IsPlaced)
+                {
+                    count++;
+                }
+            }
+            return count;
+        }
+
+        public static bool HasAnyRunningTerminal()
+        {
+            for (int i = ActiveTerminals.Count - 1; i >= 0; i--)
+            {
+                if (ActiveTerminals[i] == null)
+                {
+                    ActiveTerminals.RemoveAt(i);
+                    continue;
+                }
+                if (ActiveTerminals[i].IsRunning)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        public static void ClearStaticCache()
+        {
+            ActiveTerminals.Clear();
+        }
+
+        public bool IsPlaced { get { return _isPlaced; } }
+        public bool IsSwitchOn { get { return _switchOn; } }
+        public bool IsPowered { get { return _isPowered; } }
+        public bool IsGridTripped { get { return _isGridTripped; } }
+        public bool IsDemandingPower { get { return _isPlaced && _switchOn; } }
+        public bool IsRunning { get { return _isPlaced && _switchOn && _isPowered && !_isGridTripped; } }
+        public bool IsWeaponsArmed { get { return _weaponsArmed; } }
+
+        public bool IsDataLinkActive
+        {
+            get
+            {
+                EnsureLinkedRadar();
+                return IsRunning && _linkedRadar != null && _linkedRadar.IsRunning;
+            }
+        }
+
+        public Vector3 GetCableBaseWorldPosition()
+        {
+            return transform.TransformPoint(new Vector3(0.68f, 0.02f, 0.54f));
+        }
+
+        public void OnBlockPlacedInterface()
+        {
+            ActivateTerminal();
+        }
+
+        public void OnBlockPlaced()
+        {
+            ActivateTerminal();
+        }
+
+        private void ActivateTerminal()
+        {
+            if (_isPlaced)
+            {
+                return;
+            }
+            _isPlaced = true;
+
+            ResolveRuntimeControlRigs();
+            AllocateScreenTextures();
+
+            if (mainScreenRenderer != null)
+            {
+                _mainScreenMat = mainScreenRenderer.material;
+                BindScreenTexture(_mainScreenMat, _mainTex);
+            }
+            if (leftScreenRenderer != null)
+            {
+                _leftScreenMat = leftScreenRenderer.material;
+                BindScreenTexture(_leftScreenMat, _leftTex);
+            }
+            if (rightScreenRenderer != null)
+            {
+                _rightScreenMat = rightScreenRenderer.material;
+                BindScreenTexture(_rightScreenMat, _rightTex);
+            }
+            if (statusLedRenderer != null) _statusLedMat = statusLedRenderer.material;
+            if (rackLedsRenderer != null) _rackLedsMat = rackLedsRenderer.material;
+
+            EnsureInteractLayers();
+            EnsureLinkedRadar();
+
+            if (!ActiveTerminals.Contains(this))
+            {
+                ActiveTerminals.Add(this);
+            }
+
+            PowerGridManager.RegisterRadarTerminal(this);
+            MachineStateRegistry.Register(this);
+
+            RedrawMainScopeTexture();
+            RedrawLeftNavTexture();
+            RedrawRightFireTexture();
+            UpdateVisuals(0f);
+
+            if (IndustrialRaftPlugin.Log != null)
+            {
+                IndustrialRaftPlugin.Log.LogInfo("[IndustrialRaft] Military CIC RadarTerminal placed (diegetic controls active).");
+            }
+        }
+
+        private void OnDestroy()
+        {
+            ActiveTerminals.Remove(this);
+            if (_isPlaced)
+            {
+                MachineStateRegistry.Unregister(this);
+                PowerGridManager.UnregisterRadarTerminal(this);
+            }
+            if (_mainTex != null) Destroy(_mainTex);
+            if (_leftTex != null) Destroy(_leftTex);
+            if (_rightTex != null) Destroy(_rightTex);
+        }
+
+        public void SetGridState(bool powered, bool tripped)
+        {
+            bool changed = (_isPowered != powered) || (_isGridTripped != tripped);
+            _isPowered = powered;
+            _isGridTripped = tripped;
+            if (!IsRunning)
+            {
+                _weaponsArmed = false;
+            }
+            if (changed && _isPlaced)
+            {
+                RedrawMainScopeTexture();
+                RedrawLeftNavTexture();
+                RedrawRightFireTexture();
+                UpdateVisuals(0f);
+            }
+        }
+
+        private void EnsureLinkedRadar()
+        {
+            if (_linkedRadar != null && _linkedRadar.IsPlaced)
+            {
+                return;
+            }
+            _linkedRadar = PhasedArrayRadarNode.FindPreferredRadar(transform.position);
+        }
+
+        private void AllocateScreenTextures()
+        {
+            if (_mainTex == null)
+            {
+                _mainTex = new Texture2D(ScopeSize, ScopeSize, TextureFormat.RGBA32, false);
+                _mainTex.filterMode = FilterMode.Point;
+                _mainTex.wrapMode = TextureWrapMode.Clamp;
+                _mainPx = new Color32[ScopeSize * ScopeSize];
+            }
+            if (_leftTex == null)
+            {
+                _leftTex = new Texture2D(AuxW, AuxH, TextureFormat.RGBA32, false);
+                _leftTex.filterMode = FilterMode.Point;
+                _leftTex.wrapMode = TextureWrapMode.Clamp;
+                _leftPx = new Color32[AuxW * AuxH];
+            }
+            if (_rightTex == null)
+            {
+                _rightTex = new Texture2D(AuxW, AuxH, TextureFormat.RGBA32, false);
+                _rightTex.filterMode = FilterMode.Point;
+                _rightTex.wrapMode = TextureWrapMode.Clamp;
+                _rightPx = new Color32[AuxW * AuxH];
+            }
+        }
+
+        private static void BindScreenTexture(Material mat, Texture2D tex)
+        {
+            if (mat == null || tex == null) return;
+            if (mat.HasProperty("_MainTex")) mat.SetTexture("_MainTex", tex);
+            if (mat.HasProperty("_EmissionMap")) mat.SetTexture("_EmissionMap", tex);
+        }
+
+        private void EnsureInteractLayers()
+        {
+            int rayLayer = RaftGameFacade.InteractLayer;
+            if (interactTriggerObject != null)
+            {
+                if (rayLayer >= 0) interactTriggerObject.layer = rayLayer;
+                interactTriggerObject.SetActive(true);
+            }
+            RadarTerminalControlNode[] ctrls = GetComponentsInChildren<RadarTerminalControlNode>(true);
+            for (int i = 0; i < ctrls.Length; i++)
+            {
+                if (ctrls[i] != null)
+                {
+                    ctrls[i].ownerTerminal = this;
+                    if (rayLayer >= 0) ctrls[i].gameObject.layer = rayLayer;
+                    ctrls[i].gameObject.SetActive(true);
+                }
+            }
+        }
+
+        /// <summary>
+        /// 解析内嵌的 radar_terminal_instruments.txt 物理控件枢轴清单（同时供 Prefab 构建与运行时动画回绑共用）。
+        /// </summary>
+        public static List<ControlManifestEntry> ParseControlManifest()
+        {
+            List<ControlManifestEntry> list = new List<ControlManifestEntry>();
+            Stream stream = IndustrialRaft.Utils.AssetResourceLoader.OpenStream(ControlManifestResource);
+            if (stream == null)
+            {
+                return list;
+            }
+            using (StreamReader sr = new StreamReader(stream))
+            {
+                string line;
+                while ((line = sr.ReadLine()) != null)
+                {
+                    line = line.Trim();
+                    if (line.Length == 0 || line.StartsWith("#")) continue;
+                    string[] parts = line.Split('|');
+                    if (parts.Length < 5) continue;
+                    Vector3 pivot, axis, size;
+                    if (!TryParseVec3(parts[2], out pivot) || !TryParseVec3(parts[3], out axis) || !TryParseVec3(parts[4], out size))
+                    {
+                        continue;
+                    }
+                    ControlManifestEntry e = new ControlManifestEntry();
+                    e.ControlId = parts[0].Trim();
+                    e.PartName = parts[1].Trim();
+                    e.LocalPivot = pivot;
+                    e.LocalAxis = axis.sqrMagnitude > 0.0001f ? axis.normalized : Vector3.down;
+                    e.ColliderSize = size;
+                    list.Add(e);
+                }
+            }
+            return list;
+        }
+
+        private static bool TryParseVec3(string csv, out Vector3 v)
+        {
+            v = Vector3.zero;
+            string[] c = csv.Split(',');
+            if (c.Length < 3) return false;
+            float x, y, z;
+            if (!float.TryParse(c[0], NumberStyles.Float, CultureInfo.InvariantCulture, out x)) return false;
+            if (!float.TryParse(c[1], NumberStyles.Float, CultureInfo.InvariantCulture, out y)) return false;
+            if (!float.TryParse(c[2], NumberStyles.Float, CultureInfo.InvariantCulture, out z)) return false;
+            v = new Vector3(x, y, z);
+            return true;
+        }
+
+        private void ResolveRuntimeControlRigs()
+        {
+            _controlRigs = new Dictionary<string, ControlRigRuntime>(StringComparer.OrdinalIgnoreCase);
+            Transform visualRoot = transform.Find("VisualRoot");
+            if (visualRoot == null) return;
+
+            List<ControlManifestEntry> entries = ParseControlManifest();
+            for (int i = 0; i < entries.Count; i++)
+            {
+                ControlManifestEntry e = entries[i];
+                Transform pivot = visualRoot.Find("CtrlPivot_" + e.ControlId);
+                if (pivot == null) continue;
+                Renderer rend = pivot.GetComponentInChildren<Renderer>(true);
+                ControlRigRuntime rig = new ControlRigRuntime();
+                rig.ControlId = e.ControlId;
+                rig.Pivot = pivot;
+                rig.BaseLocalPos = pivot.localPosition;
+                rig.BaseLocalRot = pivot.localRotation;
+                rig.LocalAxis = e.LocalAxis;
+                rig.Rend = rend;
+                rig.Mat = rend != null ? rend.material : null;
+                _controlRigs[e.ControlId] = rig;
+            }
+        }
+
+        // =========================================================================
+        // IStatefulMachine 实现
+        // =========================================================================
+
+        public string MachineTypeId { get { return TypeId; } }
+        public Transform MachineTransform { get { return transform; } }
+
+        public void WriteState(Dictionary<string, string> data)
+        {
+            data["on"] = _switchOn ? "1" : "0";
+            data["arm"] = _weaponsArmed ? "1" : "0";
+        }
+
+        public void ApplyState(Dictionary<string, string> data)
+        {
+            if (data == null) return;
+            _switchOn = StateCodec.GetBool(data, "on", _switchOn);
+            _weaponsArmed = StateCodec.GetBool(data, "arm", _weaponsArmed);
+            if (!IsRunning) _weaponsArmed = false;
+            if (_isPlaced)
+            {
+                RedrawMainScopeTexture();
+                RedrawLeftNavTexture();
+                RedrawRightFireTexture();
+                UpdateVisuals(0f);
+            }
+        }
+
+        public bool ExecuteHostCommand(string command, Dictionary<string, string> args, out string feedback)
+        {
+            feedback = string.Empty;
+            if (command == "toggle")
+            {
+                _switchOn = !_switchOn;
+                if (!_switchOn) _weaponsArmed = false;
+                PowerGridManager.RecalculatePowerGrid(0f);
+                feedback = _switchOn ? "相控阵雷达终端已开机" : "相控阵雷达终端已关机";
+                return true;
+            }
+            if (command == "toggle_arm")
+            {
+                if (!IsRunning)
+                {
+                    _weaponsArmed = false;
+                    feedback = "终端未运行，无法解除武器保险";
+                    return true;
+                }
+                _weaponsArmed = !_weaponsArmed;
+                feedback = _weaponsArmed ? "武器保险护罩已掀开：阳离子炮火控已解除保险 (ARMED)！" : "武器保险护罩已盖下：火控已上锁 (SAFE)";
+                return true;
+            }
+            return false;
+        }
+
+        // =========================================================================
+        // 物理军用控件交互逻辑（22 组实体键 + 主 PPI 屏幕直点）
+        // =========================================================================
+
+        public string GetStatusLabel()
+        {
+            if (_isGridTripped)
+            {
+                return "相控阵雷达终端 [电网跳闸] | 对准绿色主电源键按 E 合闸复位";
+            }
+            if (!_switchOn)
+            {
+                return "相控阵雷达终端 [已关机] | 对准左侧绿色电源键按 E 开机";
+            }
+            if (!_isPowered)
+            {
+                return string.Format("相控阵雷达终端 [电力不足 需 {0:0}W]", RatedPowerW);
+            }
+
+            EnsureLinkedRadar();
+            if (_linkedRadar == null)
+            {
+                return "相控阵雷达终端 [在线 40W | 未检测到雷达] | 请在甲板建造【相控阵雷达】并通电";
+            }
+            if (!_linkedRadar.IsRunning)
+            {
+                return "相控阵雷达终端 [在线 40W | 雷达离线] | 按主屏右下橙键远程开启雷达";
+            }
+            return string.Format(
+                "CIC 战术雷达终端 [频率 #{0} | 岛屿 {1} | 生物 {2}] | 请直接瞄准按钮/旋钮/雷达屏按 E 操控",
+                _linkedRadar.GetFrequencyString(), _linkedRadar.IslandContacts.Count, _linkedRadar.BioContacts.Count);
+        }
+
+
+        // =========================================================================
+        // 帧更新：驱动实体动画与三联屏实时重绘
+        // =========================================================================
+
+        private void Update()
+        {
+            if (!_isPlaced)
+            {
+                return;
+            }
+
+            float dt = Time.deltaTime;
+            if (_fireStatusTimer > 0f)
+            {
+                _fireStatusTimer -= dt;
+                if (_fireStatusTimer <= 0f)
+                {
+                    _fireShortStatus = _weaponsArmed ? "ARMED" : "READY";
+                }
+            }
+            if (_leftStatusTimer > 0f)
+            {
+                _leftStatusTimer -= dt;
+                if (_leftStatusTimer <= 0f)
+                {
+                    _leftShortStatus = "OK";
+                }
+            }
+
+            EnsureLinkedRadar();
+            UpdateVisuals(dt);
+
+            // 仅在玩家位于 22m 内时实时刷屏，兼顾极致沉浸感与零帧率负担
+            Camera cam = Helper.MainCamera;
+            bool playerNear = cam == null || (cam.transform.position - transform.position).sqrMagnitude <= 484f;
+            if (!playerNear)
+            {
+                return;
+            }
+
+            _screenRedrawTimer += dt;
+            if (_screenRedrawTimer >= 0.09f)
+            {
+                _screenRedrawTimer = 0f;
+                RedrawMainScopeTexture();
+            }
+
+            _auxRedrawTimer += dt;
+            if (_auxRedrawTimer >= 0.25f)
+            {
+                _auxRedrawTimer = 0f;
+                RedrawLeftNavTexture();
+                RedrawRightFireTexture();
+            }
+        }
+
+        private void RedrawAllScreensNow()
+        {
+            RedrawMainScopeTexture();
+            RedrawLeftNavTexture();
+            RedrawRightFireTexture();
+        }
+
+        private void UpdateVisuals(float dt)
+        {
+            bool radarOnline = IsDataLinkActive;
+            float pulse = 0.88f + 0.12f * Mathf.Sin(Time.time * 2.6f);
+
+            // 1. 顶部眉灯与机柜灯
+            if (_statusLedMat != null)
+            {
+                Color baseCol, emisCol;
+                if (_isGridTripped)
+                {
+                    float fl = Mathf.PingPong(Time.time * 6f, 1f) > 0.5f ? 1f : 0.12f;
+                    baseCol = new Color(1.0f, 0.20f, 0.08f, 1f);
+                    emisCol = new Color(1.0f, 0.14f, 0.04f, 1f) * (1.4f * fl);
+                }
+                else if (_weaponsArmed && radarOnline)
+                {
+                    float warn = 0.65f + 0.35f * Mathf.Sin(Time.time * 7.5f);
+                    baseCol = new Color(1.0f, 0.24f, 0.12f, 1f);
+                    emisCol = new Color(1.0f, 0.18f, 0.06f, 1f) * (1.35f * warn);
+                }
+                else if (radarOnline)
+                {
+                    baseCol = new Color(0.14f, 0.96f, 0.80f, 1f);
+                    emisCol = new Color(0.12f, 0.88f, 0.78f, 1f) * (1.15f * pulse);
+                }
+                else if (IsRunning)
+                {
+                    float slow = 0.55f + 0.45f * Mathf.Sin(Time.time * 2.0f);
+                    baseCol = new Color(0.96f, 0.72f, 0.16f, 1f);
+                    emisCol = new Color(0.85f, 0.56f, 0.08f, 1f) * slow;
+                }
+                else
+                {
+                    baseCol = new Color(0.14f, 0.16f, 0.18f, 1f);
+                    emisCol = Color.black;
+                }
+                ApplyMatGlow(_statusLedMat, baseCol, emisCol);
+            }
+
+            if (_rackLedsMat != null)
+            {
+                ApplyMatGlow(_rackLedsMat,
+                    IsRunning ? new Color(0.14f, 0.88f, 0.96f, 1f) : new Color(0.10f, 0.12f, 0.14f, 1f),
+                    IsRunning ? new Color(0.10f, 0.72f, 0.92f, 1f) * pulse : Color.black);
+            }
+
+            // 2. 三块显示屏材质亮度（由离屏动态纹理提供全部像素内容）
+            Color scrCol = IsRunning ? Color.white : new Color(0.10f, 0.12f, 0.14f, 1f);
+            Color scrEmis = IsRunning ? new Color(0.88f, 0.94f, 0.96f, 1f) : Color.black;
+            ApplyMatGlow(_mainScreenMat, scrCol, scrEmis);
+            ApplyMatGlow(_leftScreenMat, scrCol, scrEmis);
+            ApplyMatGlow(_rightScreenMat, scrCol, scrEmis);
+
+            // 3. 物理控件机械动画 + 背光状态灯
+            if (_controlRigs == null) return;
+
+            float targetArmDeg = _weaponsArmed ? -105f : 0f;
+            _armGuardAngleDeg = dt > 0f ? Mathf.MoveTowards(_armGuardAngleDeg, targetArmDeg, 380f * dt) : targetArmDeg;
+
+            int[] freq = _linkedRadar != null ? _linkedRadar.GetFrequencyCopy() : new int[4];
+            for (int d = 0; d < 4; d++)
+            {
+                float targetDial = freq[d] * 36f;
+                _dialAngleDeg[d] = dt > 0f ? Mathf.LerpAngle(_dialAngleDeg[d], targetDial, Mathf.Clamp01(dt * 12f)) : targetDial;
+            }
+
+            _trackballEuler = dt > 0f ? Vector3.Lerp(_trackballEuler, _trackballTargetEuler, Mathf.Clamp01(dt * 8f)) : _trackballTargetEuler;
+
+            foreach (KeyValuePair<string, ControlRigRuntime> kv in _controlRigs)
+            {
+                ControlRigRuntime rig = kv.Value;
+                if (rig.Pivot == null) continue;
+
+                if (rig.PressAnim > 0f && dt > 0f)
+                {
+                    rig.PressAnim = Mathf.Max(0f, rig.PressAnim - dt * 5.5f);
+                }
+
+                if (rig.ControlId == "ArmGuard")
+                {
+                    rig.Pivot.localRotation = rig.BaseLocalRot * Quaternion.AngleAxis(_armGuardAngleDeg, rig.LocalAxis);
+                }
+                else if (rig.ControlId.StartsWith("FreqDial_"))
+                {
+                    int d = rig.ControlId[rig.ControlId.Length - 1] - '0';
+                    rig.Pivot.localRotation = rig.BaseLocalRot * Quaternion.AngleAxis(_dialAngleDeg[d], rig.LocalAxis);
+                }
+                else if (rig.ControlId == "Trackball")
+                {
+                    rig.Pivot.localRotation = rig.BaseLocalRot * Quaternion.Euler(_trackballEuler);
+                }
+                else
+                {
+                    // 普通按钮：沿轴向按压 0.013m 并弹簧回弹
+                    rig.Pivot.localPosition = rig.BaseLocalPos + rig.LocalAxis * (rig.PressAnim * 0.013f);
+                }
+
+                UpdateControlBacklight(rig, radarOnline);
+            }
+        }
+
+        private void UpdateControlBacklight(ControlRigRuntime rig, bool radarOnline)
+        {
+            if (rig.Mat == null) return;
+            string id = rig.ControlId;
+            if (id == "Trackball" || id == "ArmGuard") return;
+
+            if (!IsRunning && id != "TermPower")
+            {
+                ApplyMatGlow(rig.Mat, new Color(0.14f, 0.16f, 0.19f, 1f), Color.black);
+                return;
+            }
+
+            if (id == "TermPower")
+            {
+                if (_isGridTripped)
+                {
+                    float fl = Mathf.PingPong(Time.time * 6f, 1f) > 0.5f ? 1f : 0.1f;
+                    ApplyMatGlow(rig.Mat, new Color(1.0f, 0.22f, 0.10f, 1f), new Color(1.0f, 0.18f, 0.06f, 1f) * fl);
+                }
+                else if (IsRunning)
+                {
+                    ApplyMatGlow(rig.Mat, new Color(0.18f, 0.88f, 0.46f, 1f), new Color(0.14f, 0.76f, 0.36f, 1f));
+                }
+                else
+                {
+                    ApplyMatGlow(rig.Mat, new Color(0.42f, 0.16f, 0.14f, 1f), new Color(0.24f, 0.06f, 0.05f, 1f));
+                }
+                return;
+            }
+
+            if (id == "ModeCombined" || id == "ModeIsland" || id == "ModeBio" || id == "ModeTerrain")
+            {
+                bool active = _linkedRadar != null && (
+                    (id == "ModeCombined" && _linkedRadar.DisplayMode == RadarDisplayMode.Combined)
+                    || (id == "ModeIsland" && _linkedRadar.DisplayMode == RadarDisplayMode.IslandNav)
+                    || (id == "ModeBio" && _linkedRadar.DisplayMode == RadarDisplayMode.BioTrack)
+                    || (id == "ModeTerrain" && _linkedRadar.DisplayMode == RadarDisplayMode.Terrain));
+                if (active)
+                {
+                    ApplyMatGlow(rig.Mat, new Color(0.32f, 0.98f, 1.0f, 1f), new Color(0.24f, 0.94f, 1.0f, 1f) * 1.35f);
+                }
+                else
+                {
+                    ApplyMatGlow(rig.Mat, new Color(0.14f, 0.32f, 0.42f, 1f), new Color(0.05f, 0.18f, 0.26f, 1f));
+                }
+                return;
+            }
+
+            if (id == "LeftPageNav" || id == "LeftPageGrid" || id == "LeftPageShip")
+            {
+                bool active = (id == "LeftPageNav" && _leftPage == LeftMfdPage.Nav)
+                    || (id == "LeftPageGrid" && _leftPage == LeftMfdPage.Grid)
+                    || (id == "LeftPageShip" && _leftPage == LeftMfdPage.Ship);
+                ApplyMatGlow(rig.Mat,
+                    active ? new Color(0.32f, 0.98f, 1.0f, 1f) : new Color(0.14f, 0.30f, 0.42f, 1f),
+                    active ? new Color(0.24f, 0.94f, 1.0f, 1f) * 1.35f : new Color(0.05f, 0.16f, 0.24f, 1f));
+                return;
+            }
+
+            if (id == "RightPageFire" || id == "RightPageBio" || id == "RightPageGuns")
+            {
+                bool active = (id == "RightPageFire" && _rightPage == RightMfdPage.Fire)
+                    || (id == "RightPageBio" && _rightPage == RightMfdPage.BioList)
+                    || (id == "RightPageGuns" && _rightPage == RightMfdPage.GunBay);
+                ApplyMatGlow(rig.Mat,
+                    active ? new Color(1.0f, 0.72f, 0.28f, 1f) : new Color(0.42f, 0.24f, 0.12f, 1f),
+                    active ? new Color(1.0f, 0.58f, 0.14f, 1f) * 1.35f : new Color(0.22f, 0.10f, 0.04f, 1f));
+                return;
+            }
+
+            if (id == "RemoteRadarPower")
+            {
+                bool rOn = _linkedRadar != null && _linkedRadar.IsRunning;
+                ApplyMatGlow(rig.Mat,
+                    rOn ? new Color(0.20f, 0.92f, 0.72f, 1f) : new Color(0.86f, 0.50f, 0.12f, 1f),
+                    rOn ? new Color(0.14f, 0.78f, 0.58f, 1f) : new Color(0.45f, 0.24f, 0.04f, 1f));
+                return;
+            }
+
+            if (id == "FireSingle" || id == "FireSalvo")
+            {
+                bool hot = _weaponsArmed && radarOnline && (_hasSelectedEntity || _hasMarkedWorldPos);
+                if (hot)
+                {
+                    float flash = 0.78f + 0.22f * Mathf.Sin(Time.time * 6.5f);
+                    Color c = id == "FireSalvo" ? new Color(1.0f, 0.20f, 0.12f, 1f) : new Color(1.0f, 0.56f, 0.14f, 1f);
+                    ApplyMatGlow(rig.Mat, c, c * (1.35f * flash));
+                }
+                else if (_weaponsArmed)
+                {
+                    Color c = id == "FireSalvo" ? new Color(0.82f, 0.20f, 0.14f, 1f) : new Color(0.82f, 0.48f, 0.16f, 1f);
+                    ApplyMatGlow(rig.Mat, c, c * 0.55f);
+                }
+                else
+                {
+                    ApplyMatGlow(rig.Mat, new Color(0.26f, 0.18f, 0.16f, 1f), new Color(0.08f, 0.04f, 0.03f, 1f));
+                }
+                return;
+            }
+
+            // 其余功能键保持清晰柔和背光
+            if (id.StartsWith("Freq") || id == "RangeCycle" || id == "RescanTerrain" || id == "TargetPrev" || id == "TargetNext")
+            {
+                ApplyMatGlow(rig.Mat, new Color(0.20f, 0.62f, 0.78f, 1f), new Color(0.08f, 0.36f, 0.48f, 1f));
+            }
+            else
+            {
+                ApplyMatGlow(rig.Mat, new Color(0.84f, 0.52f, 0.16f, 1f), new Color(0.42f, 0.24f, 0.06f, 1f));
+            }
+        }
+
+        private static void ApplyMatGlow(Material mat, Color baseCol, Color emisCol)
+        {
+            if (mat == null) return;
+            if (mat.HasProperty("_Color")) mat.color = baseCol;
+            if (mat.HasProperty("_EmissionColor"))
+            {
+                mat.EnableKeyword("_EMISSION");
+                mat.SetColor("_EmissionColor", emisCol);
+            }
+        }
+
+        // =========================================================================
+        // 机身底座兜底 IRaycastable（当准星瞄准控制台外壳而非具体按钮时提示操作方式）
+        // =========================================================================
+
+        public void OnIsRayed()
+        {
+            if (!_isPlaced || CanvasHelper.ActiveMenu != MenuType.None) return;
+            _isHovered = true;
+            RaftGameFacade.ShowToast(GetStatusLabel(), 2);
+        }
+
+        public void OnRayEnter() { _isHovered = true; }
+
+        public void OnRayExit()
+        {
+            if (_isHovered)
+            {
+                _isHovered = false;
+                RaftGameFacade.HideHud();
+            }
+        }
+    }
+}

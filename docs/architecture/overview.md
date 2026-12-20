@@ -40,17 +40,16 @@
 | `Machines/IndustrialLampNode.cs` | 航海工业电灯（实现 `IStatefulMachine`）：15W 负载、开关控制、兼容 `RaftAAALighting` 阴影代理的点光源与视觉同步 |
 | `Machines/ElectricEngineNode.cs` | 重型电动推进引擎（实现 `IStatefulMachine`）：3×3 中央大明轮、180W 负载、250 地基承重（冗余 300 半速）、前进/倒船换向与明轮/操纵杆动画 |
 | `Machines/ToolChargingStationNode.cs` | 工具充电站（实现 `IStatefulMachine`，TypeId `CHRG`）：额定 `60W` 磁感应充电台（充满自动 `0W` 待机），按 `E` 放入/取回电动工具、实时 3D 展示槽内工具与 5 段进度灯条，拆毁自动返还工具 |
-| `Machines/IndustrialProcessorNode.cs` | 通用工业加工机（实现 `IStatefulMachine` 与 `IControllableMachine`，覆盖 `CRSH` 工业粉碎机 `80W`、`WASH` 工业洗矿磁选机 `100W`、`ELEC` 工业化学电解槽 `180W` 与 `EFRC` 工业电弧炉 `140W`）：输入队列、主/副产物缓冲、空闲 `0W` 待机、三档调速/调功、专属视觉动画与分区 `E` 键交互 |
+| `Machines/Processors/*` | 通用工业加工机子模块（核心 `IndustrialProcessorNode.cs`、交互/持久化 `*.Interaction.cs`、通用视觉 `*.Visuals.cs`、4 台机器独立视觉 `*.Crusher/Washer/Electrolyzer/FurnaceVisuals.cs`、`FurnaceInteractZone.cs`、`FurnaceExplosionVfx.cs`），覆盖 `CRSH` `80W`、`WASH` `100W`、`ELEC` `180W` 与 `EFRC` `140W` |
 | `Machines/IControllableMachine.cs` | **模块化控制面板契约**：定义 `MachineTelemetry` 遥测快照与 `IControllableMachine` 接口（拉闸、急停、档位切换、启停与实时功率/负载读取） |
-| `Machines/IndustrialInstrumentAnimator.cs` | **通用仪表联动动画与自动绑定器**：读取嵌入式 `*_instruments.txt` 自动创建指针/拉闸/旋钮/按钮枢轴与沿外法线定向延伸的 `RaycastInteractable` 碰撞体，运行时通过 `ResolveRuntimeRigs()` 在克隆实例上回绑并按 `MachineTelemetry` 驱动实时动画 |
+| `Machines/IndustrialInstrumentAnimator.cs` | **通用仪表联动动画与自动绑定器**：读取 `*_instruments.txt` 自动创建指针/拉闸/旋钮/按钮枢轴与沿外法线定向延伸的 `RaycastInteractable` 碰撞体，运行时通过 `ResolveRuntimeRigs()` 在克隆实例上回绑并按 `MachineTelemetry` 驱动实时动画 |
 | `Machines/InstrumentInteractNode.cs` | **控制件射线交互代理**：自动挂载于仪表/开关子碰撞体上，处理准星实时查表与按 `E` 触发拉闸、急停、切档、启停操作 |
-| `Machines/PhasedArrayRadarNode.cs` | **独立式相控阵雷达塔**（`TypeId = "RADAR"`，ID `29026`，4×4 甲板 × 3 层高，额定 `160W`）：高精度 4 面八角 AESA 阵面 + 液冷机组 + 顶层旋转 IFF/导航扫描条，兼容原版 4 位剧情频率调谐与 `Reciever_Antenna`、追踪岛屿与 500m 内生物、异步分帧地形高程测绘，按 `E` 开关电源/合闸复位，数据经无线数据链供给独立终端 |
-| `Machines/RadarTerminalNode.cs` | **纯实体按钮三联屏军用 CIC 指挥终端**（`TypeId = "RTERM"`，ID `29028`，约 2×1 甲板 × 1 层高，额定 `40W`，无 2D 弹窗 UI）：三块 MFD 屏幕全员可交互（左屏三页式 `NAV 导航频率 / GRID 全船电网监控与远程合闸控灯 / SHIP 全舰电推启停换向与工业产线监控`；中屏 `256×256` 主 PPI 雷达直点锁敌与坐标标记；右屏三页式 `FIRE 综合火控 / BIO 500m 分类生物威胁直点锁定与过滤 / GUNS 阳离子炮独立电源与战备管理`），共 32 组实体按钮/旋钮/保险护罩 + 3 块可直点屏幕 |
-| `Machines/RadarTerminalControlNode.cs` | **军用终端物理控件交互代理**：挂载于 `radar_terminal_instruments.txt` 自动生成的 22 组实体按钮/旋钮/护罩及主 PPI 屏直点碰撞体上，驱动按压/旋钮转动/护罩掀开动画与背光状态切换 |
-| `Machines/CationCannonNode.cs` | **舰载阳离子炮**（`TypeId = "CANNON"`，4×6 甲板 × 2 层高，充能 `320W` / 满能待机 `20W`）：接受雷达终端火控指令，伺服瞄准 500m 内生物或坐标目标，发射高能阳离子光束造成 500 直接伤害 + 12m 220 溅射伤害（通过 `Network_Host.DamageEntity` 同步联机） |
+| `Machines/Radar/*` | **相控阵雷达与军用 CIC 终端子模块**：含独立式相控阵雷达塔 `PhasedArrayRadarNode.cs`（`RADAR`，`160W`）、纯实体三联屏终端 `RadarTerminalNode.cs`（按职责拆为核心状态、`*.Controls.cs` 物理控件与远程舰控、`*.MfdScreens.cs` 三联屏光栅绘制、`*.PixelCanvas.cs` 5×7 点阵字库与绘图原语）及物理交互代理 `RadarTerminalControlNode.cs` |
+| `Machines/CationCannon/*` | **舰载阳离子炮子模块**：核心火控与状态 `CationCannonNode.cs`（`CANNON`，充能 `320W` / 待机 `20W`，500 直接 + 12m 220 溅射伤害），以及独立特效组件 `CationBeamVfx.cs`、`CationImpactFrameOverlay.cs`（4 阶段漫画冲击帧）、`CationEvaCrossExplosion.cs`（2D 赛璐璐 EVA 十字光柱爆炸） |
 | `UI/ColliderDebugOverlay.cs` | **碰撞体与交互体实时可视化调试层（`F8`）**：基于 Unity `GL` 双通道渲染 16m 内实体碰撞体（绿）、交互区（青）、面板仪表/军用终端实体按钮（橙黄）与放置重叠盒（紫）线框，并在左上角 HUD 实时列出准星 5m 内按距离排序的射线命中详情 |
-| `Utils/ObjMeshLoader.cs` | 轻量嵌入式 OBJ 解析器与网格缓存（处理 Blender 右手系到 Unity 左手系转换） |
-| `Utils/ProceduralAssetFactory.cs` | 程序化材质、Cycles 烘焙 PBR 图集加载（`CreateBakedPbrMaterial` + Windows DX11 DXT5nm 法线通道重排）、图标 `Sprite` 与层设置辅助 |
+| `Utils/AssetResourceLoader.cs` | **统一资源加载器**：优先从插件同级 `Assets/` 目录索引读取外部模型、PBR 贴图、仪表清单与 WAV 音频，缺失时自动回退至内嵌 Manifest 资源 |
+| `Utils/ObjMeshLoader.cs` | 轻量 OBJ 解析器与网格缓存（处理 Blender 右手系到 Unity 左手系转换） |
+| `Utils/ProceduralAssetFactory.cs` / `*.Icons.cs` | 程序化材质、Cycles 烘焙 PBR 图集加载（`CreateBakedPbrMaterial` + Windows DX11 DXT5nm 法线通道重排）与层设置辅助；程序化物品图标已拆分至 `ProceduralAssetFactory.Icons.cs` |
 
 ## 3. 核心交互与数据流
 
