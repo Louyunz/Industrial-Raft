@@ -1650,7 +1650,7 @@ namespace IndustrialRaft.Items
                 stagingSlots[s] = IndustrialItemVisuals.CreateSlotVisual(
                     "CrusherStagingSlot_" + s,
                     visualRoot.transform,
-                    new Vector3(sx, IndustrialItemVisuals.StandardConveyorSurfaceY, 0.42f),
+                    new Vector3(sx, IndustrialItemVisuals.StandardConveyorSurfaceY, -0.16f),
                     Quaternion.identity,
                     1.0f);
             }
@@ -1691,7 +1691,7 @@ namespace IndustrialRaft.Items
             colMotor.size = new Vector3(0.84f, 1.00f, 0.84f);
 
             BoxCollider colOutletBed = bodyColObj.AddComponent<BoxCollider>();
-            colOutletBed.center = new Vector3(1.24f, 0.80f, 0.42f);
+            colOutletBed.center = new Vector3(1.24f, 0.80f, -0.16f);
             colOutletBed.size = new Vector3(1.52f, 0.96f, 0.84f);
 
             BoxCollider colConsole = bodyColObj.AddComponent<BoxCollider>();
@@ -1767,7 +1767,7 @@ namespace IndustrialRaft.Items
 
             BoxCollider interactOutputBay = outputZoneObj.AddComponent<BoxCollider>();
             interactOutputBay.isTrigger = true;
-            interactOutputBay.center = new Vector3(1.35f, 0.84f, 0.44f);
+            interactOutputBay.center = new Vector3(1.35f, 0.84f, -0.16f);
             interactOutputBay.size = new Vector3(1.42f, 1.12f, 0.96f);
 
             node.interactTriggerObject = inputZoneObj;

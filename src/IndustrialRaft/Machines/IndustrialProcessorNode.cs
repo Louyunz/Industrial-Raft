@@ -121,7 +121,7 @@ namespace IndustrialRaft.Machines
                 }
                 if (machineKind == ProcessorMachineKind.OreCrusher)
                 {
-                    return new Vector3(1.98f, IndustrialItemVisuals.StandardConveyorSurfaceY, 0.42f);
+                    return new Vector3(1.98f, IndustrialItemVisuals.StandardConveyorSurfaceY, -0.16f);
                 }
                 return new Vector3(1.94f, IndustrialItemVisuals.StandardConveyorSurfaceY, 0.88f);
             }

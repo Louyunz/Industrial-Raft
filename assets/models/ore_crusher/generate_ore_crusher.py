@@ -424,8 +424,8 @@ def build_ore_crusher():
     add_box(bm_frame, (jc_x,  0.63, 1.32), (1.18, 0.16, 1.04))
     # Fixed-jaw right end-wall (+X side, bx = +0.52, Z: 0.80 .. 1.84)
     add_box(bm_frame, (0.52, jc_y, 1.32), (0.16, 0.78, 1.04))
-    # Rear tension-beam end-wall (-X side, bx = -0.50, Z: 0.80 .. 1.54, leaving upper clearance for pitman)
-    add_box(bm_frame, (-0.50, jc_y, 1.17), (0.14, 0.78, 0.74))
+    # Rear tension-beam end-wall (-X side, bx = -0.50, Z: 0.98 .. 1.56, leaving clean 0.33m discharge clearance above 0.65m rollers!)
+    add_box(bm_frame, (-0.50, jc_y, 1.27), (0.14, 0.78, 0.58))
     # External vertical structural stiffener ribs on front & back side walls (protruding 35mm)
     for rx in (-0.42, -0.10, 0.22, 0.48):
         add_box(bm_frame, (rx, -0.405, 1.10), (0.075, 0.04, 1.48))
@@ -467,11 +467,11 @@ def build_ore_crusher():
         add_box(bm_movjaw, (0.025, ty, 1.30), (0.045, 0.048, 0.90), rot_euler=(0.0, jaw_tilt, 0.0))
     create_mesh_obj("Crusher_MovingJaw", bm_movjaw, mat_manganese, smooth=False, bevel_width=0.004)
 
-    # Rear Toggle Plate, Wedge Adjuster & Compression Spring (authentic jaw-crusher lower mechanism)
+    # Rear Toggle Plate, Wedge Adjuster & Compression Spring (authentic jaw-crusher mechanism above discharge opening)
     bm_toggle = bmesh.new()
-    add_box(bm_toggle, (-0.30, jc_y, 0.90), (0.36, 0.54, 0.055), rot_euler=(0.0, math.radians(10.0), 0.0))
-    add_pipe_segment(bm_toggle, (-0.18, jc_y, 0.76), (-0.72, jc_y, 0.76), 0.026, segs=10)
-    add_cyl(bm_toggle, (-0.62, jc_y, 0.76), 0.062, 0.062, 0.22, segs=14, rot_euler=(0.0, math.pi * 0.5, 0.0))
+    add_box(bm_toggle, (-0.30, jc_y, 1.06), (0.36, 0.54, 0.055), rot_euler=(0.0, math.radians(10.0), 0.0))
+    add_pipe_segment(bm_toggle, (-0.22, jc_y, 1.04), (-0.72, jc_y, 1.04), 0.026, segs=10)
+    add_cyl(bm_toggle, (-0.64, jc_y, 1.04), 0.058, 0.058, 0.20, segs=14, rot_euler=(0.0, math.pi * 0.5, 0.0))
     create_mesh_obj("Crusher_ToggleMechanism", bm_toggle, mat_iron, smooth=True)
 
     # Heavy Eccentric Drive Shaft (runs through both pillow blocks from flywheel to rear sheave)
@@ -550,16 +550,21 @@ def build_ore_crusher():
 
     # =========================================================================
     # 4. Stage 3: Under-Jaw Discharge Hopper, Horizontal Staging Conveyor & Outlet Portal
-    #    Outlet Portal: bx = -1.98 (Unity X = +1.98), by = -0.42 (Unity Z = +0.42)
+    #    100% coaxial with central jaw crusher housing (out_y = jc_y = +0.16 -> Unity Z = -0.16)!
+    #    Fits cleanly between the two base pedestals (by: -0.23 .. +0.55) with 10mm clearance per side.
+    #    Outlet Portal: bx = -1.98 (Unity X = +1.98), by = +0.16 (Unity Z = -0.16)
     #    Belt surface: bz = 0.65m (CONVEYOR_SURFACE_Z), Inner W = 0.64m, Clear H = 0.52m
     # =========================================================================
-    out_y = -0.42
+    out_y = jc_y
     bm_out = bmesh.new()
-    # Under-jaw sloped discharge chute guiding crushed powder from (bx=+0.08, by=+0.16, bz=0.72)
-    # onto the horizontal output conveyor at (bx=-0.52, by=-0.42, bz=0.65)
-    add_box(bm_out, (0.06, 0.06, 0.62), (0.86, 0.76, 0.05), rot_euler=(math.radians(-16.0), math.radians(-12.0), 0.0))
-    add_box(bm_out, (0.06, 0.44, 0.74), (0.88, 0.04, 0.24))
-    add_box(bm_out, (0.48, 0.06, 0.74), (0.04, 0.76, 0.24))
+    # Coaxial under-jaw sloped discharge chute funneling crushed powder from jaw throat (bx=+0.34, bz=0.80)
+    # straight onto the first horizontal output roller (bx=-0.46, bz=0.63) along by = out_y = +0.16
+    add_box(bm_out, (-0.06, out_y, 0.71), (0.82, CONVEYOR_INNER_W - 0.02, 0.045), rot_euler=(0.0, math.radians(-12.0), 0.0))
+    # Chute side skirt walls tucked cleanly inside pedestals & aligned with conveyor inner rails
+    add_box(bm_out, (-0.06, out_y - 0.30, 0.81), (0.80, 0.036, 0.20))
+    add_box(bm_out, (-0.06, out_y + 0.30, 0.81), (0.80, 0.036, 0.20))
+    # Rear chute deflector back-plate under fixed jaw (+X side)
+    add_box(bm_out, (0.34, out_y, 0.86), (0.04, CONVEYOR_INNER_W - 0.02, 0.22))
 
     # Horizontal conveyor staging frame (bx: -0.44 .. -1.62, by = out_y, top deck below rollers at bz=0.58)
     add_box(bm_out, (-1.03, out_y, 0.55), (1.18, CONVEYOR_OUTER_W, 0.06))
