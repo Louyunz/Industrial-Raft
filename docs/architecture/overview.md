@@ -4,7 +4,7 @@
 
 ## 1. 运行时与构建模型
 
-- **零 `.csproj` 构建**：由 `scripts/build.ps1` 直接调用 .NET Framework `csc.exe` 递归编译 `src/IndustrialRaft/**/*.cs`（当前共 38 个源文件），输出单文件 `build/IndustrialRaft.dll` 并默认部署到 `Raft\BepInEx\plugins\`。
+- **零 `.csproj` 构建**：由 `scripts/build.ps1` 直接调用 .NET Framework `csc.exe` 递归编译 `src/IndustrialRaft/**/*.cs`（当前共 42 个源文件），输出单文件 `build/IndustrialRaft.dll` 并默认部署到 `Raft\BepInEx\plugins\`。
 - **依赖程序集**：Raft `Managed` 目录下的 `mscorlib`、`netstandard`、`System`、`System.Core`、`Assembly-CSharp`、`com.rlabrecque.steamworks.net`、`UnityEngine`（Core/ImageConversion/Physics/ParticleSystem/Animation/InputLegacy/IMGUI/TextRendering/UI）、`FMODUnity.dll` 以及 `BepInEx.dll`、`0Harmony.dll`。
 - **资源自动扫描内嵌**：`scripts/build.ps1` 自动递归扫描 `assets/models/` 下除 `common_parts/` 模板目录外的全部 `.obj`、Cycles 烘焙 4 通道 PBR 贴图（`*_albedo.png` / `*_normal.png` / `*_metgloss.png` / `*_ao.png`）与仪表枢轴清单（`*_instruments.txt`），连同重型电动引擎 FMOD WAV 音频统一通过 `/resource:...,IndustrialRaft.Assets.<name>` 打入 DLL，新增或翻新机器零手动配置、运行时零外部文件依赖。
 
@@ -12,7 +12,7 @@
 
 | 目录 / 文件 | 核心职责 |
 | :--- | :--- |
-| `Core/PluginInfo.cs` | 插件元信息与自定义物品号段常量（`29001`–`29025`，位于 `RGD_Slot` `short` 安全区间） |
+| `Core/PluginInfo.cs` | 插件元信息与自定义物品号段常量（`29001`–`29027`，位于 `RGD_Slot` `short` 安全区间） |
 | `Core/IndustrialRaftPlugin.cs` | BepInEx 入口：配置项绑定（`F8` 开关碰撞体/交互体调试层、`F7` 发放测试套装）、启动期反射自检、全部 Harmony 补丁注册、统一离局清理订阅、`Update` 驱动持久化延迟恢复、联机同步与 `PowerGridManager.Tick()` |
 | `Compat/GameReflection.cs` | **原版私有反射适配层**：统一收口全项目全部 38 处原版私有字段/方法反射绑定，并在 `Awake` 执行一次性 `ValidateAll()` 自检告警 |
 | `Compat/ItemRegistryCompat.cs` | **原版物品与存档契约兼容层**：强制校验 `short` 安全号段（`1..32766`）与防原版 ID 冲突、兜底 `ItemInstance_Recipe.NewCost` 防研究台异常、统一管理放置模板映射，并透明迁移旧存档 `90001..90025` 与历史溢出号段 `24465..24489` |
@@ -23,6 +23,7 @@
 | `Patches/ItemRegistrationPatches.cs` | `ItemManager` 生命周期与旧号段 `GetItemByIndex` 兼容映射、唯一 `Helper.OnLeaveGame` 清理广播、`Settings.LocalizeItemsDirectly`、建筑放置规则代理（`SO_BlockQuadType` / `SO_BlockCollisionMask`）、`UseItemController.Awake` 手持挂点注入 |
 | `Patches/BatteryPowerPatches.cs` | 让空电池槽在电网供电期间直接工作、免扣耐久并避免空引用 |
 | `Patches/PropulsionPatches.cs` | 拦截 `RaftVelocityManager.RecalculateMotors`、`EngineControls`（启停/换向一键联动）及 `BlockCreator`（1.5m 网格吸附与中央镂空水池放置校验） |
+| `Patches/RadarCompatPatches.cs` | 兼容原版天线/接收器体系（运行中的相控阵雷达辅助原版 `Reciever.CheckSignal` / `Update` 维持信号）与偶数宽度大建筑（4×4 / 4×6）0.75m 半格网格吸附 |
 | `Patches/SaveLoadPatches.cs` | 拦截 `SaveAndLoad.SaveWorld` / `RestoreRGDGame`，挂载世界存档 Sidecar 读写与读档前状态重置 |
 | `Patches/NetworkSyncPatches.cs` | `ChatManager.Deserialize` Prefix 静默拦截 `"\u0001IRNET|"` 联机同步包 |
 | `Systems/IStatefulMachine.cs` | **通用有状态机器契约**：统一定义机器类型 ID、状态序列化/反序列化与房主权威指令执行接口 |
@@ -43,6 +44,9 @@
 | `Machines/IControllableMachine.cs` | **模块化控制面板契约**：定义 `MachineTelemetry` 遥测快照与 `IControllableMachine` 接口（拉闸、急停、档位切换、启停与实时功率/负载读取） |
 | `Machines/IndustrialInstrumentAnimator.cs` | **通用仪表联动动画与自动绑定器**：读取嵌入式 `*_instruments.txt` 自动创建指针/拉闸/旋钮/按钮枢轴与沿外法线定向延伸的 `RaycastInteractable` 碰撞体，运行时通过 `ResolveRuntimeRigs()` 在克隆实例上回绑并按 `MachineTelemetry` 驱动实时动画 |
 | `Machines/InstrumentInteractNode.cs` | **控制件射线交互代理**：自动挂载于仪表/开关子碰撞体上，处理准星实时查表与按 `E` 触发拉闸、急停、切档、启停操作 |
+| `Machines/PhasedArrayRadarNode.cs` | **相控阵雷达及终端**（`TypeId = "RADAR"`，4×4 甲板 × 3 层高，额定 `160W`）：兼容原版 4 位剧情频率调谐与 `Reciever_Antenna`、追踪岛屿与 500m 内生物、异步分帧地形高程测绘，按 `E` 打开集成终端 |
+| `Machines/CationCannonNode.cs` | **舰载阳离子炮**（`TypeId = "CANNON"`，4×6 甲板 × 2 层高，充能 `320W` / 满能待机 `20W`）：接受雷达终端火控指令，伺服瞄准 500m 内生物或坐标目标，发射高能阳离子光束造成 500 直接伤害 + 12m 220 溅射伤害（通过 `Network_Host.DamageEntity` 同步联机） |
+| `UI/RadarTerminalUI.cs` | **相控阵雷达战术终端与火控界面**：动态 256×256 PPI 扫描屏（综合/岛屿/生物/地形四模式切换、地形高程热力图、点击锁定目标）、4 位原版频率调谐器、岛屿与 500m 生物目标列表、舰载阳离子炮单发/齐射火控台 |
 | `UI/ColliderDebugOverlay.cs` | **碰撞体与交互体实时可视化调试层（`F8`）**：基于 Unity `GL` 双通道渲染 16m 内实体碰撞体（绿）、交互区（青）、面板仪表/开关（橙黄）与放置重叠盒（紫）线框，并在左上角 HUD 实时列出准星 5m 内按距离排序的射线命中详情 |
 | `Utils/ObjMeshLoader.cs` | 轻量嵌入式 OBJ 解析器与网格缓存（处理 Blender 右手系到 Unity 左手系转换） |
 | `Utils/ProceduralAssetFactory.cs` | 程序化材质、Cycles 烘焙 PBR 图集加载（`CreateBakedPbrMaterial` + Windows DX11 DXT5nm 法线通道重排）、图标 `Sprite` 与层设置辅助 |
@@ -56,7 +60,7 @@ flowchart TD
     BepInEx --> NetSync["IndustrialNetworkSync.Tick()"]
     BepInEx --> Persist["PowerGridPersistence.TickPendingRestore()"]
 
-    Harmony --> Reg["CustomItemRegistry (29001-29025)"]
+    Harmony --> Reg["CustomItemRegistry (29001-29027)"]
     Harmony --> BatPatch["BatteryPowerPatches"]
     Harmony --> SavePatch["SaveLoadPatches"] --> Persist
     Harmony --> NetPatch["NetworkSyncPatches"] --> NetSync
@@ -100,6 +104,8 @@ flowchart TD
 | `29021` | `IR_Placeable_OreWasher` | 工业洗矿磁选机 | `DPS.Floor` | 金属锭 x4 + 铜锭 x4 + 塑料 x6 + 电路板 x1 + 玻璃 x2 | 额定 `100W`（空闲 `0W`），2 矿粉 → 3 湿法精矿浆（附带湿式磁选尾泥/浮选尾砂/钛铁矿伴生铁粉），2 沙子 → 1 黏土 |
 | `29022`–`29024` | `IR_Item_Electrolytic*` / `SpongeTitaniumCrystal` | 电解纯铁晶 / 阴极电解铜晶 / 海绵钛晶块 | 堆叠材料（20） | 工业化学电解槽加工产出 | 4 倍产线电化学精炼干燥产物，放入工业电弧炉极速真空重熔 1:1 铸锭 |
 | `29025` | `IR_Placeable_ChemicalElectrolyzer` | 工业化学电解槽 | `DPS.Floor` | 金属锭 x6 + 铜锭 x6 + 电路板 x2 + 玻璃 x4 + 电池 x1 | 额定 `180W`（空闲 `0W`），3 湿法精矿浆 → 4 电解晶（附带爆炸粉末/金属矿粉副产），4 沙子 → 1 爆炸粉末 |
+| `29026` | `IR_Placeable_PhasedArrayRadar` | 相控阵雷达及终端 | `DPS.Floor` | 金属锭 x16 + 铜锭 x12 + 电路板 x6 + 钛锭 x6 + 玻璃 x6 | 4×4 甲板 × 3 层高（`6.0m × 6.0m × 7.26m`），额定 `160W`，兼容原版天线与剧情频率体系，支持岛屿/500m 生物/地形模式与阳离子炮火控终端（占位模型） |
+| `29027` | `IR_Placeable_CationCannon` | 舰载阳离子炮 | `DPS.Floor` | 金属锭 x20 + 钛锭 x12 + 铜锭 x16 + 电路板 x6 + 玻璃 x6 | 4×6 甲板 × 2 层高（`6.0m × 9.0m × 4.84m`），充能 `320W` / 满能待机 `20W`，射程 `500m`，主目标 `500` 直接伤害 + 12m 范围 `220` 溅射伤害（占位模型） |
 
 ### 模板复用与放置规则代理
 
@@ -112,7 +118,7 @@ flowchart TD
 
 ### 5.1 拓扑构建与视觉贴合
 
-`PowerGridManager` 以 `PowerEndpoint`（支持 `Battery`、`PrototypeGenerator`、`DeckCable`、`BatteryBank`、`IndustrialLamp`、`ElectricEngine`、`ChargingStation`、`Processor` 八类）为图节点，边来自三部分：
+`PowerGridManager` 以 `PowerEndpoint`（支持 `Battery`、`PrototypeGenerator`、`DeckCable`、`BatteryBank`、`IndustrialLamp`、`ElectricEngine`、`ChargingStation`、`Processor`、`PhasedArrayRadar`、`CationCannon` 十类）为图节点，边来自三部分：
 
 1. **电缆间自动邻接**：转换到 `GameManager.Singleton.lockedPivot` 的 Raft 本地坐标判定（随木筏航行/旋转稳定）：
    - 水平相邻：`ay < 0.55` 且单轴间距 `(0.70, 1.95)`、另一轴偏移 `< 0.55`。

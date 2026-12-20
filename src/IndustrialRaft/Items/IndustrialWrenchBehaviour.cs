@@ -75,8 +75,10 @@ namespace IndustrialRaft.Items
             BatteryBankNode nearestBank = null;
             IndustrialLampNode nearestLamp = null;
             ElectricEngineNode nearestEngine = null;
+            PhasedArrayRadarNode nearestRadar = null;
+            CationCannonNode nearestCannon = null;
             float nearestDist = float.MaxValue;
-            int nearestKind = 0; // 1=Generator, 2=Cable, 3=Battery, 4=BatteryBank, 5=IndustrialLamp, 6=ElectricEngine
+            int nearestKind = 0; // 1=Generator, 2=Cable, 3=Battery, 4=BatteryBank, 5=IndustrialLamp, 6=ElectricEngine, 7=PhasedArrayRadar, 8=CationCannon
 
             for (int i = 0; i < hits.Length; i++)
             {
@@ -128,6 +130,24 @@ namespace IndustrialRaft.Items
                     nearestDist = hits[i].distance;
                     nearestEngine = engine;
                     nearestKind = 6;
+                    continue;
+                }
+
+                PhasedArrayRadarNode radar = col.GetComponentInParent<PhasedArrayRadarNode>();
+                if (radar != null && radar.IsPlaced)
+                {
+                    nearestDist = hits[i].distance;
+                    nearestRadar = radar;
+                    nearestKind = 7;
+                    continue;
+                }
+
+                CationCannonNode cannon = col.GetComponentInParent<CationCannonNode>();
+                if (cannon != null && cannon.IsPlaced)
+                {
+                    nearestDist = hits[i].distance;
+                    nearestCannon = cannon;
+                    nearestKind = 8;
                     continue;
                 }
 
@@ -242,6 +262,44 @@ namespace IndustrialRaft.Items
                 return;
             }
 
+            if (nearestKind == 7 && nearestRadar != null)
+            {
+                PowerEndpoint radarEp = PowerEndpoint.FromPhasedArrayRadar(nearestRadar);
+                PowerGridNetworkState state = PowerGridManager.GetNetworkState(radarEp);
+                if (state != null && state.IsTripped)
+                {
+                    string msg;
+                    IndustrialNetworkSync.RequestBreakerReset(radarEp, out msg);
+                    ShowToast(msg);
+                }
+                else
+                {
+                    string fb;
+                    IndustrialNetworkSync.RequestMachineCommand(nearestRadar, "toggle", null, out fb);
+                    ShowToast(!string.IsNullOrEmpty(fb) ? fb : nearestRadar.GetStatusLabel());
+                }
+                return;
+            }
+
+            if (nearestKind == 8 && nearestCannon != null)
+            {
+                PowerEndpoint cannonEp = PowerEndpoint.FromCationCannon(nearestCannon);
+                PowerGridNetworkState state = PowerGridManager.GetNetworkState(cannonEp);
+                if (state != null && state.IsTripped)
+                {
+                    string msg;
+                    IndustrialNetworkSync.RequestBreakerReset(cannonEp, out msg);
+                    ShowToast(msg);
+                }
+                else
+                {
+                    string fb;
+                    IndustrialNetworkSync.RequestMachineCommand(nearestCannon, "toggle", null, out fb);
+                    ShowToast(!string.IsNullOrEmpty(fb) ? fb : nearestCannon.GetStatusLabel());
+                }
+                return;
+            }
+
             ShowToast("工业扳手：左键调速/换向/查电网/合闸复位 / 右键拆除连接头");
         }
 
@@ -339,6 +397,30 @@ namespace IndustrialRaft.Items
                     {
                         bestDist = hits[i].distance;
                         targetEndpoint = engineEp;
+                        foundTarget = true;
+                        continue;
+                    }
+                }
+                PhasedArrayRadarNode radar = col.GetComponentInParent<PhasedArrayRadarNode>();
+                if (radar != null && radar.IsPlaced)
+                {
+                    PowerEndpoint radarEp = PowerEndpoint.FromPhasedArrayRadar(radar);
+                    if (PowerGridManager.HasAnyWire(radarEp) && hits[i].distance < bestDist)
+                    {
+                        bestDist = hits[i].distance;
+                        targetEndpoint = radarEp;
+                        foundTarget = true;
+                        continue;
+                    }
+                }
+                CationCannonNode cannon = col.GetComponentInParent<CationCannonNode>();
+                if (cannon != null && cannon.IsPlaced)
+                {
+                    PowerEndpoint cannonEp = PowerEndpoint.FromCationCannon(cannon);
+                    if (PowerGridManager.HasAnyWire(cannonEp) && hits[i].distance < bestDist)
+                    {
+                        bestDist = hits[i].distance;
+                        targetEndpoint = cannonEp;
                         foundTarget = true;
                     }
                 }

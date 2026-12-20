@@ -1,0 +1,84 @@
+using System.Reflection;
+using HarmonyLib;
+using IndustrialRaft.Compat;
+using IndustrialRaft.Core;
+using IndustrialRaft.Machines;
+using UnityEngine;
+
+namespace IndustrialRaft.Patches
+{
+    /// <summary>
+    /// 相控阵雷达原版天线体系兼容与大型舰载设施放置网格吸附补丁：
+    /// 1. 当木筏上存在通电运行中的相控阵雷达时，自动辅助维持原版 Reciever.hasSignal = true，实现与原版天线/接收器体系无缝互通；
+    /// 2. 为 4×4 相控阵雷达（29026）与 4×6 舰载阳离子炮（29027）提供 1.5m 地基网格对齐吸附，确保大尺寸建筑整齐贴合甲板。
+    /// </summary>
+    [HarmonyPatch]
+    public static class RadarCompatPatches
+    {
+        private static readonly FieldInfo BlockCreatorSelectedBlockField = GameReflection.BlockCreatorSelectedBlock;
+
+        [HarmonyPatch(typeof(Reciever), "CheckSignal")]
+        [HarmonyPostfix]
+        private static void Reciever_CheckSignal_Postfix(Reciever __instance)
+        {
+            if (__instance == null || __instance.hasSignal)
+            {
+                return;
+            }
+            if (PhasedArrayRadarNode.HasAnyRunningRadar())
+            {
+                __instance.hasSignal = true;
+            }
+        }
+
+        [HarmonyPatch(typeof(Reciever), "Update")]
+        [HarmonyPrefix]
+        private static void Reciever_Update_Prefix(Reciever __instance)
+        {
+            if (__instance == null || __instance.hasSignal)
+            {
+                return;
+            }
+            if (PhasedArrayRadarNode.HasAnyRunningRadar())
+            {
+                __instance.hasSignal = true;
+            }
+        }
+
+        [HarmonyPatch(typeof(BlockCreator), "SetGhostBlockPositionAndRotation")]
+        [HarmonyPostfix]
+        private static void BlockCreator_SetGhostBlockPositionAndRotation_Postfix(BlockCreator __instance)
+        {
+            if (__instance == null || BlockCreatorSelectedBlockField == null)
+            {
+                return;
+            }
+
+            Block selected = BlockCreatorSelectedBlockField.GetValue(__instance) as Block;
+            if (selected == null || selected.buildableItem == null)
+            {
+                return;
+            }
+
+            int idx = selected.buildableItem.UniqueIndex;
+            if (idx != PluginInfo.ItemIndexPhasedArrayRadar && idx != PluginInfo.ItemIndexCationCannon)
+            {
+                return;
+            }
+
+            Transform pivot = RaftGameFacade.RaftLockedPivot;
+            if (pivot == null)
+            {
+                return;
+            }
+
+            // 4x4 与 4x6 均为偶数格宽/深，吸附到 0.75m 半格点即可使外框四边精准对齐 1.5m 地基网格边缘
+            Vector3 localPos = pivot.InverseTransformPoint(selected.transform.position);
+            Vector3 snappedLocal = new Vector3(
+                Mathf.Round(localPos.x / 0.75f) * 0.75f,
+                localPos.y,
+                Mathf.Round(localPos.z / 0.75f) * 0.75f);
+            selected.transform.position = pivot.TransformPoint(snappedLocal);
+        }
+    }
+}

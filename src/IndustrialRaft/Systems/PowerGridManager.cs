@@ -17,7 +17,9 @@ namespace IndustrialRaft.Systems
         IndustrialLamp = 5,
         ElectricEngine = 6,
         ToolChargingStation = 7,
-        Processor = 8
+        Processor = 8,
+        PhasedArrayRadar = 9,
+        CationCannon = 10
     }
 
     public class PowerGridNetworkState
@@ -48,6 +50,8 @@ namespace IndustrialRaft.Systems
         public ElectricEngineNode ElectricEngine;
         public ToolChargingStationNode ToolChargingStation;
         public IndustrialProcessorNode Processor;
+        public PhasedArrayRadarNode PhasedArrayRadar;
+        public CationCannonNode CationCannon;
 
         public bool IsValid
         {
@@ -85,6 +89,14 @@ namespace IndustrialRaft.Systems
                 {
                     return Processor != null;
                 }
+                if (Kind == PowerEndpointKind.PhasedArrayRadar)
+                {
+                    return PhasedArrayRadar != null;
+                }
+                if (Kind == PowerEndpointKind.CationCannon)
+                {
+                    return CationCannon != null;
+                }
                 return false;
             }
         }
@@ -99,7 +111,9 @@ namespace IndustrialRaft.Systems
                     || Kind == PowerEndpointKind.IndustrialLamp
                     || Kind == PowerEndpointKind.ElectricEngine
                     || Kind == PowerEndpointKind.ToolChargingStation
-                    || Kind == PowerEndpointKind.Processor;
+                    || Kind == PowerEndpointKind.Processor
+                    || Kind == PowerEndpointKind.PhasedArrayRadar
+                    || Kind == PowerEndpointKind.CationCannon;
             }
         }
 
@@ -167,6 +181,22 @@ namespace IndustrialRaft.Systems
             return ep;
         }
 
+        public static PowerEndpoint FromPhasedArrayRadar(PhasedArrayRadarNode radar)
+        {
+            PowerEndpoint ep = new PowerEndpoint();
+            ep.Kind = PowerEndpointKind.PhasedArrayRadar;
+            ep.PhasedArrayRadar = radar;
+            return ep;
+        }
+
+        public static PowerEndpoint FromCationCannon(CationCannonNode cannon)
+        {
+            PowerEndpoint ep = new PowerEndpoint();
+            ep.Kind = PowerEndpointKind.CationCannon;
+            ep.CationCannon = cannon;
+            return ep;
+        }
+
         public bool IsWindTurbineSlot()
         {
             return Kind == PowerEndpointKind.Battery
@@ -227,6 +257,14 @@ namespace IndustrialRaft.Systems
             if (Kind == PowerEndpointKind.Processor && Processor != null)
             {
                 return Processor.transform.position + Vector3.up * 0.28f;
+            }
+            if (Kind == PowerEndpointKind.PhasedArrayRadar && PhasedArrayRadar != null)
+            {
+                return PhasedArrayRadar.transform.TransformPoint(new Vector3(0f, 0.35f, 2.86f));
+            }
+            if (Kind == PowerEndpointKind.CationCannon && CationCannon != null)
+            {
+                return CationCannon.transform.TransformPoint(new Vector3(0f, 0.35f, 4.35f));
             }
             return Vector3.zero;
         }
@@ -371,6 +409,26 @@ namespace IndustrialRaft.Systems
                 return;
             }
 
+            if (Kind == PowerEndpointKind.PhasedArrayRadar && PhasedArrayRadar != null)
+            {
+                Transform t = PhasedArrayRadar.transform;
+                posRed = t.TransformPoint(new Vector3(-0.18f, 0.30f, 2.94f));
+                posBlue = t.TransformPoint(new Vector3(0.18f, 0.30f, 2.94f));
+                posJunction = t.TransformPoint(new Vector3(0f, 0.26f, 3.12f));
+                exitDir = (t.forward - t.up * 0.18f).normalized;
+                return;
+            }
+
+            if (Kind == PowerEndpointKind.CationCannon && CationCannon != null)
+            {
+                Transform t = CationCannon.transform;
+                posRed = t.TransformPoint(new Vector3(-0.18f, 0.30f, 4.44f));
+                posBlue = t.TransformPoint(new Vector3(0.18f, 0.30f, 4.44f));
+                posJunction = t.TransformPoint(new Vector3(0f, 0.26f, 4.62f));
+                exitDir = (t.forward - t.up * 0.18f).normalized;
+                return;
+            }
+
             posRed = Vector3.zero;
             posBlue = Vector3.zero;
             posJunction = Vector3.zero;
@@ -412,6 +470,16 @@ namespace IndustrialRaft.Systems
             if (Kind == PowerEndpointKind.Processor && Processor != null)
             {
                 return string.Format("{0} ({1:0}W)", Processor.displayName, Processor.ratedPowerW);
+            }
+
+            if (Kind == PowerEndpointKind.PhasedArrayRadar && PhasedArrayRadar != null)
+            {
+                return string.Format("相控阵雷达 ({0:0}W)", PhasedArrayRadarNode.RatedPowerW);
+            }
+
+            if (Kind == PowerEndpointKind.CationCannon && CationCannon != null)
+            {
+                return string.Format("舰载阳离子炮 ({0:0}W)", CationCannon.EffectiveDemandPowerW);
             }
 
             if (Kind == PowerEndpointKind.PrototypeGenerator && Generator != null)
@@ -487,6 +555,14 @@ namespace IndustrialRaft.Systems
             {
                 return Processor == other.Processor;
             }
+            if (Kind == PowerEndpointKind.PhasedArrayRadar)
+            {
+                return PhasedArrayRadar == other.PhasedArrayRadar;
+            }
+            if (Kind == PowerEndpointKind.CationCannon)
+            {
+                return CationCannon == other.CationCannon;
+            }
             return true;
         }
 
@@ -533,6 +609,14 @@ namespace IndustrialRaft.Systems
             {
                 return Processor.GetInstanceID();
             }
+            if (Kind == PowerEndpointKind.PhasedArrayRadar && PhasedArrayRadar != null)
+            {
+                return PhasedArrayRadar.GetInstanceID();
+            }
+            if (Kind == PowerEndpointKind.CationCannon && CationCannon != null)
+            {
+                return CationCannon.GetInstanceID();
+            }
             return 0;
         }
     }
@@ -574,6 +658,8 @@ namespace IndustrialRaft.Systems
         private static readonly List<ElectricEngineNode> ElectricEngines = new List<ElectricEngineNode>();
         private static readonly List<ToolChargingStationNode> ToolChargingStations = new List<ToolChargingStationNode>();
         private static readonly List<IndustrialProcessorNode> Processors = new List<IndustrialProcessorNode>();
+        private static readonly List<PhasedArrayRadarNode> PhasedArrayRadars = new List<PhasedArrayRadarNode>();
+        private static readonly List<CationCannonNode> CationCannons = new List<CationCannonNode>();
         private static readonly List<PowerWireLink> Links = new List<PowerWireLink>();
 
         private static readonly HashSet<Battery> PoweredBatteries = new HashSet<Battery>();
@@ -638,6 +724,16 @@ namespace IndustrialRaft.Systems
         internal static List<IndustrialProcessorNode> GetProcessorsSnapshot()
         {
             return new List<IndustrialProcessorNode>(Processors);
+        }
+
+        internal static List<PhasedArrayRadarNode> GetPhasedArrayRadarsSnapshot()
+        {
+            return new List<PhasedArrayRadarNode>(PhasedArrayRadars);
+        }
+
+        internal static List<CationCannonNode> GetCationCannonsSnapshot()
+        {
+            return new List<CationCannonNode>(CationCannons);
         }
 
         internal static List<PowerWireLink> GetLinksSnapshot()
@@ -942,6 +1038,56 @@ namespace IndustrialRaft.Systems
             RecalculatePowerGrid(0f);
         }
 
+        public static void RegisterPhasedArrayRadar(PhasedArrayRadarNode radar)
+        {
+            if (radar == null || PhasedArrayRadars.Contains(radar))
+            {
+                return;
+            }
+            PhasedArrayRadars.Add(radar);
+            RefreshAllCableVisuals();
+            RecalculatePowerGrid(0f);
+        }
+
+        public static void UnregisterPhasedArrayRadar(PhasedArrayRadarNode radar)
+        {
+            if (radar == null)
+            {
+                return;
+            }
+            PhasedArrayRadars.Remove(radar);
+            PowerEndpoint ep = PowerEndpoint.FromPhasedArrayRadar(radar);
+            TrippedEndpoints.Remove(ep);
+            DisconnectAllFrom(ep);
+            RefreshAllCableVisuals();
+            RecalculatePowerGrid(0f);
+        }
+
+        public static void RegisterCationCannon(CationCannonNode cannon)
+        {
+            if (cannon == null || CationCannons.Contains(cannon))
+            {
+                return;
+            }
+            CationCannons.Add(cannon);
+            RefreshAllCableVisuals();
+            RecalculatePowerGrid(0f);
+        }
+
+        public static void UnregisterCationCannon(CationCannonNode cannon)
+        {
+            if (cannon == null)
+            {
+                return;
+            }
+            CationCannons.Remove(cannon);
+            PowerEndpoint ep = PowerEndpoint.FromCationCannon(cannon);
+            TrippedEndpoints.Remove(ep);
+            DisconnectAllFrom(ep);
+            RefreshAllCableVisuals();
+            RecalculatePowerGrid(0f);
+        }
+
         public static bool IsBatteryPowered(Battery battery)
         {
             return battery != null && PoweredBatteries.Contains(battery);
@@ -1119,6 +1265,8 @@ namespace IndustrialRaft.Systems
             ElectricEngines.Clear();
             ToolChargingStations.Clear();
             Processors.Clear();
+            PhasedArrayRadars.Clear();
+            CationCannons.Clear();
             PoweredBatteries.Clear();
             TrippedBatteries.Clear();
             PreviouslyLitBatteries.Clear();
@@ -1197,6 +1345,22 @@ namespace IndustrialRaft.Systems
                 if (Processors[i] == null)
                 {
                     Processors.RemoveAt(i);
+                    pruned = true;
+                }
+            }
+            for (int i = PhasedArrayRadars.Count - 1; i >= 0; i--)
+            {
+                if (PhasedArrayRadars[i] == null)
+                {
+                    PhasedArrayRadars.RemoveAt(i);
+                    pruned = true;
+                }
+            }
+            for (int i = CationCannons.Count - 1; i >= 0; i--)
+            {
+                if (CationCannons[i] == null)
+                {
+                    CationCannons.RemoveAt(i);
                     pruned = true;
                 }
             }
@@ -1392,6 +1556,26 @@ namespace IndustrialRaft.Systems
                 AddApplianceArmTarget(applianceArmsByCable, FindNearestCableNodeForAppliance(procBasePos), procBasePos);
             }
 
+            for (int r = 0; r < PhasedArrayRadars.Count; r++)
+            {
+                if (PhasedArrayRadars[r] == null || !PhasedArrayRadars[r].IsPlaced)
+                {
+                    continue;
+                }
+                Vector3 radarBasePos = PhasedArrayRadars[r].GetCableBaseWorldPosition();
+                AddApplianceArmTarget(applianceArmsByCable, FindNearestCableNodeForAppliance(radarBasePos), radarBasePos);
+            }
+
+            for (int c = 0; c < CationCannons.Count; c++)
+            {
+                if (CationCannons[c] == null || !CationCannons[c].IsPlaced)
+                {
+                    continue;
+                }
+                Vector3 cannonBasePos = CationCannons[c].GetCableBaseWorldPosition();
+                AddApplianceArmTarget(applianceArmsByCable, FindNearestCableNodeForAppliance(cannonBasePos), cannonBasePos);
+            }
+
             for (int i = 0; i < CableNodes.Count; i++)
             {
                 DeckCableNode node = CableNodes[i];
@@ -1536,6 +1720,34 @@ namespace IndustrialRaft.Systems
                 }
             }
 
+            for (int r = 0; r < PhasedArrayRadars.Count; r++)
+            {
+                PhasedArrayRadarNode radar = PhasedArrayRadars[r];
+                if (radar == null || !radar.IsPlaced) continue;
+                DeckCableNode nearest = FindNearestCableNodeForAppliance(radar.GetCableBaseWorldPosition());
+                if (nearest != null)
+                {
+                    PowerEndpoint epCable = PowerEndpoint.FromCableNode(nearest);
+                    PowerEndpoint epRadar = PowerEndpoint.FromPhasedArrayRadar(radar);
+                    AddEdge(adj, epCable, epRadar);
+                    AddEdge(adj, epRadar, epCable);
+                }
+            }
+
+            for (int c = 0; c < CationCannons.Count; c++)
+            {
+                CationCannonNode cannon = CationCannons[c];
+                if (cannon == null || !cannon.IsPlaced) continue;
+                DeckCableNode nearest = FindNearestCableNodeForAppliance(cannon.GetCableBaseWorldPosition());
+                if (nearest != null)
+                {
+                    PowerEndpoint epCable = PowerEndpoint.FromCableNode(nearest);
+                    PowerEndpoint epCannon = PowerEndpoint.FromCationCannon(cannon);
+                    AddEdge(adj, epCable, epCannon);
+                    AddEdge(adj, epCannon, epCable);
+                }
+            }
+
             for (int i = 0; i < Links.Count; i++)
             {
                 PowerWireLink l = Links[i];
@@ -1607,6 +1819,8 @@ namespace IndustrialRaft.Systems
             HashSet<ElectricEngineNode> handledEngines = new HashSet<ElectricEngineNode>();
             HashSet<ToolChargingStationNode> handledStations = new HashSet<ToolChargingStationNode>();
             HashSet<IndustrialProcessorNode> handledProcessors = new HashSet<IndustrialProcessorNode>();
+            HashSet<PhasedArrayRadarNode> handledRadars = new HashSet<PhasedArrayRadarNode>();
+            HashSet<CationCannonNode> handledCannons = new HashSet<CationCannonNode>();
 
             foreach (PowerEndpoint root in adj.Keys)
             {
@@ -1637,7 +1851,7 @@ namespace IndustrialRaft.Systems
                     }
                 }
 
-                EvaluateSubnetwork(comp, dt, handledGenerators, handledBanks, handledLamps, handledEngines, handledStations, handledProcessors);
+                EvaluateSubnetwork(comp, dt, handledGenerators, handledBanks, handledLamps, handledEngines, handledStations, handledProcessors, handledRadars, handledCannons);
             }
 
             // 未连接任何电网的独立发电机，恢复单机遥测
@@ -1700,6 +1914,26 @@ namespace IndustrialRaft.Systems
                 }
             }
 
+            // 未连接任何电网的独立相控阵雷达，保持无电状态
+            for (int i = 0; i < PhasedArrayRadars.Count; i++)
+            {
+                PhasedArrayRadarNode radar = PhasedArrayRadars[i];
+                if (radar != null && !handledRadars.Contains(radar))
+                {
+                    radar.SetGridState(false, false);
+                }
+            }
+
+            // 未连接任何电网的独立舰载阳离子炮，保持无电状态
+            for (int i = 0; i < CationCannons.Count; i++)
+            {
+                CationCannonNode cannon = CationCannons[i];
+                if (cannon != null && !handledCannons.Contains(cannon))
+                {
+                    cannon.SetGridState(false, false);
+                }
+            }
+
             // 若某个之前由电网供电的空电池槽现在失去供电（断电或跳闸），立即强制关停其开关状态
             foreach (Battery bat in prevPowered)
             {
@@ -1720,7 +1954,9 @@ namespace IndustrialRaft.Systems
             HashSet<IndustrialLampNode> handledLamps,
             HashSet<ElectricEngineNode> handledEngines,
             HashSet<ToolChargingStationNode> handledStations,
-            HashSet<IndustrialProcessorNode> handledProcessors)
+            HashSet<IndustrialProcessorNode> handledProcessors,
+            HashSet<PhasedArrayRadarNode> handledRadars,
+            HashSet<CationCannonNode> handledCannons)
         {
             PowerGridNetworkState state = new PowerGridNetworkState();
             List<PowerEndpoint> generatorEndpoints = new List<PowerEndpoint>();
@@ -1732,6 +1968,8 @@ namespace IndustrialRaft.Systems
             List<ElectricEngineNode> electricEngines = new List<ElectricEngineNode>();
             List<ToolChargingStationNode> chargingStations = new List<ToolChargingStationNode>();
             List<IndustrialProcessorNode> processors = new List<IndustrialProcessorNode>();
+            List<PhasedArrayRadarNode> radars = new List<PhasedArrayRadarNode>();
+            List<CationCannonNode> cannons = new List<CationCannonNode>();
 
             float totalMaxDischargeW = 0f;
             float totalMaxChargeW = 0f;
@@ -1809,6 +2047,32 @@ namespace IndustrialRaft.Systems
                     if (proc.IsDemandingPower)
                     {
                         state.DemandW += proc.EffectiveDemandPowerW;
+                        state.ActiveConsumerCount++;
+                    }
+                    continue;
+                }
+
+                if (ep.Kind == PowerEndpointKind.PhasedArrayRadar && ep.PhasedArrayRadar != null && ep.PhasedArrayRadar.IsPlaced)
+                {
+                    PhasedArrayRadarNode radar = ep.PhasedArrayRadar;
+                    radars.Add(radar);
+                    state.TotalConsumerCount++;
+                    if (radar.IsDemandingPower)
+                    {
+                        state.DemandW += PhasedArrayRadarNode.RatedPowerW;
+                        state.ActiveConsumerCount++;
+                    }
+                    continue;
+                }
+
+                if (ep.Kind == PowerEndpointKind.CationCannon && ep.CationCannon != null && ep.CationCannon.IsPlaced)
+                {
+                    CationCannonNode cannon = ep.CationCannon;
+                    cannons.Add(cannon);
+                    state.TotalConsumerCount++;
+                    if (cannon.IsDemandingPower)
+                    {
+                        state.DemandW += cannon.EffectiveDemandPowerW;
                         state.ActiveConsumerCount++;
                     }
                     continue;
@@ -1927,6 +2191,27 @@ namespace IndustrialRaft.Systems
                     ToolChargingStationNode station = chargingStations[i];
                     handledStations.Add(station);
                     station.SetGridState(false, true);
+                }
+
+                for (int i = 0; i < processors.Count; i++)
+                {
+                    IndustrialProcessorNode proc = processors[i];
+                    handledProcessors.Add(proc);
+                    proc.SetGridState(false, true);
+                }
+
+                for (int i = 0; i < radars.Count; i++)
+                {
+                    PhasedArrayRadarNode radar = radars[i];
+                    handledRadars.Add(radar);
+                    radar.SetGridState(false, true);
+                }
+
+                for (int i = 0; i < cannons.Count; i++)
+                {
+                    CationCannonNode cannon = cannons[i];
+                    handledCannons.Add(cannon);
+                    cannon.SetGridState(false, true);
                 }
 
                 if (newlyTripped)
@@ -2054,6 +2339,20 @@ namespace IndustrialRaft.Systems
                     handledProcessors.Add(proc);
                     proc.SetGridState(true, false);
                 }
+
+                for (int i = 0; i < radars.Count; i++)
+                {
+                    PhasedArrayRadarNode radar = radars[i];
+                    handledRadars.Add(radar);
+                    radar.SetGridState(true, false);
+                }
+
+                for (int i = 0; i < cannons.Count; i++)
+                {
+                    CationCannonNode cannon = cannons[i];
+                    handledCannons.Add(cannon);
+                    cannon.SetGridState(true, false);
+                }
             }
             else
             {
@@ -2109,6 +2408,20 @@ namespace IndustrialRaft.Systems
                     IndustrialProcessorNode proc = processors[i];
                     handledProcessors.Add(proc);
                     proc.SetGridState(false, false);
+                }
+
+                for (int i = 0; i < radars.Count; i++)
+                {
+                    PhasedArrayRadarNode radar = radars[i];
+                    handledRadars.Add(radar);
+                    radar.SetGridState(false, false);
+                }
+
+                for (int i = 0; i < cannons.Count; i++)
+                {
+                    CationCannonNode cannon = cannons[i];
+                    handledCannons.Add(cannon);
+                    cannon.SetGridState(false, false);
                 }
             }
         }

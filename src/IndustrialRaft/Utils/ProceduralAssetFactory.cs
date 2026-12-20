@@ -1857,6 +1857,125 @@ namespace IndustrialRaft.Utils
             return Sprite.Create(tex, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), 100f);
         }
 
+        public static Sprite CreatePhasedArrayRadarIcon()
+        {
+            const int size = 128;
+            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.filterMode = FilterMode.Bilinear;
+
+            Color bg = new Color(0.05f, 0.11f, 0.15f, 0.96f);
+            Color border = new Color(0.18f, 0.85f, 0.96f, 1f);
+            Color hull = new Color(0.24f, 0.30f, 0.36f, 1f);
+            Color arrayPanel = new Color(0.14f, 0.52f, 0.66f, 1f);
+            Color scanGlow = new Color(0.24f, 0.96f, 0.68f, 1f);
+            Color gridRing = new Color(0.10f, 0.38f, 0.44f, 1f);
+
+            int cx = 64;
+            int cy = 66;
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    bool isBorder = x < 5 || x >= size - 5 || y < 5 || y >= size - 5;
+                    Color c = isBorder ? border : bg;
+
+                    float dx = x - cx;
+                    float dy = y - cy;
+                    float r = Mathf.Sqrt(dx * dx + dy * dy);
+
+                    // 雷达同心距离环
+                    if (Mathf.Abs(r - 44f) < 1.8f || Mathf.Abs(r - 28f) < 1.5f)
+                    {
+                        c = gridRing;
+                    }
+
+                    // 底座与相控阵塔体
+                    if (x >= 26 && x <= 102 && y >= 16 && y <= 28) c = hull;
+                    if (x >= 40 && x <= 88 && y >= 28 && y <= 58) c = hull;
+
+                    // 八角/梯形相控阵面板
+                    if (x >= 34 && x <= 94 && y >= 58 && y <= 98)
+                    {
+                        c = arrayPanel;
+                        if (((x - 34) % 12 < 3) || ((y - 58) % 10 < 2))
+                        {
+                            c = hull;
+                        }
+                    }
+
+                    // 顶部扫描天线与中心脉冲点
+                    if (x >= 58 && x <= 70 && y >= 98 && y <= 112) c = hull;
+                    if (x >= 44 && x <= 84 && y >= 108 && y <= 114) c = scanGlow;
+                    if (r < 6f) c = scanGlow;
+
+                    tex.SetPixel(x, y, c);
+                }
+            }
+
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), 100f);
+        }
+
+        public static Sprite CreateCationCannonIcon()
+        {
+            const int size = 128;
+            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.filterMode = FilterMode.Bilinear;
+
+            Color bg = new Color(0.11f, 0.07f, 0.17f, 0.96f);
+            Color border = new Color(0.68f, 0.42f, 1.00f, 1f);
+            Color armor = new Color(0.24f, 0.27f, 0.34f, 1f);
+            Color rail = new Color(0.46f, 0.52f, 0.62f, 1f);
+            Color plasma = new Color(0.32f, 0.88f, 1.00f, 1f);
+            Color core = new Color(0.92f, 0.96f, 1.00f, 1f);
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    bool isBorder = x < 5 || x >= size - 5 || y < 5 || y >= size - 5;
+                    Color c = isBorder ? border : bg;
+
+                    // 舰载基座与炮塔座圈
+                    if (x >= 18 && x <= 110 && y >= 18 && y <= 34) c = armor;
+                    if (x >= 28 && x <= 78 && y >= 34 && y <= 66) c = armor;
+
+                    // 斜向双导轨阳离子炮管
+                    float lineY = 48f + (x - 42f) * 0.62f;
+                    if (x >= 42 && x <= 114)
+                    {
+                        float d = Mathf.Abs(y - lineY);
+                        if (d <= 3.5f)
+                        {
+                            c = core;
+                        }
+                        else if (d <= 7.5f)
+                        {
+                            c = plasma;
+                        }
+                        else if (d <= 13.0f)
+                        {
+                            c = rail;
+                        }
+                    }
+
+                    // 炮口高能光晕
+                    float mdx = x - 110f;
+                    float mdy = y - 92f;
+                    float mr = Mathf.Sqrt(mdx * mdx + mdy * mdy);
+                    if (mr < 11f)
+                    {
+                        c = mr < 5f ? core : plasma;
+                    }
+
+                    tex.SetPixel(x, y, c);
+                }
+            }
+
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), 100f);
+        }
+
         public static Material CreateLineMaterial(string name, Color color)
         {
             Shader shader = Shader.Find("Sprites/Default");

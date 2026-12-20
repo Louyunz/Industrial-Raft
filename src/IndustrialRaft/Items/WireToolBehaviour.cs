@@ -367,6 +367,24 @@ namespace IndustrialRaft.Items
                     bestDist = hits[i].distance;
                     best = PowerEndpoint.FromProcessor(proc);
                     found = true;
+                    continue;
+                }
+
+                PhasedArrayRadarNode radar = col.GetComponentInParent<PhasedArrayRadarNode>();
+                if (radar != null && radar.IsPlaced && hits[i].distance < bestDist)
+                {
+                    bestDist = hits[i].distance;
+                    best = PowerEndpoint.FromPhasedArrayRadar(radar);
+                    found = true;
+                    continue;
+                }
+
+                CationCannonNode cannon = col.GetComponentInParent<CationCannonNode>();
+                if (cannon != null && cannon.IsPlaced && hits[i].distance < bestDist)
+                {
+                    bestDist = hits[i].distance;
+                    best = PowerEndpoint.FromCationCannon(cannon);
+                    found = true;
                 }
             }
 

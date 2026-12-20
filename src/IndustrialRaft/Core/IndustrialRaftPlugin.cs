@@ -22,6 +22,7 @@ namespace IndustrialRaft.Core
         private ConfigEntry<KeyCode> _debugColliderOverlayKey;
         private ConfigEntry<KeyCode> _giveTestItemsKey;
         private ColliderDebugOverlay _colliderDebugOverlay;
+        private RadarTerminalUI _radarTerminalUI;
 
         private void Awake()
         {
@@ -47,6 +48,7 @@ namespace IndustrialRaft.Core
                 "发放测试用自定义物品与建筑的快捷键");
 
             _colliderDebugOverlay = gameObject.AddComponent<ColliderDebugOverlay>();
+            _radarTerminalUI = gameObject.AddComponent<RadarTerminalUI>();
 
             GameReflection.ValidateAll();
 
@@ -60,6 +62,7 @@ namespace IndustrialRaft.Core
             _harmony.PatchAll(typeof(NetworkSyncPatches));
             _harmony.PatchAll(typeof(PropulsionPatches));
             _harmony.PatchAll(typeof(ElectricToolPatches));
+            _harmony.PatchAll(typeof(RadarCompatPatches));
 
             // 若 ItemManager 已经提前初始化，立即补注册
             CustomItemRegistry.EnsureRegistered();
@@ -120,6 +123,8 @@ namespace IndustrialRaft.Core
             localPlayer.Inventory.AddItem(PluginInfo.ItemNameOreWasher, 1);
             localPlayer.Inventory.AddItem(PluginInfo.ItemNameChemicalElectrolyzer, 1);
             localPlayer.Inventory.AddItem(PluginInfo.ItemNameElectricArcFurnace, 1);
+            localPlayer.Inventory.AddItem(PluginInfo.ItemNamePhasedArrayRadar, 1);
+            localPlayer.Inventory.AddItem(PluginInfo.ItemNameCationCannon, 1);
 
             // 2. 各项工具（工业扳手 + 全套电动工具 + 建造锤 + 箭矢）
             localPlayer.Inventory.AddItem(PluginInfo.ItemNameWrench, 1);
@@ -203,6 +208,12 @@ namespace IndustrialRaft.Core
             {
                 Instance._colliderDebugOverlay.SetEnabled(false);
             }
+            if (Instance != null && Instance._radarTerminalUI != null)
+            {
+                Instance._radarTerminalUI.Close();
+            }
+            Machines.PhasedArrayRadarNode.ClearStaticCache();
+            Machines.CationCannonNode.ClearStaticCache();
             PowerGridPersistence.ClearPendingRestore();
             IndustrialNetworkSync.ResetSession();
             MachineStateRegistry.Clear();

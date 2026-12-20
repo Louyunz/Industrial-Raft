@@ -1,0 +1,1154 @@
+using System;
+using System.Collections.Generic;
+using IndustrialRaft.Compat;
+using IndustrialRaft.Core;
+using IndustrialRaft.Systems;
+using IndustrialRaft.UI;
+using UnityEngine;
+
+namespace IndustrialRaft.Machines
+{
+    public enum RadarDisplayMode
+    {
+        Combined = 0,
+        IslandNav = 1,
+        BioTrack = 2,
+        Terrain = 3
+    }
+
+    public enum RadarBioCategory
+    {
+        Hostile = 0,
+        Boss = 1,
+        Wildlife = 2,
+        Bird = 3
+    }
+
+    public struct RadarIslandContact
+    {
+        public ChunkPointType PointType;
+        public string DisplayName;
+        public Vector3 WorldPosition;
+        public float Distance;
+        public float RelativeBearingDeg; // 相对雷达前向 (+Z) 顺时针角度 [0, 360)
+        public bool IsStoryLandmark;
+        public bool IsFrequencyMatched;
+        public string FrequencyCode;
+    }
+
+    public struct RadarBioContact
+    {
+        public uint EntityObjectIndex;
+        public Network_Entity Entity;
+        public string DisplayName;
+        public RadarBioCategory Category;
+        public Vector3 WorldPosition;
+        public float Distance;
+        public float RelativeBearingDeg;
+        public float AltitudeDelta;
+        public float CurrentHealth;
+        public float MaxHealth;
+    }
+
+    /// <summary>
+    /// 相控阵雷达及其集成终端（29026，4×4 甲板宽，3 层高）：
+    /// 1. 兼容原版天线体系：内置 4 位频率调谐（兼容 RecieverFrequency.AllFrequencies）、自动触发剧情岛屿刷新与笔记本解锁，
+    ///    并可统计/中继木筏上的原版 Reciever_Antenna 与 Reciever；
+    /// 2. 追踪周围岛屿（剧情主线岛屿 + 大小岛屿 + 漂浮木筏）；
+    /// 3. 实时追踪半径 500m 内的存活生物（含 Boss/敌对/野生动物/海鸥），供终端显示并引导舰载阳离子炮打击；
+    /// 4. 内置异步分帧地形测绘模式，采样周边地形高程生成热力等高图；
+    /// 5. 完整接入电网（额定 160W）、IStatefulMachine 持久化与房主权威联机同步。
+    /// </summary>
+    public class PhasedArrayRadarNode : MonoBehaviour, IRaycastable, IStatefulMachine
+    {
+        public const string TypeId = "RADAR";
+        public const float RatedPowerW = 160f;
+        public const float BioScanRadius = 500f;
+        public const int TerrainGridResolution = 48;
+
+        // 4x4 甲板 (6.0m x 6.0m)，3 层高 (7.26m)
+        public const float FootprintWidth = 6.0f;
+        public const float FootprintDepth = 6.0f;
+        public const float StructureHeight = 7.26f;
+
+        private static readonly List<PhasedArrayRadarNode> ActiveRadars = new List<PhasedArrayRadarNode>();
+
+        private static readonly ChunkPointType[] TrackedIslandTypes = new ChunkPointType[]
+        {
+            ChunkPointType.Landmark_Small,
+            ChunkPointType.Landmark_Big,
+            ChunkPointType.Landmark_Pilot,
+            ChunkPointType.Landmark_FloatingRaft,
+            ChunkPointType.Landmark_Boat,
+            ChunkPointType.Landmark_RadioTower,
+            ChunkPointType.Landmark_Vasagatan,
+            ChunkPointType.Landmark_Balboa,
+            ChunkPointType.Landmark_CaravanIsland,
+            ChunkPointType.Landmark_Tangaroa,
+            ChunkPointType.Landmark_VarunaPoint,
+            ChunkPointType.Landmark_Temperance,
+            ChunkPointType.Landmark_Utopia
+        };
+
+        public Transform topScannerPivot;
+        public Renderer indicatorRenderer;
+        public Renderer screenRenderer;
+        public GameObject interactTriggerObject;
+
+        private bool _isPlaced;
+        private bool _switchOn = true;
+        private bool _isPowered;
+        private bool _isGridTripped;
+
+        private int[] _frequency = new int[4];
+        private RadarDisplayMode _displayMode = RadarDisplayMode.Combined;
+        private float _displayRange = 500f;
+        private float _terrainScanRadius = 300f;
+
+        private readonly List<RadarIslandContact> _islandContacts = new List<RadarIslandContact>();
+        private readonly List<RadarBioContact> _bioContacts = new List<RadarBioContact>();
+        private int _compatibleVanillaAntennaCount;
+        private bool _unlockedNotebookNote;
+
+        private float _islandScanTimer;
+        private float _bioScanTimer;
+        private float _antennaScanTimer;
+
+        // 异步分帧地形测绘缓存（以雷达自身局部 XZ 为网格坐标）
+        private readonly float[] _terrainHeightGrid = new float[TerrainGridResolution * TerrainGridResolution];
+        private readonly bool[] _terrainValidGrid = new bool[TerrainGridResolution * TerrainGridResolution];
+        private int _terrainScanCursor;
+        private float _terrainMaxObservedHeight;
+        private int _terrainMask;
+
+        private Material _indicatorMat;
+        private Material _screenMat;
+        private bool _isHovered;
+        private string _feedbackMessage;
+        private float _feedbackTimer;
+
+        public static List<PhasedArrayRadarNode> GetActiveRadarsSnapshot()
+        {
+            for (int i = ActiveRadars.Count - 1; i >= 0; i--)
+            {
+                if (ActiveRadars[i] == null)
+                {
+                    ActiveRadars.RemoveAt(i);
+                }
+            }
+            return new List<PhasedArrayRadarNode>(ActiveRadars);
+        }
+
+        public static bool HasAnyRunningRadar()
+        {
+            for (int i = ActiveRadars.Count - 1; i >= 0; i--)
+            {
+                PhasedArrayRadarNode node = ActiveRadars[i];
+                if (node == null)
+                {
+                    ActiveRadars.RemoveAt(i);
+                    continue;
+                }
+                if (node.IsRunning)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        public static void ClearStaticCache()
+        {
+            ActiveRadars.Clear();
+        }
+
+        public bool IsPlaced { get { return _isPlaced; } }
+        public bool IsSwitchOn { get { return _switchOn; } }
+        public bool IsPowered { get { return _isPowered; } }
+        public bool IsGridTripped { get { return _isGridTripped; } }
+        public bool IsDemandingPower { get { return _isPlaced && _switchOn; } }
+        public bool IsRunning { get { return _isPlaced && _switchOn && _isPowered && !_isGridTripped; } }
+
+        public RadarDisplayMode DisplayMode
+        {
+            get { return _displayMode; }
+            set { _displayMode = value; }
+        }
+
+        public float DisplayRange
+        {
+            get { return _displayRange; }
+            set { _displayRange = Mathf.Clamp(value, 150f, 3000f); }
+        }
+
+        public float TerrainScanRadius
+        {
+            get { return _terrainScanRadius; }
+            set
+            {
+                float clamped = Mathf.Clamp(value, 150f, 500f);
+                if (Mathf.Abs(_terrainScanRadius - clamped) > 1f)
+                {
+                    _terrainScanRadius = clamped;
+                    ResetTerrainGrid();
+                }
+            }
+        }
+
+        public int CompatibleVanillaAntennaCount { get { return _compatibleVanillaAntennaCount; } }
+        public float TerrainMaxObservedHeight { get { return _terrainMaxObservedHeight; } }
+        public List<RadarIslandContact> IslandContacts { get { return _islandContacts; } }
+        public List<RadarBioContact> BioContacts { get { return _bioContacts; } }
+        public float[] TerrainHeightGrid { get { return _terrainHeightGrid; } }
+        public bool[] TerrainValidGrid { get { return _terrainValidGrid; } }
+
+        public int[] GetFrequencyCopy()
+        {
+            int[] copy = new int[4];
+            for (int i = 0; i < 4; i++)
+            {
+                copy[i] = _frequency[i];
+            }
+            return copy;
+        }
+
+        public string GetFrequencyString()
+        {
+            return string.Format("{0}{1}{2}{3}", _frequency[0], _frequency[1], _frequency[2], _frequency[3]);
+        }
+
+        /// <summary>
+        /// 返回前侧底座电缆吸附基准点（位于正面 +Z 边缘）。
+        /// </summary>
+        public Vector3 GetCableBaseWorldPosition()
+        {
+            return transform.TransformPoint(new Vector3(0f, 0.02f, 2.86f));
+        }
+
+        public void OnBlockPlacedInterface()
+        {
+            ActivateRadar();
+        }
+
+        public void OnBlockPlaced()
+        {
+            ActivateRadar();
+        }
+
+        private void ActivateRadar()
+        {
+            if (_isPlaced)
+            {
+                return;
+            }
+            _isPlaced = true;
+
+            if (indicatorRenderer != null)
+            {
+                _indicatorMat = indicatorRenderer.material;
+            }
+            if (screenRenderer != null)
+            {
+                _screenMat = screenRenderer.material;
+            }
+
+            // 构造地形射线掩码：排除 Ignore Raycast、Player、Block、Water 等非地形层
+            int mask = ~0;
+            ExcludeLayer(ref mask, "Ignore Raycast");
+            ExcludeLayer(ref mask, "Player");
+            ExcludeLayer(ref mask, "Block");
+            ExcludeLayer(ref mask, "RaycastInteractable");
+            ExcludeLayer(ref mask, "Water");
+            ExcludeLayer(ref mask, "UI");
+            _terrainMask = mask;
+
+            EnsureInteractTriggerLayer();
+            InitializeDefaultFrequencyIfZero();
+
+            if (!ActiveRadars.Contains(this))
+            {
+                ActiveRadars.Add(this);
+            }
+
+            PowerGridManager.RegisterPhasedArrayRadar(this);
+            MachineStateRegistry.Register(this);
+            UpdateVisuals(0f);
+
+            if (IndustrialRaftPlugin.Log != null)
+            {
+                IndustrialRaftPlugin.Log.LogInfo("[IndustrialRaft] PhasedArrayRadar placed (4x4x3).");
+            }
+        }
+
+        private static void ExcludeLayer(ref int mask, string layerName)
+        {
+            int layer = LayerMask.NameToLayer(layerName);
+            if (layer >= 0)
+            {
+                mask &= ~(1 << layer);
+            }
+        }
+
+        private void InitializeDefaultFrequencyIfZero()
+        {
+            if (_frequency[0] != 0 || _frequency[1] != 0 || _frequency[2] != 0 || _frequency[3] != 0)
+            {
+                return;
+            }
+            if (RecieverFrequency.AllFrequencies != null && RecieverFrequency.AllFrequencies.Length > 0)
+            {
+                RecieverFrequency first = RecieverFrequency.AllFrequencies[0];
+                if (first != null && first.numbers != null && first.numbers.Length >= 4)
+                {
+                    for (int i = 0; i < 4; i++)
+                    {
+                        _frequency[i] = first.numbers[i];
+                    }
+                }
+            }
+        }
+
+        private void OnDestroy()
+        {
+            if (RadarTerminalUI.Instance != null && RadarTerminalUI.Instance.ActiveRadar == this)
+            {
+                RadarTerminalUI.Instance.Close();
+            }
+            ActiveRadars.Remove(this);
+            if (_isPlaced)
+            {
+                MachineStateRegistry.Unregister(this);
+                PowerGridManager.UnregisterPhasedArrayRadar(this);
+            }
+        }
+
+        public void SetGridState(bool powered, bool tripped)
+        {
+            bool changed = (_isPowered != powered) || (_isGridTripped != tripped);
+            _isPowered = powered;
+            _isGridTripped = tripped;
+            if (changed)
+            {
+                UpdateVisuals(0f);
+            }
+        }
+
+        public void ResetTerrainGrid()
+        {
+            Array.Clear(_terrainValidGrid, 0, _terrainValidGrid.Length);
+            Array.Clear(_terrainHeightGrid, 0, _terrainHeightGrid.Length);
+            _terrainScanCursor = 0;
+            _terrainMaxObservedHeight = 0f;
+        }
+
+        public RecieverFrequency GetCurrentMatchingVanillaFrequency()
+        {
+            if (RecieverFrequency.AllFrequencies == null)
+            {
+                return null;
+            }
+            for (int i = 0; i < RecieverFrequency.AllFrequencies.Length; i++)
+            {
+                RecieverFrequency freq = RecieverFrequency.AllFrequencies[i];
+                if (freq == null || freq.numbers == null || freq.numbers.Length < 4)
+                {
+                    continue;
+                }
+                if (freq.numbers[0] == _frequency[0]
+                    && freq.numbers[1] == _frequency[1]
+                    && freq.numbers[2] == _frequency[2]
+                    && freq.numbers[3] == _frequency[3])
+                {
+                    return freq;
+                }
+            }
+            return null;
+        }
+
+        public bool IsCurrentFrequencyUnlockedAndValid(out ChunkPointType matchedType)
+        {
+            matchedType = ChunkPointType.None;
+            RecieverFrequency matched = GetCurrentMatchingVanillaFrequency();
+            if (matched == null)
+            {
+                return false;
+            }
+            matchedType = matched.chunkPointType;
+            if (ComponentManager<NoteBook>.Value == null)
+            {
+                return false;
+            }
+            return NoteBook.unlockedChunkPointType != null
+                && NoteBook.unlockedChunkPointType.Contains(matched.chunkPointType);
+        }
+
+        public string GetStatusLabel()
+        {
+            if (_isGridTripped)
+            {
+                return "相控阵雷达 [电网过载跳闸] | 按 E 合闸复位";
+            }
+            if (!_switchOn)
+            {
+                return "相控阵雷达 [已关机] | 按 E 打开终端 / Shift+E 开机";
+            }
+            if (!_isPowered)
+            {
+                return string.Format("相控阵雷达 [电力不足 需 {0:0}W] | 按 E 打开终端", RatedPowerW);
+            }
+
+            return string.Format(
+                "相控阵雷达 [在线 {0:0}W | 频率 #{1} | 岛屿 {2} | 生物 {3}] | 按 E 打开战术终端",
+                RatedPowerW, GetFrequencyString(), _islandContacts.Count, _bioContacts.Count);
+        }
+
+        // =========================================================================
+        // IStatefulMachine 实现
+        // =========================================================================
+
+        public string MachineTypeId { get { return TypeId; } }
+        public Transform MachineTransform { get { return transform; } }
+
+        public void WriteState(Dictionary<string, string> data)
+        {
+            data["on"] = _switchOn ? "1" : "0";
+            data["f0"] = _frequency[0].ToString();
+            data["f1"] = _frequency[1].ToString();
+            data["f2"] = _frequency[2].ToString();
+            data["f3"] = _frequency[3].ToString();
+            data["mode"] = ((int)_displayMode).ToString();
+        }
+
+        public void ApplyState(Dictionary<string, string> data)
+        {
+            if (data == null)
+            {
+                return;
+            }
+            _switchOn = StateCodec.GetBool(data, "on", _switchOn);
+            _frequency[0] = Mathf.Clamp(StateCodec.GetInt(data, "f0", _frequency[0]), 0, 9);
+            _frequency[1] = Mathf.Clamp(StateCodec.GetInt(data, "f1", _frequency[1]), 0, 9);
+            _frequency[2] = Mathf.Clamp(StateCodec.GetInt(data, "f2", _frequency[2]), 0, 9);
+            _frequency[3] = Mathf.Clamp(StateCodec.GetInt(data, "f3", _frequency[3]), 0, 9);
+            int modeInt = StateCodec.GetInt(data, "mode", (int)_displayMode);
+            if (modeInt >= 0 && modeInt <= 3)
+            {
+                _displayMode = (RadarDisplayMode)modeInt;
+            }
+            UpdateVisuals(0f);
+        }
+
+        public bool ExecuteHostCommand(string command, Dictionary<string, string> args, out string feedback)
+        {
+            feedback = string.Empty;
+            if (command == "toggle")
+            {
+                _switchOn = !_switchOn;
+                PowerGridManager.RecalculatePowerGrid(0f);
+                UpdateVisuals(0f);
+                feedback = _switchOn ? "相控阵雷达已开机" : "相控阵雷达已关机";
+                return true;
+            }
+            if (command == "set_freq" && args != null)
+            {
+                _frequency[0] = Mathf.Clamp(StateCodec.GetInt(args, "f0", _frequency[0]), 0, 9);
+                _frequency[1] = Mathf.Clamp(StateCodec.GetInt(args, "f1", _frequency[1]), 0, 9);
+                _frequency[2] = Mathf.Clamp(StateCodec.GetInt(args, "f2", _frequency[2]), 0, 9);
+                _frequency[3] = Mathf.Clamp(StateCodec.GetInt(args, "f3", _frequency[3]), 0, 9);
+                SyncFrequencyToVanillaReceivers();
+                EnsureMatchedStoryChunkSpawned();
+                ScanIslands();
+                feedback = "雷达频率已调谐至 #" + GetFrequencyString();
+                return true;
+            }
+            if (command == "set_mode" && args != null)
+            {
+                int m = Mathf.Clamp(StateCodec.GetInt(args, "mode", (int)_displayMode), 0, 3);
+                _displayMode = (RadarDisplayMode)m;
+                feedback = "雷达模式已切换";
+                return true;
+            }
+            return false;
+        }
+
+        private void EnsureInteractTriggerLayer()
+        {
+            if (interactTriggerObject == null)
+            {
+                return;
+            }
+            int rayLayer = RaftGameFacade.InteractLayer;
+            if (rayLayer >= 0)
+            {
+                interactTriggerObject.layer = rayLayer;
+            }
+            interactTriggerObject.SetActive(true);
+        }
+
+        private void Update()
+        {
+            if (!_isPlaced)
+            {
+                return;
+            }
+
+            if (_feedbackTimer > 0f)
+            {
+                _feedbackTimer -= Time.deltaTime;
+                if (_feedbackTimer <= 0f)
+                {
+                    _feedbackMessage = null;
+                }
+            }
+
+            UpdateVisuals(Time.deltaTime);
+
+            if (!IsRunning)
+            {
+                return;
+            }
+
+            // 首次开机通电时自动解锁原版雷达笔记本条目（与原版 Reciever 兼容）
+            if (!_unlockedNotebookNote && RaftGameFacade.IsHost)
+            {
+                _unlockedNotebookNote = true;
+                NoteBook notebook = ComponentManager<NoteBook>.Value;
+                if (notebook != null)
+                {
+                    notebook.UnlockSpecificNoteNetworked(901, true);
+                }
+            }
+
+            _islandScanTimer += Time.deltaTime;
+            if (_islandScanTimer >= 0.75f)
+            {
+                _islandScanTimer = 0f;
+                EnsureMatchedStoryChunkSpawned();
+                ScanIslands();
+            }
+
+            _bioScanTimer += Time.deltaTime;
+            if (_bioScanTimer >= 0.35f)
+            {
+                _bioScanTimer = 0f;
+                ScanBioEntities();
+            }
+
+            _antennaScanTimer += Time.deltaTime;
+            if (_antennaScanTimer >= 2.0f)
+            {
+                _antennaScanTimer = 0f;
+                RefreshCompatibleVanillaAntennaCount();
+            }
+
+            // 地形模式或综合模式（且终端处于打开状态）执行分帧异步高程测绘
+            if (RadarTerminalUI.Instance != null
+                && RadarTerminalUI.Instance.IsOpen
+                && RadarTerminalUI.Instance.ActiveRadar == this
+                && (_displayMode == RadarDisplayMode.Terrain || _displayMode == RadarDisplayMode.Combined))
+            {
+                StepTerrainScan(18);
+            }
+        }
+
+        private void EnsureMatchedStoryChunkSpawned()
+        {
+            if (!RaftGameFacade.IsHost)
+            {
+                return;
+            }
+            ChunkPointType matchedType;
+            if (!IsCurrentFrequencyUnlockedAndValid(out matchedType) || matchedType == ChunkPointType.None)
+            {
+                return;
+            }
+            ChunkManager cm = ComponentManager<ChunkManager>.Value;
+            if (cm == null)
+            {
+                return;
+            }
+            List<ChunkPoint> existing = cm.GetChunkPointsFromPointType(matchedType);
+            if (existing == null || existing.Count == 0)
+            {
+                cm.AddChunkPointForcibly(matchedType);
+            }
+        }
+
+        private void SyncFrequencyToVanillaReceivers()
+        {
+            if (!RaftGameFacade.IsHost || Reciever.AllRecievers == null)
+            {
+                return;
+            }
+            for (int i = 0; i < Reciever.AllRecievers.Count; i++)
+            {
+                Reciever r = Reciever.AllRecievers[i];
+                if (r == null || r.CurrentFrequency == null || r.CurrentFrequency.numbers == null)
+                {
+                    continue;
+                }
+                for (int d = 0; d < 4 && d < r.CurrentFrequency.numbers.Length; d++)
+                {
+                    r.CurrentFrequency.numbers[d] = _frequency[d];
+                }
+            }
+        }
+
+        private void RefreshCompatibleVanillaAntennaCount()
+        {
+            Reciever_Antenna[] antennas = UnityEngine.Object.FindObjectsOfType<Reciever_Antenna>();
+            int count = 0;
+            if (antennas != null)
+            {
+                for (int i = 0; i < antennas.Length; i++)
+                {
+                    if (antennas[i] != null && antennas[i].gameObject.activeInHierarchy)
+                    {
+                        float dist = Vector3.Distance(transform.position, antennas[i].transform.position);
+                        if (dist <= 40f)
+                        {
+                            count++;
+                        }
+                    }
+                }
+            }
+            _compatibleVanillaAntennaCount = count;
+        }
+
+        public void ForceRefreshScans()
+        {
+            if (!IsRunning)
+            {
+                return;
+            }
+            ScanIslands();
+            ScanBioEntities();
+            RefreshCompatibleVanillaAntennaCount();
+        }
+
+        private void ScanIslands()
+        {
+            _islandContacts.Clear();
+            ChunkManager cm = ComponentManager<ChunkManager>.Value;
+            if (cm == null)
+            {
+                return;
+            }
+
+            ChunkPointType matchedType;
+            bool freqValid = IsCurrentFrequencyUnlockedAndValid(out matchedType);
+
+            Vector3 origin = transform.position;
+            Vector3 fwd = transform.forward;
+            fwd.y = 0f;
+            if (fwd.sqrMagnitude < 0.0001f) fwd = Vector3.forward;
+            fwd.Normalize();
+            Vector3 right = Vector3.Cross(Vector3.up, fwd).normalized;
+
+            for (int t = 0; t < TrackedIslandTypes.Length; t++)
+            {
+                ChunkPointType cpType = TrackedIslandTypes[t];
+                bool isStory = IsStoryLandmarkType(cpType);
+                if (isStory && (NoteBook.unlockedChunkPointType == null || !NoteBook.unlockedChunkPointType.Contains(cpType)))
+                {
+                    continue;
+                }
+
+                List<ChunkPoint> points = cm.GetChunkPointsFromPointType(cpType);
+                if (points == null || points.Count == 0)
+                {
+                    continue;
+                }
+
+                string freqCode = GetFrequencyCodeForChunkType(cpType);
+
+                for (int i = 0; i < points.Count; i++)
+                {
+                    ChunkPoint cp = points[i];
+                    if (cp == null || cp.IsCorrupt)
+                    {
+                        continue;
+                    }
+
+                    Vector3 delta = cp.worldPosition - origin;
+                    delta.y = 0f;
+                    float dist = delta.magnitude;
+                    float x = Vector3.Dot(delta, right);
+                    float z = Vector3.Dot(delta, fwd);
+                    float bearing = Mathf.Atan2(x, z) * Mathf.Rad2Deg;
+                    if (bearing < 0f) bearing += 360f;
+
+                    RadarIslandContact contact = new RadarIslandContact();
+                    contact.PointType = cpType;
+                    contact.DisplayName = GetIslandDisplayName(cpType);
+                    contact.WorldPosition = cp.worldPosition;
+                    contact.Distance = dist;
+                    contact.RelativeBearingDeg = bearing;
+                    contact.IsStoryLandmark = isStory;
+                    contact.IsFrequencyMatched = freqValid && cpType == matchedType;
+                    contact.FrequencyCode = freqCode;
+                    _islandContacts.Add(contact);
+                }
+            }
+
+            _islandContacts.Sort(delegate (RadarIslandContact a, RadarIslandContact b)
+            {
+                if (a.IsFrequencyMatched != b.IsFrequencyMatched)
+                {
+                    return a.IsFrequencyMatched ? -1 : 1;
+                }
+                return a.Distance.CompareTo(b.Distance);
+            });
+        }
+
+        private void ScanBioEntities()
+        {
+            _bioContacts.Clear();
+
+            Vector3 origin = transform.position;
+            Vector3 fwd = transform.forward;
+            fwd.y = 0f;
+            if (fwd.sqrMagnitude < 0.0001f) fwd = Vector3.forward;
+            fwd.Normalize();
+            Vector3 right = Vector3.Cross(Vector3.up, fwd).normalized;
+
+            HashSet<Network_Entity> seen = new HashSet<Network_Entity>();
+
+            AI_NetworkBehaviour[] ais = UnityEngine.Object.FindObjectsOfType<AI_NetworkBehaviour>();
+            if (ais != null)
+            {
+                for (int i = 0; i < ais.Length; i++)
+                {
+                    AI_NetworkBehaviour ai = ais[i];
+                    if (ai == null || !ai.gameObject.activeInHierarchy)
+                    {
+                        continue;
+                    }
+                    if (IsFriendlyNpcType(ai.behaviourType))
+                    {
+                        continue;
+                    }
+
+                    Network_Entity entity = ai.networkEntity != null ? ai.networkEntity : ai.GetComponentInChildren<Network_Entity>();
+                    if (entity == null || entity.IsDead || entity.entityType == EntityType.Player)
+                    {
+                        continue;
+                    }
+                    if (!seen.Add(entity))
+                    {
+                        continue;
+                    }
+
+                    Vector3 pos = entity.transform.position;
+                    Vector3 flatDelta = pos - origin;
+                    float altDelta = flatDelta.y;
+                    flatDelta.y = 0f;
+                    float dist = flatDelta.magnitude;
+                    if (dist > BioScanRadius)
+                    {
+                        continue;
+                    }
+
+                    float x = Vector3.Dot(flatDelta, right);
+                    float z = Vector3.Dot(flatDelta, fwd);
+                    float bearing = Mathf.Atan2(x, z) * Mathf.Rad2Deg;
+                    if (bearing < 0f) bearing += 360f;
+
+                    RadarBioCategory cat;
+                    string displayName = GetBioDisplayName(ai.behaviourType, out cat);
+
+                    RadarBioContact contact = new RadarBioContact();
+                    contact.EntityObjectIndex = entity.ObjectIndex;
+                    contact.Entity = entity;
+                    contact.DisplayName = displayName;
+                    contact.Category = cat;
+                    contact.WorldPosition = pos;
+                    contact.Distance = dist;
+                    contact.RelativeBearingDeg = bearing;
+                    contact.AltitudeDelta = altDelta;
+                    contact.CurrentHealth = entity.stat_health != null ? entity.stat_health.Value : 0f;
+                    contact.MaxHealth = entity.stat_health != null ? entity.stat_health.Max : 100f;
+                    _bioContacts.Add(contact);
+                }
+            }
+
+            Seagull[] gulls = UnityEngine.Object.FindObjectsOfType<Seagull>();
+            if (gulls != null)
+            {
+                for (int i = 0; i < gulls.Length; i++)
+                {
+                    Seagull gull = gulls[i];
+                    if (gull == null || !gull.gameObject.activeInHierarchy)
+                    {
+                        continue;
+                    }
+                    Network_Entity entity = gull.entityComponent != null ? gull.entityComponent : gull.GetComponent<Network_Entity>();
+                    if (entity == null || entity.IsDead)
+                    {
+                        continue;
+                    }
+                    if (!seen.Add(entity))
+                    {
+                        continue;
+                    }
+
+                    Vector3 pos = gull.transform.position;
+                    Vector3 flatDelta = pos - origin;
+                    float altDelta = flatDelta.y;
+                    flatDelta.y = 0f;
+                    float dist = flatDelta.magnitude;
+                    if (dist > BioScanRadius)
+                    {
+                        continue;
+                    }
+
+                    float x = Vector3.Dot(flatDelta, right);
+                    float z = Vector3.Dot(flatDelta, fwd);
+                    float bearing = Mathf.Atan2(x, z) * Mathf.Rad2Deg;
+                    if (bearing < 0f) bearing += 360f;
+
+                    RadarBioContact contact = new RadarBioContact();
+                    contact.EntityObjectIndex = entity.ObjectIndex;
+                    contact.Entity = entity;
+                    contact.DisplayName = "海鸥";
+                    contact.Category = RadarBioCategory.Bird;
+                    contact.WorldPosition = pos;
+                    contact.Distance = dist;
+                    contact.RelativeBearingDeg = bearing;
+                    contact.AltitudeDelta = altDelta;
+                    contact.CurrentHealth = entity.stat_health != null ? entity.stat_health.Value : 0f;
+                    contact.MaxHealth = entity.stat_health != null ? entity.stat_health.Max : 20f;
+                    _bioContacts.Add(contact);
+                }
+            }
+
+            _bioContacts.Sort(delegate (RadarBioContact a, RadarBioContact b)
+            {
+                return a.Distance.CompareTo(b.Distance);
+            });
+        }
+
+        private void StepTerrainScan(int raysPerFrame)
+        {
+            Vector3 origin = transform.position;
+            Vector3 fwd = transform.forward;
+            fwd.y = 0f;
+            if (fwd.sqrMagnitude < 0.0001f) fwd = Vector3.forward;
+            fwd.Normalize();
+            Vector3 right = Vector3.Cross(Vector3.up, fwd).normalized;
+
+            int totalCells = TerrainGridResolution * TerrainGridResolution;
+            float half = (TerrainGridResolution - 1) * 0.5f;
+
+            for (int r = 0; r < raysPerFrame; r++)
+            {
+                int idx = _terrainScanCursor;
+                _terrainScanCursor = (_terrainScanCursor + 1) % totalCells;
+
+                int gx = idx % TerrainGridResolution;
+                int gz = idx / TerrainGridResolution;
+                float nx = (gx - half) / half; // -1..+1
+                float nz = (gz - half) / half; // -1..+1
+
+                if (nx * nx + nz * nz > 1.05f)
+                {
+                    _terrainValidGrid[idx] = false;
+                    continue;
+                }
+
+                Vector3 sampleOffset = (right * nx + fwd * nz) * _terrainScanRadius;
+                Vector3 rayStart = new Vector3(origin.x + sampleOffset.x, 180f, origin.z + sampleOffset.z);
+
+                RaycastHit hit;
+                if (Physics.Raycast(rayStart, Vector3.down, out hit, 240f, _terrainMask, QueryTriggerInteraction.Ignore))
+                {
+                    // 跳过木筏自身（防止某些特殊碰撞体未在 Block 层）
+                    if (hit.collider != null && hit.collider.GetComponentInParent<Raft>() != null)
+                    {
+                        _terrainHeightGrid[idx] = -25f;
+                        _terrainValidGrid[idx] = true;
+                        continue;
+                    }
+
+                    float h = hit.point.y;
+                    _terrainHeightGrid[idx] = h;
+                    _terrainValidGrid[idx] = true;
+                    if (h > _terrainMaxObservedHeight)
+                    {
+                        _terrainMaxObservedHeight = h;
+                    }
+                }
+                else
+                {
+                    // 深海区域
+                    _terrainHeightGrid[idx] = -25f;
+                    _terrainValidGrid[idx] = true;
+                }
+            }
+        }
+
+        /// <summary>
+        /// 将雷达屏幕上的归一化坐标 (-1..+1, -1..+1) 映射回世界坐标，并向下探测地形高度。
+        /// </summary>
+        public Vector3 RadarNormalizedToWorldPoint(float nx, float nz, float rangeMeters)
+        {
+            Vector3 origin = transform.position;
+            Vector3 fwd = transform.forward;
+            fwd.y = 0f;
+            if (fwd.sqrMagnitude < 0.0001f) fwd = Vector3.forward;
+            fwd.Normalize();
+            Vector3 right = Vector3.Cross(Vector3.up, fwd).normalized;
+
+            Vector3 flat = origin + (right * nx + fwd * nz) * rangeMeters;
+            RaycastHit hit;
+            if (Physics.Raycast(new Vector3(flat.x, 180f, flat.z), Vector3.down, out hit, 240f, _terrainMask, QueryTriggerInteraction.Ignore))
+            {
+                if (hit.collider == null || hit.collider.GetComponentInParent<Raft>() == null)
+                {
+                    return hit.point;
+                }
+            }
+            return new Vector3(flat.x, 0.5f, flat.z);
+        }
+
+        private void UpdateVisuals(float dt)
+        {
+            if (topScannerPivot != null && IsRunning && dt > 0f)
+            {
+                topScannerPivot.Rotate(Vector3.up, 38f * dt, Space.Self);
+            }
+
+            if (_indicatorMat != null)
+            {
+                Color baseCol;
+                Color emisCol;
+                if (_isGridTripped)
+                {
+                    float flash = Mathf.PingPong(Time.time * 6f, 1f) > 0.5f ? 1f : 0.15f;
+                    baseCol = new Color(1.0f, 0.22f, 0.08f, 1f);
+                    emisCol = new Color(1.0f, 0.18f, 0.04f, 1f) * (1.2f * flash);
+                }
+                else if (IsRunning)
+                {
+                    baseCol = new Color(0.10f, 0.92f, 0.96f, 1f);
+                    emisCol = new Color(0.08f, 0.80f, 0.92f, 1f) * 1.15f;
+                }
+                else if (_isPowered)
+                {
+                    baseCol = new Color(0.95f, 0.72f, 0.18f, 1f);
+                    emisCol = new Color(0.45f, 0.32f, 0.06f, 1f);
+                }
+                else
+                {
+                    baseCol = new Color(0.50f, 0.14f, 0.14f, 1f);
+                    emisCol = new Color(0.14f, 0.03f, 0.03f, 1f);
+                }
+
+                if (_indicatorMat.HasProperty("_Color")) _indicatorMat.color = baseCol;
+                if (_indicatorMat.HasProperty("_EmissionColor"))
+                {
+                    _indicatorMat.EnableKeyword("_EMISSION");
+                    _indicatorMat.SetColor("_EmissionColor", emisCol);
+                }
+            }
+
+            if (_screenMat != null)
+            {
+                Color screenCol = IsRunning
+                    ? new Color(0.06f, 0.34f, 0.40f, 1f)
+                    : new Color(0.04f, 0.06f, 0.07f, 1f);
+                Color screenEmis = IsRunning
+                    ? new Color(0.05f, 0.55f, 0.65f, 1f) * (0.85f + 0.15f * Mathf.Sin(Time.time * 2.5f))
+                    : Color.black;
+
+                if (_screenMat.HasProperty("_Color")) _screenMat.color = screenCol;
+                if (_screenMat.HasProperty("_EmissionColor"))
+                {
+                    _screenMat.EnableKeyword("_EMISSION");
+                    _screenMat.SetColor("_EmissionColor", screenEmis);
+                }
+            }
+        }
+
+        // =========================================================================
+        // IRaycastable：准星 HUD 提示 + E 键打开终端 / Shift+E 开关机
+        // =========================================================================
+
+        public void OnIsRayed()
+        {
+            if (!_isPlaced || CanvasHelper.ActiveMenu != MenuType.None)
+            {
+                return;
+            }
+            if (RadarTerminalUI.Instance != null && RadarTerminalUI.Instance.IsOpen)
+            {
+                return;
+            }
+
+            _isHovered = true;
+
+            if (MyInput.GetButtonDown("Interact"))
+            {
+                if (_isGridTripped)
+                {
+                    string msg;
+                    IndustrialNetworkSync.RequestBreakerReset(PowerEndpoint.FromPhasedArrayRadar(this), out msg);
+                    _feedbackMessage = msg;
+                    _feedbackTimer = 2.0f;
+                }
+                else if (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift))
+                {
+                    string fb;
+                    IndustrialNetworkSync.RequestMachineCommand(this, "toggle", null, out fb);
+                    _feedbackMessage = !string.IsNullOrEmpty(fb) ? fb : (_switchOn ? "相控阵雷达已开机" : "相控阵雷达已关机");
+                    _feedbackTimer = 1.6f;
+                }
+                else
+                {
+                    if (RadarTerminalUI.Instance != null)
+                    {
+                        ForceRefreshScans();
+                        RadarTerminalUI.Instance.Open(this);
+                        RaftGameFacade.HideHud();
+                        return;
+                    }
+                }
+            }
+
+            string text = !string.IsNullOrEmpty(_feedbackMessage) ? _feedbackMessage : GetStatusLabel();
+            RaftGameFacade.ShowToast(text, 2);
+        }
+
+        public void OnRayEnter()
+        {
+            _isHovered = true;
+        }
+
+        public void OnRayExit()
+        {
+            if (_isHovered)
+            {
+                _isHovered = false;
+                RaftGameFacade.HideHud();
+            }
+        }
+
+        // =========================================================================
+        // 原版岛屿 / 生物中文名与分类映射
+        // =========================================================================
+
+        public static bool IsStoryLandmarkType(ChunkPointType type)
+        {
+            return type == ChunkPointType.Landmark_RadioTower
+                || type == ChunkPointType.Landmark_Vasagatan
+                || type == ChunkPointType.Landmark_Balboa
+                || type == ChunkPointType.Landmark_CaravanIsland
+                || type == ChunkPointType.Landmark_Tangaroa
+                || type == ChunkPointType.Landmark_VarunaPoint
+                || type == ChunkPointType.Landmark_Temperance
+                || type == ChunkPointType.Landmark_Utopia;
+        }
+
+        public static string GetFrequencyCodeForChunkType(ChunkPointType type)
+        {
+            if (RecieverFrequency.AllFrequencies == null)
+            {
+                return string.Empty;
+            }
+            for (int i = 0; i < RecieverFrequency.AllFrequencies.Length; i++)
+            {
+                RecieverFrequency f = RecieverFrequency.AllFrequencies[i];
+                if (f != null && f.chunkPointType == type && f.numbers != null && f.numbers.Length >= 4)
+                {
+                    return string.Format("{0}{1}{2}{3}", f.numbers[0], f.numbers[1], f.numbers[2], f.numbers[3]);
+                }
+            }
+            return string.Empty;
+        }
+
+        public static string GetIslandDisplayName(ChunkPointType type)
+        {
+            switch (type)
+            {
+                case ChunkPointType.Landmark_Small: return "小型岛屿";
+                case ChunkPointType.Landmark_Big: return "大型岛屿";
+                case ChunkPointType.Landmark_Pilot: return "失事飞行员岛";
+                case ChunkPointType.Landmark_FloatingRaft: return "漂流木筏";
+                case ChunkPointType.Landmark_Boat: return "沉船残骸";
+                case ChunkPointType.Landmark_RadioTower: return "无线电塔";
+                case ChunkPointType.Landmark_Vasagatan: return "瓦萨加坦号游轮";
+                case ChunkPointType.Landmark_Balboa: return "巴尔博亚岛";
+                case ChunkPointType.Landmark_CaravanIsland: return "大篷车镇";
+                case ChunkPointType.Landmark_Tangaroa: return "坦加罗瓦号";
+                case ChunkPointType.Landmark_VarunaPoint: return "瓦鲁纳点";
+                case ChunkPointType.Landmark_Temperance: return "节制岛";
+                case ChunkPointType.Landmark_Utopia: return "乌托邦";
+                default: return type.ToString();
+            }
+        }
+
+        private static bool IsFriendlyNpcType(AI_NetworkBehaviourType type)
+        {
+            int val = (int)type;
+            return val >= 32 || type == AI_NetworkBehaviourType.ButlerBot;
+        }
+
+        private static string GetBioDisplayName(AI_NetworkBehaviourType type, out RadarBioCategory category)
+        {
+            switch (type)
+            {
+                case AI_NetworkBehaviourType.Shark:
+                    category = RadarBioCategory.Hostile; return "鲨鱼";
+                case AI_NetworkBehaviourType.Boar:
+                    category = RadarBioCategory.Hostile; return "野猪";
+                case AI_NetworkBehaviourType.StoneBird:
+                case AI_NetworkBehaviourType.StoneBird_Caravan:
+                    category = RadarBioCategory.Hostile; return "尖啸鸟";
+                case AI_NetworkBehaviourType.PufferFish:
+                    category = RadarBioCategory.Hostile; return "毒河豚";
+                case AI_NetworkBehaviourType.Bear:
+                    category = RadarBioCategory.Hostile; return "黑熊";
+                case AI_NetworkBehaviourType.PolarBear:
+                    category = RadarBioCategory.Hostile; return "北极熊";
+                case AI_NetworkBehaviourType.Rat:
+                case AI_NetworkBehaviourType.Rat_Tangaroa:
+                    category = RadarBioCategory.Hostile; return "潜伏鼠";
+                case AI_NetworkBehaviourType.AnglerFish:
+                    category = RadarBioCategory.Hostile; return "深海琵琶鱼";
+                case AI_NetworkBehaviourType.Hyena:
+                    category = RadarBioCategory.Hostile; return "鬣狗";
+                case AI_NetworkBehaviourType.Roach:
+                    category = RadarBioCategory.Hostile; return "变异蟑螂";
+                case AI_NetworkBehaviourType.BugSwarm_Bee:
+                    category = RadarBioCategory.Hostile; return "蜂群";
+                case AI_NetworkBehaviourType.MamaBear:
+                    category = RadarBioCategory.Boss; return "熊妈 (Boss)";
+                case AI_NetworkBehaviourType.HyenaBoss:
+                    category = RadarBioCategory.Boss; return "阿尔法鬣狗 (Boss)";
+                case AI_NetworkBehaviourType.Boss_Varuna:
+                    category = RadarBioCategory.Boss; return "犀牛鲨 (Boss)";
+                case AI_NetworkBehaviourType.Llama:
+                    category = RadarBioCategory.Wildlife; return "羊驼";
+                case AI_NetworkBehaviourType.Goat:
+                    category = RadarBioCategory.Wildlife; return "山羊";
+                case AI_NetworkBehaviourType.Chicken:
+                    category = RadarBioCategory.Wildlife; return "鸡";
+                case AI_NetworkBehaviourType.Pig:
+                    category = RadarBioCategory.Wildlife; return "疣猪";
+                case AI_NetworkBehaviourType.Dolphin:
+                    category = RadarBioCategory.Wildlife; return "海豚";
+                case AI_NetworkBehaviourType.Whale:
+                    category = RadarBioCategory.Wildlife; return "鲸鱼";
+                case AI_NetworkBehaviourType.Turtle:
+                    category = RadarBioCategory.Wildlife; return "海龟";
+                case AI_NetworkBehaviourType.Stingray:
+                    category = RadarBioCategory.Wildlife; return "鳐鱼";
+                case AI_NetworkBehaviourType.Puffin:
+                case AI_NetworkBehaviourType.BirdPack:
+                    category = RadarBioCategory.Bird; return "海鸟";
+                default:
+                    category = RadarBioCategory.Wildlife; return type.ToString();
+            }
+        }
+    }
+}

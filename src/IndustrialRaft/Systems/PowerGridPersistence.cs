@@ -318,9 +318,11 @@ namespace IndustrialRaft.Systems
             List<ElectricEngineNode> engines = PowerGridManager.GetElectricEnginesSnapshot();
             List<ToolChargingStationNode> stations = PowerGridManager.GetToolChargingStationsSnapshot();
             List<IndustrialProcessorNode> processors = PowerGridManager.GetProcessorsSnapshot();
+            List<PhasedArrayRadarNode> radars = PowerGridManager.GetPhasedArrayRadarsSnapshot();
+            List<CationCannonNode> cannons = PowerGridManager.GetCationCannonsSnapshot();
             Battery[] allBatteries = r.Kind == PowerEndpointKind.Battery ? UnityEngine.Object.FindObjectsOfType<Battery>() : null;
 
-            return TryResolveEndpoint(r, cables, gens, banks, lamps, engines, stations, processors, allBatteries, out endpoint);
+            return TryResolveEndpoint(r, cables, gens, banks, lamps, engines, stations, processors, radars, cannons, allBatteries, out endpoint);
         }
 
         private static string GetCurrentWorldDirectory()
@@ -457,6 +459,16 @@ namespace IndustrialRaft.Systems
                     epRef.SubIndex = 0;
                     epRef.LocalPos = PowerGridManager.GetRaftLocalPosition(ep.Processor.transform.position);
                     return true;
+                case PowerEndpointKind.PhasedArrayRadar:
+                    epRef.BlockObjectIndex = MachineStateRegistry.GetBlockObjectIndex(ep.PhasedArrayRadar.transform);
+                    epRef.SubIndex = 0;
+                    epRef.LocalPos = PowerGridManager.GetRaftLocalPosition(ep.PhasedArrayRadar.transform.position);
+                    return true;
+                case PowerEndpointKind.CationCannon:
+                    epRef.BlockObjectIndex = MachineStateRegistry.GetBlockObjectIndex(ep.CationCannon.transform);
+                    epRef.SubIndex = 0;
+                    epRef.LocalPos = PowerGridManager.GetRaftLocalPosition(ep.CationCannon.transform.position);
+                    return true;
                 default:
                     return false;
             }
@@ -588,6 +600,8 @@ namespace IndustrialRaft.Systems
             List<ElectricEngineNode> engines = PowerGridManager.GetElectricEnginesSnapshot();
             List<ToolChargingStationNode> stations = PowerGridManager.GetToolChargingStationsSnapshot();
             List<IndustrialProcessorNode> processors = PowerGridManager.GetProcessorsSnapshot();
+            List<PhasedArrayRadarNode> radars = PowerGridManager.GetPhasedArrayRadarsSnapshot();
+            List<CationCannonNode> cannons = PowerGridManager.GetCationCannonsSnapshot();
             Battery[] allBatteries = snapshot.Links.Count > 0 ? UnityEngine.Object.FindObjectsOfType<Battery>() : null;
 
             List<KeyValuePair<PowerEndpoint, PowerEndpoint>> resolvedPairs = syncLinksExact
@@ -598,8 +612,8 @@ namespace IndustrialRaft.Systems
             {
                 SavedLinkState s = snapshot.Links[i];
                 PowerEndpoint epA, epB;
-                if (TryResolveEndpoint(s.EndpointA, cables, gens, banks, lamps, engines, stations, processors, allBatteries, out epA)
-                    && TryResolveEndpoint(s.EndpointB, cables, gens, banks, lamps, engines, stations, processors, allBatteries, out epB))
+                if (TryResolveEndpoint(s.EndpointA, cables, gens, banks, lamps, engines, stations, processors, radars, cannons, allBatteries, out epA)
+                    && TryResolveEndpoint(s.EndpointB, cables, gens, banks, lamps, engines, stations, processors, radars, cannons, allBatteries, out epB))
                 {
                     if (resolvedPairs != null)
                     {
@@ -709,6 +723,8 @@ namespace IndustrialRaft.Systems
             List<ElectricEngineNode> engines,
             List<ToolChargingStationNode> stations,
             List<IndustrialProcessorNode> processors,
+            List<PhasedArrayRadarNode> radars,
+            List<CationCannonNode> cannons,
             Battery[] allBatteries,
             out PowerEndpoint endpoint)
         {
@@ -774,6 +790,24 @@ namespace IndustrialRaft.Systems
                     if (proc != null)
                     {
                         endpoint = PowerEndpoint.FromProcessor(proc);
+                        return true;
+                    }
+                    return false;
+
+                case PowerEndpointKind.PhasedArrayRadar:
+                    PhasedArrayRadarNode radar = MatchComponent(radars, epRef.BlockObjectIndex, epRef.LocalPos);
+                    if (radar != null)
+                    {
+                        endpoint = PowerEndpoint.FromPhasedArrayRadar(radar);
+                        return true;
+                    }
+                    return false;
+
+                case PowerEndpointKind.CationCannon:
+                    CationCannonNode cannon = MatchComponent(cannons, epRef.BlockObjectIndex, epRef.LocalPos);
+                    if (cannon != null)
+                    {
+                        endpoint = PowerEndpoint.FromCationCannon(cannon);
                         return true;
                     }
                     return false;

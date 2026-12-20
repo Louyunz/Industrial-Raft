@@ -34,6 +34,8 @@ namespace IndustrialRaft.Core
         public const int ItemIndexElectrolyticCopperCrystal = 29023;
         public const int ItemIndexSpongeTitaniumCrystal = 29024;
         public const int ItemIndexChemicalElectrolyzer = 29025;
+        public const int ItemIndexPhasedArrayRadar = 29026;
+        public const int ItemIndexCationCannon = 29027;
 
         public const string ItemNameWrench = "IR_IndustrialWrench";
         public const string ItemNamePrototypeGenerator = "IR_Placeable_PrototypeGenerator";
@@ -60,5 +62,7 @@ namespace IndustrialRaft.Core
         public const string ItemNameElectrolyticCopperCrystal = "IR_Item_ElectrolyticCopperCrystal";
         public const string ItemNameSpongeTitaniumCrystal = "IR_Item_SpongeTitaniumCrystal";
         public const string ItemNameChemicalElectrolyzer = "IR_Placeable_ChemicalElectrolyzer";
+        public const string ItemNamePhasedArrayRadar = "IR_Placeable_PhasedArrayRadar";
+        public const string ItemNameCationCannon = "IR_Placeable_CationCannon";
     }
 }
