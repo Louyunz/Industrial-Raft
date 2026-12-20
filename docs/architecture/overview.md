@@ -30,10 +30,8 @@
 | `Systems/MachineStateRegistry.cs` | 机器实例注册表（按 `Block.ObjectIndex` 主定位 + Raft 本地坐标兜底定位）与 `StateCodec`（`InvariantCulture` 无区域性 KV 编解码） |
 | `Systems/PowerGridPersistence.cs` | 世界级快照引擎（`VERSION=2` 通用格式，兼容 `VERSION=1`）：统一服务磁盘 Sidecar 存档持久化与联机全量快照序列化/应用 |
 | `Systems/IndustrialNetworkSync.cs` | 房主权威联机同步层：指令转发、单机增量状态广播、3 秒周期全量快照收敛、末端接线与跳闸复位同步 |
-| `Systems/PowerGridManager.cs` | 电网中心：端点注册表、Raft 坐标邻接与最近电缆吸附、BFS 子网划分、发/储/用能量结算、过载跳闸与合闸复位 |
-| `Systems/PowerRatings.cs` | 功率换算基准（`10 W = 1 BatteryUse/min`）与原版发电/用电设备运行时反射读取 |
+| `Systems/Power/*` | **工业电网子模块**：含端点/连线模型 `PowerEndpoint.cs`、零 Unity 依赖纯数值求解器与拓扑几何判定 `PowerBalanceSolver.cs`（已纳入 `tests/` 单元测试）、电网注册/接线门面 `PowerGridManager.cs`、邻接图与 BFS 拓扑 `PowerGridManager.Topology.cs`、子网能量结算与跳闸 `PowerGridManager.Evaluation.cs`、功率换算基准 `PowerRatings.cs` 及 3D 电缆视觉 `PowerWireVisual.cs` |
 | `Systems/OreProcessingRecipes.cs` | 现实世界矿物倍增配方表（粉碎 1→2 矿粉 + 伴生沙子、电弧炉免木板高速冶炼与砂烧玻璃） |
-| `Systems/PowerWireVisual.cs` | 电缆连接头 3D 管状网格生成（红/蓝双极引线、铜接线耳、密封套管、防穿板主缆） |
 | `Machines/DeckCableNode.cs` | 贴面甲板/墙面电缆节点：动态 6 向管段拉伸（支持电器全长贴合臂）、直通/弯头/接线盒形态切换与电网状态指示灯 |
 | `Machines/PrototypeGeneratorAnimator.cs` | 工业原型电机（实现 `IStatefulMachine`）：燃料管理、1x/2x/3x 挡位、按电网负载动态调耗油与动画 |
 | `Machines/BatteryBankNode.cs` | 工业储电模块（实现 `IStatefulMachine`）：Wh 容量、三档模式（自动/仅充电/仅放电）、涓流自放电与 5 段电量灯条（专注电网储能，不再直接为电动工具充电） |

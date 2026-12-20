@@ -1,0 +1,26 @@
+$ErrorActionPreference = 'Stop'
+
+$repoRoot = Split-Path -Parent $PSScriptRoot
+$csc = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+if (-not (Test-Path -LiteralPath $csc)) {
+    throw "C# compiler not found: $csc"
+}
+
+$outDir = Join-Path $repoRoot 'build\tests'
+New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+$outExe = Join-Path $outDir 'IndustrialRaft.Tests.exe'
+
+$sources = @(
+    (Join-Path $repoRoot 'src\IndustrialRaft\Systems\Power\PowerBalanceSolver.cs'),
+    (Join-Path $repoRoot 'tests\IndustrialRaft.Tests\Program.cs')
+)
+
+& $csc /nologo /optimize+ /utf8output "/out:$outExe" @sources
+if ($LASTEXITCODE -ne 0) {
+    throw "Test compilation failed with exit code $LASTEXITCODE"
+}
+
+& $outExe
+if ($LASTEXITCODE -ne 0) {
+    throw "Unit tests failed with exit code $LASTEXITCODE"
+}
