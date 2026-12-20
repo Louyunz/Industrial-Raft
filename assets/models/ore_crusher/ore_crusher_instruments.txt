@@ -1,0 +1,9 @@
+# IndustrialRaft Instrument Animation Manifest (Unity local space)
+# format: kind|partNames|pivotX,pivotY,pivotZ|axisX,axisY,axisZ
+PowerNeedle|Crusher_PowerMeter_PowerMeter_Needle|1.53533,1.18642,1.27443|-0.00000,0.30902,0.95106
+RoundNeedle|Crusher_PressureGauge_RoundGauge_Needle|1.35500,1.21957,1.27746|-0.00000,0.30902,0.95106
+EStopButton|Crusher_EStop_EStop_MushroomCap|1.18000,1.22666,1.29926|-0.00000,-0.30902,-0.95106
+RotarySwitch|Crusher_ModeSwitch_RotarySwitch_Knob|1.20500,0.73500,1.23755|-0.00000,0.00000,1.00000
+StartButton|Crusher_StartStop_PushPair_StartGreen|1.20501,0.56350,1.23565|-0.00000,0.00000,-1.00000
+StopButton|Crusher_StartStop_PushPair_StopRed|1.20499,0.50650,1.23850|-0.00000,0.00000,-1.00000
+KnifeBreaker|Crusher_MainBreaker_Breaker_ThrowArms,Crusher_MainBreaker_Breaker_RedGrip|1.03220,0.75950,1.04988|-0.00000,-0.01131,0.99994

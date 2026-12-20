@@ -28,6 +28,7 @@ $refs = @(
     (Join-Path $managed 'com.rlabrecque.steamworks.net.dll'),
     (Join-Path $managed 'UnityEngine.dll'),
     (Join-Path $managed 'UnityEngine.CoreModule.dll'),
+    (Join-Path $managed 'UnityEngine.ImageConversionModule.dll'),
     (Join-Path $managed 'UnityEngine.PhysicsModule.dll'),
     (Join-Path $managed 'UnityEngine.ParticleSystemModule.dll'),
     (Join-Path $managed 'UnityEngine.AnimationModule.dll'),
@@ -98,6 +99,25 @@ if (Test-Path -LiteralPath $electrolyzerObj) {
 $crusherObj = Join-Path $repoRoot 'assets\models\ore_crusher\ore_crusher.obj'
 if (Test-Path -LiteralPath $crusherObj) {
     $argsList += "/resource:$crusherObj,IndustrialRaft.Assets.ore_crusher.obj"
+}
+
+$crusherRig = Join-Path $repoRoot 'assets\models\ore_crusher\ore_crusher_instruments.txt'
+if (Test-Path -LiteralPath $crusherRig) {
+    $argsList += "/resource:$crusherRig,IndustrialRaft.Assets.ore_crusher_instruments.txt"
+}
+
+$crusherTexDir = Join-Path $repoRoot 'assets\models\ore_crusher'
+$crusherTexMap = @{
+    'ore_crusher_albedo.png'   = 'IndustrialRaft.Assets.ore_crusher_albedo.png'
+    'ore_crusher_normal.png'   = 'IndustrialRaft.Assets.ore_crusher_normal.png'
+    'ore_crusher_metgloss.png' = 'IndustrialRaft.Assets.ore_crusher_metgloss.png'
+    'ore_crusher_ao.png'       = 'IndustrialRaft.Assets.ore_crusher_ao.png'
+}
+foreach ($kv in $crusherTexMap.GetEnumerator()) {
+    $texPath = Join-Path $crusherTexDir $kv.Key
+    if (Test-Path -LiteralPath $texPath) {
+        $argsList += "/resource:$texPath,$($kv.Value)"
+    }
 }
 
 $itemsObjDir = Join-Path $repoRoot 'assets\models\items'

@@ -632,6 +632,128 @@ namespace IndustrialRaft.Utils
             return mat;
         }
 
+        /// <summary>
+        /// 从嵌入式 PNG 资源加载 Blender 烘焙的统一 PBR 图集材质（Albedo + Tangent Normal + Metallic/Smoothness + Contact AO）。
+        /// </summary>
+        public static Material CreateBakedPbrMaterial(
+            string name,
+            string albedoResource,
+            string normalResource,
+            string metGlossResource,
+            string aoResource,
+            float bumpScale = 0.80f,
+            float occlusionStrength = 0.30f)
+        {
+            Material cached;
+            if (WeatheredMaterialCache.TryGetValue(name, out cached) && cached != null)
+            {
+                return cached;
+            }
+
+            Texture2D albedoTex = LoadEmbeddedPngTexture(albedoResource, name + "_Albedo", false, false);
+            Texture2D normalTex = LoadEmbeddedPngTexture(normalResource, name + "_Normal", true, true);
+            Texture2D metGlossTex = LoadEmbeddedPngTexture(metGlossResource, name + "_MetallicGloss", true, false);
+            Texture2D aoTex = LoadEmbeddedPngTexture(aoResource, name + "_Occlusion", true, false);
+
+            Material mat = CreateSolidMaterial(name, Color.white, 0.5f, 0.5f, Color.black);
+            if (albedoTex != null)
+            {
+                mat.mainTexture = albedoTex;
+            }
+            if (normalTex != null && mat.HasProperty("_BumpMap"))
+            {
+                mat.EnableKeyword("_NORMALMAP");
+                mat.SetTexture("_BumpMap", normalTex);
+                if (mat.HasProperty("_BumpScale"))
+                {
+                    mat.SetFloat("_BumpScale", bumpScale);
+                }
+            }
+            if (metGlossTex != null && mat.HasProperty("_MetallicGlossMap"))
+            {
+                mat.EnableKeyword("_METALLICGLOSSMAP");
+                mat.SetTexture("_MetallicGlossMap", metGlossTex);
+                if (mat.HasProperty("_GlossMapScale"))
+                {
+                    mat.SetFloat("_GlossMapScale", 1.0f);
+                }
+            }
+            if (aoTex != null && mat.HasProperty("_OcclusionMap"))
+            {
+                mat.SetTexture("_OcclusionMap", aoTex);
+                if (mat.HasProperty("_OcclusionStrength"))
+                {
+                    mat.SetFloat("_OcclusionStrength", occlusionStrength);
+                }
+            }
+
+            WeatheredMaterialCache[name] = mat;
+            return mat;
+        }
+
+        private static Texture2D LoadEmbeddedPngTexture(string resourceName, string texName, bool linear, bool convertToUnityNormal)
+        {
+            if (string.IsNullOrEmpty(resourceName))
+            {
+                return null;
+            }
+
+            System.Reflection.Assembly asm = System.Reflection.Assembly.GetExecutingAssembly();
+            System.IO.Stream stream = asm.GetManifestResourceStream(resourceName);
+            if (stream == null)
+            {
+                string[] allNames = asm.GetManifestResourceNames();
+                for (int i = 0; i < allNames.Length; i++)
+                {
+                    if (allNames[i].EndsWith(resourceName, System.StringComparison.OrdinalIgnoreCase))
+                    {
+                        stream = asm.GetManifestResourceStream(allNames[i]);
+                        break;
+                    }
+                }
+            }
+
+            if (stream == null)
+            {
+                return null;
+            }
+
+            byte[] data;
+            using (System.IO.MemoryStream ms = new System.IO.MemoryStream())
+            {
+                stream.CopyTo(ms);
+                data = ms.ToArray();
+            }
+            stream.Dispose();
+
+            Texture2D tex = new Texture2D(2, 2, TextureFormat.RGBA32, true, linear);
+            tex.name = texName;
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
+            tex.anisoLevel = 4;
+            if (!ImageConversion.LoadImage(tex, data, false))
+            {
+                Object.DestroyImmediate(tex);
+                return null;
+            }
+
+            // Unity DX11 Standard Shader UnpackNormal 默认按 DXT5nm 读取 (X=Alpha, Y=Green)
+            if (convertToUnityNormal)
+            {
+                Color32[] pixels = tex.GetPixels32();
+                for (int i = 0; i < pixels.Length; i++)
+                {
+                    byte nx = pixels[i].r;
+                    byte ny = pixels[i].g;
+                    pixels[i] = new Color32(255, ny, 255, nx);
+                }
+                tex.SetPixels32(pixels);
+            }
+
+            tex.Apply(true, false);
+            return tex;
+        }
+
         private static Texture2D BuildNormalMapFromHeight(float[] height, int size, string texName, float strength)
         {
             Texture2D normalTex = new Texture2D(size, size, TextureFormat.RGBA32, true, true);

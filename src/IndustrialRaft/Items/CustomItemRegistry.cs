@@ -1529,7 +1529,16 @@ namespace IndustrialRaft.Items
             Material matBar = ProceduralAssetFactory.CreateSolidMaterial("IR_Crusher_Bar", new Color(0.14f, 0.16f, 0.20f, 1f), 0.05f, 0.80f, Color.black);
             Material matRed = ProceduralAssetFactory.CreateSolidMaterial("IR_Crusher_Red", new Color(0.86f, 0.18f, 0.15f, 1f), 0.38f, 0.60f, Color.black);
             Material matBlue = ProceduralAssetFactory.CreateSolidMaterial("IR_Crusher_Blue", new Color(0.16f, 0.44f, 0.88f, 1f), 0.38f, 0.60f, Color.black);
+            Material matBaked = ProceduralAssetFactory.CreateBakedPbrMaterial(
+                "IR_Crusher_BakedAtlas",
+                "IndustrialRaft.Assets.ore_crusher_albedo.png",
+                "IndustrialRaft.Assets.ore_crusher_normal.png",
+                "IndustrialRaft.Assets.ore_crusher_metgloss.png",
+                "IndustrialRaft.Assets.ore_crusher_ao.png",
+                0.80f,
+                0.28f);
 
+            matMap["Mat_CrusherBaked"] = matBaked;
             matMap["Mat_CastIron"] = matIron;
             matMap["Mat_WeatheredSteel"] = matSteel;
             matMap["Mat_CrusherHull"] = matHull;
@@ -1724,6 +1733,13 @@ namespace IndustrialRaft.Items
             node.crusherChamberOreRenderers = chamberOreSlots;
             node.crusherStagingSlotRenderers = stagingSlots;
             node.crusherDustPS = dustPS;
+
+            IndustrialInstrumentAnimator instAnim = rootObj.AddComponent<IndustrialInstrumentAnimator>();
+            instAnim.BindFromManifestResource(
+                "IndustrialRaft.Assets.ore_crusher_instruments.txt",
+                visualRoot.transform,
+                parts);
+            node.instrumentAnimator = instAnim;
 
             int interactLayer = LayerMask.NameToLayer("RaycastInteractable");
 

@@ -79,6 +79,9 @@ namespace IndustrialRaft.Machines
         public MeshRenderer[] crusherStagingSlotRenderers;
         public ParticleSystem crusherDustPS;
 
+        // 通用工业仪表与开关联动动画器（支持所有模块化控制台部件）
+        public IndustrialInstrumentAnimator instrumentAnimator;
+
         /// <summary>
         /// 自动化物流预留状态：当外部传送带/分拣器吸附到右侧出料口时由物流节点置为 true。
         /// </summary>
@@ -643,6 +646,20 @@ namespace IndustrialRaft.Machines
             }
 
             ApplyVisuals(dt);
+
+            if (instrumentAnimator != null)
+            {
+                float loadRatio = 0f;
+                if (IsActivelyProcessing)
+                {
+                    loadRatio = 0.78f + Mathf.Clamp01(TotalQueuedInputCount / (float)MaxInputQueue) * 0.22f;
+                }
+                else if (_isGridPowered && !_isGridTripped)
+                {
+                    loadRatio = 0.08f;
+                }
+                instrumentAnimator.UpdateInstruments(_isGridPowered, IsActivelyProcessing, _isGridTripped, loadRatio, dt);
+            }
         }
 
         private bool CanCrusherPullFromInputBuffer(int reservedOutputCount)
