@@ -105,7 +105,9 @@ namespace IndustrialRaft.Machines
         private static readonly float[] BubbleSeedsPhase = { 0.0f, 0.31f, 0.62f, 0.18f, 0.79f, 0.44f, 0.91f, 0.12f, 0.53f, 0.27f, 0.70f, 0.39f, 0.84f, 0.07f };
         private static readonly float[] BubbleSeedsSpeed = { 0.9f, 1.3f, 1.1f, 1.5f, 0.8f, 1.4f, 1.2f, 1.0f, 1.6f, 0.95f, 1.25f, 1.45f, 1.05f, 1.35f };
 
+        private const float VentStartDelay = 1.65f;
         private const float VentSteamDuration = 3.8f;
+        private float _ventDelayTimer;
         private float _ventSteamTimer;
         private float _ventOpenAmount;
 
@@ -794,8 +796,9 @@ namespace IndustrialRaft.Machines
 
         private void SpawnCationBeamVfx(Vector3 startPos, Vector3 endPos)
         {
-            // 发射完毕后主动展开 3 瓣外侧装甲板散热隔栅并喷出高压冷却蒸汽
-            _ventSteamTimer = VentSteamDuration;
+            // 射击完成后先等待一段时间（热量传导蓄热），再展开 3 瓣装甲散热盖板并喷出高压冷却蒸汽
+            _ventDelayTimer = VentStartDelay;
+            _ventSteamTimer = 0f;
 
             GameObject vfxObj = new GameObject("IR_CationBeamVfx");
             CationBeamVfx fx = vfxObj.AddComponent<CationBeamVfx>();
@@ -928,8 +931,16 @@ namespace IndustrialRaft.Machines
                 barrelPitchPivot.localPosition = basePos - barrelPitchPivot.localRotation * Vector3.forward * _recoilOffset;
             }
 
-            // 炮管保持闭合固定；发射完毕后翻开三片装甲散热盖板（48°）并喷出高压冷却蒸汽
-            if (_ventSteamTimer > 0f && dt > 0f)
+            // 炮管保持闭合固定；射击完成后延迟 VentStartDelay 秒，再翻开三片装甲散热盖板（48°）并喷出高压冷却蒸汽
+            if (_ventDelayTimer > 0f && dt > 0f)
+            {
+                _ventDelayTimer = Mathf.Max(0f, _ventDelayTimer - dt);
+                if (_ventDelayTimer <= 0f)
+                {
+                    _ventSteamTimer = VentSteamDuration;
+                }
+            }
+            else if (_ventSteamTimer > 0f && dt > 0f)
             {
                 _ventSteamTimer = Mathf.Max(0f, _ventSteamTimer - dt);
             }
@@ -1026,12 +1037,18 @@ namespace IndustrialRaft.Machines
                 }
             }
 
-            // 炮管前部变压器散热翅片：待机深枪灰，发射后烧至炽热赤红并随冷却回落
+            // 炮管前部变压器散热翅片：待机深枪灰，射击后延迟期逐渐烧至炽热赤红，开盖散热后随冷却回落
             if (_frontHeatFinMats != null)
             {
-                float heatT = _ventSteamTimer > 0f
-                    ? Mathf.Clamp01(_ventSteamTimer / VentSteamDuration)
-                    : 0f;
+                float heatT = 0f;
+                if (_ventDelayTimer > 0f)
+                {
+                    heatT = Mathf.Clamp01(1f - _ventDelayTimer / VentStartDelay);
+                }
+                else if (_ventSteamTimer > 0f)
+                {
+                    heatT = Mathf.Clamp01(_ventSteamTimer / VentSteamDuration);
+                }
                 Color coolCol = new Color(0.20f, 0.22f, 0.26f, 1f);
                 Color hotCol = new Color(0.95f, 0.22f, 0.06f, 1f);
                 Color finBase = Color.Lerp(coolCol, hotCol, heatT);
@@ -1051,12 +1068,18 @@ namespace IndustrialRaft.Machines
                 }
             }
 
-            // 玻璃冷却管内部液体：发射后剧烈沸腾并迅速蒸发为空管（fill=0），随后随充能逐渐重新灌满（0→1）
+            // 玻璃冷却管内部液体：射击后延迟期内先保持满液剧烈沸腾，开盖散热后迅速蒸发为空管（fill=0），随后随充能逐渐重新灌满（0→1）
             if (_coolantWaterTex != null && _coolantWaterMats != null)
             {
                 float fillLevel;
                 float boilAmount;
-                if (_ventSteamTimer > 0f)
+                if (_ventDelayTimer > 0f)
+                {
+                    float heatUp = Mathf.Clamp01(1f - _ventDelayTimer / VentStartDelay);
+                    fillLevel = 1.0f;
+                    boilAmount = Mathf.Lerp(0.45f, 1.0f, heatUp);
+                }
+                else if (_ventSteamTimer > 0f)
                 {
                     float elapsed = VentSteamDuration - _ventSteamTimer;
                     const float evaporateDuration = 0.90f;
