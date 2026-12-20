@@ -1343,6 +1343,7 @@ namespace IndustrialRaft.Machines
             _startPos = startPos;
             _endPos = endPos;
             _impactDuration = CationImpactFrameOverlay.ConfiguredDuration;
+            CationImpactFrameOverlay.PlayFireSfx();
 
             // 严格压缩色彩空间：纯白核心 + 猩红中层 + 深黑墨线外轮廓（2D 硬边缘无渐变）
             _coreMat = CreateFlatUnlitMat("IR_CationBeam_WhiteCore", Color.white);
@@ -1572,6 +1573,7 @@ namespace IndustrialRaft.Machines
 
         private static SpeedLineSpec[] _speedLines;
         private static bool _fmodSoundsBuilt;
+        private static FMOD.Sound _fireSound;
         private static FMOD.Sound _tearSound;
         private static FMOD.Sound _boomSound;
 
@@ -1700,49 +1702,49 @@ namespace IndustrialRaft.Machines
             }
         }
 
-        private static byte[] FloatToPcm16Bytes(float[] samples)
-        {
-            byte[] bytes = new byte[samples.Length * 2];
-            for (int i = 0; i < samples.Length; i++)
-            {
-                float s = Mathf.Clamp(samples[i], -1f, 1f);
-                short val = (short)Mathf.RoundToInt(s * 32767f);
-                bytes[i * 2] = (byte)(val & 0xFF);
-                bytes[i * 2 + 1] = (byte)((val >> 8) & 0xFF);
-            }
-            return bytes;
-        }
-
-        private static bool CreateFmodPcmSound(float[] samples, int sampleRate, out FMOD.Sound sound)
+        private static bool LoadEmbeddedWavToFmod(string resourceName, out FMOD.Sound sound)
         {
             sound = default(FMOD.Sound);
             try
             {
-                byte[] pcmBytes = FloatToPcm16Bytes(samples);
-                FMOD.CREATESOUNDEXINFO exInfo = new FMOD.CREATESOUNDEXINFO();
-                exInfo.cbsize = System.Runtime.InteropServices.Marshal.SizeOf(typeof(FMOD.CREATESOUNDEXINFO));
-                exInfo.length = (uint)pcmBytes.Length;
-                exInfo.numchannels = 1;
-                exInfo.defaultfrequency = sampleRate;
-                exInfo.format = FMOD.SOUND_FORMAT.PCM16;
-
-                FMOD.MODE mode = FMOD.MODE.OPENMEMORY
-                    | FMOD.MODE.OPENRAW
-                    | FMOD.MODE.CREATESAMPLE
-                    | FMOD.MODE._2D
-                    | FMOD.MODE.LOOP_OFF;
-
-                FMOD.RESULT res = FMODUnity.RuntimeManager.CoreSystem.createSound(pcmBytes, mode, ref exInfo, out sound);
-                if (res != FMOD.RESULT.OK)
+                System.Reflection.Assembly asm = typeof(CationImpactFrameOverlay).Assembly;
+                using (System.IO.Stream stream = asm.GetManifestResourceStream(resourceName))
                 {
-                    Core.IndustrialRaftPlugin.Log.LogWarning("[CationImpactFrame] FMOD createSound failed: " + res);
-                    return false;
+                    if (stream == null)
+                    {
+                        Core.IndustrialRaftPlugin.Log.LogWarning("[CationAudio] Missing embedded resource: " + resourceName);
+                        return false;
+                    }
+                    byte[] wavBytes = new byte[stream.Length];
+                    int offset = 0;
+                    while (offset < wavBytes.Length)
+                    {
+                        int read = stream.Read(wavBytes, offset, wavBytes.Length - offset);
+                        if (read <= 0) break;
+                        offset += read;
+                    }
+
+                    FMOD.CREATESOUNDEXINFO exInfo = new FMOD.CREATESOUNDEXINFO();
+                    exInfo.cbsize = System.Runtime.InteropServices.Marshal.SizeOf(typeof(FMOD.CREATESOUNDEXINFO));
+                    exInfo.length = (uint)wavBytes.Length;
+
+                    FMOD.MODE mode = FMOD.MODE.OPENMEMORY
+                        | FMOD.MODE.CREATESAMPLE
+                        | FMOD.MODE._2D
+                        | FMOD.MODE.LOOP_OFF;
+
+                    FMOD.RESULT res = FMODUnity.RuntimeManager.CoreSystem.createSound(wavBytes, mode, ref exInfo, out sound);
+                    if (res != FMOD.RESULT.OK)
+                    {
+                        Core.IndustrialRaftPlugin.Log.LogWarning("[CationAudio] FMOD createSound failed for " + resourceName + ": " + res);
+                        return false;
+                    }
+                    return true;
                 }
-                return true;
             }
             catch (Exception ex)
             {
-                Core.IndustrialRaftPlugin.Log.LogWarning("[CationImpactFrame] FMOD createSound exception: " + ex.Message);
+                Core.IndustrialRaftPlugin.Log.LogWarning("[CationAudio] FMOD load exception for " + resourceName + ": " + ex.Message);
                 return false;
             }
         }
@@ -1754,55 +1756,67 @@ namespace IndustrialRaft.Machines
                 return;
             }
 
-            const int sampleRate = 44100;
+            bool okFire = LoadEmbeddedWavToFmod("IndustrialRaft.Assets.cation_fire.wav", out _fireSound);
+            bool okTear = LoadEmbeddedWavToFmod("IndustrialRaft.Assets.cation_impact_tear.wav", out _tearSound);
+            bool okBoom = LoadEmbeddedWavToFmod("IndustrialRaft.Assets.cation_explosion.wav", out _boomSound);
+            _fmodSoundsBuilt = okFire && okTear && okBoom;
+        }
 
-            // 1. 高频金属/电流撕裂声（0.50s 缓冲，通过 FMOD CoreSystem 直接发声，无视 bus:/ 抽真空静音）
-            int tearCount = (int)(sampleRate * 0.50f);
-            float[] tearData = new float[tearCount];
-            System.Random rng1 = new System.Random(9011);
-            float phase1 = 0f;
-            float phase2 = 0f;
-            for (int i = 0; i < tearCount; i++)
+        public static void PlayFireSfx()
+        {
+            EnsureAudioClips();
+            if (!_fmodSoundsBuilt) return;
+            try
             {
-                float t = (float)i / tearCount;
-                float env = (t < 0.03f ? t / 0.03f : Mathf.Pow(1f - t, 0.85f));
-                float freq1 = Mathf.Lerp(2600f, 6400f, t * t);
-                float freq2 = Mathf.Lerp(1300f, 420f, t);
-                phase1 += (2f * Mathf.PI * freq1) / sampleRate;
-                phase2 += (2f * Mathf.PI * freq2) / sampleRate;
-                float fm = Mathf.Sin(phase1 + Mathf.Sin(phase2) * 4.2f);
-                float noise = ((float)rng1.NextDouble() * 2f - 1f) * 0.45f;
-                float clip = Mathf.Clamp((fm * 0.78f + noise) * 1.55f, -1f, 1f);
-                tearData[i] = clip * env * 0.88f;
+                FMOD.ChannelGroup masterCg;
+                FMODUnity.RuntimeManager.CoreSystem.getMasterChannelGroup(out masterCg);
+                FMOD.Channel ch;
+                if (FMODUnity.RuntimeManager.CoreSystem.playSound(_fireSound, masterCg, false, out ch) == FMOD.RESULT.OK)
+                {
+                    ch.setVolume(0.95f);
+                }
             }
-
-            // 2. 切回彩色瞬间的重低音冲击波轰鸣（1.65s，超低频下潜 + 轰然炸裂）
-            int boomCount = (int)(sampleRate * 1.65f);
-            float[] boomData = new float[boomCount];
-            System.Random rng2 = new System.Random(9027);
-            float subPhase = 0f;
-            float lowNoise = 0f;
-            for (int i = 0; i < boomCount; i++)
+            catch
             {
-                float t = (float)i / boomCount;
-                float attack = t < 0.006f ? (t / 0.006f) : 1f;
-                float subEnv = attack * Mathf.Pow(1f - t, 1.45f);
-                float subFreq = 28f + 108f * Mathf.Exp(-t * 8.5f);
-                subPhase += (2f * Mathf.PI * subFreq) / sampleRate;
-                float subWave = Mathf.Sin(subPhase) + 0.42f * Mathf.Sin(subPhase * 2f);
-
-                float rawNoise = (float)rng2.NextDouble() * 2f - 1f;
-                float cutoff = Mathf.Lerp(0.32f, 0.04f, Mathf.Pow(t, 0.55f));
-                lowNoise += (rawNoise - lowNoise) * cutoff;
-                float crack = t < 0.05f ? rawNoise * (1f - t / 0.05f) * 0.92f : 0f;
-
-                float sample = (subWave * 0.92f + lowNoise * 1.55f + crack) * subEnv;
-                boomData[i] = Mathf.Clamp(sample * 1.25f, -0.98f, 0.98f);
             }
+        }
 
-            bool ok1 = CreateFmodPcmSound(tearData, sampleRate, out _tearSound);
-            bool ok2 = CreateFmodPcmSound(boomData, sampleRate, out _boomSound);
-            _fmodSoundsBuilt = ok1 && ok2;
+        public static void DebugPlayTearSfx()
+        {
+            EnsureAudioClips();
+            if (!_fmodSoundsBuilt) return;
+            try
+            {
+                FMOD.ChannelGroup masterCg;
+                FMODUnity.RuntimeManager.CoreSystem.getMasterChannelGroup(out masterCg);
+                FMOD.Channel ch;
+                if (FMODUnity.RuntimeManager.CoreSystem.playSound(_tearSound, masterCg, false, out ch) == FMOD.RESULT.OK)
+                {
+                    ch.setVolume(0.92f);
+                }
+            }
+            catch
+            {
+            }
+        }
+
+        public static void DebugPlayBoomSfx()
+        {
+            EnsureAudioClips();
+            if (!_fmodSoundsBuilt) return;
+            try
+            {
+                FMOD.ChannelGroup masterCg;
+                FMODUnity.RuntimeManager.CoreSystem.getMasterChannelGroup(out masterCg);
+                FMOD.Channel ch;
+                if (FMODUnity.RuntimeManager.CoreSystem.playSound(_boomSound, masterCg, false, out ch) == FMOD.RESULT.OK)
+                {
+                    ch.setVolume(1.0f);
+                }
+            }
+            catch
+            {
+            }
         }
 
         private void PlayTearSfx()

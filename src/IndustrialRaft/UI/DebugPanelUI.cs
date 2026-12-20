@@ -742,17 +742,36 @@ namespace IndustrialRaft.UI
             }
 
             GUILayout.Space(12f);
-            GUILayout.Label("完整 4 阶段演出测试（含 FOV 冲拳 / 震屏 / 音频抽真空）", _sectionStyle);
+            GUILayout.Label("完整 4 阶段演出测试 & 独立音效试听", _sectionStyle);
             GUILayout.BeginHorizontal();
-            if (GUILayout.Button(string.Format("播放完整冲击帧 ({0}ms)", Mathf.RoundToInt(curMs)), _buttonStyle, GUILayout.Height(32f)))
+            if (GUILayout.Button(string.Format("播放完整冲击帧 ({0}ms)", Mathf.RoundToInt(curMs)), _buttonStyle, GUILayout.Height(30f)))
             {
                 Close();
                 CationImpactFrameOverlay.Trigger(new Vector2(0.5f, 0.5f), CationImpactFrameOverlay.ConfiguredDuration);
             }
-            if (GUILayout.Button("冲击帧 + EVA十字光柱爆炸", _dangerButtonStyle, GUILayout.Height(32f)))
+            if (GUILayout.Button("冲击帧 + EVA十字光柱爆炸", _dangerButtonStyle, GUILayout.Height(30f)))
             {
                 Close();
                 CationImpactFrameOverlay.DebugTriggerImpactAndCrossExplosion();
+            }
+            GUILayout.EndHorizontal();
+
+            GUILayout.Space(4f);
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("试听：发射音效", _buttonStyle, GUILayout.Height(26f)))
+            {
+                CationImpactFrameOverlay.PlayFireSfx();
+                _statusMessage = "正在试听【阳离子炮发射音效 (cation_fire.wav)】。";
+            }
+            if (GUILayout.Button("试听：抽真空撕裂", _buttonStyle, GUILayout.Height(26f)))
+            {
+                CationImpactFrameOverlay.DebugPlayTearSfx();
+                _statusMessage = "正在试听【冲击帧介质击穿撕裂音效 (cation_impact_tear.wav)】。";
+            }
+            if (GUILayout.Button("试听：大爆炸", _buttonStyle, GUILayout.Height(26f)))
+            {
+                CationImpactFrameOverlay.DebugPlayBoomSfx();
+                _statusMessage = "正在试听【EVA 十字光柱大爆炸音效 (cation_explosion.wav)】。";
             }
             GUILayout.EndHorizontal();
         }

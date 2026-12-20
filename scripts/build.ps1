@@ -97,9 +97,12 @@ if (Test-Path -LiteralPath $modelsRoot) {
 
 $audioGenDir = Join-Path $repoRoot 'assets\audio\generated'
 $engineWavMap = @{
-    'A_start_nautical.wav' = 'IndustrialRaft.Assets.electric_engine_start.wav'
-    'A_loop_nautical.wav'  = 'IndustrialRaft.Assets.electric_engine_loop.wav'
-    'A_stop_nautical.wav'  = 'IndustrialRaft.Assets.electric_engine_stop.wav'
+    'A_start_nautical.wav'   = 'IndustrialRaft.Assets.electric_engine_start.wav'
+    'A_loop_nautical.wav'    = 'IndustrialRaft.Assets.electric_engine_loop.wav'
+    'A_stop_nautical.wav'    = 'IndustrialRaft.Assets.electric_engine_stop.wav'
+    'cation_fire.wav'        = 'IndustrialRaft.Assets.cation_fire.wav'
+    'cation_impact_tear.wav' = 'IndustrialRaft.Assets.cation_impact_tear.wav'
+    'cation_explosion.wav'   = 'IndustrialRaft.Assets.cation_explosion.wav'
 }
 foreach ($kv in $engineWavMap.GetEnumerator()) {
     $wavPath = Join-Path $audioGenDir $kv.Key
