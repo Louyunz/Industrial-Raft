@@ -1536,6 +1536,17 @@ namespace IndustrialRaft.Machines
     }
 
     /// <summary>
+    /// 调试面板专用的冲击帧单阶段预览模式（可将黑帧、白帧、红帧分开直接显示）。
+    /// </summary>
+    internal enum ImpactFramePreviewMode
+    {
+        None = 0,
+        BlackPhase = 1,   // Beat 1：正相二值化（黑帧）
+        WhitePhase = 2,   // Beat 2：黑白反色（白帧）
+        CrimsonPhase = 3  // Beat 3：猩红过曝定格（红帧）
+    }
+
+    /// <summary>
     /// 硬核 2D 二次元/漫画风冲击帧后处理钩子（挂载于 Camera.main）：
     /// 截取玩家实时画面 -> 降噪硬边缘二值化 + 黑白反色 + 猩红/纯黑/纯白极限压缩色域 + 粗犷简洁放射状速度线。
     /// </summary>
@@ -1543,6 +1554,7 @@ namespace IndustrialRaft.Machines
     {
         private const int CaptureWidth = 480;
         private const int CaptureHeight = 270;
+        private const float LivePreviewInterval = 0.066f; // ~15 FPS 实时预览节流
 
         private bool _active;
         private bool _captureRequested;
@@ -1551,31 +1563,177 @@ namespace IndustrialRaft.Machines
         private float _duration = 0.36f;
         private Vector2 _impactUv = new Vector2(0.5f, 0.5f);
 
+        private ImpactFramePreviewMode _previewMode = ImpactFramePreviewMode.None;
+        private bool _previewLiveUpdate = true;
+        private float _nextLiveCaptureTime;
+
+        private bool _pendingDebugCrossExplosion;
+        private Vector3 _pendingDebugExplosionPos;
+
         private RenderTexture _captureRT;
         private Texture2D _readTex;
-        private Texture2D _beat1Tex; // 正相黑/猩红/白硬边缘二值化
-        private Texture2D _beat2Tex; // 黑白反色 + 猩红放射速度线
-        private Texture2D _beat3Tex; // 猩红过曝高反差定格
+        private Texture2D _beat1Tex; // 正相黑/猩红/白硬边缘二值化（黑帧）
+        private Texture2D _beat2Tex; // 黑白反色 + 猩红放射速度线（白帧）
+        private Texture2D _beat3Tex; // 猩红过曝高反差定格（红帧）
 
-        public static void Trigger(Vector2 impactUv, float duration)
+        public static ImpactFramePreviewMode CurrentPreviewMode
+        {
+            get
+            {
+                Camera cam = Camera.main;
+                if (cam == null) return ImpactFramePreviewMode.None;
+                CationImpactFrameOverlay hook = cam.GetComponent<CationImpactFrameOverlay>();
+                return hook != null ? hook._previewMode : ImpactFramePreviewMode.None;
+            }
+        }
+
+        public static bool IsLivePreviewEnabled
+        {
+            get
+            {
+                Camera cam = Camera.main;
+                if (cam == null) return true;
+                CationImpactFrameOverlay hook = cam.GetComponent<CationImpactFrameOverlay>();
+                return hook != null ? hook._previewLiveUpdate : true;
+            }
+        }
+
+        private static CationImpactFrameOverlay EnsureHook()
         {
             Camera cam = Camera.main;
             if (cam == null)
             {
-                return;
+                return null;
             }
-
             CationImpactFrameOverlay hook = cam.GetComponent<CationImpactFrameOverlay>();
             if (hook == null)
             {
                 hook = cam.gameObject.AddComponent<CationImpactFrameOverlay>();
             }
+            return hook;
+        }
+
+        public static void Trigger(Vector2 impactUv, float duration)
+        {
+            CationImpactFrameOverlay hook = EnsureHook();
+            if (hook == null)
+            {
+                return;
+            }
+            hook._previewMode = ImpactFramePreviewMode.None;
+            hook._pendingDebugCrossExplosion = false;
             hook._impactUv = impactUv;
             hook._duration = Mathf.Max(0.24f, duration);
             hook._age = 0f;
             hook._active = true;
             hook._captureRequested = true;
             hook._hasCapturedFrame = false;
+        }
+
+        public static void SetPreviewMode(ImpactFramePreviewMode mode, bool liveUpdate)
+        {
+            CationImpactFrameOverlay hook = EnsureHook();
+            if (hook == null)
+            {
+                return;
+            }
+            hook._previewMode = mode;
+            hook._previewLiveUpdate = liveUpdate;
+            hook._active = false;
+            hook._pendingDebugCrossExplosion = false;
+            hook._impactUv = new Vector2(0.5f, 0.5f);
+            if (mode == ImpactFramePreviewMode.None)
+            {
+                hook._captureRequested = false;
+                hook._hasCapturedFrame = false;
+            }
+            else
+            {
+                hook._captureRequested = true;
+                hook._nextLiveCaptureTime = 0f;
+            }
+        }
+
+        public static void SetLivePreview(bool liveUpdate)
+        {
+            CationImpactFrameOverlay hook = EnsureHook();
+            if (hook == null)
+            {
+                return;
+            }
+            hook._previewLiveUpdate = liveUpdate;
+            if (liveUpdate && hook._previewMode != ImpactFramePreviewMode.None)
+            {
+                hook._captureRequested = true;
+                hook._nextLiveCaptureTime = 0f;
+            }
+        }
+
+        public static void RecapturePreviewFrame()
+        {
+            CationImpactFrameOverlay hook = EnsureHook();
+            if (hook == null || hook._previewMode == ImpactFramePreviewMode.None)
+            {
+                return;
+            }
+            hook._captureRequested = true;
+        }
+
+        public static void ClearPreview()
+        {
+            Camera cam = Camera.main;
+            if (cam == null)
+            {
+                return;
+            }
+            CationImpactFrameOverlay hook = cam.GetComponent<CationImpactFrameOverlay>();
+            if (hook == null)
+            {
+                return;
+            }
+            hook._previewMode = ImpactFramePreviewMode.None;
+            hook._active = false;
+            hook._pendingDebugCrossExplosion = false;
+            hook._captureRequested = false;
+            hook._hasCapturedFrame = false;
+        }
+
+        public static void DebugTriggerImpactAndCrossExplosion()
+        {
+            Camera cam = Camera.main;
+            if (cam == null)
+            {
+                return;
+            }
+            CationImpactFrameOverlay hook = EnsureHook();
+            if (hook == null)
+            {
+                return;
+            }
+
+            Vector3 targetPos = cam.transform.position + cam.transform.forward * 45f;
+            RaycastHit hit;
+            if (Physics.Raycast(cam.transform.position, cam.transform.forward, out hit, 120f, ~0, QueryTriggerInteraction.Ignore))
+            {
+                targetPos = hit.point;
+            }
+            else
+            {
+                targetPos.y = Mathf.Max(0f, cam.transform.position.y - 2f);
+            }
+
+            Vector3 vp = cam.WorldToViewportPoint(targetPos);
+            Vector2 uv = new Vector2(Mathf.Clamp01(vp.x), Mathf.Clamp01(vp.y));
+
+            hook._previewMode = ImpactFramePreviewMode.None;
+            hook._impactUv = uv;
+            hook._duration = 0.36f;
+            hook._age = 0f;
+            hook._active = true;
+            hook._captureRequested = true;
+            hook._hasCapturedFrame = false;
+            hook._pendingDebugCrossExplosion = true;
+            hook._pendingDebugExplosionPos = targetPos;
         }
 
         private void EnsureBuffers()
@@ -1747,6 +1905,16 @@ namespace IndustrialRaft.Machines
 
         private void Update()
         {
+            if (_previewMode != ImpactFramePreviewMode.None)
+            {
+                if (_previewLiveUpdate && Time.unscaledTime >= _nextLiveCaptureTime)
+                {
+                    _nextLiveCaptureTime = Time.unscaledTime + LivePreviewInterval;
+                    _captureRequested = true;
+                }
+                return;
+            }
+
             if (!_active)
             {
                 return;
@@ -1757,11 +1925,48 @@ namespace IndustrialRaft.Machines
                 _active = false;
                 _hasCapturedFrame = false;
                 _captureRequested = false;
+
+                if (_pendingDebugCrossExplosion)
+                {
+                    _pendingDebugCrossExplosion = false;
+                    GameObject expObj = new GameObject("IR_DebugEvaCrossExplosion");
+                    CationEvaCrossExplosion exp = expObj.AddComponent<CationEvaCrossExplosion>();
+                    exp.Initialize(_pendingDebugExplosionPos);
+                }
             }
         }
 
         private void OnRenderImage(RenderTexture src, RenderTexture dest)
         {
+            if (_previewMode != ImpactFramePreviewMode.None)
+            {
+                if (_captureRequested)
+                {
+                    _captureRequested = false;
+                    CaptureAndBinarize(src);
+                }
+
+                if (_hasCapturedFrame)
+                {
+                    if (_previewMode == ImpactFramePreviewMode.BlackPhase)
+                    {
+                        Graphics.Blit(_beat1Tex, dest);
+                    }
+                    else if (_previewMode == ImpactFramePreviewMode.WhitePhase)
+                    {
+                        Graphics.Blit(_beat2Tex, dest);
+                    }
+                    else
+                    {
+                        Graphics.Blit(_beat3Tex, dest);
+                    }
+                    return;
+                }
+
+                Graphics.Blit(src, dest);
+                return;
+            }
+
             if (_active && _captureRequested)
             {
                 _captureRequested = false;

@@ -97,7 +97,7 @@ namespace IndustrialRaft.UI
 
             RaftGameFacade.ShowToast(
                 IsEnabled
-                    ? "调试视图已开启：显示碰撞体与交互体（再按 F8 关闭）"
+                    ? "调试视图已开启：显示碰撞体与交互体（按 F8 打开调试面板关闭）"
                     : "调试视图已关闭",
                 2);
         }
@@ -477,7 +477,7 @@ namespace IndustrialRaft.UI
 
             float y = 22f;
             GUI.Label(new Rect(26f, y, 450f, 22f),
-                "<b>Industrial Raft 碰撞体 & 交互体调试</b>  [按 F8 关闭]", _textStyle);
+                "<b>Industrial Raft 碰撞体 & 交互体调试</b>  [在 F8 调试面板中开关]", _textStyle);
             y += 22f;
 
             GUI.Label(new Rect(26f, y, 450f, 22f),
