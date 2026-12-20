@@ -1704,8 +1704,8 @@ namespace IndustrialRaft.Items
             colOutletBed.size = new Vector3(1.52f, 0.96f, 0.84f);
 
             BoxCollider colConsole = bodyColObj.AddComponent<BoxCollider>();
-            colConsole.center = new Vector3(1.36f, 0.80f, 1.04f);
-            colConsole.size = new Vector3(0.64f, 1.04f, 0.44f);
+            colConsole.center = new Vector3(1.36f, 0.72f, 1.04f);
+            colConsole.size = new Vector3(0.56f, 0.88f, 0.34f);
 
             GameObject overlapObj = new GameObject("CrusherOverlapBox");
             overlapObj.transform.SetParent(rootObj.transform, false);
@@ -1738,7 +1738,8 @@ namespace IndustrialRaft.Items
             instAnim.BindFromManifestResource(
                 "IndustrialRaft.Assets.ore_crusher_instruments.txt",
                 visualRoot.transform,
-                parts);
+                parts,
+                node);
             node.instrumentAnimator = instAnim;
 
             int interactLayer = LayerMask.NameToLayer("RaycastInteractable");
@@ -1961,6 +1962,8 @@ namespace IndustrialRaft.Items
             Material matBar = ProceduralAssetFactory.CreateSolidMaterial("IR_EAF_Bar", new Color(0.14f, 0.16f, 0.20f, 1f), 0.05f, 0.80f, Color.black);
             Material matRed = ProceduralAssetFactory.CreateSolidMaterial("IR_EAF_Red", new Color(0.86f, 0.18f, 0.15f, 1f), 0.38f, 0.60f, Color.black);
             Material matBlue = ProceduralAssetFactory.CreateSolidMaterial("IR_EAF_Blue", new Color(0.16f, 0.44f, 0.88f, 1f), 0.38f, 0.60f, Color.black);
+            Material matInstGreen = ProceduralAssetFactory.CreateSolidMaterial("IR_EAF_InstGreen", new Color(0.18f, 0.56f, 0.24f, 1f), 0.18f, 0.54f, Color.black);
+            Material matInstYellow = ProceduralAssetFactory.CreateSolidMaterial("IR_EAF_InstYellow", new Color(0.88f, 0.68f, 0.12f, 1f), 0.16f, 0.48f, Color.black);
 
             matMap["Mat_CastIron"] = matIron;
             matMap["Mat_WeatheredSteel"] = matSteel;
@@ -1984,6 +1987,8 @@ namespace IndustrialRaft.Items
             matMap["Mat_ProgressBar"] = matBar;
             matMap["Mat_RedTerminal"] = matRed;
             matMap["Mat_BlueTerminal"] = matBlue;
+            matMap["Mat_InstrumentGreen"] = matInstGreen;
+            matMap["Mat_InstrumentYellow"] = matInstYellow;
 
             Dictionary<string, Renderer> parts = ObjMeshLoader.InstantiateParts(
                 "IndustrialRaft.Assets.electric_arc_furnace.obj",
@@ -2152,10 +2157,10 @@ namespace IndustrialRaft.Items
             BoxCollider colCutter = bodyColObj.AddComponent<BoxCollider>();
             colCutter.center = new Vector3(-0.06f, 1.06f, 0.88f);
             colCutter.size = new Vector3(0.24f, 0.96f, 0.88f);
-            // 7. 右前控制台
+            // 7. 右前控制台（紧凑贴合柜体，不遮挡正面/顶部/侧面仪表与拉闸交互区）
             BoxCollider colConsole = bodyColObj.AddComponent<BoxCollider>();
-            colConsole.center = new Vector3(-1.50f, 0.78f, 0.84f);
-            colConsole.size = new Vector3(0.58f, 0.76f, 0.44f);
+            colConsole.center = new Vector3(-1.50f, 0.84f, 0.86f);
+            colConsole.size = new Vector3(0.56f, 0.88f, 0.34f);
             // 8. 右侧自动化进料滑槽与法兰口
             BoxCollider colInlet = bodyColObj.AddComponent<BoxCollider>();
             colInlet.center = new Vector3(-1.62f, 1.72f, -0.30f);
@@ -2191,6 +2196,14 @@ namespace IndustrialRaft.Items
             node.furnaceStagingSlotRenderers = stagingSlots;
             node.furnaceSlidingSlotRenderer = slidingSlot;
             node.furnaceChimneySmokePS = chimneySmokePS;
+
+            IndustrialInstrumentAnimator instAnim = rootObj.AddComponent<IndustrialInstrumentAnimator>();
+            instAnim.BindFromManifestResource(
+                "IndustrialRaft.Assets.electric_arc_furnace_instruments.txt",
+                visualRoot.transform,
+                parts,
+                node);
+            node.instrumentAnimator = instAnim;
 
             int interactLayer = LayerMask.NameToLayer("RaycastInteractable");
 
@@ -2234,8 +2247,9 @@ namespace IndustrialRaft.Items
 
             BoxCollider interactOutputBay = outputZoneObj.AddComponent<BoxCollider>();
             interactOutputBay.isTrigger = true;
-            interactOutputBay.center = new Vector3(0.42f, 0.72f, 1.06f);
-            interactOutputBay.size = new Vector3(3.76f, 1.24f, 1.20f);
+            // 严格覆盖浇注池/切割机/滚筒暂存区 (X: -0.77..+1.89, Z: 0.48..1.32)，彻底避开右前控制台与侧拉闸 (X=-1.17)
+            interactOutputBay.center = new Vector3(0.56f, 0.72f, 0.90f);
+            interactOutputBay.size = new Vector3(2.66f, 1.04f, 0.84f);
 
             node.interactTriggerObject = inputZoneObj;
             node.secondaryInteractTriggerObject = outputZoneObj;
@@ -2744,6 +2758,8 @@ namespace IndustrialRaft.Items
             Material matBar = ProceduralAssetFactory.CreateSolidMaterial("IR_Wash_Bar", new Color(0.14f, 0.16f, 0.20f, 1f), 0.05f, 0.80f, Color.black);
             Material matRed = ProceduralAssetFactory.CreateSolidMaterial("IR_Wash_Red", new Color(0.86f, 0.18f, 0.15f, 1f), 0.38f, 0.60f, Color.black);
             Material matBlue = ProceduralAssetFactory.CreateSolidMaterial("IR_Wash_Blue", new Color(0.16f, 0.44f, 0.88f, 1f), 0.38f, 0.60f, Color.black);
+            Material matInstGreen = ProceduralAssetFactory.CreateSolidMaterial("IR_Wash_InstGreen", new Color(0.18f, 0.56f, 0.24f, 1f), 0.18f, 0.54f, Color.black);
+            Material matInstYellow = ProceduralAssetFactory.CreateSolidMaterial("IR_Wash_InstYellow", new Color(0.88f, 0.68f, 0.12f, 1f), 0.16f, 0.48f, Color.black);
 
             matMap["Mat_CastIron"] = matIron;
             matMap["Mat_WeatheredSteel"] = matSteel;
@@ -2764,6 +2780,8 @@ namespace IndustrialRaft.Items
             matMap["Mat_ProgressBar"] = matBar;
             matMap["Mat_RedTerminal"] = matRed;
             matMap["Mat_BlueTerminal"] = matBlue;
+            matMap["Mat_InstrumentGreen"] = matInstGreen;
+            matMap["Mat_InstrumentYellow"] = matInstYellow;
 
             Dictionary<string, Renderer> parts = ObjMeshLoader.InstantiateParts(
                 "IndustrialRaft.Assets.ore_washer.obj",
@@ -2915,10 +2933,10 @@ namespace IndustrialRaft.Items
             BoxCollider colOutletBed = bodyColObj.AddComponent<BoxCollider>();
             colOutletBed.center = new Vector3(1.36f, 0.82f, 1.05f);
             colOutletBed.size = new Vector3(1.56f, 0.92f, 0.82f);
-            // 9. 右前控制台
+            // 9. 右前控制台（紧凑贴合柜体，不遮挡仪表与拉闸交互区）
             BoxCollider colConsole = bodyColObj.AddComponent<BoxCollider>();
             colConsole.center = new Vector3(-1.32f, 0.78f, 1.46f);
-            colConsole.size = new Vector3(0.62f, 0.84f, 0.46f);
+            colConsole.size = new Vector3(0.56f, 0.88f, 0.34f);
 
             GameObject overlapObj = new GameObject("WasherOverlapBox");
             overlapObj.transform.SetParent(rootObj.transform, false);
@@ -2952,6 +2970,14 @@ namespace IndustrialRaft.Items
             node.washerInputSlotRenderer = inputSlot;
             node.washerStagingSlotRenderers = stagingSlots;
             node.washerSteamPS = steamPS;
+
+            IndustrialInstrumentAnimator instAnim = rootObj.AddComponent<IndustrialInstrumentAnimator>();
+            instAnim.BindFromManifestResource(
+                "IndustrialRaft.Assets.ore_washer_instruments.txt",
+                visualRoot.transform,
+                parts,
+                node);
+            node.instrumentAnimator = instAnim;
 
             int interactLayer = LayerMask.NameToLayer("RaycastInteractable");
 
@@ -3172,6 +3198,8 @@ namespace IndustrialRaft.Items
             Material matBar = ProceduralAssetFactory.CreateSolidMaterial("IR_Elec_Bar", new Color(0.14f, 0.16f, 0.20f, 1f), 0.05f, 0.80f, Color.black);
             Material matRed = ProceduralAssetFactory.CreateSolidMaterial("IR_Elec_Red", new Color(0.86f, 0.18f, 0.15f, 1f), 0.38f, 0.60f, Color.black);
             Material matBlue = ProceduralAssetFactory.CreateSolidMaterial("IR_Elec_Blue", new Color(0.16f, 0.44f, 0.88f, 1f), 0.38f, 0.60f, Color.black);
+            Material matInstGreen = ProceduralAssetFactory.CreateSolidMaterial("IR_Elec_InstGreen", new Color(0.18f, 0.56f, 0.24f, 1f), 0.18f, 0.54f, Color.black);
+            Material matInstYellow = ProceduralAssetFactory.CreateSolidMaterial("IR_Elec_InstYellow", new Color(0.88f, 0.68f, 0.12f, 1f), 0.16f, 0.48f, Color.black);
 
             matMap["Mat_CastIron"] = matIron;
             matMap["Mat_WeatheredSteel"] = matSteel;
@@ -3192,6 +3220,8 @@ namespace IndustrialRaft.Items
             matMap["Mat_ProgressBar"] = matBar;
             matMap["Mat_RedTerminal"] = matRed;
             matMap["Mat_BlueTerminal"] = matBlue;
+            matMap["Mat_InstrumentGreen"] = matInstGreen;
+            matMap["Mat_InstrumentYellow"] = matInstYellow;
 
             Dictionary<string, Renderer> parts = ObjMeshLoader.InstantiateParts(
                 "IndustrialRaft.Assets.chemical_electrolyzer.obj",
@@ -3332,7 +3362,7 @@ namespace IndustrialRaft.Items
 
             BoxCollider colConsole = bodyColObj.AddComponent<BoxCollider>();
             colConsole.center = new Vector3(-1.32f, 0.78f, 1.48f);
-            colConsole.size = new Vector3(0.64f, 0.88f, 0.50f);
+            colConsole.size = new Vector3(0.56f, 0.88f, 0.34f);
 
             GameObject overlapObj = new GameObject("ElectrolyzerOverlapBox");
             overlapObj.transform.SetParent(rootObj.transform, false);
@@ -3360,6 +3390,14 @@ namespace IndustrialRaft.Items
             node.elecInputSlotRenderer = inputSlot;
             node.elecStagingSlotRenderers = stagingSlots;
             node.elecMistPS = mistPS;
+
+            IndustrialInstrumentAnimator instAnim = rootObj.AddComponent<IndustrialInstrumentAnimator>();
+            instAnim.BindFromManifestResource(
+                "IndustrialRaft.Assets.chemical_electrolyzer_instruments.txt",
+                visualRoot.transform,
+                parts,
+                node);
+            node.instrumentAnimator = instAnim;
 
             int interactLayer = LayerMask.NameToLayer("RaycastInteractable");
 
@@ -4147,19 +4185,17 @@ namespace IndustrialRaft.Items
         /// </summary>
         private static void StripTemplateColliders(GameObject rootObj, Block block, out int overlapLayer)
         {
-            int fallbackLayer = LayerMask.NameToLayer("Block");
-            if (fallbackLayer < 0)
-            {
-                fallbackLayer = rootObj.layer;
-            }
-            overlapLayer = fallbackLayer;
+            // 放置重叠检测盒（AdvancedCollision）必须放在 Ignore Raycast 层（Layer 2）：
+            // AdvancedCollision.IsOverlapping 仅读取 BoxCollider 几何范围执行 OverlapBox，不依赖自身所在层；
+            // 若放在 Block 层，其巨型 Trigger 会拦截 Raft 的交互射线，导致机器内部/凹陷处的所有控制台按钮无法触发。
+            int ignoreRayLayer = LayerMask.NameToLayer("Ignore Raycast");
+            overlapLayer = ignoreRayLayer >= 0 ? ignoreRayLayer : 2;
 
             AdvancedCollision[] oldOverlaps = rootObj.GetComponentsInChildren<AdvancedCollision>(true);
             for (int i = 0; i < oldOverlaps.Length; i++)
             {
                 if (oldOverlaps[i] != null)
                 {
-                    overlapLayer = oldOverlaps[i].gameObject.layer;
                     UnityEngine.Object.DestroyImmediate(oldOverlaps[i]);
                 }
             }

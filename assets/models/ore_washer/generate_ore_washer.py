@@ -2,10 +2,15 @@ import bpy
 import bmesh
 import math
 import os
+import sys
 from mathutils import Vector, Matrix, Euler
 
 OUT_DIR = r"C:\Users\77578\.gemini\antigravity\scratch\Industrial Raft\assets\models\ore_washer"
+COMMON_PARTS_DIR = r"C:\Users\77578\.gemini\antigravity\scratch\Industrial Raft\assets\models\common_parts"
 os.makedirs(OUT_DIR, exist_ok=True)
+if COMMON_PARTS_DIR not in sys.path:
+    sys.path.insert(0, COMMON_PARTS_DIR)
+from parts_lib import build_modular_control_console, write_instrument_manifest
 
 # =============================================================================
 # Industrial Raft Standardized Dimensions (meters, direct world scale = 1.0)
@@ -640,40 +645,41 @@ def build_ore_washer():
     create_mesh_obj("Washer_ScraperGate", bm_scraper, mat_hazard, smooth=False, bevel_width=0.004)
 
     # =========================================================================
-    # 7. Front-Right Detailed Control Console, Progress Bars, LED, Terminals & Decals
+    # 7. Front-Right Modular Control Console, Progress Bars, LED, Terminals & Decals
     # =========================================================================
-    con_x, con_y = 1.32, -1.46
-    bm_con = bmesh.new()
-    add_box(bm_con, (con_x, con_y, 0.37), (0.48, 0.36, 0.06))
-    add_box(bm_con, (con_x, con_y + 0.02, 0.64), (0.36, 0.26, 0.48))
-    add_box(bm_con, (con_x, con_y - 0.01, 0.96), (0.58, 0.40, 0.26), rot_euler=(math.radians(24), 0, 0))
-    add_box(bm_con, (con_x - 0.28, con_y - 0.01, 1.00), (0.04, 0.42, 0.26), rot_euler=(math.radians(24), 0, 0))
-    add_box(bm_con, (con_x + 0.28, con_y - 0.01, 1.00), (0.04, 0.42, 0.26), rot_euler=(math.radians(24), 0, 0))
-    create_mesh_obj("Washer_ControlCabinet", bm_con, mat_steel, smooth=False, bevel_width=0.007)
+    con_x, con_y, con_z = 1.32, -1.46, 0.34
+    mat_inst_green = make_mat("Mat_InstrumentGreen", (0.18, 0.56, 0.24), metallic=0.18, roughness=0.46)
+    mat_inst_yellow = make_mat("Mat_InstrumentYellow", (0.88, 0.68, 0.12), metallic=0.16, roughness=0.52)
+    part_mat_remap = {
+        "Mat_PartDark": mat_dark,
+        "Mat_PartIron": mat_iron,
+        "Mat_PartSteel": mat_steel,
+        "Mat_PartBrass": mat_brass,
+        "Mat_PartDial": mat_ceramic,
+        "Mat_PartRed": mat_red,
+        "Mat_PartGreen": mat_inst_green,
+        "Mat_PartYellow": mat_inst_yellow,
+    }
+    instrument_rigs = []
+    console_layout = {}
+    build_modular_control_console(
+        "Washer",
+        (con_x, con_y, con_z),
+        material_remap=part_mat_remap,
+        fallback_mat=mat_iron,
+        rig_out=instrument_rigs,
+        seed_base=319,
+        breaker_side="-x",
+        layout_out=console_layout,
+    )
+    rig_path = os.path.join(OUT_DIR, "ore_washer_instruments.txt")
+    write_instrument_manifest(rig_path, instrument_rigs)
+    print(f"[OreWasher] Wrote {len(instrument_rigs)} animated instrument rigs -> {rig_path}")
 
-    bm_panel = bmesh.new()
-    add_box(bm_panel, (con_x, con_y - 0.03, 1.08), (0.50, 0.34, 0.03), rot_euler=(math.radians(24), 0, 0))
-    create_mesh_obj("Washer_ControlPanel", bm_panel, mat_dark, smooth=False, bevel_width=0.004)
-
+    # Preserve white dial face on filter vessel pressure gauge
     bm_dials = bmesh.new()
-    for dx in (-0.13, 0.03):
-        add_cyl(bm_dials, (con_x + dx, con_y + 0.04, 1.125), 0.058, 0.058, 0.024, segs=16, rot_euler=(math.radians(24), 0, 0))
-    # Also white dial face on filter vessel pressure gauge
     add_cyl(bm_dials, (0.72, 1.095, 1.28), 0.062, 0.062, 0.016, segs=16, rot_euler=(math.pi * 0.5, 0, 0))
-    create_mesh_obj("Washer_ConsoleDials", bm_dials, mat_ceramic, smooth=True)
-
-    bm_con_hw = bmesh.new()
-    for dx in (-0.13, 0.03):
-        add_cyl(bm_con_hw, (con_x + dx, con_y + 0.04, 1.118), 0.068, 0.068, 0.024, segs=16, rot_euler=(math.radians(24), 0, 0))
-    for kx in (-0.15, -0.05, 0.05):
-        add_cyl(bm_con_hw, (con_x + kx, con_y - 0.09, 1.075), 0.024, 0.020, 0.040, segs=10, rot_euler=(math.radians(24), 0, 0))
-    add_cyl(bm_con_hw, (con_x + 0.16, con_y - 0.06, 1.085), 0.040, 0.040, 0.025, segs=12, rot_euler=(math.radians(24), 0, 0))
-    create_mesh_obj("Washer_ConsoleHardware", bm_con_hw, mat_brass, smooth=False)
-
-    bm_con_btn = bmesh.new()
-    add_cyl(bm_con_btn, (con_x + 0.16, con_y - 0.07, 1.110), 0.032, 0.026, 0.034, segs=12, rot_euler=(math.radians(24), 0, 0))
-    add_cyl(bm_con_btn, (con_x + 0.16, con_y + 0.05, 1.132), 0.022, 0.022, 0.024, segs=10, rot_euler=(math.radians(24), 0, 0))
-    create_mesh_obj("Washer_ConsoleButtons", bm_con_btn, mat_red, smooth=True)
+    create_mesh_obj("Washer_FilterGaugeDial", bm_dials, mat_ceramic, smooth=True)
 
     # 5 Front Progress Indicator Bars on the front face of the Dewatering Basin (by = -1.455)
     for i in range(5):
@@ -696,9 +702,9 @@ def build_ore_washer():
     add_cyl(bm_blue, (-0.15, -2.21, 0.24), 0.042, 0.042, 0.10, segs=12, rot_euler=(math.pi * 0.5, 0, 0))
     create_mesh_obj("Washer_BlueTerminal", bm_blue, mat_blue, smooth=True)
 
-    # 3 Slightly-Crooked Riveted Metal Warning Plaques (protruding 9mm, +/-4.5 to 5.5 deg)
-    create_decal_plate("Washer_Decal_HV", (con_x, con_y - 0.120, 0.64), 0.26, 0.24, 0.014,
-                       (0.0, math.radians(5.0), 0.0), mat_warn_hv)
+    # 3 Slightly-Crooked Riveted Metal Warning Plaques (auto-placed in free door area)
+    create_decal_plate("Washer_Decal_HV", console_layout["decal_pos"], 0.25, 0.19, 0.012,
+                       (0.0, math.radians(-2.5), 0.0), mat_warn_hv)
     create_decal_plate("Washer_Decal_Drum", (-0.76, -0.290, 1.35), 0.26, 0.20, 0.014,
                        (0.0, math.radians(-4.5), 0.0), mat_warn_hot)
     create_decal_plate("Washer_Decal_Outlet", (-1.97, -1.440, 0.92), 0.22, 0.22, 0.014,

@@ -6,6 +6,7 @@ using IndustrialRaft.Compat;
 using IndustrialRaft.Items;
 using IndustrialRaft.Patches;
 using IndustrialRaft.Systems;
+using IndustrialRaft.UI;
 using UnityEngine;
 
 namespace IndustrialRaft.Core
@@ -18,7 +19,9 @@ namespace IndustrialRaft.Core
 
         private Harmony _harmony;
         private ConfigEntry<bool> _enableDebugHotkey;
-        private ConfigEntry<KeyCode> _debugGiveItemsKey;
+        private ConfigEntry<KeyCode> _debugColliderOverlayKey;
+        private ConfigEntry<KeyCode> _giveTestItemsKey;
+        private ColliderDebugOverlay _colliderDebugOverlay;
 
         private void Awake()
         {
@@ -29,13 +32,21 @@ namespace IndustrialRaft.Core
                 "Debug",
                 "EnableDebugHotkey",
                 true,
-                "是否启用调试快捷键（一键发放测试用工业扳手、工业原型电机与铜质电线）");
+                "是否启用调试快捷键（F8 切换碰撞体与交互体可视化，F7 发放测试套装）");
 
-            _debugGiveItemsKey = Config.Bind(
+            _debugColliderOverlayKey = Config.Bind(
                 "Debug",
-                "DebugGiveItemsKey",
+                "DebugColliderOverlayKey",
                 KeyCode.F8,
+                "切换显示碰撞体与交互体线框调试视图的快捷键");
+
+            _giveTestItemsKey = Config.Bind(
+                "Debug",
+                "GiveTestItemsKey",
+                KeyCode.F7,
                 "发放测试用自定义物品与建筑的快捷键");
+
+            _colliderDebugOverlay = gameObject.AddComponent<ColliderDebugOverlay>();
 
             GameReflection.ValidateAll();
 
@@ -53,8 +64,8 @@ namespace IndustrialRaft.Core
             // 若 ItemManager 已经提前初始化，立即补注册
             CustomItemRegistry.EnsureRegistered();
 
-            Log.LogInfo(string.Format("{0} v{1} loaded! Press {2} in-game to receive test items, or craft them directly.",
-                PluginInfo.Name, PluginInfo.Version, _debugGiveItemsKey.Value));
+            Log.LogInfo(string.Format("{0} v{1} loaded! Press {2} to toggle collider/interactable overlay, or {3} to receive test items.",
+                PluginInfo.Name, PluginInfo.Version, _debugColliderOverlayKey.Value, _giveTestItemsKey.Value));
         }
 
         private void Update()
@@ -68,7 +79,14 @@ namespace IndustrialRaft.Core
                 return;
             }
 
-            if (Input.GetKeyDown(_debugGiveItemsKey.Value))
+            if (Input.GetKeyDown(_debugColliderOverlayKey.Value))
+            {
+                if (_colliderDebugOverlay != null && CanvasHelper.ActiveMenu == MenuType.None)
+                {
+                    _colliderDebugOverlay.Toggle();
+                }
+            }
+            else if (_giveTestItemsKey.Value != KeyCode.None && Input.GetKeyDown(_giveTestItemsKey.Value))
             {
                 TryGiveDebugItems();
             }
@@ -181,6 +199,10 @@ namespace IndustrialRaft.Core
 
         private static void HandleSessionCleanup()
         {
+            if (Instance != null && Instance._colliderDebugOverlay != null)
+            {
+                Instance._colliderDebugOverlay.SetEnabled(false);
+            }
             PowerGridPersistence.ClearPendingRestore();
             IndustrialNetworkSync.ResetSession();
             MachineStateRegistry.Clear();

@@ -1,0 +1,9 @@
+# IndustrialRaft Instrument Animation Manifest (Unity local space)
+# format: kind|partNames|pivotX,pivotY,pivotZ|axisX,axisY,axisZ
+EStopButton|Furnace_EStop_EStop_MushroomCap|-1.32355,1.34324,1.11926|-0.00000,-0.30902,-0.95106
+RoundNeedle|Furnace_PressureGauge_RoundGauge_Needle|-1.49889,1.33669,1.09746|-0.00000,0.30902,0.95106
+PowerNeedle|Furnace_PowerMeter_PowerMeter_Needle|-1.68254,1.30390,1.09443|-0.00000,0.30902,0.95106
+RotarySwitch|Furnace_ModeSwitch_RotarySwitch_Knob|-1.38000,0.99000,1.05842|-0.00000,0.00000,1.00000
+StartButton|Furnace_StartStop_PushPair_StartGreen|-1.62451,1.01850,1.05565|-0.00000,0.00000,-1.00000
+StopButton|Furnace_StartStop_PushPair_StopRed|-1.62549,0.96150,1.05850|-0.00000,0.00000,-1.00000
+KnifeBreaker|Furnace_MainBreaker_Breaker_ThrowArms,Furnace_MainBreaker_Breaker_RedGrip|-1.17220,0.87950,0.87464|-0.00000,-0.01873,-0.99982

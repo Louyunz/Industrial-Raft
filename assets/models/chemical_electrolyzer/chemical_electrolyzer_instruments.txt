@@ -1,0 +1,9 @@
+# IndustrialRaft Instrument Animation Manifest (Unity local space)
+# format: kind|partNames|pivotX,pivotY,pivotZ|axisX,axisY,axisZ
+RoundNeedle|Elec_PressureGauge_RoundGauge_Needle|-1.15250,1.28158,1.71746|-0.00000,0.30902,0.95106
+PowerNeedle|Elec_PowerMeter_PowerMeter_Needle|-1.32333,1.24637,1.71443|-0.00000,0.30902,0.95106
+EStopButton|Elec_EStop_EStop_MushroomCap|-1.49762,1.28702,1.73926|-0.00000,-0.30902,-0.95106
+RotarySwitch|Elec_ModeSwitch_RotarySwitch_Knob|-1.20000,0.93000,1.69442|-0.00000,0.00000,1.00000
+StartButton|Elec_StartStop_PushPair_StartGreen|-1.44542,0.95850,1.69165|-0.00000,0.00000,-1.00000
+StopButton|Elec_StartStop_PushPair_StopRed|-1.44458,0.90150,1.69450|-0.00000,0.00000,-1.00000
+KnifeBreaker|Elec_MainBreaker_Breaker_ThrowArms,Elec_MainBreaker_Breaker_RedGrip|-0.99220,0.89450,1.48714|-0.00000,-0.00435,-0.99999

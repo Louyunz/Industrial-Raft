@@ -9,14 +9,15 @@ Industrial Raft/
 ├── src/
 │   └── IndustrialRaft/         # Mod 主源码目录
 │       ├── Core/               # 插件入口、配置、日志、生命周期、常量
-│       ├── Systems/            # 核心工业系统（电网、物流/管道、机器调度、联机同步）
-│       ├── Machines/           # 具体工业机器与逻辑组件
-│       ├── Items/              # 自定义物品、配方、蓝图注册
+│       ├── Compat/             # 原版反射适配、安全号段与存档迁移兼容层
+│       ├── Systems/            # 核心工业系统（电网、配方、持久化、联机同步）
+│       ├── Machines/           # 具体工业机器、控制面板契约与仪表联动交互组件
+│       ├── Items/              # 自定义物品、配方、蓝图注册与手持工具
 │       ├── Patches/            # Harmony 补丁（按目标游戏类拆分）
-│       ├── UI/                 # 机器交互界面、HUD、提示面板
-│       └── Utils/              # 公共工具类与扩展方法
+│       ├── UI/                 # 机器交互界面、HUD 与 F8 碰撞体/交互体调试层
+│       └── Utils/              # OBJ 加载器、烘焙 PBR 材质工厂与公共工具
 ├── assets/                     # 美术与资源文件
-│   ├── models/                 # 3D 模型源文件
+│   ├── models/                 # 3D 模型源文件（含 common_parts/ 公共零件库与 items/ 独立物料库）
 │   ├── textures/               # 贴图与图标
 │   ├── audio/                  # 机器音效
 │   ├── localization/           # 多语言文本

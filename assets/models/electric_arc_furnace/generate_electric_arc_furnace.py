@@ -2,10 +2,15 @@ import bpy
 import bmesh
 import math
 import os
+import sys
 from mathutils import Vector, Matrix, Euler
 
 OUT_DIR = r"C:\Users\77578\.gemini\antigravity\scratch\Industrial Raft\assets\models\electric_arc_furnace"
+COMMON_PARTS_DIR = r"C:\Users\77578\.gemini\antigravity\scratch\Industrial Raft\assets\models\common_parts"
 os.makedirs(OUT_DIR, exist_ok=True)
+if COMMON_PARTS_DIR not in sys.path:
+    sys.path.insert(0, COMMON_PARTS_DIR)
+from parts_lib import build_modular_control_console, write_instrument_manifest
 
 # =============================================================================
 # Industrial Raft Standardized Dimensions (meters, direct world scale = 1.0!)
@@ -808,48 +813,36 @@ def build_electric_arc_furnace():
     create_mesh_obj("Furnace_ElectrodeCaps", bm_elec_brass, mat_brass, smooth=False)
 
     # =========================================================================
-    # 8. Detailed Industrial Control Console (Far-Right Front), Progress Bars, LED & Terminals
+    # 8. Modular Industrial Control Console (Far-Right Front), Progress Bars, LED & Terminals
     # =========================================================================
-    # Steel pedestal + angled operator desk housing
-    con_x, con_y = 1.50, -0.84
-    bm_con_body = bmesh.new()
-    # Base flange + vertical pedestal column (Z: 0.40 -> 0.88)
-    add_box(bm_con_body, (con_x, con_y, 0.43), (0.44, 0.34, 0.06))
-    add_box(bm_con_body, (con_x, con_y + 0.02, 0.66), (0.34, 0.24, 0.44))
-    # Angled upper control cabinet hood (sloped toward front-right operator)
-    add_box(bm_con_body, (con_x, con_y - 0.01, 0.94), (0.56, 0.38, 0.26), rot_euler=(math.radians(24), 0, 0))
-    # Side protective steel cheek guards on console desk
-    add_box(bm_con_body, (con_x - 0.27, con_y - 0.01, 0.98), (0.04, 0.40, 0.26), rot_euler=(math.radians(24), 0, 0))
-    add_box(bm_con_body, (con_x + 0.27, con_y - 0.01, 0.98), (0.04, 0.40, 0.26), rot_euler=(math.radians(24), 0, 0))
-    create_mesh_obj("Furnace_ControlCabinet", bm_con_body, mat_steel, smooth=False, bevel_width=0.008)
-
-    # Dark recessed instrument faceplate on sloped console top
-    bm_panel = bmesh.new()
-    add_box(bm_panel, (con_x, con_y - 0.03, 1.06), (0.48, 0.32, 0.03), rot_euler=(math.radians(24), 0, 0))
-    create_mesh_obj("Furnace_ControlPanel", bm_panel, mat_dark, smooth=False, bevel_width=0.004)
-
-    # Console instrument details: twin ceramic ammeter/voltmeter dials + brass rotary switches + red E-stop
-    bm_con_dials = bmesh.new()
-    for dx in (-0.13, 0.03):
-        add_cyl(bm_con_dials, (con_x + dx, con_y + 0.04, 1.105), 0.058, 0.058, 0.024, segs=16, rot_euler=(math.radians(24), 0, 0))
-    create_mesh_obj("Furnace_ConsoleDials", bm_con_dials, mat_ceramic, smooth=True)
-
-    bm_con_brass = bmesh.new()
-    for dx in (-0.13, 0.03):
-        # Meter bezel rings (tilted 24 deg to sit flush around ceramic dials)
-        add_cyl(bm_con_brass, (con_x + dx, con_y + 0.04, 1.098), 0.068, 0.068, 0.024, segs=16, rot_euler=(math.radians(24), 0, 0))
-    # 3 rotary selector knobs + toggle lever on lower console row
-    for kx in (-0.15, -0.05, 0.05):
-        add_cyl(bm_con_brass, (con_x + kx, con_y - 0.09, 1.055), 0.024, 0.020, 0.040, segs=10, rot_euler=(math.radians(24), 0, 0))
-    # Emergency stop yellow collar
-    add_cyl(bm_con_brass, (con_x + 0.16, con_y - 0.06, 1.065), 0.040, 0.040, 0.025, segs=12, rot_euler=(math.radians(24), 0, 0))
-    create_mesh_obj("Furnace_ConsoleHardware", bm_con_brass, mat_brass, smooth=False)
-
-    # Red mushroom E-stop button + status push-buttons
-    bm_con_red = bmesh.new()
-    add_cyl(bm_con_red, (con_x + 0.16, con_y - 0.07, 1.090), 0.032, 0.026, 0.034, segs=12, rot_euler=(math.radians(24), 0, 0))
-    add_cyl(bm_con_red, (con_x + 0.16, con_y + 0.05, 1.112), 0.022, 0.022, 0.024, segs=10, rot_euler=(math.radians(24), 0, 0))
-    create_mesh_obj("Furnace_ConsoleButtons", bm_con_red, mat_red, smooth=True)
+    con_x, con_y, con_z = 1.50, -0.86, 0.40
+    mat_inst_green = make_mat("Mat_InstrumentGreen", (0.18, 0.56, 0.24), metallic=0.18, roughness=0.46)
+    mat_inst_yellow = make_mat("Mat_InstrumentYellow", (0.88, 0.68, 0.12), metallic=0.16, roughness=0.52)
+    part_mat_remap = {
+        "Mat_PartDark": mat_dark,
+        "Mat_PartIron": mat_iron,
+        "Mat_PartSteel": mat_steel,
+        "Mat_PartBrass": mat_brass,
+        "Mat_PartDial": mat_ceramic,
+        "Mat_PartRed": mat_red,
+        "Mat_PartGreen": mat_inst_green,
+        "Mat_PartYellow": mat_inst_yellow,
+    }
+    instrument_rigs = []
+    console_layout = {}
+    build_modular_control_console(
+        "Furnace",
+        (con_x, con_y, con_z),
+        material_remap=part_mat_remap,
+        fallback_mat=mat_iron,
+        rig_out=instrument_rigs,
+        seed_base=207,
+        breaker_side="-x",
+        layout_out=console_layout,
+    )
+    rig_path = os.path.join(OUT_DIR, "electric_arc_furnace_instruments.txt")
+    write_instrument_manifest(rig_path, instrument_rigs)
+    print(f"[ElectricArcFurnace] Wrote {len(instrument_rigs)} animated instrument rigs -> {rig_path}")
 
     for i in range(5):
         bx = 0.90 - i * 0.18

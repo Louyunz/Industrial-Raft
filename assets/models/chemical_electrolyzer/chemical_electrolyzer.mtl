@@ -1,4 +1,4 @@
-# Blender 4.5.17 LTS MTL File: 'chemical_electrolyzer.blend'
+# Blender 5.3.0 MTL File: 'chemical_electrolyzer.blend'
 # www.blender.org
 
 newmtl Mat_BlueTerminal
@@ -105,6 +105,26 @@ newmtl Mat_HazardYellow
 Ns 193.600006
 Ka 0.140000 0.140000 0.140000
 Kd 0.880000 0.650000 0.140000
+Ks 0.500000 0.500000 0.500000
+Ke 0.000000 0.000000 0.000000
+Ni 1.500000
+d 1.000000
+illum 3
+
+newmtl Mat_InstrumentGreen
+Ns 291.599945
+Ka 0.180000 0.180000 0.180000
+Kd 0.180000 0.560000 0.240000
+Ks 0.500000 0.500000 0.500000
+Ke 0.000000 0.000000 0.000000
+Ni 1.500000
+d 1.000000
+illum 3
+
+newmtl Mat_InstrumentYellow
+Ns 230.400024
+Ka 0.160000 0.160000 0.160000
+Kd 0.880000 0.680000 0.120000
 Ks 0.500000 0.500000 0.500000
 Ke 0.000000 0.000000 0.000000
 Ni 1.500000

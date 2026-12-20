@@ -474,3 +474,188 @@ def append_common_part(
     if unbaked_set is not None:
         return bake_list, dynamic_list
     return imported
+
+
+def build_modular_control_console(
+    prefix,
+    location,
+    material_remap,
+    fallback_mat=None,
+    rig_out=None,
+    seed_base=200,
+    distort_scale=1.0,
+    breaker_side="-x",
+    include_beacon=False,
+    include_led_bar=False,
+    unbaked_mat_names=None,
+    layout_out=None,
+):
+    """
+    Assemble a complete modular Raft-style industrial control console pedestal with
+    DICE-ROLLED procedural layout variation, seeded distortion, and automatic Unity rig export.
+
+    Dice rolls (deterministic from `seed_base`):
+      - Die 1 (top_style, 0..5): varies ordering of PowerMeter / PressureGauge / EStop on the
+        sloped hood, including cross-swapping EStop onto the vertical door and RotarySwitch onto top!
+      - Die 2 (door_style, 0..3): right_column / left_column / horizontal_split / diagonal_split.
+      - Die 3 (breaker_height): low / mid / high mount height on the chosen side wall.
+      - Die 4 (use_subplate): optionally bolts an extra panel_mount_plate behind the door controls.
+
+    If `layout_out` dict is passed, writes `decal_pos`, `top_style`, `door_style`, `summary`.
+    Returns `(bake_objs, dynamic_objs)` if `unbaked_mat_names` is given, else `all_objs`.
+    """
+    ctrl_x, ctrl_y, ctrl_z = location
+    rng = random.Random(int(seed_base) * 9973 + 37)
+
+    # --- Roll the dice for this machine's console layout ---
+    top_presets = [
+        ("power_gauge_estop",     ["PowerMeter", "PressureGauge", "EStop"],        False),
+        ("estop_power_gauge",     ["EStop", "PowerMeter", "PressureGauge"],        False),
+        ("gauge_power_estop",     ["PressureGauge", "PowerMeter", "EStop"],        False),
+        ("estop_gauge_power",     ["EStop", "PressureGauge", "PowerMeter"],        False),
+        ("power_estop_gauge",     ["PowerMeter", "EStop", "PressureGauge"],        False),
+        ("rotary_top_estop_door", ["PowerMeter", "PressureGauge", "ModeSwitch"],   True),
+    ]
+    top_idx = rng.randrange(len(top_presets))
+    top_name, top_slots, estop_on_door = top_presets[top_idx]
+
+    door_styles = ["right_column", "left_column", "horizontal_top", "diagonal_split"]
+    door_style = rng.choice(door_styles)
+
+    breaker_z_off = rng.choice([-0.075, 0.0, 0.075])
+    breaker_y_off = rng.uniform(-0.025, 0.020)
+    use_subplate = rng.random() < 0.55
+
+    all_objs = []
+    bake_objs = []
+    dyn_objs = []
+
+    def _add(blend_name, sub_prefix, loc, rot=(0.0, 0.0, 0.0), scl=(1.0, 1.0, 1.0),
+             distort=0.45, seed_off=0, pin="back", record_rig=False):
+        res = append_common_part(
+            blend_name,
+            f"{prefix}_{sub_prefix}",
+            location=loc,
+            rotation_euler=rot,
+            scale=scl,
+            material_remap=material_remap,
+            fallback_mat=fallback_mat,
+            distort=distort * distort_scale,
+            seed=seed_base + seed_off,
+            pin_plane=pin,
+            rig_out=(rig_out if record_rig else None),
+            unbaked_mat_names=unbaked_mat_names,
+        )
+        if unbaked_mat_names is not None:
+            b_list, d_list = res
+            bake_objs.extend(b_list)
+            dyn_objs.extend(d_list)
+            all_objs.extend(b_list)
+            all_objs.extend(d_list)
+        else:
+            all_objs.extend(res)
+
+    part_specs = {
+        "PowerMeter":    ("meter_power_square.blend",     (1.02, 1.02, 1.02), 0.55, 1),
+        "PressureGauge": ("gauge_round_analog.blend",     (1.05, 1.05, 1.05), 0.50, 2),
+        "EStop":         ("btn_emergency_stop.blend",     (0.98, 0.98, 0.98), 0.45, 3),
+        "ModeSwitch":    ("switch_rotary_selector.blend", (0.98, 0.98, 0.98), 0.50, 6),
+        "StartStop":     ("btn_push_pair.blend",          (0.95, 0.95, 0.95), 0.45, 7),
+    }
+
+    # 1. Sloped Control Cabinet Pedestal
+    _add("panel_console_pedestal.blend", "Console", (ctrl_x, ctrl_y, ctrl_z),
+         distort=0.45, seed_off=0, pin="bottom", record_rig=False)
+
+    # 2. Sloped Top Instrument Panel (-18 deg face, 3 dice-rolled slots)
+    slope_rot = (math.radians(-18.0), 0.0, 0.0)
+    slope_y = ctrl_y - 0.208
+    slope_z = ctrl_z + 0.930
+    slot_xs = (-0.175, 0.005, 0.180)
+
+    for slot_i, part_key in enumerate(top_slots):
+        blend_name, scl, dist, s_off = part_specs[part_key]
+        sx = ctrl_x + slot_xs[slot_i] + rng.uniform(-0.008, 0.008)
+        sz = slope_z + rng.uniform(-0.006, 0.006)
+        _add(blend_name, part_key, (sx, slope_y, sz),
+             rot=slope_rot, scl=scl, distort=dist, seed_off=s_off, pin="back", record_rig=True)
+
+    # 3. Optional Top Caged Warning Beacon (random left or right on top shelf)
+    if include_beacon:
+        beacon_x = ctrl_x + rng.choice([-0.19, 0.19])
+        _add("beacon_warning_light.blend", "Beacon", (beacon_x, ctrl_y + 0.08, ctrl_z + 0.96),
+             distort=0.35, seed_off=4, pin="bottom", record_rig=False)
+
+    # 4. Front Vertical Door Instruments (dice-rolled layout + optional bolted sub-plate)
+    door_y = ctrl_y - 0.170
+    if include_led_bar:
+        _add("display_led_bar5.blend", "LedBar", (ctrl_x, door_y, ctrl_z + 0.675),
+             scl=(0.92, 1.0, 0.92), distort=0.30, seed_off=5, pin="back", record_rig=False)
+
+    door_top_key = "EStop" if estop_on_door else "ModeSwitch"
+    door_bot_key = "StartStop"
+
+    # Compute positions for the 2 door controls & safe HV decal position
+    z_hi = ctrl_z + (0.48 if include_led_bar else 0.56)
+    z_lo = ctrl_z + (0.25 if include_led_bar else 0.28)
+    z_mid = ctrl_z + (0.40 if include_led_bar else 0.45)
+
+    if door_style == "right_column":
+        p_top = (ctrl_x + 0.150, z_hi)
+        p_bot = (ctrl_x + 0.150, z_lo)
+        sub_cfg = ((ctrl_x + 0.145, (z_hi + z_lo) * 0.5), (0.38, 1.0, 1.45))
+        decal_pos = (ctrl_x - 0.075, door_y - 0.010, z_mid)
+    elif door_style == "left_column":
+        p_top = (ctrl_x - 0.145, z_hi)
+        p_bot = (ctrl_x - 0.145, z_lo)
+        sub_cfg = ((ctrl_x - 0.145, (z_hi + z_lo) * 0.5), (0.38, 1.0, 1.45))
+        decal_pos = (ctrl_x + 0.075, door_y - 0.010, z_mid)
+    elif door_style == "horizontal_top":
+        p_top = (ctrl_x - 0.120, z_hi + 0.03)
+        p_bot = (ctrl_x + 0.125, z_hi + 0.03)
+        sub_cfg = ((ctrl_x, z_hi + 0.03), (0.86, 1.0, 0.72))
+        decal_pos = (ctrl_x, door_y - 0.010, ctrl_z + 0.27)
+    else:  # diagonal_split
+        p_top = (ctrl_x - 0.130, z_hi + 0.02)
+        p_bot = (ctrl_x + 0.135, z_lo + 0.02)
+        sub_cfg = None
+        decal_pos = (ctrl_x - 0.105, door_y - 0.010, ctrl_z + 0.26)
+
+    mount_y = door_y
+    if use_subplate and sub_cfg is not None:
+        (sp_x, sp_z), sp_scl = sub_cfg
+        _add("panel_mount_plate.blend", "DoorSubPlate", (sp_x, door_y, sp_z),
+             scl=sp_scl, distort=0.35, seed_off=8, pin="back", record_rig=False)
+        mount_y = door_y - 0.016
+
+    for part_key, (px, pz) in ((door_top_key, p_top), (door_bot_key, p_bot)):
+        blend_name, scl, dist, s_off = part_specs[part_key]
+        _add(blend_name, part_key, (px, mount_y, pz),
+             scl=scl, distort=dist, seed_off=s_off, pin="back", record_rig=True)
+
+    # 5. Side Heavy Knife Breaker Throw Lever (dice-rolled height)
+    if breaker_side == "+x":
+        brk_loc = (ctrl_x + 0.290, ctrl_y - 0.01 + breaker_y_off, ctrl_z + 0.49 + breaker_z_off)
+        brk_rot = (0.0, 0.0, math.pi * 0.5)
+    else:
+        brk_loc = (ctrl_x - 0.290, ctrl_y - 0.01 + breaker_y_off, ctrl_z + 0.49 + breaker_z_off)
+        brk_rot = (0.0, 0.0, -math.pi * 0.5)
+    _add("switch_knife_breaker.blend", "MainBreaker", brk_loc,
+         rot=brk_rot, scl=(1.05, 1.05, 1.05), distort=0.55, seed_off=9, pin="back", record_rig=True)
+
+    summary = (
+        f"top={top_name}, door={door_style}, subplate={use_subplate and sub_cfg is not None}, "
+        f"breaker={breaker_side} (dz={breaker_z_off:+.3f}m)"
+    )
+    print(f"[{prefix}] Dice-rolled console layout (seed={seed_base}): {summary}")
+
+    if layout_out is not None:
+        layout_out["top_style"] = top_name
+        layout_out["door_style"] = door_style
+        layout_out["use_subplate"] = bool(use_subplate and sub_cfg is not None)
+        layout_out["decal_pos"] = decal_pos
+        layout_out["summary"] = summary
+
+    if unbaked_mat_names is not None:
+        return bake_objs, dyn_objs
+    return all_objs

@@ -33,6 +33,8 @@ $refs = @(
     (Join-Path $managed 'UnityEngine.ParticleSystemModule.dll'),
     (Join-Path $managed 'UnityEngine.AnimationModule.dll'),
     (Join-Path $managed 'UnityEngine.InputLegacyModule.dll'),
+    (Join-Path $managed 'UnityEngine.IMGUIModule.dll'),
+    (Join-Path $managed 'UnityEngine.TextRenderingModule.dll'),
     (Join-Path $managed 'UnityEngine.UI.dll'),
     (Join-Path $managed 'FMODUnity.dll'),
     (Join-Path $bepCore 'BepInEx.dll'),
@@ -66,87 +68,29 @@ foreach ($r in $refs) {
     $argsList += "/reference:$r"
 }
 
-$lampObj = Join-Path $repoRoot 'assets\models\industrial_lamp\industrial_lamp.obj'
-if (Test-Path -LiteralPath $lampObj) {
-    $argsList += "/resource:$lampObj,IndustrialRaft.Assets.industrial_lamp.obj"
-}
+# Auto-discover model assets (.obj, baked PBR .png maps, and *_instruments.txt manifests)
+# Excludes common_parts/ template library so only assembled machines/items/tools are embedded
+$modelsRoot = Join-Path $repoRoot 'assets\models'
+if (Test-Path -LiteralPath $modelsRoot) {
+    $commonPartsDir = Join-Path $modelsRoot 'common_parts'
+    $discoveredAssets = Get-ChildItem -LiteralPath $modelsRoot -Recurse -File | Where-Object {
+        -not $_.FullName.StartsWith($commonPartsDir, [System.StringComparison]::OrdinalIgnoreCase) -and (
+            $_.Extension -ieq '.obj' -or
+            $_.Name -like '*_instruments.txt' -or
+            $_.Name -like '*_albedo.png' -or
+            $_.Name -like '*_normal.png' -or
+            $_.Name -like '*_metgloss.png' -or
+            $_.Name -like '*_ao.png'
+        )
+    } | Sort-Object FullName
 
-$engineObj = Join-Path $repoRoot 'assets\models\electric_engine\electric_engine.obj'
-if (Test-Path -LiteralPath $engineObj) {
-    $argsList += "/resource:$engineObj,IndustrialRaft.Assets.electric_engine.obj"
-}
-
-$stationObj = Join-Path $repoRoot 'assets\models\charging_station\charging_station.obj'
-if (Test-Path -LiteralPath $stationObj) {
-    $argsList += "/resource:$stationObj,IndustrialRaft.Assets.charging_station.obj"
-}
-
-$furnaceObj = Join-Path $repoRoot 'assets\models\electric_arc_furnace\electric_arc_furnace.obj'
-if (Test-Path -LiteralPath $furnaceObj) {
-    $argsList += "/resource:$furnaceObj,IndustrialRaft.Assets.electric_arc_furnace.obj"
-}
-
-$washerObj = Join-Path $repoRoot 'assets\models\ore_washer\ore_washer.obj'
-if (Test-Path -LiteralPath $washerObj) {
-    $argsList += "/resource:$washerObj,IndustrialRaft.Assets.ore_washer.obj"
-}
-
-$electrolyzerObj = Join-Path $repoRoot 'assets\models\chemical_electrolyzer\chemical_electrolyzer.obj'
-if (Test-Path -LiteralPath $electrolyzerObj) {
-    $argsList += "/resource:$electrolyzerObj,IndustrialRaft.Assets.chemical_electrolyzer.obj"
-}
-
-$crusherObj = Join-Path $repoRoot 'assets\models\ore_crusher\ore_crusher.obj'
-if (Test-Path -LiteralPath $crusherObj) {
-    $argsList += "/resource:$crusherObj,IndustrialRaft.Assets.ore_crusher.obj"
-}
-
-$crusherRig = Join-Path $repoRoot 'assets\models\ore_crusher\ore_crusher_instruments.txt'
-if (Test-Path -LiteralPath $crusherRig) {
-    $argsList += "/resource:$crusherRig,IndustrialRaft.Assets.ore_crusher_instruments.txt"
-}
-
-$crusherTexDir = Join-Path $repoRoot 'assets\models\ore_crusher'
-$crusherTexMap = @{
-    'ore_crusher_albedo.png'   = 'IndustrialRaft.Assets.ore_crusher_albedo.png'
-    'ore_crusher_normal.png'   = 'IndustrialRaft.Assets.ore_crusher_normal.png'
-    'ore_crusher_metgloss.png' = 'IndustrialRaft.Assets.ore_crusher_metgloss.png'
-    'ore_crusher_ao.png'       = 'IndustrialRaft.Assets.ore_crusher_ao.png'
-}
-foreach ($kv in $crusherTexMap.GetEnumerator()) {
-    $texPath = Join-Path $crusherTexDir $kv.Key
-    if (Test-Path -LiteralPath $texPath) {
-        $argsList += "/resource:$texPath,$($kv.Value)"
-    }
-}
-
-$itemsObjDir = Join-Path $repoRoot 'assets\models\items'
-$itemObjMap = @{
-    'item_ingot.obj'   = 'IndustrialRaft.Assets.item_ingot.obj'
-    'item_glass.obj'   = 'IndustrialRaft.Assets.item_glass.obj'
-    'item_ore.obj'     = 'IndustrialRaft.Assets.item_ore.obj'
-    'item_dust.obj'    = 'IndustrialRaft.Assets.item_dust.obj'
-    'item_slurry.obj'  = 'IndustrialRaft.Assets.item_slurry.obj'
-    'item_crystal.obj' = 'IndustrialRaft.Assets.item_crystal.obj'
-}
-foreach ($kv in $itemObjMap.GetEnumerator()) {
-    $objPath = Join-Path $itemsObjDir $kv.Key
-    if (Test-Path -LiteralPath $objPath) {
-        $argsList += "/resource:$objPath,$($kv.Value)"
-    }
-}
-
-$toolsObjDir = Join-Path $repoRoot 'assets\models\electric_tools'
-$toolObjMap = @{
-    'electric_knife.obj'  = 'IndustrialRaft.Assets.electric_knife.obj'
-    'electric_axe.obj'    = 'IndustrialRaft.Assets.electric_axe.obj'
-    'electric_shovel.obj' = 'IndustrialRaft.Assets.electric_shovel.obj'
-    'electric_bow.obj'    = 'IndustrialRaft.Assets.electric_bow.obj'
-}
-foreach ($kv in $toolObjMap.GetEnumerator()) {
-    $objPath = Join-Path $toolsObjDir $kv.Key
-    if (Test-Path -LiteralPath $objPath) {
-        $argsList += "/resource:$objPath,$($kv.Value)"
+    $seenResNames = @{}
+    foreach ($asset in $discoveredAssets) {
+        $resName = "IndustrialRaft.Assets.$($asset.Name)"
+        if (-not $seenResNames.ContainsKey($resName)) {
+            $seenResNames[$resName] = $true
+            $argsList += "/resource:$($asset.FullName),$resName"
+        }
     }
 }
 

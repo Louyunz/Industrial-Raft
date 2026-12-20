@@ -1808,7 +1808,7 @@ namespace IndustrialRaft.Systems
                     state.TotalConsumerCount++;
                     if (proc.IsDemandingPower)
                     {
-                        state.DemandW += proc.ratedPowerW;
+                        state.DemandW += proc.EffectiveDemandPowerW;
                         state.ActiveConsumerCount++;
                     }
                     continue;

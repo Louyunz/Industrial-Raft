@@ -14,7 +14,7 @@ namespace IndustrialRaft.Machines
     /// 3. 手持有效原料按 E 投入 1 个（Shift+E 一次投入最多 5 个），按 E 或 R 收取成品与副产物；
     /// 4. 完整实现 IStatefulMachine（本地存档持久化 + 房主权威联机同步）与拆毁自动返还物料。
     /// </summary>
-    public class IndustrialProcessorNode : MonoBehaviour, IRaycastable, IStatefulMachine
+    public class IndustrialProcessorNode : MonoBehaviour, IRaycastable, IStatefulMachine, IControllableMachine
     {
         public const int MaxInputQueue = 20;
         public const int MaxOutputBuffer = 40;
@@ -154,6 +154,12 @@ namespace IndustrialRaft.Machines
         private bool _isHovered;
         private bool _exploded;
         private Transform _visualRoot;
+
+        // 模块化控制面板本地开关状态（持久化 + 房主权威联机同步）
+        private bool _breakerClosed = true;
+        private bool _eStopEngaged;
+        private bool _manualPaused;
+        private int _operatingMode = 1; // 0=节能(0.6x速/0.55x功), 1=标准(1.0x), 2=超频(1.5x速/1.65x功)
 
         private int _inputItemIndex;
         private int _inputCount;
@@ -411,14 +417,54 @@ namespace IndustrialRaft.Machines
             }
         }
 
+        public float ModeSpeedMultiplier
+        {
+            get
+            {
+                if (_operatingMode == 0) return 0.60f;
+                if (_operatingMode == 2) return 1.50f;
+                return 1.00f;
+            }
+        }
+
+        public float ModePowerMultiplier
+        {
+            get
+            {
+                if (_operatingMode == 0) return 0.55f;
+                if (_operatingMode == 2) return 1.65f;
+                return 1.00f;
+            }
+        }
+
+        public string OperatingModeName
+        {
+            get
+            {
+                if (_operatingMode == 0) return "节能 0.6x";
+                if (_operatingMode == 2) return "超频 1.5x";
+                return "标准 1.0x";
+            }
+        }
+
+        public bool IsLocallyEnabled
+        {
+            get { return _breakerClosed && !_eStopEngaged && !_manualPaused; }
+        }
+
+        public float EffectiveDemandPowerW
+        {
+            get { return IsDemandingPower ? (ratedPowerW * ModePowerMultiplier) : 0f; }
+        }
+
         public bool IsDemandingPower
         {
-            get { return CanProcessNextBatch; }
+            get { return IsLocallyEnabled && CanProcessNextBatch; }
         }
 
         public bool IsActivelyProcessing
         {
-            get { return CanProcessNextBatch && _isGridPowered && !_isGridTripped; }
+            get { return IsLocallyEnabled && CanProcessNextBatch && _isGridPowered && !_isGridTripped; }
         }
 
         public float ProgressRatio
@@ -445,6 +491,14 @@ namespace IndustrialRaft.Machines
             if (_visualRoot == null)
             {
                 _visualRoot = transform.Find("VisualRoot");
+            }
+            if (instrumentAnimator == null)
+            {
+                instrumentAnimator = GetComponent<IndustrialInstrumentAnimator>();
+            }
+            if (instrumentAnimator != null)
+            {
+                instrumentAnimator.ResolveRuntimeRigs();
             }
             if (statusLedRenderer != null)
             {
@@ -623,16 +677,17 @@ namespace IndustrialRaft.Machines
 
             if (IsActivelyProcessing)
             {
+                float workDt = dt * ModeSpeedMultiplier;
                 if (machineKind == ProcessorMachineKind.OreCrusher)
                 {
-                    UpdateOreCrusherProcess(dt);
+                    UpdateOreCrusherProcess(workDt);
                 }
                 else
                 {
                     OreProcessingRecipe recipe = ActiveRecipe;
                     if (recipe != null)
                     {
-                        _progressSeconds += dt;
+                        _progressSeconds += workDt;
                         if (_progressSeconds >= recipe.DurationSeconds)
                         {
                             CompleteOneBatch(recipe);
@@ -649,16 +704,7 @@ namespace IndustrialRaft.Machines
 
             if (instrumentAnimator != null)
             {
-                float loadRatio = 0f;
-                if (IsActivelyProcessing)
-                {
-                    loadRatio = 0.78f + Mathf.Clamp01(TotalQueuedInputCount / (float)MaxInputQueue) * 0.22f;
-                }
-                else if (_isGridPowered && !_isGridTripped)
-                {
-                    loadRatio = 0.08f;
-                }
-                instrumentAnimator.UpdateInstruments(_isGridPowered, IsActivelyProcessing, _isGridTripped, loadRatio, dt);
+                instrumentAnimator.UpdateInstruments(GetTelemetry(), dt);
             }
         }
 
@@ -2432,6 +2478,10 @@ namespace IndustrialRaft.Machines
             data["byItem"] = _byproductItemIndex.ToString();
             data["byCnt"] = _byproductCount.ToString();
             data["prog"] = _progressSeconds.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
+            data["brk"] = _breakerClosed ? "1" : "0";
+            data["estop"] = _eStopEngaged ? "1" : "0";
+            data["pause"] = _manualPaused ? "1" : "0";
+            data["mode"] = _operatingMode.ToString();
         }
 
         public void ApplyState(Dictionary<string, string> data)
@@ -2451,6 +2501,10 @@ namespace IndustrialRaft.Machines
             _byproductItemIndex = IndustrialRaft.Compat.ItemRegistryCompat.RemapLegacyItemIndex(StateCodec.GetInt(data, "byItem", _byproductItemIndex));
             _byproductCount = Mathf.Clamp(StateCodec.GetInt(data, "byCnt", _byproductCount), 0, MaxByproductBuffer);
             _progressSeconds = Mathf.Max(0f, StateCodec.GetFloat(data, "prog", _progressSeconds));
+            _breakerClosed = StateCodec.GetInt(data, "brk", _breakerClosed ? 1 : 0) != 0;
+            _eStopEngaged = StateCodec.GetInt(data, "estop", _eStopEngaged ? 1 : 0) != 0;
+            _manualPaused = StateCodec.GetInt(data, "pause", _manualPaused ? 1 : 0) != 0;
+            _operatingMode = Mathf.Clamp(StateCodec.GetInt(data, "mode", _operatingMode), 0, 2);
             if (_inputCount <= 0) _inputItemIndex = 0;
             if (_moltenCount <= 0) _moltenItemIndex = 0;
             if (_outputCount <= 0) _outputItemIndex = 0;
@@ -2520,7 +2574,128 @@ namespace IndustrialRaft.Machines
                 feedback = "已退回待加工原料";
                 return true;
             }
+            if (command == "breaker")
+            {
+                _breakerClosed = !_breakerClosed;
+                PowerGridManager.RecalculatePowerGrid(0f);
+                feedback = _breakerClosed ? "主电源闸已合闸" : "主电源闸已断开（0W）";
+                return true;
+            }
+            if (command == "estop")
+            {
+                _eStopEngaged = !_eStopEngaged;
+                PowerGridManager.RecalculatePowerGrid(0f);
+                feedback = _eStopEngaged ? "⛔ 急停已拍下锁死" : "急停按钮已旋起复位";
+                return true;
+            }
+            if (command == "mode")
+            {
+                _operatingMode = (_operatingMode + 1) % 3;
+                PowerGridManager.RecalculatePowerGrid(0f);
+                feedback = string.Format("工作模式已切换：{0}（需求 {1:0}W）", OperatingModeName, ratedPowerW * ModePowerMultiplier);
+                return true;
+            }
+            if (command == "start")
+            {
+                if (_eStopEngaged)
+                {
+                    feedback = "急停锁死中，请先复位急停按钮";
+                    return false;
+                }
+                if (!_breakerClosed)
+                {
+                    feedback = "主电源闸已断开，请先合闸";
+                    return false;
+                }
+                _manualPaused = false;
+                PowerGridManager.RecalculatePowerGrid(0f);
+                feedback = "设备已启动";
+                return true;
+            }
+            if (command == "stop")
+            {
+                _manualPaused = true;
+                PowerGridManager.RecalculatePowerGrid(0f);
+                feedback = "设备已暂停（待机 0W）";
+                return true;
+            }
             return false;
+        }
+
+        // =========================================================================
+        // IControllableMachine 实现（模块化控制台仪表遥测与按钮交互）
+        // =========================================================================
+
+        public MachineTelemetry GetTelemetry()
+        {
+            bool working = IsActivelyProcessing;
+            float load = 0f;
+            if (working)
+            {
+                load = Mathf.Clamp01(0.62f + Mathf.Clamp01(TotalQueuedInputCount / (float)MaxInputQueue) * 0.38f);
+            }
+            else if (_isGridPowered && _breakerClosed && !_eStopEngaged && !_isGridTripped)
+            {
+                load = 0.08f;
+            }
+
+            MachineTelemetry t = new MachineTelemetry();
+            t.DisplayName = displayName;
+            t.IsPlaced = _isPlaced;
+            t.IsPowered = _isGridPowered;
+            t.IsWorking = working;
+            t.IsTripped = _isGridTripped;
+            t.IsBreakerClosed = _breakerClosed;
+            t.IsEStopEngaged = _eStopEngaged;
+            t.IsManualPaused = _manualPaused;
+            t.OperatingMode = _operatingMode;
+            t.OperatingModeName = OperatingModeName;
+            t.RatedPowerW = ratedPowerW;
+            t.CurrentPowerW = working ? (ratedPowerW * ModePowerMultiplier) : 0f;
+            t.LoadRatio = load;
+            t.GaugeLabel = machineKind == ProcessorMachineKind.OreCrusher ? "主轴负载" : "工作负载";
+            t.GaugeReadingText = string.Format("{0}%", Mathf.RoundToInt(load * 100f));
+            return t;
+        }
+
+        public string ToggleBreaker()
+        {
+            string fb;
+            if (_isGridTripped)
+            {
+                IndustrialNetworkSync.RequestBreakerReset(PowerEndpoint.FromProcessor(this), out fb);
+                return string.IsNullOrEmpty(fb) ? "已尝试合闸复位电网" : fb;
+            }
+            IndustrialNetworkSync.RequestMachineCommand(this, "breaker", null, out fb);
+            return fb;
+        }
+
+        public string ToggleEmergencyStop()
+        {
+            string fb;
+            IndustrialNetworkSync.RequestMachineCommand(this, "estop", null, out fb);
+            return fb;
+        }
+
+        public string CycleOperatingMode()
+        {
+            string fb;
+            IndustrialNetworkSync.RequestMachineCommand(this, "mode", null, out fb);
+            return fb;
+        }
+
+        public string TriggerStartButton()
+        {
+            string fb;
+            IndustrialNetworkSync.RequestMachineCommand(this, "start", null, out fb);
+            return fb;
+        }
+
+        public string TriggerStopButton()
+        {
+            string fb;
+            IndustrialNetworkSync.RequestMachineCommand(this, "stop", null, out fb);
+            return fb;
         }
 
         // =========================================================================
@@ -2650,15 +2825,28 @@ namespace IndustrialRaft.Machines
             }
 
             string statePart;
-            if (IsActivelyProcessing)
+            float modePowerW = ratedPowerW * ModePowerMultiplier;
+            if (_eStopEngaged)
+            {
+                statePart = "⛔ 急停锁死（请在控制台复位）";
+            }
+            else if (!_breakerClosed)
+            {
+                statePart = "主电源闸已断开 0W";
+            }
+            else if (_manualPaused)
+            {
+                statePart = "已手动暂停 0W";
+            }
+            else if (IsActivelyProcessing)
             {
                 if (machineKind == ProcessorMachineKind.OreCrusher && _crusherChamberCount == 0 && _crusherTransitCount > 0)
                 {
-                    statePart = string.Format("给料上料中 ({0:0}W)", ratedPowerW);
+                    statePart = string.Format("给料上料中 [{0}] ({1:0}W)", OperatingModeName, modePowerW);
                 }
                 else
                 {
-                    statePart = string.Format("加工中 {0}% ({1:0}W)", Mathf.RoundToInt(ProgressRatio * 100f), ratedPowerW);
+                    statePart = string.Format("加工中 {0}% [{1}] ({2:0}W)", Mathf.RoundToInt(ProgressRatio * 100f), OperatingModeName, modePowerW);
                 }
             }
             else if (TotalQueuedInputCount > 0 && !CanProcessNextBatch)
@@ -2675,11 +2863,11 @@ namespace IndustrialRaft.Machines
             }
             else if (TotalQueuedInputCount > 0 && !_isGridPowered)
             {
-                statePart = string.Format("电力不足（需 {0:0}W）", ratedPowerW);
+                statePart = string.Format("电力不足（需 {0:0}W）", modePowerW);
             }
             else
             {
-                statePart = _isGridPowered ? "已通电待机 0W" : "未通电";
+                statePart = _isGridPowered ? string.Format("已通电待机 0W [{0}]", OperatingModeName) : "未通电";
             }
 
             string bufPart = string.Empty;

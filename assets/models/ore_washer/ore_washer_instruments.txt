@@ -1,0 +1,9 @@
+# IndustrialRaft Instrument Animation Manifest (Unity local space)
+# format: kind|partNames|pivotX,pivotY,pivotZ|axisX,axisY,axisZ
+PowerNeedle|Washer_PowerMeter_PowerMeter_Needle|-1.13821,1.24051,1.69443|-0.00000,0.30902,0.95106
+RoundNeedle|Washer_PressureGauge_RoundGauge_Needle|-1.32948,1.28375,1.69746|-0.00000,0.30902,0.95106
+RotarySwitch|Washer_ModeSwitch_RotarySwitch_Knob|-1.50457,1.27394,1.69503|-0.00000,0.30902,0.95106
+EStopButton|Washer_EStop_EStop_MushroomCap|-1.47000,0.90000,1.69990|-0.00000,0.00000,-1.00000
+StartButton|Washer_StartStop_PushPair_StartGreen|-1.46955,0.64850,1.67165|-0.00000,0.00000,-1.00000
+StopButton|Washer_StartStop_PushPair_StopRed|-1.47045,0.59150,1.67450|-0.00000,0.00000,-1.00000
+KnifeBreaker|Washer_MainBreaker_Breaker_ThrowArms,Washer_MainBreaker_Breaker_RedGrip|-0.99220,0.89450,1.47255|-0.00000,0.01607,-0.99987

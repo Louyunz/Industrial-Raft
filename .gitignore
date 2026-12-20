@@ -69,3 +69,6 @@ Desktop.ini
 assets/audio/candidates/
 assets/audio/generated/B_*.wav
 assets/audio/generated/audition.html
+
+__pycache__/
+*.pyc

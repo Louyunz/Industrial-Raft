@@ -2,10 +2,15 @@ import bpy
 import bmesh
 import math
 import os
+import sys
 from mathutils import Vector, Matrix, Euler
 
 OUT_DIR = r"C:\Users\77578\.gemini\antigravity\scratch\Industrial Raft\assets\models\chemical_electrolyzer"
+COMMON_PARTS_DIR = r"C:\Users\77578\.gemini\antigravity\scratch\Industrial Raft\assets\models\common_parts"
 os.makedirs(OUT_DIR, exist_ok=True)
+if COMMON_PARTS_DIR not in sys.path:
+    sys.path.insert(0, COMMON_PARTS_DIR)
+from parts_lib import build_modular_control_console, write_instrument_manifest
 
 # =============================================================================
 # Industrial Raft Standardized Dimensions (meters, direct world scale = 1.0)
@@ -338,7 +343,7 @@ def add_ceramic_bushing(bm_cer, bm_brass, cx, cy, z_base, height=0.34):
 
 def render_preview(cam_loc, target_loc, out_path):
     scene = bpy.context.scene
-    scene.render.engine = 'BLENDER_EEVEE_NEXT'
+    scene.render.engine = 'BLENDER_EEVEE'
     scene.render.resolution_x = 1280
     scene.render.resolution_y = 820
     scene.render.resolution_percentage = 100
@@ -681,37 +686,39 @@ def build_chemical_electrolyzer():
     create_mesh_obj("Elec_StripperJaws", bm_jaws, mat_hazard, smooth=False, bevel_width=0.004)
 
     # =========================================================================
-    # 7. Front-Right Control Console, Progress Bars, LED, Terminals & 3 Decals
+    # 7. Front-Right Modular Control Console, Progress Bars, LED, Terminals & 3 Decals
     # =========================================================================
-    con_x, con_y = 1.32, -1.48
-    bm_con = bmesh.new()
-    add_box(bm_con, (con_x, con_y, 0.37), (0.48, 0.36, 0.06))
-    add_box(bm_con, (con_x, con_y + 0.02, 0.64), (0.36, 0.26, 0.48))
-    add_box(bm_con, (con_x, con_y - 0.01, 0.96), (0.58, 0.40, 0.26), rot_euler=(math.radians(24), 0, 0))
-    add_box(bm_con, (con_x - 0.28, con_y - 0.01, 1.00), (0.04, 0.42, 0.26), rot_euler=(math.radians(24), 0, 0))
-    add_box(bm_con, (con_x + 0.28, con_y - 0.01, 1.00), (0.04, 0.42, 0.26), rot_euler=(math.radians(24), 0, 0))
-    create_mesh_obj("Elec_ControlCabinet", bm_con, mat_steel, smooth=False, bevel_width=0.007)
+    # Export rectifier bushing brass caps created earlier
+    create_mesh_obj("Elec_RectifierBrass", bm_brass, mat_brass, smooth=False)
 
-    bm_panel = bmesh.new()
-    add_box(bm_panel, (con_x, con_y - 0.03, 1.08), (0.50, 0.34, 0.03), rot_euler=(math.radians(24), 0, 0))
-    create_mesh_obj("Elec_ControlPanel", bm_panel, mat_dark, smooth=False, bevel_width=0.004)
-
-    bm_dials = bmesh.new()
-    for dx in (-0.13, 0.03):
-        add_cyl(bm_dials, (con_x + dx, con_y + 0.04, 1.125), 0.058, 0.058, 0.024, segs=16, rot_euler=(math.radians(24), 0, 0))
-    create_mesh_obj("Elec_ConsoleDials", bm_dials, mat_ceramic, smooth=True)
-
-    for dx in (-0.13, 0.03):
-        add_cyl(bm_brass, (con_x + dx, con_y + 0.04, 1.118), 0.068, 0.068, 0.024, segs=16, rot_euler=(math.radians(24), 0, 0))
-    for kx in (-0.15, -0.05, 0.05):
-        add_cyl(bm_brass, (con_x + kx, con_y - 0.09, 1.075), 0.024, 0.020, 0.040, segs=10, rot_euler=(math.radians(24), 0, 0))
-    add_cyl(bm_brass, (con_x + 0.16, con_y - 0.06, 1.085), 0.040, 0.040, 0.025, segs=12, rot_euler=(math.radians(24), 0, 0))
-    create_mesh_obj("Elec_ConsoleHardware", bm_brass, mat_brass, smooth=False)
-
-    bm_btn = bmesh.new()
-    add_cyl(bm_btn, (con_x + 0.16, con_y - 0.07, 1.110), 0.032, 0.026, 0.034, segs=12, rot_euler=(math.radians(24), 0, 0))
-    add_cyl(bm_btn, (con_x + 0.16, con_y + 0.05, 1.132), 0.022, 0.022, 0.024, segs=10, rot_euler=(math.radians(24), 0, 0))
-    create_mesh_obj("Elec_ConsoleButtons", bm_btn, mat_red, smooth=True)
+    con_x, con_y, con_z = 1.32, -1.48, 0.34
+    mat_inst_green = make_mat("Mat_InstrumentGreen", (0.18, 0.56, 0.24), metallic=0.18, roughness=0.46)
+    mat_inst_yellow = make_mat("Mat_InstrumentYellow", (0.88, 0.68, 0.12), metallic=0.16, roughness=0.52)
+    part_mat_remap = {
+        "Mat_PartDark": mat_dark,
+        "Mat_PartIron": mat_iron,
+        "Mat_PartSteel": mat_steel,
+        "Mat_PartBrass": mat_brass,
+        "Mat_PartDial": mat_ceramic,
+        "Mat_PartRed": mat_red,
+        "Mat_PartGreen": mat_inst_green,
+        "Mat_PartYellow": mat_inst_yellow,
+    }
+    instrument_rigs = []
+    console_layout = {}
+    build_modular_control_console(
+        "Elec",
+        (con_x, con_y, con_z),
+        material_remap=part_mat_remap,
+        fallback_mat=mat_iron,
+        rig_out=instrument_rigs,
+        seed_base=431,
+        breaker_side="-x",
+        layout_out=console_layout,
+    )
+    rig_path = os.path.join(OUT_DIR, "chemical_electrolyzer_instruments.txt")
+    write_instrument_manifest(rig_path, instrument_rigs)
+    print(f"[ChemicalElectrolyzer] Wrote {len(instrument_rigs)} animated instrument rigs -> {rig_path}")
 
     # 5 Front Progress Indicator Bars on front face of Stripping Station (by = -1.495)
     for i in range(5):
@@ -734,9 +741,9 @@ def build_chemical_electrolyzer():
     add_cyl(bm_blue, (-0.15, -2.21, 0.24), 0.042, 0.042, 0.10, segs=12, rot_euler=(math.pi * 0.5, 0, 0))
     create_mesh_obj("Elec_BlueTerminal", bm_blue, mat_blue, smooth=True)
 
-    # 3 Slightly-Crooked Riveted Metal Warning Plaques (protruding 9mm, +/-4.5 to 5.5 deg)
-    create_decal_plate("Elec_Decal_HV", (con_x, con_y - 0.120, 0.64), 0.26, 0.24, 0.014,
-                       (0.0, math.radians(5.0), 0.0), mat_warn_hv)
+    # 3 Slightly-Crooked Riveted Metal Warning Plaques (auto-placed in free door area)
+    create_decal_plate("Elec_Decal_HV", console_layout["decal_pos"], 0.25, 0.19, 0.012,
+                       (0.0, math.radians(-2.5), 0.0), mat_warn_hv)
     create_decal_plate("Elec_Decal_Bath", (-0.70, -0.450, 0.95), 0.24, 0.22, 0.014,
                        (0.0, math.radians(-4.5), 0.0), mat_warn_hot)
     create_decal_plate("Elec_Decal_Outlet", (-1.97, -1.470, 0.92), 0.22, 0.22, 0.014,

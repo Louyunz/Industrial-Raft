@@ -4,16 +4,16 @@
 
 ## 1. 运行时与构建模型
 
-- **零 `.csproj` 构建**：由 `scripts/build.ps1` 直接调用 .NET Framework `csc.exe` 递归编译 `src/IndustrialRaft/**/*.cs`（当前共 34 个源文件），输出单文件 `build/IndustrialRaft.dll` 并默认部署到 `Raft\BepInEx\plugins\`。
-- **依赖程序集**：Raft `Managed` 目录下的 `mscorlib`、`netstandard`、`System`、`System.Core`、`Assembly-CSharp`、`com.rlabrecque.steamworks.net`、`UnityEngine`（Core/Physics/Animation/InputLegacy/UI）以及 `BepInEx.dll`、`0Harmony.dll`。
-- **资源内嵌**：`industrial_lamp.obj`、`electric_engine.obj`、`charging_station.obj`、`electric_arc_furnace.obj`、`ore_washer.obj`、6 个通用独立物料 OBJ（`item_ingot/glass/ore/dust/slurry/crystal.obj`）、4 件电动工具原型 OBJ（`electric_knife/bow/axe/shovel.obj`）与重型电动引擎 FMOD WAV 音频均通过 `/resource:...,IndustrialRaft.Assets.<name>` 直接打入 DLL，运行时零外部文件依赖。
+- **零 `.csproj` 构建**：由 `scripts/build.ps1` 直接调用 .NET Framework `csc.exe` 递归编译 `src/IndustrialRaft/**/*.cs`（当前共 38 个源文件），输出单文件 `build/IndustrialRaft.dll` 并默认部署到 `Raft\BepInEx\plugins\`。
+- **依赖程序集**：Raft `Managed` 目录下的 `mscorlib`、`netstandard`、`System`、`System.Core`、`Assembly-CSharp`、`com.rlabrecque.steamworks.net`、`UnityEngine`（Core/ImageConversion/Physics/ParticleSystem/Animation/InputLegacy/IMGUI/TextRendering/UI）、`FMODUnity.dll` 以及 `BepInEx.dll`、`0Harmony.dll`。
+- **资源自动扫描内嵌**：`scripts/build.ps1` 自动递归扫描 `assets/models/` 下除 `common_parts/` 模板目录外的全部 `.obj`、Cycles 烘焙 4 通道 PBR 贴图（`*_albedo.png` / `*_normal.png` / `*_metgloss.png` / `*_ao.png`）与仪表枢轴清单（`*_instruments.txt`），连同重型电动引擎 FMOD WAV 音频统一通过 `/resource:...,IndustrialRaft.Assets.<name>` 打入 DLL，新增或翻新机器零手动配置、运行时零外部文件依赖。
 
 ## 2. 模块分层与职责
 
 | 目录 / 文件 | 核心职责 |
 | :--- | :--- |
 | `Core/PluginInfo.cs` | 插件元信息与自定义物品号段常量（`29001`–`29025`，位于 `RGD_Slot` `short` 安全区间） |
-| `Core/IndustrialRaftPlugin.cs` | BepInEx 入口：配置项绑定（调试发放快捷键默认 `F8`）、启动期反射自检、全部 Harmony 补丁注册、统一离局清理订阅、`Update` 驱动持久化延迟恢复、联机同步与 `PowerGridManager.Tick()` |
+| `Core/IndustrialRaftPlugin.cs` | BepInEx 入口：配置项绑定（`F8` 开关碰撞体/交互体调试层、`F7` 发放测试套装）、启动期反射自检、全部 Harmony 补丁注册、统一离局清理订阅、`Update` 驱动持久化延迟恢复、联机同步与 `PowerGridManager.Tick()` |
 | `Compat/GameReflection.cs` | **原版私有反射适配层**：统一收口全项目全部 38 处原版私有字段/方法反射绑定，并在 `Awake` 执行一次性 `ValidateAll()` 自检告警 |
 | `Compat/ItemRegistryCompat.cs` | **原版物品与存档契约兼容层**：强制校验 `short` 安全号段（`1..32766`）与防原版 ID 冲突、兜底 `ItemInstance_Recipe.NewCost` 防研究台异常、统一管理放置模板映射，并透明迁移旧存档 `90001..90025` 与历史溢出号段 `24465..24489` |
 | `Compat/RaftGameFacade.cs` | **运行时高频游戏门面**：统一封装 HUD 提示/隐藏、木筏 `lockedPivot` 坐标转换、Layer 常量、主机/读档状态与唯一 `OnSessionCleanup` 离局清理事件 |
@@ -39,9 +39,13 @@
 | `Machines/IndustrialLampNode.cs` | 航海工业电灯（实现 `IStatefulMachine`）：15W 负载、开关控制、兼容 `RaftAAALighting` 阴影代理的点光源与视觉同步 |
 | `Machines/ElectricEngineNode.cs` | 重型电动推进引擎（实现 `IStatefulMachine`）：3×3 中央大明轮、180W 负载、250 地基承重（冗余 300 半速）、前进/倒船换向与明轮/操纵杆动画 |
 | `Machines/ToolChargingStationNode.cs` | 工具充电站（实现 `IStatefulMachine`，TypeId `CHRG`）：额定 `60W` 磁感应充电台（充满自动 `0W` 待机），按 `E` 放入/取回电动工具、实时 3D 展示槽内工具与 5 段进度灯条，拆毁自动返还工具 |
-| `Machines/IndustrialProcessorNode.cs` | 通用工业加工机（实现 `IStatefulMachine`，覆盖 `CRSH` 工业粉碎机 `80W`、`WASH` 工业洗矿磁选机 `100W`、`ELEC` 工业化学电解槽 `180W` 与 `EFRC` 工业电弧炉 `140W`）：输入队列、主/副产物缓冲、空闲 `0W` 待机、专属视觉动画与 `E`/`Shift+E`/`R` 交互 |
+| `Machines/IndustrialProcessorNode.cs` | 通用工业加工机（实现 `IStatefulMachine` 与 `IControllableMachine`，覆盖 `CRSH` 工业粉碎机 `80W`、`WASH` 工业洗矿磁选机 `100W`、`ELEC` 工业化学电解槽 `180W` 与 `EFRC` 工业电弧炉 `140W`）：输入队列、主/副产物缓冲、空闲 `0W` 待机、三档调速/调功、专属视觉动画与分区 `E` 键交互 |
+| `Machines/IControllableMachine.cs` | **模块化控制面板契约**：定义 `MachineTelemetry` 遥测快照与 `IControllableMachine` 接口（拉闸、急停、档位切换、启停与实时功率/负载读取） |
+| `Machines/IndustrialInstrumentAnimator.cs` | **通用仪表联动动画与自动绑定器**：读取嵌入式 `*_instruments.txt` 自动创建指针/拉闸/旋钮/按钮枢轴与沿外法线定向延伸的 `RaycastInteractable` 碰撞体，运行时通过 `ResolveRuntimeRigs()` 在克隆实例上回绑并按 `MachineTelemetry` 驱动实时动画 |
+| `Machines/InstrumentInteractNode.cs` | **控制件射线交互代理**：自动挂载于仪表/开关子碰撞体上，处理准星实时查表与按 `E` 触发拉闸、急停、切档、启停操作 |
+| `UI/ColliderDebugOverlay.cs` | **碰撞体与交互体实时可视化调试层（`F8`）**：基于 Unity `GL` 双通道渲染 16m 内实体碰撞体（绿）、交互区（青）、面板仪表/开关（橙黄）与放置重叠盒（紫）线框，并在左上角 HUD 实时列出准星 5m 内按距离排序的射线命中详情 |
 | `Utils/ObjMeshLoader.cs` | 轻量嵌入式 OBJ 解析器与网格缓存（处理 Blender 右手系到 Unity 左手系转换） |
-| `Utils/ProceduralAssetFactory.cs` | 程序化材质（含标准透明玻璃材质）、图标 `Sprite` 与层设置辅助 |
+| `Utils/ProceduralAssetFactory.cs` | 程序化材质、Cycles 烘焙 PBR 图集加载（`CreateBakedPbrMaterial` + Windows DX11 DXT5nm 法线通道重排）、图标 `Sprite` 与层设置辅助 |
 
 ## 3. 核心交互与数据流
 
@@ -52,17 +56,17 @@ flowchart TD
     BepInEx --> NetSync["IndustrialNetworkSync.Tick()"]
     BepInEx --> Persist["PowerGridPersistence.TickPendingRestore()"]
 
-    Harmony --> Reg["CustomItemRegistry (90001-90006)"]
+    Harmony --> Reg["CustomItemRegistry (29001-29025)"]
     Harmony --> BatPatch["BatteryPowerPatches"]
     Harmony --> SavePatch["SaveLoadPatches"] --> Persist
     Harmony --> NetPatch["NetworkSyncPatches"] --> NetSync
 
-    Obj["嵌入式 OBJ (industrial_lamp.obj)"] --> Loader["ObjMeshLoader"] --> Prefabs["自定义 Prefab & UseItemController 挂点"]
+    Obj["嵌入式 OBJ / 烘焙 PBR / 仪表清单"] --> Loader["ObjMeshLoader & ProceduralAssetFactory"] --> Prefabs["自定义 Prefab & UseItemController 挂点"]
     Reg --> Prefabs
 
-    Machines["DeckCable / Generator / BatteryBank / Lamp"] -->|拓扑注册| Tick
+    Machines["DeckCable / Generator / BatteryBank / Lamp / Processor"] -->|拓扑注册| Tick
     Machines -->|IStatefulMachine 注册| StateReg["MachineStateRegistry"]
-    Tools["WireTool / IndustrialWrench / E键交互"] -->|RequestMachineCommand / Link / Breaker| NetSync
+    Tools["WireTool / IndustrialWrench / E键与仪表盘交互"] -->|RequestMachineCommand / Link / Breaker| NetSync
 
     StateReg <--> Persist
     Persist <-->|"Export / Apply WorldSnapshot (VERSION=2)"| NetSync
@@ -174,12 +178,28 @@ flowchart TD
 
 ### 6.4 新增机器接入规范（Standard Checklist）
 
-后续新增任何工业机器（如电炉、粉碎机、自动分拣机、变压器等），只需按以下 4 步接入，**无需修改 `PowerGridPersistence`、`IndustrialNetworkSync` 或任何网络/存档 Patch**：
+后续新增任何工业机器（如电炉、粉碎机、自动分拣机、变压器等），只需按以下 5 步接入，**无需修改 `PowerGridPersistence`、`IndustrialNetworkSync`、`scripts/build.ps1` 或任何网络/存档 Patch**：
 
 1. **实现 `IStatefulMachine`**：在机器 `MonoBehaviour` 上定义唯一 `MachineTypeId`（推荐大写短标识，如 `"SMELTER"`），实现 `WriteState`、`ApplyState`（注意使用 `StateCodec` 解析数值并在末行刷新视觉）和 `ExecuteHostCommand`。
 2. **注册生命周期**：在机器完成放置/激活时调用 `MachineStateRegistry.Register(this)`，在 `OnDestroy()` 中调用 `MachineStateRegistry.Unregister(this)`。
 3. **所有交互走统一入口**：不要在 `OnIsRayed` 或工具脚本里直接修改状态字段，统一调用 `IndustrialNetworkSync.RequestMachineCommand(this, "<cmd>", args, out feedback)`；若有消耗背包物品（如加燃料），先在本地校验并扣除或按权威返回处理。
 4. **接入电网与跳闸（若用电/发电）**：向 `PowerGridManager` 注册对应端点并在 `OnIsRayed` 跳闸复位时调用 `IndustrialNetworkSync.RequestBreakerReset(...)`。
+5. **接入模块化控制面板（`IControllableMachine`）**：若模型使用了 `assets/models/common_parts/` 的可动仪表与开关，则在机器节点实现 `IControllableMachine`（返回 `MachineTelemetry` 并响应拉闸/急停/切档/启停指令），在 Prefab 构建阶段调用 `IndustrialInstrumentAnimator.BindFromManifestResource("IndustrialRaft.Assets.<machine>_instruments.txt", visualRoot, parts, node)`，即可零手写碰撞体自动生成 `InstrumentInteractNode` 交互与实时动画（`Update()` 中调用 `instrumentAnimator.UpdateInstruments(GetTelemetry(), dt)`）。
+
+### 6.5 模块化控制面板交互规范（`IControllableMachine`）
+
+采用“**接口契约 + 自动交互代理 + 遥测驱动**”三层解耦，避免为不同类型机器引入臃肿的深继承树：
+
+- **`IControllableMachine`**（`Machines/IControllableMachine.cs`）：定义 `MachineTelemetry` 快照（供电、运行、跳闸、主闸合断、急停锁死、手动暂停、工作模式、实时功率/额定功率、负载率与表盘标签）与 5 个标准操作入口。
+- **`InstrumentInteractNode`**（`Machines/InstrumentInteractNode.cs`）：由 `IndustrialInstrumentAnimator` 在解析 `*_instruments.txt` 时按零件类型自动生成于 `RaycastInteractable` 层，并由 `ComputeOutwardNormal()` 沿各控件自身外凸法线方向定向外推碰撞盒（外凸深度 `0.26m–0.34m`），确保玩家站在机器外围即可精准交互：
+  - **重型拉闸手柄（`KnifeBreaker`）**：按 `E` 切断/合上本机电源（电网跳闸时按 `E` 直接合闸复位）。
+  - **蘑菇头急停按钮（`EStopButton`）**：按 `E` 拍下锁死停机，再按 `E` 旋起复位。
+  - **档位旋钮（`RotarySwitch`）**：按 `E` 循环切换工作模式（加工机默认三档：**节能 `0.6x` 速 / `0.55x` 功** → **标准 `1.0x`** → **超频 `1.5x` 速 / `1.65x` 功**，同步反馈至 `PowerGridManager` 的 `EffectiveDemandPowerW`）。
+  - **启停双按钮（`StartButton` / `StopButton`）**：按红键手动暂停（`0W` 待机），按绿键恢复运行。
+  - **方形功率表 & 圆形指针表（`PowerNeedle` / `RoundNeedle`）**：准星悬停实时查表读数，指针随真实功率、档位与机械负载平滑摆动并附带微颤。
+- **克隆回绑与射线防遮挡约束**：
+  - `IndustrialInstrumentAnimator` 仅序列化 `manifestResourceName` 字符串，`rigs` 标记为 `[NonSerialized]`，在每个克隆实例 `Awake()` / 首次 `UpdateInstruments()` 时调用 `ResolveRuntimeRigs()` 在本实例 `VisualRoot` 下重新绑定 `InstPivot_*`，彻底规避 Unity `Object.Instantiate` 对动态程序集嵌套列表 `Transform` 引用重映射失效的问题。
+  - `CustomItemRegistry.StripTemplateColliders()` 将所有建筑的放置重叠检测盒（`*OverlapBox` / `AdvancedCollision`）统一置于 `Ignore Raycast`（Layer 2），同时各机 `colConsole` 实体盒收紧贴合柜体，彻底消除重叠盒或过厚碰撞体拦截交互射线的问题。
 
 ## 7. 原版空电池槽供电补丁与第三方 Mod 兼容
 
@@ -205,10 +225,19 @@ flowchart TD
 2. **静态与活动枢轴资产**：
    - `assets/models/industrial_lamp/industrial_lamp.obj`（11 部件、6,568 三角面）：灯泡与点光源 `(0, 1.165, +0.205)`、红/蓝接线柱 `(±0.036, 0.070, +0.169)`。
    - `assets/models/electric_engine/electric_engine.obj`（16 部件、17,584 三角面）：3×3 甲板中央大明轮电动引擎。因 OBJ 顶点在模型空间烘焙，Prefab 为明轮（`PaddleWheelPivot`）、油门杆（`ThrottleLeverPivot`）和换向杆（`DirectionLeverPivot`）创建独立枢轴节点并反向补偿子节点 `localPosition`，实现平滑旋转与拨杆动画；右前接线盒红/蓝接线柱 `(1.44 / 1.72, 0.42, 1.81)` 与 `PowerGridManager` 对齐。
-   - `assets/models/electric_arc_furnace/electric_arc_furnace.obj`（28 部件、27,544 三角面，3×2 地基规模 `3.96m × 2.64m × 3.64m`）：Raft 风格铆钉铁架 + 纯程序化流形耐火砖圆筒炉膛与真实开放出铁口 + 后左现实排布三相油浸式电炉变压器（槽钢底座、双侧集油管散热片阵列、顶部储油柜与油位视窗、3 根四层伞裙陶瓷高压套管与三相平行重型铜母排）+ 前置熔融浇注池 + 紧凑液压剪切切割机（`Furnace_CutterFrame` / `Furnace_CutterBlade`）+ 切割机后方 9 滚筒冷却暂存区，左/右侧均按统一标准配置进出料法兰接口（`AutoInletLocalPosition` / `AutoOutletLocalPosition`）。Prefab 采用 **7 盒精细化组合碰撞体**（底座、炉膛、龙门立柱、油浸变压器、浇注滚筒台、切割机龙门、控制台）消除空气墙，并配超大无阻挡 `RaycastInteractable` 交互区方便投取料；挂载炉盖铰链枢轴（`FurnaceLidPivot`）、三相电极升降枢轴（`FurnaceElectrodePivot`）、铸坯平移缩放枢轴（`FurnaceBilletPivot`）、切割机刀头升降枢轴（`FurnaceCutterBladePivot`）、传送带滑出枢轴（`FurnaceOutputSlidePivot`）以及克隆自原版熔炉的烟囱烟雾 `ParticleSystem`（`furnaceChimneySmokePS`）。整批熔炼期间成品以炉内熔融态（`_moltenCount`）保留于炉膛内，整批完成后严格按 **浇注升液 → 浇注池冷却凝固 → 铸坯送进切割机逐刀切断并飞溅火花 → 暂存滚筒区一字平铺出现独立标准金属锭** 的 4 阶段顺序流水线演出；前底座红/蓝接线柱 `(±0.15, 0.30, +1.355)` 与自动电缆吸附基点 `(0, 0.017, +1.28)` 均与 `PowerGridManager` 对齐。
-   - `assets/models/ore_washer/ore_washer.obj`（37 部件、20,452 三角面，3×3 地基规模 `4.20m × 4.20m × 2.98m`）：阶梯式重型铸铁底座与 Raft 漂流木防滑走道 + 右侧标准化 4 面中空进料滑槽直通调浆搅拌筒真实流形开口（内置 `WasherAgitatorPivot` 顶驱双层叶轮）+ 后右海水离心泵与立式压力滤筒管路 + 中央高位龙门架与湿式半逆流永磁筒式磁选转鼓（`WasherMagneticDrumPivot` + 双侧重型铜励磁线圈 + 顶部 5 喷嘴高压喷淋管与克隆原版 `World` 空间水雾粒子 `washerSteamPS`）+ 后左尾矿旋流澄清桶 + 前置脱水浓缩池（`WasherBasinFillPivot`）、精矿斜槽液流（`Washer_SlurryStream`）、往复式液压刮泥推板（`WasherScraperPivot`）与左侧 9 滚筒暂存出料台（承载面高 `0.65m`）+ 3 块微歪铆接做旧金属警示牌。左右进出料法兰接口（`AutoInletLocalPosition = (-2.10, 0.65, +0.20)`、`AutoOutletLocalPosition = (+2.10, 0.65, +1.05)`）严格对齐 `IndustrialItemVisuals` 标准；采用 **9 盒精细碰撞体**与无重叠 `InputOnly` / `OutputOnly` 纯 `E` 键分区交互；整批洗选完成后严格按 **精矿顺槽排入脱水池 → 振动静置脱水浓缩 → 往复刮板逐批推上滚筒暂存区出现独立精矿浆模型** 的顺序状态机推进；前底座红/蓝接线柱 `(±0.15, 0.24, +2.21)` 与电缆吸附基点 `(0, 0.017, +2.08)` 均与 `PowerGridManager` 对齐。
-   - `assets/models/chemical_electrolyzer/chemical_electrolyzer.obj`（36 部件、29,048 三角面，3×3 地基规模 `4.20m × 4.20m × 3.09m`）：参照现实工业电积/电解精炼车间机组建模，含阶梯式重型底座与漂流木检修走道 + 右侧标准化 4 面中空进料滑槽直通圆柱形酸浸溶料槽（带顶驱搅拌泵与输液管路）+ 后右硅整流油浸变压器（双侧 7 散热片、储油柜、3 瓷瓶套管与正/负重型叠层铜母排）+ 中央敞口耐酸多格电解主槽（带真实前置观察视窗、槽沿铆钉排、内部发光电解液、6 块固定阳极板与 5 块可吊装不锈钢阴极板组）+ 跨槽 4 柱龙门收获桁车（`ElecHoistTravelPivot` → `ElecCathodeLiftPivot` 联动 `Elec_CathodeRack` 与 `Elec_CathodeCrystals`）+ 后左立式酸雾洗涤塔（塔顶 `(+1.52, 2.86, -1.34)` 挂载原版风格排气粒子 `elecMistPS`）+ 前置阴极液压剥片工位（`ElecStripperJawsPivot`）与左侧 9 滚筒暂存出料台（承载面高 `0.65m`）+ 3 块微歪铆接做旧警示牌。材质使用 `512×512` 轻度做旧 4 通道 PBR 管线（`_MainTex` + `_BumpMap` + 逐像素 `_MetallicGlossMap` + `_OcclusionMap`），磨损程度与电弧熔炉保持一致。左右进出料法兰接口（`AutoInletLocalPosition = (-2.10, 0.65, +0.18)`、`AutoOutletLocalPosition = (+2.10, 0.65, +1.08)`）严格对齐 `IndustrialItemVisuals` 标准；采用 **9 盒精细碰撞体**与无重叠 `InputOnly` / `OutputOnly` 纯 `E` 键分区交互；整批电积完成后严格按 **桁车垂直吊出阴极板组 → 沿轨前移至剥片工位 → 液压剥片钳逐批刮落晶体至滚筒暂存区出现独立电解晶 → 空阴极板归位入槽** 的 4 阶段顺序状态机推进；前底座红/蓝接线柱 `(±0.15, 0.24, +2.21)` 与电缆吸附基点 `(0, 0.017, +2.08)` 均与 `PowerGridManager` 对齐。
-   - `assets/models/ore_crusher/ore_crusher.obj`（31 部件、15,420 三角面，3×2 地基规模 `3.96m × 2.64m × 2.28m`）：参照现实重型工业颚式矿石破碎机（Jaw Crusher）建模，含阶梯式工字钢底座与漂流木检修走道 + 右侧标准化 4 面中空进料口与完全同轴对齐（`Z = -0.08`）的弹簧减振 34° 倾斜格筛振动给料机 + 中央敞口重型铸铁颚破主机（含固定高锰钢波纹齿颚板 `Crusher_FixedJaw`、偏心轴往复摆动动颚 `CrusherMovingJawPivot`、前置大型 6 辐铸铁飞轮 `CrusherFlywheelPivot`、后置双 V 带从动轮 `CrusherRearSheavePivot`、后置肘板与拉紧弹簧机构、后右带散热肋条 TEFC 驱动电机与主动皮带轮 `CrusherMotorPulleyPivot`、双 V 带与黄色安全护罩）+ 破碎腔顶原版风格扬尘粒子（`crusherDustPS`）+ 与颚破机箱完全同轴（`Z = -0.16`）的底部出料溜槽、左侧 9 滚筒出料暂存台与标准化 4 面中空出料口 + 前左控制台（双仪表、急停、5 段进度灯条、状态灯）与 2 块做旧警示牌。左右进出料法兰接口（`AutoInletLocalPosition = (-1.98, 0.65, -0.08)`、`AutoOutletLocalPosition = (+1.98, 0.65, -0.16)`）严格对齐 `IndustrialItemVisuals` 标准；采用 **7 盒精细碰撞体**与无重叠 `InputOnly`（`X <= +0.58`）/ `OutputOnly`（`X >= +0.64`）纯 `E` 键分区交互；流程采用 **临时进料仓（`_inputCount`）→ 倾斜振动给料机传送（`_crusherTransitCount`）→ 颚破破碎腔（`_crusherChamberCount`）** 严格耦合状态机：先从临时仓取 1 批矿石爬坡落斗后才启动动颚破碎与计时，快结束时若临时仓有余料再提前取下一块上给料机无缝衔接，破碎腔内矿石随进度由整块逐步裂解缩小，前底座红/蓝接线柱 `(±0.15, 0.30, +1.355)` 与电缆吸附基点 `(0, 0.017, +1.28)` 均与 `PowerGridManager` 对齐。
+   - `assets/models/electric_arc_furnace/electric_arc_furnace.obj`（57 部件、49,378 三角面，3×2 地基规模 `3.96m × 2.64m × 3.64m`）：Raft 风格铆钉铁架 + 纯程序化流形耐火砖圆筒炉膛与真实开放出铁口 + 后左现实排布三相油浸式电炉变压器（槽钢底座、双侧集油管散热片阵列、顶部储油柜与油位视窗、3 根四层伞裙陶瓷高压套管与三相平行重型铜母排）+ 前置熔融浇注池 + 紧凑液压剪切切割机（`Furnace_CutterFrame` / `Furnace_CutterBlade`）+ 切割机后方 9 滚筒冷却暂存区 + 右前接入 `build_modular_control_console(seed=207)` 模块化可交互控制台与 `electric_arc_furnace_instruments.txt`（7 组动件：急停/圆表/功率表斜面排布 + 门板顶部横排 + 侧拉闸），左/右侧均按统一标准配置进出料法兰接口（`AutoInletLocalPosition` / `AutoOutletLocalPosition`）。Prefab 采用 **8 盒精细化组合碰撞体**（底座、炉膛、龙门立柱、油浸变压器、浇注滚筒台、切割机龙门、紧凑控制台、进料滑槽）消除空气墙，并配避让控制台与侧拉闸的 `InputOnly` / `OutputOnly` 无阻挡 `RaycastInteractable` 交互区；挂载炉盖铰链枢轴（`FurnaceLidPivot`）、三相电极升降枢轴（`FurnaceElectrodePivot`）、铸坯平移缩放枢轴（`FurnaceBilletPivot`）、切割机刀头升降枢轴（`FurnaceCutterBladePivot`）、传送带滑出枢轴（`FurnaceOutputSlidePivot`）以及克隆自原版熔炉的烟囱烟雾 `ParticleSystem`（`furnaceChimneySmokePS`）。整批熔炼期间成品以炉内熔融态（`_moltenCount`）保留于炉膛内，整批完成后严格按 **浇注升液 → 浇注池冷却凝固 → 铸坯送进切割机逐刀切断并飞溅火花 → 暂存滚筒区一字平铺出现独立标准金属锭** 的 4 阶段顺序流水线演出；前底座红/蓝接线柱 `(±0.15, 0.30, +1.355)` 与自动电缆吸附基点 `(0, 0.017, +1.28)` 均与 `PowerGridManager` 对齐。
+   - `assets/models/ore_washer/ore_washer.obj`（59 部件、41,660 三角面，3×3 地基规模 `4.20m × 4.20m × 2.98m`）：阶梯式重型铸铁底座与 Raft 漂流木防滑走道 + 右侧标准化 4 面中空进料滑槽直通调浆搅拌筒真实流形开口（内置 `WasherAgitatorPivot` 顶驱双层叶轮）+ 后右海水离心泵与立式压力滤筒管路 + 中央高位龙门架与湿式半逆流永磁筒式磁选转鼓（`WasherMagneticDrumPivot` + 双侧重型铜励磁线圈 + 顶部 5 喷嘴高压喷淋管与克隆原版 `World` 空间水雾粒子 `washerSteamPS`）+ 后左尾矿旋流澄清桶 + 前置脱水浓缩池（`WasherBasinFillPivot`）、精矿斜槽液流（`Washer_SlurryStream`）、往复式液压刮泥推板（`WasherScraperPivot`）与左侧 9 滚筒暂存出料台（承载面高 `0.65m`）+ 右前接入 `build_modular_control_console(seed=319)` 模块化可交互控制台与 `ore_washer_instruments.txt`（7 组动件：旋钮上移斜面 + 门板竖版加强底板配急停与启停键 + 高位侧拉闸）+ 3 块微歪铆接做旧金属警示牌。左右进出料法兰接口（`AutoInletLocalPosition = (-2.10, 0.65, +0.20)`、`AutoOutletLocalPosition = (+2.10, 0.65, +1.05)`）严格对齐 `IndustrialItemVisuals` 标准；采用 **9 盒精细碰撞体**与无重叠 `InputOnly` / `OutputOnly` 纯 `E` 键分区交互；整批洗选完成后严格按 **精矿顺槽排入脱水池 → 振动静置脱水浓缩 → 往复刮板逐批推上滚筒暂存区出现独立精矿浆模型** 的顺序状态机推进；前底座红/蓝接线柱 `(±0.15, 0.24, +2.21)` 与电缆吸附基点 `(0, 0.017, +2.08)` 均与 `PowerGridManager` 对齐。
+   - `assets/models/chemical_electrolyzer/chemical_electrolyzer.obj`（58 部件、50,256 三角面，3×3 地基规模 `4.20m × 4.20m × 3.09m`）：参照现实工业电积/电解精炼车间机组建模，含阶梯式重型底座与漂流木检修走道 + 右侧标准化 4 面中空进料滑槽直通圆柱形酸浸溶料槽（带顶驱搅拌泵与输液管路）+ 后右硅整流油浸变压器（双侧 7 散热片、储油柜、3 瓷瓶套管与正/负重型叠层铜母排）+ 中央敞口耐酸多格电解主槽（带真实前置观察视窗、槽沿铆钉排、内部发光电解液、6 块固定阳极板与 5 块可吊装不锈钢阴极板组）+ 跨槽 4 柱龙门收获桁车（`ElecHoistTravelPivot` → `ElecCathodeLiftPivot` 联动 `Elec_CathodeRack` 与 `Elec_CathodeCrystals`）+ 后左立式酸雾洗涤塔（塔顶 `(+1.52, 2.86, -1.34)` 挂载原版风格排气粒子 `elecMistPS`）+ 前置阴极液压剥片工位（`ElecStripperJawsPivot`）与左侧 9 滚筒暂存出料台（承载面高 `0.65m`）+ 右前接入 `build_modular_control_console(seed=431)` 模块化可交互控制台与 `chemical_electrolyzer_instruments.txt`（7 组动件：圆表/功率表/急停斜面排布 + 门板横版加强底板配旋钮与启停键 + 高位侧拉闸）+ 3 块微歪铆接做旧警示牌。材质使用 `512×512` 轻度做旧 4 通道 PBR 管线（`_MainTex` + `_BumpMap` + 逐像素 `_MetallicGlossMap` + `_OcclusionMap`），磨损程度与电弧熔炉保持一致。左右进出料法兰接口（`AutoInletLocalPosition = (-2.10, 0.65, +0.18)`、`AutoOutletLocalPosition = (+2.10, 0.65, +1.08)`）严格对齐 `IndustrialItemVisuals` 标准；采用 **9 盒精细碰撞体**与无重叠 `InputOnly` / `OutputOnly` 纯 `E` 键分区交互；整批电积完成后严格按 **桁车垂直吊出阴极板组 → 沿轨前移至剥片工位 → 液压剥片钳逐批刮落晶体至滚筒暂存区出现独立电解晶 → 空阴极板归位入槽** 的 4 阶段顺序状态机推进；前底座红/蓝接线柱 `(±0.15, 0.24, +2.21)` 与电缆吸附基点 `(0, 0.017, +2.08)` 均与 `PowerGridManager` 对齐。
+   - `assets/models/ore_crusher/ore_crusher.obj`（57 部件烘焙图集 + 动态发光/警示牌，3×2 地基规模 `3.96m × 2.64m × 2.28m`）：作为**公共零件库 + Cycles 烘焙 + 可交互控制面板**的首个样板机，参照现实重型工业颚式矿石破碎机（Jaw Crusher）建模，包含阶梯式工字钢底座与漂流木检修走道 + 左右两侧接入 `common_parts/conveyor_portal.blend` 标准化零重叠进出料口 + 弹簧减振 34° 倾斜格筛振动给料机 + 中央敞口重型铸铁颚破主机（固定高锰钢波纹齿颚板 `Crusher_FixedJaw`、偏心轴往复摆动动颚 `CrusherMovingJawPivot`、前置 6 辐铸铁飞轮 `CrusherFlywheelPivot`、后置双 V 带从动轮 `CrusherRearSheavePivot`、后置肘板与拉紧弹簧机构、后右接入 `common_parts/electric_motor.blend` 24 鳍片高精度 TEFC 电机与主动皮带轮 `CrusherMotorPulleyPivot`、双 V 带与黄色安全护罩）+ 破碎腔顶原版风格扬尘粒子（`crusherDustPS`）+ 与颚破机箱完全同轴（`Z = -0.16`）的底部出料溜槽与 9 滚筒出料暂存台 + 前左由 `common_parts/` 拼装的模块化斜面控制柜（含 7 组带程序化扭曲与 `ore_crusher_instruments.txt` 自动交互绑定的仪表与开关：方形功率表、圆形负载表、蘑菇头急停、护罩警示灯、5 段进度灯条、三档旋钮、启停双键、侧装重型拉闸手柄）+ 前底座接入 `terminal_power_block.blend` 防水双极电源接线盒。材质采用 Cycles `1024×1024` 4 通道 PBR 图集烘焙（含 sRGB→Linear 色彩校准、曲率边缘磨损、垂向油污渐变与接触 AO），运行时由 `ProceduralAssetFactory.CreateBakedPbrMaterial` 加载并自动完成 DX11 DXT5nm 法线通道重排。左右进出料法兰接口（`AutoInletLocalPosition = (-1.98, 0.65, -0.08)`、`AutoOutletLocalPosition = (+1.98, 0.65, -0.16)`）严格对齐 `IndustrialItemVisuals` 标准；采用 **7 盒精细碰撞体**与无重叠 `InputOnly`（`X <= +0.58`）/ `OutputOnly`（`X >= +0.64`）纯 `E` 键分区交互；前底座红/蓝接线柱 `(±0.15, 0.30, +1.355)` 与电缆吸附基点 `(0, 0.017, +1.28)` 均与 `PowerGridManager` 对齐。
+   - **公共高精度零件库与程序化扭曲管线（`assets/models/common_parts/`）**：
+     - 独立建模并导出 14 个可跨机器复用的高精度模板零件（`parts_lib.py` + 各 `generate_*.py`）：
+       - 动力与物流（2 件）：`electric_motor.blend`（24 片散热鳍片 TEFC 工业电机）、`conveyor_portal.blend`（严格无共面/无重叠标准化 10 螺栓传送带进出料口）。
+       - 载体面板（3 件）：`panel_console_pedestal.blend`（立式斜面控制柜）、`panel_wall_box.blend`（壁挂式防水仪表箱）、`panel_mount_plate.blend`（模块化仪表底板）。
+       - 表计与读数（3 件）：`meter_power_square.blend`（方形功率表）、`gauge_round_analog.blend`（圆形机械指针表）、`display_led_bar5.blend`（5 段嵌入式进度灯条）。
+       - 开关与操作（4 件）：`btn_emergency_stop.blend`（蘑菇头急停按钮）、`switch_rotary_selector.blend`（三档旋钮开关）、`switch_knife_breaker.blend`（重型断路拉闸手柄）、`btn_push_pair.blend`（启停双按钮组）。
+       - 指示与接线（2 件）：`beacon_warning_light.blend`（带铁丝护罩警示灯）、`terminal_power_block.blend`（双极防水电源接线盒）。
+     - **种子化程序化扭曲与“摇骰子”控制台布局（`append_common_part` + `apply_stylized_distortion` + `build_modular_control_console`）**：基础模板保持规整正交，机器脚本导入时传入 `distort`、`seed`、`pin_plane`（`back` / `bottom` 锁死贴合面防悬空穿模），即可为每个实例施加独一无二的 Raft 废土非对称微收斜、3D Perlin 噪波微弯与贴合面微倾角；可动精密件（指针、拉闸杆、旋钮、按钮帽）自动跳过非线性形变仅保留刚性微倾，并由 `write_instrument_manifest()` 自动换算输出 Unity 局部坐标系下的 `*_instruments.txt` 枢轴清单。`build_modular_control_console()` 进一步引入 4 组确定性骰子（6 种顶部斜面排布含急停/旋钮跨区互换、4 种门板功能区排布、3 档侧拉闸高度与随机加装 `panel_mount_plate` 螺栓加强底板，并自动返回避让后的警示牌坐标 `decal_pos`），确保同系列机器零重样。
+     - **Cycles 多通道烘焙与 DX11 法线校准**：Blender 节点输入统一经 `srgb_rgba()` 转换到线性空间避免烘焙提亮发粉；Unity 运行时由 `ProceduralAssetFactory.LoadEmbeddedPngTexture(..., convertToUnityNormal: true)` 将 RGB 法线重排为 `(255, G, 255, R)`（DXT5nm 布局），彻底消除 DX11 下 Standard Shader 受光错乱过曝。
    - **全设备统一出料滚筒队列推进动画（`IndustrialProcessorNode.UpdateStagingConveyorVisuals`）**：4 台加工设备（工业粉碎机、工业洗矿磁选机、工业化学电解槽、工业电弧熔炉）共享统一队列平推动画——每当有新成品产出时，先将滚筒暂存区上已有成品统一向出口方向平滑前移一格，随后新成品再从内侧落料口逐个滑上传送带首位（多件批量产出时按单件节奏依次平推入列），彻底消除成品凭空弹出的割裂感。
 3. **通用独立物料建模与统一传送带接口标准（跨建筑强制规范）**：
    - **独立物料模型库（`assets/models/items/` + `Utils/IndustrialItemVisuals.cs`）**：所有金属锭、玻璃、原矿、矿粉/沙子、湿法精矿浆、电解晶等工业物料均**独立建模**为标准单件 OBJ（`item_ingot.obj`、`item_glass.obj`、`item_ore.obj`、`item_dust.obj`、`item_slurry.obj`、`item_crystal.obj`），统一遵循**底面贴齐 `Y=0`、水平居中于局部原点**规范，运行时由 `IndustrialItemVisuals` 单例缓存共享 `Mesh` 并按物品自动匹配材质与冷却自发光。严禁在单台机器的 OBJ 中硬编码重复物料模型，以确保各加工机、暂存区、传送带与分拣器之间的 100% 视觉通用。
@@ -224,8 +253,8 @@ flowchart TD
    - 物理合成的 3 段 WAV（`electric_engine_start.wav` 5.6s / `electric_engine_loop.wav` 4.0s / `electric_engine_stop.wav` 4.8s）作为嵌入资源打包进 `IndustrialRaft.dll`，运行时通过 Raft 原生 `FMODUnity.RuntimeManager.CoreSystem`（`MODE.OPENMEMORY | MODE._3D | MODE.CREATESAMPLE`）直接加载到内存，不依赖 Unity Audio。
    - 运行循环采用 `MODE.LOOP_NORMAL` 实现采样级严格零间断循环；启动→运行（`0.45s`）与运行→停机（`0.095s`，停机 `110ms` 即刻触发高压接触器脱扣）均采用等功率 `cos/sin` 交叉淡化，并实时读取 `vca:/master` 与 `vca:/sfx` 音量滑块与大明轮中心 3D 空间衰减（`3.5m–32m`）。
 6. **高效率可充电电动工具套装（`ElectricToolSystem` & `ElectricToolPatches`）**：
-   - 新增 4 件工具类物品：`IR_Tool_ElectricKnife`（90008 电动高频刀）、`IR_Tool_ElectricBow`（90009 电磁复合弓）、`IR_Tool_ElectricAxe`（90010 电动链锯斧）、`IR_Tool_ElectricShovel`（90011 电动震动铲），均参照现实工业原型在 Blender 中建模（`assets/models/electric_tools/electric_*.obj`）并嵌入 DLL，保留原版手部骨骼动画与 `AnimationEventCaller` 事件绑定。
-   - 以原生 `ItemInstance.Uses` 映射电量条，通过 `PlayerInventory.RemoveStacksFromSlot` 拦截保证电量耗尽（`Uses == 1`）不损毁工具且禁止继续使用；支持对准 `BatteryBankNode` 按 `E` 消耗电网储能（满充 `15 Wh`）或手持按 `R` 消耗背包原版电池应急充能。
+   - 新增 4 件工具类物品：`IR_Tool_ElectricKnife`（29008 电动高频刀）、`IR_Tool_ElectricBow`（29009 电磁复合弓）、`IR_Tool_ElectricAxe`（29010 电动链锯斧）、`IR_Tool_ElectricShovel`（29011 电动震动铲），均参照现实工业原型在 Blender 中建模（`assets/models/electric_tools/electric_*.obj`）并嵌入 DLL，保留原版手部骨骼动画与 `AnimationEventCaller` 事件绑定。
+   - 以原生 `ItemInstance.Uses` 映射电量条，通过 `PlayerInventory.RemoveStacksFromSlot` 拦截保证电量耗尽（`Uses == 1`）不损毁工具且禁止继续使用；支持放入 `ToolChargingStationNode` 磁感应充电或手持按 `R` 消耗背包原版电池应急充能。
 
 ## 9. 当前边界与演进方向
 
