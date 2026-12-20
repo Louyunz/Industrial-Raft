@@ -36,6 +36,7 @@ $refs = @(
     (Join-Path $managed 'UnityEngine.IMGUIModule.dll'),
     (Join-Path $managed 'UnityEngine.TextRenderingModule.dll'),
     (Join-Path $managed 'UnityEngine.UI.dll'),
+    (Join-Path $managed 'UnityEngine.AudioModule.dll'),
     (Join-Path $managed 'FMODUnity.dll'),
     (Join-Path $bepCore 'BepInEx.dll'),
     (Join-Path $bepCore '0Harmony.dll')

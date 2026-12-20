@@ -636,7 +636,7 @@ namespace IndustrialRaft.UI
             ImpactFramePreviewMode mode = CationImpactFrameOverlay.CurrentPreviewMode;
             bool live = CationImpactFrameOverlay.IsLivePreviewEnabled;
 
-            GUILayout.Label("冲击帧单阶段分开直接预览（纯 2D 红/黑/白赛璐璐）", _sectionStyle);
+            GUILayout.Label("冲击帧单阶段分开直接预览（矢量集中线 + 十字星芒 + 径向二值化）", _sectionStyle);
             GUILayout.Space(4f);
             GUILayout.Label(
                 string.Format("当前预览状态：<color=#FFE040><b>{0}</b></color>", GetPreviewModeLabel(mode)),
@@ -656,38 +656,67 @@ namespace IndustrialRaft.UI
 
             GUILayout.Space(8f);
 
+            float curMs = CationImpactFrameOverlay.ConfiguredDuration * 1000f;
+            int p1Ms = Mathf.RoundToInt(curMs * 0.27f);
+            int p2Ms = Mathf.RoundToInt(curMs * 0.41f);
+            int p3Ms = Mathf.RoundToInt(curMs) - p1Ms - p2Ms;
+
             if (GUILayout.Button(
-                "直接显示：黑帧（正相二值化 — 纯黑剪影 + 猩红硬边 + 放射墨线）",
+                string.Format("阶段1：极短白闪（~{0}ms — 全屏过曝白 + 命中点极细黑色十字裂痕）", p1Ms),
+                mode == ImpactFramePreviewMode.WhiteFlashPhase ? _activeButtonStyle : _buttonStyle,
+                GUILayout.Height(34f)))
+            {
+                CationImpactFrameOverlay.SetPreviewMode(ImpactFramePreviewMode.WhiteFlashPhase, live);
+                _statusMessage = "正在显示【阶段1：极短白闪 + 黑色十字裂痕】。";
+            }
+
+            GUILayout.Space(6f);
+
+            if (GUILayout.Button(
+                string.Format("阶段2：黑帧（~{0}ms — 黑底白线剪影 + 88根极细白集中线 + 十字星芒）", p2Ms),
                 mode == ImpactFramePreviewMode.BlackPhase ? _activeButtonStyle : _buttonStyle,
                 GUILayout.Height(36f)))
             {
                 CationImpactFrameOverlay.SetPreviewMode(ImpactFramePreviewMode.BlackPhase, live);
-                _statusMessage = "正在显示冲击帧【黑帧（正相二值化）】。";
+                _statusMessage = "正在显示【阶段2：黑帧（黑底白线 + 尖刺集中线 + 白光十字）】。";
             }
 
             GUILayout.Space(6f);
 
             if (GUILayout.Button(
-                "直接显示：白帧（黑白反色 — 纯白反色底 + 极黑主体 + 猩红/纯白速度线）",
+                string.Format("阶段3：反相帧（~{0}ms — 黑空亮海反相 + 88根纯白针状集中线 + 极细十字星芒）", p3Ms),
                 mode == ImpactFramePreviewMode.WhitePhase ? _activeButtonStyle : _buttonStyle,
                 GUILayout.Height(36f)))
             {
                 CationImpactFrameOverlay.SetPreviewMode(ImpactFramePreviewMode.WhitePhase, live);
-                _statusMessage = "正在显示冲击帧【白帧（黑白反色）】。";
+                _statusMessage = "正在显示【阶段3：黑空亮海反相帧 + 纯白针状集中线】。";
             }
 
-            GUILayout.Space(6f);
-
-            if (GUILayout.Button(
-                "直接显示：红帧（第3拍收尾 — 猩红过曝高反差定格）",
-                mode == ImpactFramePreviewMode.CrimsonPhase ? _activeButtonStyle : _buttonStyle,
-                GUILayout.Height(34f)))
+            GUILayout.Space(10f);
+            GUILayout.Label(string.Format("冲击帧总时长实时调节：{0} ms（关联起爆/光束/音频自动顺延）", Mathf.RoundToInt(curMs)), _sectionStyle);
+            CationImpactFrameOverlay.ConfiguredDuration = Mathf.Clamp(
+                GUILayout.HorizontalSlider(CationImpactFrameOverlay.ConfiguredDuration, 0.08f, 0.80f),
+                0.08f, 0.80f);
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("110ms", Mathf.Abs(curMs - 110f) < 6f ? _activeButtonStyle : _buttonStyle, GUILayout.Height(24f)))
             {
-                CationImpactFrameOverlay.SetPreviewMode(ImpactFramePreviewMode.CrimsonPhase, live);
-                _statusMessage = "正在显示冲击帧【红帧（第3拍猩红过曝）】。";
+                CationImpactFrameOverlay.ConfiguredDuration = 0.11f;
             }
+            if (GUILayout.Button("220ms", Mathf.Abs(curMs - 220f) < 6f ? _activeButtonStyle : _buttonStyle, GUILayout.Height(24f)))
+            {
+                CationImpactFrameOverlay.ConfiguredDuration = 0.22f;
+            }
+            if (GUILayout.Button("440ms", Mathf.Abs(curMs - 440f) < 6f ? _activeButtonStyle : _buttonStyle, GUILayout.Height(24f)))
+            {
+                CationImpactFrameOverlay.ConfiguredDuration = 0.44f;
+            }
+            if (GUILayout.Button("600ms", Mathf.Abs(curMs - 600f) < 6f ? _activeButtonStyle : _buttonStyle, GUILayout.Height(24f)))
+            {
+                CationImpactFrameOverlay.ConfiguredDuration = 0.60f;
+            }
+            GUILayout.EndHorizontal();
 
-            GUILayout.Space(12f);
+            GUILayout.Space(10f);
             GUILayout.Label("画面刷新方式", _sectionStyle);
             GUILayout.BeginHorizontal();
             if (GUILayout.Button("实时刷新（随视角动态更新）", live ? _activeButtonStyle : _buttonStyle, GUILayout.Height(28f)))
@@ -712,15 +741,15 @@ namespace IndustrialRaft.UI
                 }
             }
 
-            GUILayout.Space(14f);
-            GUILayout.Label("连贯演出测试", _sectionStyle);
+            GUILayout.Space(12f);
+            GUILayout.Label("完整 4 阶段演出测试（含 FOV 冲拳 / 震屏 / 音频抽真空）", _sectionStyle);
             GUILayout.BeginHorizontal();
-            if (GUILayout.Button("播放完整3拍冲击帧 (0.36s)", _buttonStyle, GUILayout.Height(32f)))
+            if (GUILayout.Button(string.Format("播放完整冲击帧 ({0}ms)", Mathf.RoundToInt(curMs)), _buttonStyle, GUILayout.Height(32f)))
             {
                 Close();
-                CationImpactFrameOverlay.Trigger(new Vector2(0.5f, 0.5f), 0.36f);
+                CationImpactFrameOverlay.Trigger(new Vector2(0.5f, 0.5f), CationImpactFrameOverlay.ConfiguredDuration);
             }
-            if (GUILayout.Button("触发冲击帧 + 十字光柱爆炸", _dangerButtonStyle, GUILayout.Height(32f)))
+            if (GUILayout.Button("冲击帧 + EVA十字光柱爆炸", _dangerButtonStyle, GUILayout.Height(32f)))
             {
                 Close();
                 CationImpactFrameOverlay.DebugTriggerImpactAndCrossExplosion();
@@ -732,12 +761,12 @@ namespace IndustrialRaft.UI
         {
             switch (mode)
             {
+                case ImpactFramePreviewMode.WhiteFlashPhase:
+                    return "阶段1：白闪 + 黑十字裂痕";
                 case ImpactFramePreviewMode.BlackPhase:
-                    return "黑帧（正相二值化）";
+                    return "阶段2：黑帧（黑底白线 + 集中线）";
                 case ImpactFramePreviewMode.WhitePhase:
-                    return "白帧（黑白反色）";
-                case ImpactFramePreviewMode.CrimsonPhase:
-                    return "红帧（第3拍猩红过曝）";
+                    return "阶段3：白帧（白底黑线 + RGB色差）";
                 default:
                     return "未开启（正常画面）";
             }
