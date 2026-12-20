@@ -51,13 +51,13 @@ namespace IndustrialRaft.Machines
     }
 
     /// <summary>
-    /// 相控阵雷达及其集成终端（29026，4×4 甲板宽，3 层高）：
+    /// 独立式舰载四面有源相控阵雷达塔（29026，4×4 甲板宽，3 层高，额定 160W）：
     /// 1. 兼容原版天线体系：内置 4 位频率调谐（兼容 RecieverFrequency.AllFrequencies）、自动触发剧情岛屿刷新与笔记本解锁，
     ///    并可统计/中继木筏上的原版 Reciever_Antenna 与 Reciever；
     /// 2. 追踪周围岛屿（剧情主线岛屿 + 大小岛屿 + 漂浮木筏）；
-    /// 3. 实时追踪半径 500m 内的存活生物（含 Boss/敌对/野生动物/海鸥），供终端显示并引导舰载阳离子炮打击；
+    /// 3. 实时追踪半径 500m 内的存活生物（含 Boss/敌对/野生动物/海鸥），通过无线战术数据链供给【相控阵雷达终端 (29028)】显示并引导舰载阳离子炮打击；
     /// 4. 内置异步分帧地形测绘模式，采样周边地形高程生成热力等高图；
-    /// 5. 完整接入电网（额定 160W）、IStatefulMachine 持久化与房主权威联机同步。
+    /// 5. 完整接入电网（额定 160W）、IStatefulMachine 持久化与房主权威联机同步；雷达塔本体按 E 开关电源或合闸复位，战术操作由独立终端完成。
     /// </summary>
     public class PhasedArrayRadarNode : MonoBehaviour, IRaycastable, IStatefulMachine
     {
@@ -92,7 +92,8 @@ namespace IndustrialRaft.Machines
 
         public Transform topScannerPivot;
         public Renderer indicatorRenderer;
-        public Renderer screenRenderer;
+        public Renderer localLedRenderer;
+        public Renderer arrayTrimRenderer;
         public GameObject interactTriggerObject;
 
         private bool _isPlaced;
@@ -122,7 +123,8 @@ namespace IndustrialRaft.Machines
         private int _terrainMask;
 
         private Material _indicatorMat;
-        private Material _screenMat;
+        private Material _localLedMat;
+        private Material _arrayTrimMat;
         private bool _isHovered;
         private string _feedbackMessage;
         private float _feedbackTimer;
@@ -155,6 +157,42 @@ namespace IndustrialRaft.Machines
                 }
             }
             return false;
+        }
+
+        public static PhasedArrayRadarNode FindPreferredRadar(Vector3 referenceWorldPos)
+        {
+            PhasedArrayRadarNode bestRunning = null;
+            float bestRunningDistSq = float.MaxValue;
+            PhasedArrayRadarNode bestAny = null;
+            float bestAnyDistSq = float.MaxValue;
+
+            for (int i = ActiveRadars.Count - 1; i >= 0; i--)
+            {
+                PhasedArrayRadarNode node = ActiveRadars[i];
+                if (node == null)
+                {
+                    ActiveRadars.RemoveAt(i);
+                    continue;
+                }
+                if (!node.IsPlaced)
+                {
+                    continue;
+                }
+
+                float dSq = (node.transform.position - referenceWorldPos).sqrMagnitude;
+                if (node.IsRunning && dSq < bestRunningDistSq)
+                {
+                    bestRunningDistSq = dSq;
+                    bestRunning = node;
+                }
+                if (dSq < bestAnyDistSq)
+                {
+                    bestAnyDistSq = dSq;
+                    bestAny = node;
+                }
+            }
+
+            return bestRunning != null ? bestRunning : bestAny;
         }
 
         public static void ClearStaticCache()
@@ -247,9 +285,13 @@ namespace IndustrialRaft.Machines
             {
                 _indicatorMat = indicatorRenderer.material;
             }
-            if (screenRenderer != null)
+            if (localLedRenderer != null)
             {
-                _screenMat = screenRenderer.material;
+                _localLedMat = localLedRenderer.material;
+            }
+            if (arrayTrimRenderer != null)
+            {
+                _arrayTrimMat = arrayTrimRenderer.material;
             }
 
             // 构造地形射线掩码：排除 Ignore Raycast、Player、Block、Water 等非地形层
@@ -310,10 +352,6 @@ namespace IndustrialRaft.Machines
 
         private void OnDestroy()
         {
-            if (RadarTerminalUI.Instance != null && RadarTerminalUI.Instance.ActiveRadar == this)
-            {
-                RadarTerminalUI.Instance.Close();
-            }
             ActiveRadars.Remove(this);
             if (_isPlaced)
             {
@@ -390,16 +428,21 @@ namespace IndustrialRaft.Machines
             }
             if (!_switchOn)
             {
-                return "相控阵雷达 [已关机] | 按 E 打开终端 / Shift+E 开机";
+                return "相控阵雷达 [已关机] | 按 E 开机（请使用相控阵雷达终端进行战术操作）";
             }
             if (!_isPowered)
             {
-                return string.Format("相控阵雷达 [电力不足 需 {0:0}W] | 按 E 打开终端", RatedPowerW);
+                return string.Format("相控阵雷达 [电力不足 需 {0:0}W] | 按 E 关机", RatedPowerW);
             }
 
+            int termCount = RadarTerminalNode.GetActiveTerminalCount();
+            string termHint = termCount > 0
+                ? string.Format("已配终端 {0} 座", termCount)
+                : "需建造相控阵雷达终端操作";
+
             return string.Format(
-                "相控阵雷达 [在线 {0:0}W | 频率 #{1} | 岛屿 {2} | 生物 {3}] | 按 E 打开战术终端",
-                RatedPowerW, GetFrequencyString(), _islandContacts.Count, _bioContacts.Count);
+                "相控阵雷达 [在线 {0:0}W | 频率 #{1} | 岛屿 {2} | 生物 {3} | {4}] | 按 E 关机",
+                RatedPowerW, GetFrequencyString(), _islandContacts.Count, _bioContacts.Count, termHint);
         }
 
         // =========================================================================
@@ -541,13 +584,11 @@ namespace IndustrialRaft.Machines
                 RefreshCompatibleVanillaAntennaCount();
             }
 
-            // 地形模式或综合模式（且终端处于打开状态）执行分帧异步高程测绘
-            if (RadarTerminalUI.Instance != null
-                && RadarTerminalUI.Instance.IsOpen
-                && RadarTerminalUI.Instance.ActiveRadar == this
+            // 地形模式或综合模式（且木筏上有运行中的终端）执行分帧异步高程测绘
+            if (RadarTerminalNode.HasAnyRunningTerminal()
                 && (_displayMode == RadarDisplayMode.Terrain || _displayMode == RadarDisplayMode.Combined))
             {
-                StepTerrainScan(18);
+                StepTerrainScan(12);
             }
         }
 
@@ -918,69 +959,71 @@ namespace IndustrialRaft.Machines
                 topScannerPivot.Rotate(Vector3.up, 38f * dt, Space.Self);
             }
 
-            if (_indicatorMat != null)
+            Color baseCol;
+            Color emisCol;
+            if (_isGridTripped)
             {
-                Color baseCol;
-                Color emisCol;
-                if (_isGridTripped)
+                float flash = Mathf.PingPong(Time.time * 6f, 1f) > 0.5f ? 1f : 0.15f;
+                baseCol = new Color(1.0f, 0.22f, 0.08f, 1f);
+                emisCol = new Color(1.0f, 0.18f, 0.04f, 1f) * (1.25f * flash);
+            }
+            else if (IsRunning)
+            {
+                float pulse = 0.86f + 0.14f * Mathf.Sin(Time.time * 2.4f);
+                baseCol = new Color(0.14f, 0.94f, 0.80f, 1f);
+                emisCol = new Color(0.10f, 0.84f, 0.76f, 1f) * (1.15f * pulse);
+            }
+            else if (_isPowered)
+            {
+                baseCol = new Color(0.95f, 0.72f, 0.18f, 1f);
+                emisCol = new Color(0.45f, 0.32f, 0.06f, 1f);
+            }
+            else
+            {
+                baseCol = new Color(0.32f, 0.12f, 0.12f, 1f);
+                emisCol = new Color(0.10f, 0.02f, 0.02f, 1f);
+            }
+
+            ApplyGlowMaterial(_indicatorMat, baseCol, emisCol);
+            ApplyGlowMaterial(_localLedMat, baseCol, emisCol);
+
+            if (_arrayTrimMat != null)
+            {
+                if (IsRunning)
                 {
-                    float flash = Mathf.PingPong(Time.time * 6f, 1f) > 0.5f ? 1f : 0.15f;
-                    baseCol = new Color(1.0f, 0.22f, 0.08f, 1f);
-                    emisCol = new Color(1.0f, 0.18f, 0.04f, 1f) * (1.2f * flash);
+                    float shimmer = 0.80f + 0.20f * Mathf.Sin(Time.time * 3.1f);
+                    ApplyGlowMaterial(_arrayTrimMat, new Color(0.14f, 0.88f, 0.96f, 1f), new Color(0.10f, 0.78f, 0.96f, 1f) * (1.15f * shimmer));
                 }
-                else if (IsRunning)
+                else if (_isGridTripped)
                 {
-                    baseCol = new Color(0.10f, 0.92f, 0.96f, 1f);
-                    emisCol = new Color(0.08f, 0.80f, 0.92f, 1f) * 1.15f;
-                }
-                else if (_isPowered)
-                {
-                    baseCol = new Color(0.95f, 0.72f, 0.18f, 1f);
-                    emisCol = new Color(0.45f, 0.32f, 0.06f, 1f);
+                    float flash = Mathf.PingPong(Time.time * 6f, 1f) > 0.5f ? 1f : 0.1f;
+                    ApplyGlowMaterial(_arrayTrimMat, new Color(0.95f, 0.20f, 0.08f, 1f), new Color(0.95f, 0.15f, 0.04f, 1f) * flash);
                 }
                 else
                 {
-                    baseCol = new Color(0.50f, 0.14f, 0.14f, 1f);
-                    emisCol = new Color(0.14f, 0.03f, 0.03f, 1f);
-                }
-
-                if (_indicatorMat.HasProperty("_Color")) _indicatorMat.color = baseCol;
-                if (_indicatorMat.HasProperty("_EmissionColor"))
-                {
-                    _indicatorMat.EnableKeyword("_EMISSION");
-                    _indicatorMat.SetColor("_EmissionColor", emisCol);
-                }
-            }
-
-            if (_screenMat != null)
-            {
-                Color screenCol = IsRunning
-                    ? new Color(0.06f, 0.34f, 0.40f, 1f)
-                    : new Color(0.04f, 0.06f, 0.07f, 1f);
-                Color screenEmis = IsRunning
-                    ? new Color(0.05f, 0.55f, 0.65f, 1f) * (0.85f + 0.15f * Mathf.Sin(Time.time * 2.5f))
-                    : Color.black;
-
-                if (_screenMat.HasProperty("_Color")) _screenMat.color = screenCol;
-                if (_screenMat.HasProperty("_EmissionColor"))
-                {
-                    _screenMat.EnableKeyword("_EMISSION");
-                    _screenMat.SetColor("_EmissionColor", screenEmis);
+                    ApplyGlowMaterial(_arrayTrimMat, new Color(0.14f, 0.18f, 0.22f, 1f), Color.black);
                 }
             }
         }
 
+        private static void ApplyGlowMaterial(Material mat, Color baseCol, Color emisCol)
+        {
+            if (mat == null) return;
+            if (mat.HasProperty("_Color")) mat.color = baseCol;
+            if (mat.HasProperty("_EmissionColor"))
+            {
+                mat.EnableKeyword("_EMISSION");
+                mat.SetColor("_EmissionColor", emisCol);
+            }
+        }
+
         // =========================================================================
-        // IRaycastable：准星 HUD 提示 + E 键打开终端 / Shift+E 开关机
+        // IRaycastable：准星 HUD 提示 + E 键开关机/合闸复位（战术操作已分离至独立终端）
         // =========================================================================
 
         public void OnIsRayed()
         {
             if (!_isPlaced || CanvasHelper.ActiveMenu != MenuType.None)
-            {
-                return;
-            }
-            if (RadarTerminalUI.Instance != null && RadarTerminalUI.Instance.IsOpen)
             {
                 return;
             }
@@ -996,22 +1039,12 @@ namespace IndustrialRaft.Machines
                     _feedbackMessage = msg;
                     _feedbackTimer = 2.0f;
                 }
-                else if (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift))
+                else
                 {
                     string fb;
                     IndustrialNetworkSync.RequestMachineCommand(this, "toggle", null, out fb);
                     _feedbackMessage = !string.IsNullOrEmpty(fb) ? fb : (_switchOn ? "相控阵雷达已开机" : "相控阵雷达已关机");
                     _feedbackTimer = 1.6f;
-                }
-                else
-                {
-                    if (RadarTerminalUI.Instance != null)
-                    {
-                        ForceRefreshScans();
-                        RadarTerminalUI.Instance.Open(this);
-                        RaftGameFacade.HideHud();
-                        return;
-                    }
                 }
             }
 

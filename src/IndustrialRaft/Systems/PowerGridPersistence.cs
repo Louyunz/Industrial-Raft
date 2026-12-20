@@ -320,9 +320,10 @@ namespace IndustrialRaft.Systems
             List<IndustrialProcessorNode> processors = PowerGridManager.GetProcessorsSnapshot();
             List<PhasedArrayRadarNode> radars = PowerGridManager.GetPhasedArrayRadarsSnapshot();
             List<CationCannonNode> cannons = PowerGridManager.GetCationCannonsSnapshot();
+            List<RadarTerminalNode> terminals = PowerGridManager.GetRadarTerminalsSnapshot();
             Battery[] allBatteries = r.Kind == PowerEndpointKind.Battery ? UnityEngine.Object.FindObjectsOfType<Battery>() : null;
 
-            return TryResolveEndpoint(r, cables, gens, banks, lamps, engines, stations, processors, radars, cannons, allBatteries, out endpoint);
+            return TryResolveEndpoint(r, cables, gens, banks, lamps, engines, stations, processors, radars, cannons, terminals, allBatteries, out endpoint);
         }
 
         private static string GetCurrentWorldDirectory()
@@ -469,6 +470,11 @@ namespace IndustrialRaft.Systems
                     epRef.SubIndex = 0;
                     epRef.LocalPos = PowerGridManager.GetRaftLocalPosition(ep.CationCannon.transform.position);
                     return true;
+                case PowerEndpointKind.RadarTerminal:
+                    epRef.BlockObjectIndex = MachineStateRegistry.GetBlockObjectIndex(ep.RadarTerminal.transform);
+                    epRef.SubIndex = 0;
+                    epRef.LocalPos = PowerGridManager.GetRaftLocalPosition(ep.RadarTerminal.transform.position);
+                    return true;
                 default:
                     return false;
             }
@@ -602,6 +608,7 @@ namespace IndustrialRaft.Systems
             List<IndustrialProcessorNode> processors = PowerGridManager.GetProcessorsSnapshot();
             List<PhasedArrayRadarNode> radars = PowerGridManager.GetPhasedArrayRadarsSnapshot();
             List<CationCannonNode> cannons = PowerGridManager.GetCationCannonsSnapshot();
+            List<RadarTerminalNode> terminals = PowerGridManager.GetRadarTerminalsSnapshot();
             Battery[] allBatteries = snapshot.Links.Count > 0 ? UnityEngine.Object.FindObjectsOfType<Battery>() : null;
 
             List<KeyValuePair<PowerEndpoint, PowerEndpoint>> resolvedPairs = syncLinksExact
@@ -612,8 +619,8 @@ namespace IndustrialRaft.Systems
             {
                 SavedLinkState s = snapshot.Links[i];
                 PowerEndpoint epA, epB;
-                if (TryResolveEndpoint(s.EndpointA, cables, gens, banks, lamps, engines, stations, processors, radars, cannons, allBatteries, out epA)
-                    && TryResolveEndpoint(s.EndpointB, cables, gens, banks, lamps, engines, stations, processors, radars, cannons, allBatteries, out epB))
+                if (TryResolveEndpoint(s.EndpointA, cables, gens, banks, lamps, engines, stations, processors, radars, cannons, terminals, allBatteries, out epA)
+                    && TryResolveEndpoint(s.EndpointB, cables, gens, banks, lamps, engines, stations, processors, radars, cannons, terminals, allBatteries, out epB))
                 {
                     if (resolvedPairs != null)
                     {
@@ -725,6 +732,7 @@ namespace IndustrialRaft.Systems
             List<IndustrialProcessorNode> processors,
             List<PhasedArrayRadarNode> radars,
             List<CationCannonNode> cannons,
+            List<RadarTerminalNode> terminals,
             Battery[] allBatteries,
             out PowerEndpoint endpoint)
         {
@@ -808,6 +816,15 @@ namespace IndustrialRaft.Systems
                     if (cannon != null)
                     {
                         endpoint = PowerEndpoint.FromCationCannon(cannon);
+                        return true;
+                    }
+                    return false;
+
+                case PowerEndpointKind.RadarTerminal:
+                    RadarTerminalNode term = MatchComponent(terminals, epRef.BlockObjectIndex, epRef.LocalPos);
+                    if (term != null)
+                    {
+                        endpoint = PowerEndpoint.FromRadarTerminal(term);
                         return true;
                     }
                     return false;

@@ -44,10 +44,11 @@
 | `Machines/IControllableMachine.cs` | **模块化控制面板契约**：定义 `MachineTelemetry` 遥测快照与 `IControllableMachine` 接口（拉闸、急停、档位切换、启停与实时功率/负载读取） |
 | `Machines/IndustrialInstrumentAnimator.cs` | **通用仪表联动动画与自动绑定器**：读取嵌入式 `*_instruments.txt` 自动创建指针/拉闸/旋钮/按钮枢轴与沿外法线定向延伸的 `RaycastInteractable` 碰撞体，运行时通过 `ResolveRuntimeRigs()` 在克隆实例上回绑并按 `MachineTelemetry` 驱动实时动画 |
 | `Machines/InstrumentInteractNode.cs` | **控制件射线交互代理**：自动挂载于仪表/开关子碰撞体上，处理准星实时查表与按 `E` 触发拉闸、急停、切档、启停操作 |
-| `Machines/PhasedArrayRadarNode.cs` | **相控阵雷达及终端**（`TypeId = "RADAR"`，4×4 甲板 × 3 层高，额定 `160W`）：兼容原版 4 位剧情频率调谐与 `Reciever_Antenna`、追踪岛屿与 500m 内生物、异步分帧地形高程测绘，按 `E` 打开集成终端 |
+| `Machines/PhasedArrayRadarNode.cs` | **独立式相控阵雷达塔**（`TypeId = "RADAR"`，ID `29026`，4×4 甲板 × 3 层高，额定 `160W`）：高精度 4 面八角 AESA 阵面 + 液冷机组 + 顶层旋转 IFF/导航扫描条，兼容原版 4 位剧情频率调谐与 `Reciever_Antenna`、追踪岛屿与 500m 内生物、异步分帧地形高程测绘，按 `E` 开关电源/合闸复位，数据经无线数据链供给独立终端 |
+| `Machines/RadarTerminalNode.cs` | **纯实体按钮三联屏军用 CIC 指挥终端**（`TypeId = "RTERM"`，ID `29028`，约 2×1 甲板 × 1 层高，额定 `40W`，无 2D 弹窗 UI）：三块 MFD 屏幕全员可交互（左屏三页式 `NAV 导航频率 / GRID 全船电网监控与远程合闸控灯 / SHIP 全舰电推启停换向与工业产线监控`；中屏 `256×256` 主 PPI 雷达直点锁敌与坐标标记；右屏三页式 `FIRE 综合火控 / BIO 500m 分类生物威胁直点锁定与过滤 / GUNS 阳离子炮独立电源与战备管理`），共 32 组实体按钮/旋钮/保险护罩 + 3 块可直点屏幕 |
+| `Machines/RadarTerminalControlNode.cs` | **军用终端物理控件交互代理**：挂载于 `radar_terminal_instruments.txt` 自动生成的 22 组实体按钮/旋钮/护罩及主 PPI 屏直点碰撞体上，驱动按压/旋钮转动/护罩掀开动画与背光状态切换 |
 | `Machines/CationCannonNode.cs` | **舰载阳离子炮**（`TypeId = "CANNON"`，4×6 甲板 × 2 层高，充能 `320W` / 满能待机 `20W`）：接受雷达终端火控指令，伺服瞄准 500m 内生物或坐标目标，发射高能阳离子光束造成 500 直接伤害 + 12m 220 溅射伤害（通过 `Network_Host.DamageEntity` 同步联机） |
-| `UI/RadarTerminalUI.cs` | **相控阵雷达战术终端与火控界面**：动态 256×256 PPI 扫描屏（综合/岛屿/生物/地形四模式切换、地形高程热力图、点击锁定目标）、4 位原版频率调谐器、岛屿与 500m 生物目标列表、舰载阳离子炮单发/齐射火控台 |
-| `UI/ColliderDebugOverlay.cs` | **碰撞体与交互体实时可视化调试层（`F8`）**：基于 Unity `GL` 双通道渲染 16m 内实体碰撞体（绿）、交互区（青）、面板仪表/开关（橙黄）与放置重叠盒（紫）线框，并在左上角 HUD 实时列出准星 5m 内按距离排序的射线命中详情 |
+| `UI/ColliderDebugOverlay.cs` | **碰撞体与交互体实时可视化调试层（`F8`）**：基于 Unity `GL` 双通道渲染 16m 内实体碰撞体（绿）、交互区（青）、面板仪表/军用终端实体按钮（橙黄）与放置重叠盒（紫）线框，并在左上角 HUD 实时列出准星 5m 内按距离排序的射线命中详情 |
 | `Utils/ObjMeshLoader.cs` | 轻量嵌入式 OBJ 解析器与网格缓存（处理 Blender 右手系到 Unity 左手系转换） |
 | `Utils/ProceduralAssetFactory.cs` | 程序化材质、Cycles 烘焙 PBR 图集加载（`CreateBakedPbrMaterial` + Windows DX11 DXT5nm 法线通道重排）、图标 `Sprite` 与层设置辅助 |
 
@@ -104,8 +105,9 @@ flowchart TD
 | `29021` | `IR_Placeable_OreWasher` | 工业洗矿磁选机 | `DPS.Floor` | 金属锭 x4 + 铜锭 x4 + 塑料 x6 + 电路板 x1 + 玻璃 x2 | 额定 `100W`（空闲 `0W`），2 矿粉 → 3 湿法精矿浆（附带湿式磁选尾泥/浮选尾砂/钛铁矿伴生铁粉），2 沙子 → 1 黏土 |
 | `29022`–`29024` | `IR_Item_Electrolytic*` / `SpongeTitaniumCrystal` | 电解纯铁晶 / 阴极电解铜晶 / 海绵钛晶块 | 堆叠材料（20） | 工业化学电解槽加工产出 | 4 倍产线电化学精炼干燥产物，放入工业电弧炉极速真空重熔 1:1 铸锭 |
 | `29025` | `IR_Placeable_ChemicalElectrolyzer` | 工业化学电解槽 | `DPS.Floor` | 金属锭 x6 + 铜锭 x6 + 电路板 x2 + 玻璃 x4 + 电池 x1 | 额定 `180W`（空闲 `0W`），3 湿法精矿浆 → 4 电解晶（附带爆炸粉末/金属矿粉副产），4 沙子 → 1 爆炸粉末 |
-| `29026` | `IR_Placeable_PhasedArrayRadar` | 相控阵雷达及终端 | `DPS.Floor` | 金属锭 x16 + 铜锭 x12 + 电路板 x6 + 钛锭 x6 + 玻璃 x6 | 4×4 甲板 × 3 层高（`6.0m × 6.0m × 7.26m`），额定 `160W`，兼容原版天线与剧情频率体系，支持岛屿/500m 生物/地形模式与阳离子炮火控终端（占位模型） |
+| `29026` | `IR_Placeable_PhasedArrayRadar` | 相控阵雷达 | `DPS.Floor` | 金属锭 x14 + 铜锭 x10 + 电路板 x4 + 钛锭 x6 + 玻璃 x2 | 4×4 甲板 × 3 层高（`6.0m × 6.0m × 7.26m`），额定 `160W`，4 面八角 AESA 相控阵桅杆（4×4 模块化 RMA 阵元 + 两侧液冷机组 + 顶层旋转 IFF/导航扫描条），兼容原版天线与剧情频率，需配合独立终端操作 |
 | `29027` | `IR_Placeable_CationCannon` | 舰载阳离子炮 | `DPS.Floor` | 金属锭 x20 + 钛锭 x12 + 铜锭 x16 + 电路板 x6 + 玻璃 x6 | 4×6 甲板 × 2 层高（`6.0m × 9.0m × 4.84m`），充能 `320W` / 满能待机 `20W`，射程 `500m`，主目标 `500` 直接伤害 + 12m 范围 `220` 溅射伤害（高精度模块化 Blender 建模 + Cycles 烘焙 PBR + 发射后 120° 三瓣散热护甲展开喷蒸汽） |
+| `29028` | `IR_Placeable_RadarTerminal` | 相控阵雷达终端 | `DPS.Floor` | 金属锭 x6 + 铜锭 x6 + 电路板 x4 + 玻璃 x4 + 塑料 x6 | 约 2×1 甲板 × 1 层高（`2.08m × 1.18m × 1.94m`），额定 `40W`，现实舰桥 CIC 三联屏战术雷达与阳离子炮火控台（带轨迹球、4 位调频旋钮、护罩火控面板、抗风浪不锈钢扶手与 3 块动态程序化屏幕），可独立布置在船桥舱室 |
 
 ### 模板复用与放置规则代理
 
@@ -118,7 +120,7 @@ flowchart TD
 
 ### 5.1 拓扑构建与视觉贴合
 
-`PowerGridManager` 以 `PowerEndpoint`（支持 `Battery`、`PrototypeGenerator`、`DeckCable`、`BatteryBank`、`IndustrialLamp`、`ElectricEngine`、`ChargingStation`、`Processor`、`PhasedArrayRadar`、`CationCannon` 十类）为图节点，边来自三部分：
+`PowerGridManager` 以 `PowerEndpoint`（支持 `Battery`、`PrototypeGenerator`、`DeckCable`、`BatteryBank`、`IndustrialLamp`、`ElectricEngine`、`ChargingStation`、`Processor`、`PhasedArrayRadar`、`CationCannon`、`RadarTerminal` 十一类）为图节点，边来自三部分：
 
 1. **电缆间自动邻接**：转换到 `GameManager.Singleton.lockedPivot` 的 Raft 本地坐标判定（随木筏航行/旋转稳定）：
    - 水平相邻：`ay < 0.55` 且单轴间距 `(0.70, 1.95)`、另一轴偏移 `< 0.55`。

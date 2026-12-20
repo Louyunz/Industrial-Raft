@@ -1916,6 +1916,94 @@ namespace IndustrialRaft.Utils
             return Sprite.Create(tex, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), 100f);
         }
 
+        public static Sprite CreateRadarTerminalIcon()
+        {
+            const int size = 128;
+            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.filterMode = FilterMode.Bilinear;
+
+            Color bg = new Color(0.05f, 0.09f, 0.13f, 0.96f);
+            Color border = new Color(0.24f, 0.92f, 0.80f, 1f);
+            Color whiteHull = new Color(0.76f, 0.80f, 0.84f, 1f);
+            Color navalBlue = new Color(0.14f, 0.30f, 0.48f, 1f);
+            Color darkFrame = new Color(0.16f, 0.19f, 0.23f, 1f);
+            Color scopeBg = new Color(0.06f, 0.26f, 0.32f, 1f);
+            Color scopeGlow = new Color(0.22f, 0.96f, 0.86f, 1f);
+            Color leftGlow = new Color(0.22f, 0.66f, 0.94f, 1f);
+            Color rightGlow = new Color(0.96f, 0.48f, 0.18f, 1f);
+
+            int cx = 64;
+            int cy = 78;
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    bool isBorder = x < 5 || x >= size - 5 || y < 5 || y >= size - 5;
+                    Color c = isBorder ? border : bg;
+
+                    // 机柜底座与左右 19 寸服务器机箱
+                    if (x >= 16 && x <= 112 && y >= 14 && y <= 50)
+                    {
+                        c = (x >= 48 && x <= 80 && y <= 44) ? bg : darkFrame;
+                        if ((x >= 20 && x <= 44) || (x >= 84 && x <= 108))
+                        {
+                            if (y == 22 || y == 32 || y == 42) c = navalBlue;
+                        }
+                    }
+
+                    // 操作台斜面键盘与轨迹球
+                    if (x >= 14 && x <= 114 && y >= 48 && y <= 58)
+                    {
+                        c = whiteHull;
+                    }
+                    if (x >= 18 && x <= 110 && y >= 50 && y <= 56)
+                    {
+                        c = darkFrame;
+                    }
+
+                    // 顶部遮光罩与三联战术显示屏
+                    if (x >= 16 && x <= 112 && y >= 58 && y <= 104)
+                    {
+                        c = whiteHull;
+                    }
+                    if (x >= 20 && x <= 108 && y >= 61 && y <= 98)
+                    {
+                        c = darkFrame;
+                    }
+                    // 左副屏（蓝）
+                    if (x >= 23 && x <= 41 && y >= 65 && y <= 93)
+                    {
+                        c = leftGlow;
+                    }
+                    // 右副屏（火控橙）
+                    if (x >= 87 && x <= 105 && y >= 65 && y <= 93)
+                    {
+                        c = rightGlow;
+                    }
+                    // 中央主 PPI 雷达屏（青绿同心环）
+                    if (x >= 45 && x <= 83 && y >= 63 && y <= 95)
+                    {
+                        c = scopeBg;
+                        float dx = x - cx;
+                        float dy = y - cy;
+                        float r = Mathf.Sqrt(dx * dx + dy * dy);
+                        if (Mathf.Abs(r - 13f) < 1.3f || Mathf.Abs(r - 7f) < 1.1f || r < 2.2f)
+                        {
+                            c = scopeGlow;
+                        }
+                    }
+                    // 顶部状态灯条与数据链天线
+                    if (x >= 50 && x <= 78 && y >= 101 && y <= 106) c = scopeGlow;
+                    if (x >= 96 && x <= 100 && y >= 104 && y <= 118) c = navalBlue;
+
+                    tex.SetPixel(x, y, c);
+                }
+            }
+
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), 100f);
+        }
+
         public static Sprite CreateCationCannonIcon()
         {
             const int size = 128;

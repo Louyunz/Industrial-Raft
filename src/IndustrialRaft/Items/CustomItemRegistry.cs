@@ -43,6 +43,7 @@ namespace IndustrialRaft.Items
         private static Item_Base _chemicalElectrolyzerItem;
         private static Item_Base _phasedArrayRadarItem;
         private static Item_Base _cationCannonItem;
+        private static Item_Base _radarTerminalItem;
         private static bool _initialized;
 
         private static void RegisterPlacementTemplate(int uniqueIndex, Item_Base templateItem)
@@ -190,6 +191,11 @@ namespace IndustrialRaft.Items
             get { return _cationCannonItem; }
         }
 
+        public static Item_Base RadarTerminalItem
+        {
+            get { return _radarTerminalItem; }
+        }
+
         public static void EnsureRegistered()
         {
             List<Item_Base> allItems = ItemRegistryCompat.GetAllAvailableItems();
@@ -231,6 +237,7 @@ namespace IndustrialRaft.Items
             InjectItemIfMissing(allItems, _chemicalElectrolyzerItem);
             InjectItemIfMissing(allItems, _phasedArrayRadarItem);
             InjectItemIfMissing(allItems, _cationCannonItem);
+            InjectItemIfMissing(allItems, _radarTerminalItem);
             RefreshLocalization();
         }
 
@@ -388,14 +395,20 @@ namespace IndustrialRaft.Items
 
             if (_phasedArrayRadarItem != null && _phasedArrayRadarItem.settings_Inventory != null)
             {
-                _phasedArrayRadarItem.settings_Inventory.DisplayName = "相控阵雷达及终端";
-                _phasedArrayRadarItem.settings_Inventory.Description = "4×4 甲板宽、3 层高的重型舰载相控阵雷达塔与集成战术终端（额定 160W）。兼容原版天线与 4 位剧情频率调谐体系，可追踪周边岛屿与 500m 内生物目标，支持地形测绘模式，并可通过终端直接引导舰载阳离子炮实施精确打击。按 E 打开终端，Shift+E 开关电源。";
+                _phasedArrayRadarItem.settings_Inventory.DisplayName = "相控阵雷达";
+                _phasedArrayRadarItem.settings_Inventory.Description = "4×4 甲板宽、3 层高的舰载四面有源相控阵雷达塔（额定 160W）。兼容原版天线与 4 位剧情频率调谐体系，可追踪周边岛屿、测绘周边地形并实时锁定 500m 内生物目标。需搭配独立部署的【相控阵雷达终端】进行操作与阳离子炮火控引导。按 E 开关雷达电源。";
             }
 
             if (_cationCannonItem != null && _cationCannonItem.settings_Inventory != null)
             {
                 _cationCannonItem.settings_Inventory.DisplayName = "舰载阳离子炮";
-                _cationCannonItem.settings_Inventory.Description = "4×6 甲板、2 层高的重型舰载高能阳离子炮塔（充能 320W / 满能待机 20W）。需配合相控阵雷达终端进行火控锁定与开火指令，射程 500m，对主目标造成 500 点高额直接伤害并对落点 12m 内敌对/野生生物造成 220 点等离子溅射伤害。按 E 开关机。";
+                _cationCannonItem.settings_Inventory.Description = "4×6 甲板、2 层高的重型舰载高能阳离子炮塔（充能 320W / 满能待机 20W）。需配合相控阵雷达与独立【相控阵雷达终端】进行火控锁定与开火指令，射程 500m，对主目标造成 500 点高额直接伤害并对落点 12m 内敌对/野生生物造成 220 点等离子溅射伤害。按 E 开关机。";
+            }
+
+            if (_radarTerminalItem != null && _radarTerminalItem.settings_Inventory != null)
+            {
+                _radarTerminalItem.settings_Inventory.DisplayName = "相控阵雷达终端";
+                _radarTerminalItem.settings_Inventory.Description = "军用舰桥/CIC 三联屏实体按钮操控终端与阳离子炮火控台（约 2×1 甲板、1 层高，额定 40W，无弹窗纯实景交互）。三块屏幕实时渲染 PPI 扫描屏、4 位剧情频率导航屏与阳离子炮火控屏；直接瞄准台面 22 组实体按钮、4 位频率旋钮、轨迹球、红色武器保险护罩或主雷达屏按 E 即可完成全部雷达与火控操控！";
             }
         }
 
@@ -548,6 +561,7 @@ namespace IndustrialRaft.Items
             _chemicalElectrolyzerItem = BuildChemicalElectrolyzerItem(allItems, plank, copperIngot, glass);
             _phasedArrayRadarItem = BuildPhasedArrayRadarItem(allItems, plank, plastic, copperIngot, glass);
             _cationCannonItem = BuildCationCannonItem(allItems, plank, plastic, copperIngot, glass);
+            _radarTerminalItem = BuildRadarTerminalItem(allItems, plank, plastic, copperIngot, glass);
 
             if (IndustrialRaftPlugin.Log != null)
             {
@@ -2467,13 +2481,7 @@ namespace IndustrialRaft.Items
                 }
                 puffTex.Apply();
 
-                Shader sh = Shader.Find("Particles/Standard Unlit")
-                    ?? Shader.Find("Legacy Shaders/Particles/Alpha Blended")
-                    ?? Shader.Find("Sprites/Default");
-                Material smokeMat = new Material(sh);
-                smokeMat.mainTexture = puffTex;
-                if (smokeMat.HasProperty("_Mode")) smokeMat.SetFloat("_Mode", 2f);
-                psr.sharedMaterial = smokeMat;
+                psr.sharedMaterial = CreateAlphaBlendedParticleMaterial("IR_SmokeFallbackMat", CreateSoftSteamTexture(), Color.white);
             }
 
             psFallback.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
@@ -2634,13 +2642,7 @@ namespace IndustrialRaft.Items
                 }
                 dropTex.Apply();
 
-                Shader sh = Shader.Find("Particles/Standard Unlit")
-                    ?? Shader.Find("Legacy Shaders/Particles/Alpha Blended")
-                    ?? Shader.Find("Sprites/Default");
-                Material dropMat = new Material(sh);
-                dropMat.mainTexture = dropTex;
-                if (dropMat.HasProperty("_Mode")) dropMat.SetFloat("_Mode", 2f);
-                psr.sharedMaterial = dropMat;
+                psr.sharedMaterial = CreateAlphaBlendedParticleMaterial("IR_WaterDropFallbackMat", dropTex, Color.white);
             }
 
             psFb.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
@@ -4173,8 +4175,8 @@ namespace IndustrialRaft.Items
 
             Sprite icon = ProceduralAssetFactory.CreatePhasedArrayRadarIcon();
             item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/PhasedArrayRadar", 1);
-            item.settings_Inventory.DisplayName = "相控阵雷达及终端";
-            item.settings_Inventory.Description = "4×4 甲板宽、3 层高的重型舰载相控阵雷达塔与集成战术终端（额定 160W）。兼容原版天线与 4 位剧情频率调谐体系，可追踪周边岛屿与 500m 内生物目标，支持地形测绘模式，并可通过终端直接引导舰载阳离子炮实施精确打击。按 E 打开终端，Shift+E 开关电源。";
+            item.settings_Inventory.DisplayName = "相控阵雷达";
+            item.settings_Inventory.Description = "4×4 甲板宽、3 层高的舰载四面有源相控阵雷达塔（额定 160W）。兼容原版天线与 4 位剧情频率调谐体系，可追踪周边岛屿、测绘周边地形并实时锁定 500m 内生物目标。需搭配独立部署的【相控阵雷达终端】进行操作与阳离子炮火控引导。按 E 开关雷达电源。";
 
             Item_Base templateItem;
             Block template = FindCleanPlaceableTemplate(allItems, out templateItem);
@@ -4203,13 +4205,13 @@ namespace IndustrialRaft.Items
             Item_Base titaniumIngot = FindVanillaItem(allItems, "TitaniumIngot");
 
             List<CostMultiple> costs = new List<CostMultiple>();
-            if (metalIngot != null) costs.Add(new CostMultiple(new Item_Base[] { metalIngot }, 16));
-            else if (plank != null) costs.Add(new CostMultiple(new Item_Base[] { plank }, 24));
-            if (copperIngot != null) costs.Add(new CostMultiple(new Item_Base[] { copperIngot }, 12));
-            if (circuitBoard != null) costs.Add(new CostMultiple(new Item_Base[] { circuitBoard }, 6));
-            else if (plastic != null) costs.Add(new CostMultiple(new Item_Base[] { plastic }, 16));
+            if (metalIngot != null) costs.Add(new CostMultiple(new Item_Base[] { metalIngot }, 14));
+            else if (plank != null) costs.Add(new CostMultiple(new Item_Base[] { plank }, 22));
+            if (copperIngot != null) costs.Add(new CostMultiple(new Item_Base[] { copperIngot }, 10));
+            if (circuitBoard != null) costs.Add(new CostMultiple(new Item_Base[] { circuitBoard }, 4));
+            else if (plastic != null) costs.Add(new CostMultiple(new Item_Base[] { plastic }, 12));
             if (titaniumIngot != null) costs.Add(new CostMultiple(new Item_Base[] { titaniumIngot }, 6));
-            if (glass != null) costs.Add(new CostMultiple(new Item_Base[] { glass }, 6));
+            if (glass != null) costs.Add(new CostMultiple(new Item_Base[] { glass }, 2));
 
             ItemInstance_Recipe recipe = new ItemInstance_Recipe(CraftingCategory.Resources, true, true, string.Empty, 0);
             recipe.NewCost = costs.ToArray();
@@ -4258,84 +4260,78 @@ namespace IndustrialRaft.Items
             EnsureFallbackStability(rootObj, block, rootObj.transform);
             block.colliderPrefab = null;
 
-            // 占位模型：严格匹配 4×4 甲板 (6.0m × 6.0m) 与 3 层高 (7.26m)
+            // 高精度嵌入式 OBJ + 4 通道 Cycles 烘焙 PBR 贴图（4×4 甲板 6.0m × 6.0m，3 层高 7.26m）
             GameObject visualRoot = new GameObject("VisualRoot");
             visualRoot.transform.SetParent(rootObj.transform, false);
             visualRoot.transform.localPosition = Vector3.zero;
             visualRoot.transform.localRotation = Quaternion.identity;
 
-            Material matDeckArmor = ProceduralAssetFactory.CreateSolidMaterial("IR_Radar_DeckArmor", new Color(0.20f, 0.24f, 0.28f, 1f), 0.72f, 0.44f, Color.black);
-            Material matTowerHull = ProceduralAssetFactory.CreateSolidMaterial("IR_Radar_TowerHull", new Color(0.32f, 0.37f, 0.42f, 1f), 0.68f, 0.50f, Color.black);
-            Material matArrayFace = ProceduralAssetFactory.CreateSolidMaterial("IR_Radar_ArrayFace", new Color(0.11f, 0.36f, 0.48f, 1f), 0.55f, 0.65f, new Color(0.03f, 0.14f, 0.18f, 1f));
-            Material matTrimYellow = ProceduralAssetFactory.CreateSolidMaterial("IR_Radar_Trim", new Color(0.90f, 0.68f, 0.14f, 1f), 0.18f, 0.48f, Color.black);
-            Material matConsole = ProceduralAssetFactory.CreateSolidMaterial("IR_Radar_Console", new Color(0.14f, 0.17f, 0.21f, 1f), 0.50f, 0.42f, Color.black);
-            Material matScreen = ProceduralAssetFactory.CreateSolidMaterial("IR_Radar_Screen", new Color(0.06f, 0.42f, 0.34f, 1f), 0.15f, 0.85f, new Color(0.04f, 0.42f, 0.34f, 1f));
-            Material matLed = ProceduralAssetFactory.CreateSolidMaterial("IR_Radar_Led", new Color(0.20f, 0.88f, 0.65f, 1f), 0.10f, 0.90f, new Color(0.08f, 0.45f, 0.32f, 1f));
-            Material matRed = ProceduralAssetFactory.CreateSolidMaterial("IR_Radar_TermRed", new Color(0.86f, 0.18f, 0.16f, 1f), 0.28f, 0.56f, Color.black);
-            Material matBlue = ProceduralAssetFactory.CreateSolidMaterial("IR_Radar_TermBlue", new Color(0.16f, 0.46f, 0.90f, 1f), 0.32f, 0.56f, Color.black);
-            Material matCopper = ProceduralAssetFactory.CreateSolidMaterial("IR_Radar_Copper", new Color(0.84f, 0.48f, 0.22f, 1f), 0.85f, 0.68f, Color.black);
+            Material matBaked = ProceduralAssetFactory.CreateBakedPbrMaterial(
+                "IR_Radar_BakedAtlas",
+                "IndustrialRaft.Assets.phased_array_radar_albedo.png",
+                "IndustrialRaft.Assets.phased_array_radar_normal.png",
+                "IndustrialRaft.Assets.phased_array_radar_metgloss.png",
+                "IndustrialRaft.Assets.phased_array_radar_ao.png",
+                0.82f,
+                0.24f);
 
-            // 1. 4×4 装甲基座平台 (5.80m × 0.46m × 5.80m) 与四角加强筋
-            CreateVisualPart("BasePlatform", PrimitiveType.Cube, visualRoot.transform,
-                new Vector3(0f, 0.23f, 0f), new Vector3(5.80f, 0.46f, 5.80f), Quaternion.identity, matDeckArmor);
-            CreateVisualPart("BaseTrimFront", PrimitiveType.Cube, visualRoot.transform,
-                new Vector3(0f, 0.48f, 2.86f), new Vector3(5.84f, 0.08f, 0.12f), Quaternion.identity, matTrimYellow);
-            CreateVisualPart("BaseTrimBack", PrimitiveType.Cube, visualRoot.transform,
-                new Vector3(0f, 0.48f, -2.86f), new Vector3(5.84f, 0.08f, 0.12f), Quaternion.identity, matTrimYellow);
+            Material matArrayTrim = ProceduralAssetFactory.CreateSolidMaterial("IR_Radar_ArrayActiveTrim", new Color(0.14f, 0.88f, 0.96f, 1f), 0.10f, 0.88f, new Color(0.10f, 0.78f, 0.96f, 1f));
+            Material matBeacon = ProceduralAssetFactory.CreateSolidMaterial("IR_Radar_StatusBeacon", new Color(0.16f, 0.94f, 0.76f, 1f), 0.08f, 0.90f, new Color(0.12f, 0.84f, 0.72f, 1f));
+            Material matLocalLed = ProceduralAssetFactory.CreateSolidMaterial("IR_Radar_LocalLed", new Color(0.16f, 0.94f, 0.76f, 1f), 0.08f, 0.88f, new Color(0.12f, 0.84f, 0.72f, 1f));
+            Material matRed = ProceduralAssetFactory.CreateSolidMaterial("IR_Radar_TermRed", new Color(0.86f, 0.18f, 0.16f, 1f), 0.35f, 0.56f, Color.black);
+            Material matBlue = ProceduralAssetFactory.CreateSolidMaterial("IR_Radar_TermBlue", new Color(0.16f, 0.46f, 0.90f, 1f), 0.35f, 0.56f, Color.black);
 
-            // 2. 下层设备舱与中层四面塔身 (Y: 0.46m ~ 5.90m)
-            CreateVisualPart("LowerEquipmentBay", PrimitiveType.Cube, visualRoot.transform,
-                new Vector3(0f, 1.45f, -0.35f), new Vector3(3.80f, 2.00f, 3.80f), Quaternion.identity, matTowerHull);
-            CreateVisualPart("UpperRadarCore", PrimitiveType.Cube, visualRoot.transform,
-                new Vector3(0f, 4.15f, -0.35f), new Vector3(3.10f, 3.50f, 3.10f), Quaternion.identity, matTowerHull);
+            Dictionary<string, Material> matMap = new Dictionary<string, Material>(StringComparer.OrdinalIgnoreCase);
+            matMap["Mat_RadarBaked"] = matBaked;
+            matMap["Mat_ArrayActiveTrim"] = matArrayTrim;
+            matMap["Mat_RadarBeacon"] = matBeacon;
+            matMap["Mat_RadarStatusLed"] = matLocalLed;
+            matMap["Mat_RedTerminal"] = matRed;
+            matMap["Mat_BlueTerminal"] = matBlue;
 
-            // 3. 四面大倾角相控阵雷达阵面 (前/后/左/右)
-            CreateVisualPart("ArrayPanel_Front", PrimitiveType.Cube, visualRoot.transform,
-                new Vector3(0f, 4.25f, 1.28f), new Vector3(2.40f, 2.50f, 0.22f), Quaternion.Euler(-12f, 0f, 0f), matArrayFace);
-            CreateVisualPart("ArrayPanel_Back", PrimitiveType.Cube, visualRoot.transform,
-                new Vector3(0f, 4.25f, -1.98f), new Vector3(2.40f, 2.50f, 0.22f), Quaternion.Euler(12f, 0f, 0f), matArrayFace);
-            CreateVisualPart("ArrayPanel_Left", PrimitiveType.Cube, visualRoot.transform,
-                new Vector3(-1.63f, 4.25f, -0.35f), new Vector3(0.22f, 2.50f, 2.40f), Quaternion.Euler(0f, 0f, -12f), matArrayFace);
-            CreateVisualPart("ArrayPanel_Right", PrimitiveType.Cube, visualRoot.transform,
-                new Vector3(1.63f, 4.25f, -0.35f), new Vector3(0.22f, 2.50f, 2.40f), Quaternion.Euler(0f, 0f, 12f), matArrayFace);
+            Dictionary<string, Renderer> parts = ObjMeshLoader.InstantiateParts(
+                "IndustrialRaft.Assets.phased_array_radar.obj",
+                visualRoot.transform,
+                matMap,
+                matBaked);
 
-            // 4. 顶层桅杆与旋转辅助扫描阵列 (总高 7.20m，契合 3 层 7.26m)
-            CreateVisualPart("TopCap", PrimitiveType.Cylinder, visualRoot.transform,
-                new Vector3(0f, 6.08f, -0.35f), new Vector3(2.10f, 0.22f, 2.10f), Quaternion.identity, matDeckArmor);
-
+            // 顶部旋转辅助 IFF/导航扫描条枢轴（Blender (0, 0, 6.26) -> Unity (0, 6.26, 0)）
             GameObject topScannerPivot = new GameObject("TopScannerPivot");
             topScannerPivot.transform.SetParent(visualRoot.transform, false);
-            topScannerPivot.transform.localPosition = new Vector3(0f, 6.45f, -0.35f);
+            topScannerPivot.transform.localPosition = new Vector3(0f, 6.26f, 0f);
             topScannerPivot.transform.localRotation = Quaternion.identity;
 
-            CreateVisualPart("ScannerMast", PrimitiveType.Cylinder, topScannerPivot.transform,
-                new Vector3(0f, 0.22f, 0f), new Vector3(0.32f, 0.45f, 0.32f), Quaternion.identity, matTowerHull);
-            CreateVisualPart("ScannerBar", PrimitiveType.Cube, topScannerPivot.transform,
-                new Vector3(0f, 0.56f, 0f), new Vector3(3.40f, 0.24f, 0.38f), Quaternion.identity, matArrayFace);
-            CreateVisualPart("ScannerTipLeft", PrimitiveType.Cube, topScannerPivot.transform,
-                new Vector3(-1.72f, 0.56f, 0f), new Vector3(0.14f, 0.36f, 0.44f), Quaternion.identity, matTrimYellow);
-            CreateVisualPart("ScannerTipRight", PrimitiveType.Cube, topScannerPivot.transform,
-                new Vector3(1.72f, 0.56f, 0f), new Vector3(0.14f, 0.36f, 0.44f), Quaternion.identity, matTrimYellow);
+            Renderer beaconRend = null;
+            Renderer localLedRend = null;
+            Renderer arrayTrimRend = null;
+            Vector3 scannerCompOffset = new Vector3(0f, -6.26f, 0f);
 
-            // 5. 前置集成战术终端控制台 (+Z 方向，便于玩家走近按 E 操作)
-            CreateVisualPart("TerminalPedestal", PrimitiveType.Cube, visualRoot.transform,
-                new Vector3(0f, 0.92f, 2.18f), new Vector3(1.75f, 0.92f, 0.78f), Quaternion.identity, matConsole);
-            GameObject screenObj = CreateVisualPart("TerminalScreen", PrimitiveType.Cube, visualRoot.transform,
-                new Vector3(0f, 1.56f, 2.02f), new Vector3(1.52f, 0.78f, 0.10f), Quaternion.Euler(-16f, 0f, 0f), matScreen);
-            GameObject indicatorObj = CreateVisualPart("StatusIndicator", PrimitiveType.Sphere, visualRoot.transform,
-                new Vector3(0.84f, 1.88f, 2.02f), new Vector3(0.18f, 0.18f, 0.18f), Quaternion.identity, matLed);
+            foreach (KeyValuePair<string, Renderer> kv in parts)
+            {
+                string partName = kv.Key;
+                Renderer rend = kv.Value;
+                if (rend == null) continue;
 
-            // 6. 前缘红/蓝接线柱（严格对齐 PowerGridManager 终端坐标 ±0.18, 0.30, 2.94）
-            CreateVisualPart("JunctionBox", PrimitiveType.Cube, visualRoot.transform,
-                new Vector3(0f, 0.26f, 2.94f), new Vector3(0.56f, 0.24f, 0.18f), Quaternion.identity, matConsole);
-            CreateVisualPart("TerminalRed", PrimitiveType.Cylinder, visualRoot.transform,
-                new Vector3(-0.18f, 0.30f, 2.94f), new Vector3(0.08f, 0.09f, 0.08f), Quaternion.Euler(90f, 0f, 0f), matRed);
-            CreateVisualPart("TerminalBlue", PrimitiveType.Cylinder, visualRoot.transform,
-                new Vector3(0.18f, 0.30f, 2.94f), new Vector3(0.08f, 0.09f, 0.08f), Quaternion.Euler(90f, 0f, 0f), matBlue);
-            CreateVisualPart("BusbarCopper", PrimitiveType.Cube, visualRoot.transform,
-                new Vector3(0f, 0.12f, 2.94f), new Vector3(0.36f, 0.06f, 0.08f), Quaternion.identity, matCopper);
+                if (partName.StartsWith("TopScanner_", StringComparison.OrdinalIgnoreCase))
+                {
+                    rend.transform.SetParent(topScannerPivot.transform, false);
+                    rend.transform.localPosition = scannerCompOffset;
+                }
+                else if (partName.Equals("Radar_StatusBeacon", StringComparison.OrdinalIgnoreCase))
+                {
+                    beaconRend = rend;
+                }
+                else if (partName.Equals("Radar_LocalStatusLed", StringComparison.OrdinalIgnoreCase))
+                {
+                    localLedRend = rend;
+                }
+                else if (partName.Equals("Radar_ArrayActiveTrim", StringComparison.OrdinalIgnoreCase))
+                {
+                    arrayTrimRend = rend;
+                }
+            }
 
-            // 7. 物理碰撞体（Block 层）
+            // 精细化多盒实体碰撞体（Block 层，精准贴合基座、设备舱、两侧液冷机组与斜角相控阵桅杆）
             GameObject bodyColObj = new GameObject("RadarBodyCollider");
             bodyColObj.transform.SetParent(rootObj.transform, false);
             bodyColObj.transform.localPosition = Vector3.zero;
@@ -4345,18 +4341,30 @@ namespace IndustrialRaft.Items
                 bodyColObj.layer = blockLayer;
             }
             BoxCollider baseCol = bodyColObj.AddComponent<BoxCollider>();
-            baseCol.center = new Vector3(0f, 0.23f, 0f);
-            baseCol.size = new Vector3(5.80f, 0.46f, 5.80f);
+            baseCol.center = new Vector3(0f, 0.24f, 0f);
+            baseCol.size = new Vector3(5.80f, 0.48f, 5.80f);
 
-            BoxCollider towerCol = bodyColObj.AddComponent<BoxCollider>();
-            towerCol.center = new Vector3(0f, 3.35f, -0.35f);
-            towerCol.size = new Vector3(3.40f, 5.80f, 3.40f);
+            BoxCollider shelterCol = bodyColObj.AddComponent<BoxCollider>();
+            shelterCol.center = new Vector3(0f, 1.50f, 0f);
+            shelterCol.size = new Vector3(3.72f, 2.04f, 3.72f);
 
-            BoxCollider consoleCol = bodyColObj.AddComponent<BoxCollider>();
-            consoleCol.center = new Vector3(0f, 1.15f, 2.18f);
-            consoleCol.size = new Vector3(1.85f, 1.45f, 0.95f);
+            BoxCollider chillerLeftCol = bodyColObj.AddComponent<BoxCollider>();
+            chillerLeftCol.center = new Vector3(-2.18f, 1.15f, -0.25f);
+            chillerLeftCol.size = new Vector3(0.76f, 1.32f, 1.96f);
 
-            // 8. 重叠检测盒（必须位于 Ignore Raycast 层）
+            BoxCollider chillerRightCol = bodyColObj.AddComponent<BoxCollider>();
+            chillerRightCol.center = new Vector3(2.18f, 1.15f, -0.25f);
+            chillerRightCol.size = new Vector3(0.76f, 1.32f, 1.96f);
+
+            BoxCollider mastCol = bodyColObj.AddComponent<BoxCollider>();
+            mastCol.center = new Vector3(0f, 4.18f, 0f);
+            mastCol.size = new Vector3(3.12f, 3.30f, 3.12f);
+
+            BoxCollider topCol = bodyColObj.AddComponent<BoxCollider>();
+            topCol.center = new Vector3(0f, 6.46f, 0f);
+            topCol.size = new Vector3(1.40f, 1.32f, 1.40f);
+
+            // 重叠检测盒（必须位于 Ignore Raycast 层）
             GameObject overlapObj = new GameObject("RadarOverlapBox");
             overlapObj.transform.SetParent(rootObj.transform, false);
             overlapObj.transform.localPosition = Vector3.zero;
@@ -4367,15 +4375,16 @@ namespace IndustrialRaft.Items
             overlapCol.size = new Vector3(5.70f, 7.10f, 5.70f);
             overlapObj.AddComponent<AdvancedCollision>();
 
-            // 9. 挂载核心逻辑与交互组件
+            // 挂载核心逻辑与交互组件
             PhasedArrayRadarNode node = rootObj.GetComponent<PhasedArrayRadarNode>();
             if (node == null)
             {
                 node = rootObj.AddComponent<PhasedArrayRadarNode>();
             }
             node.topScannerPivot = topScannerPivot.transform;
-            node.indicatorRenderer = indicatorObj.GetComponent<Renderer>();
-            node.screenRenderer = screenObj.GetComponent<Renderer>();
+            node.indicatorRenderer = beaconRend;
+            node.localLedRenderer = localLedRend;
+            node.arrayTrimRenderer = arrayTrimRend;
 
             RaycastInteractable raycast = rootObj.GetComponent<RaycastInteractable>();
             if (raycast == null)
@@ -4395,14 +4404,14 @@ namespace IndustrialRaft.Items
             }
             BoxCollider interactCol = interactObj.AddComponent<BoxCollider>();
             interactCol.isTrigger = true;
-            interactCol.center = new Vector3(0f, 1.80f, 0.75f);
-            interactCol.size = new Vector3(4.80f, 3.50f, 4.60f);
+            interactCol.center = new Vector3(0f, 1.75f, 0.35f);
+            interactCol.size = new Vector3(4.50f, 3.30f, 4.50f);
             RaycastInteractable_Redirect redirect = interactObj.AddComponent<RaycastInteractable_Redirect>();
             redirect.SetRaycastInteractableTarget(raycast);
             node.interactTriggerObject = interactObj;
 
-            block.onoffColliders = new Collider[] { baseCol, towerCol, consoleCol, interactCol };
-            block.blockColliders = new BoxCollider[] { baseCol, towerCol, consoleCol };
+            block.onoffColliders = new Collider[] { baseCol, shelterCol, chillerLeftCol, chillerRightCol, mastCol, topCol, interactCol };
+            block.blockColliders = new BoxCollider[] { baseCol, shelterCol, chillerLeftCol, chillerRightCol, mastCol, topCol };
 
             OccupyingComponent occ = rootObj.GetComponent<OccupyingComponent>();
             if (occ != null)
@@ -4413,8 +4422,380 @@ namespace IndustrialRaft.Items
             if (IndustrialRaftPlugin.Log != null)
             {
                 IndustrialRaftPlugin.Log.LogInfo(string.Format(
-                    "[IndustrialRaft] Built PhasedArrayRadar 4x4x3 prefab (template={0}, renderers={1})",
+                    "[IndustrialRaft] Built PhasedArrayRadar 4x4x3 OBJ prefab (template={0}, parts={1}, renderers={2})",
                     template != null ? template.name : "none",
+                    parts.Count,
+                    occ != null && occ.renderers != null ? occ.renderers.Length : 0));
+            }
+
+            return block;
+        }
+
+        private static Item_Base BuildRadarTerminalItem(
+            List<Item_Base> allItems,
+            Item_Base plank,
+            Item_Base plastic,
+            Item_Base copperIngot,
+            Item_Base glass)
+        {
+            Item_Base item = ScriptableObject.CreateInstance<Item_Base>();
+            item.name = PluginInfo.ItemNameRadarTerminal;
+            item.Initialize(PluginInfo.ItemIndexRadarTerminal, PluginInfo.ItemNameRadarTerminal, 1);
+
+            InitDefaultEmptySettings(item);
+
+            Sprite icon = ProceduralAssetFactory.CreateRadarTerminalIcon();
+            item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/RadarTerminal", 1);
+            item.settings_Inventory.DisplayName = "相控阵雷达终端";
+            item.settings_Inventory.Description = "军用舰桥/CIC 三联屏实体按钮操控终端与阳离子炮火控台（约 2×1 甲板、1 层高，额定 40W，无弹窗纯实景交互）。三块屏幕实时渲染 PPI 扫描屏、4 位剧情频率导航屏与阳离子炮火控屏；直接瞄准台面 22 组实体按钮、4 位频率旋钮、轨迹球、红色武器保险护罩或主雷达屏按 E 即可完成全部雷达与火控操控！";
+
+            Item_Base templateItem;
+            Block template = FindCleanPlaceableTemplate(allItems, out templateItem);
+            if (templateItem != null)
+            {
+                RegisterPlacementTemplate(item.UniqueIndex, templateItem);
+            }
+            Block customPrefab = CreateRadarTerminalPrefab(template, item);
+
+            item.settings_buildable = new ItemInstance_Buildable(customPrefab, true, true, false);
+            item.settings_usable = new ItemInstance_Usable(
+                "LMB",
+                0.2f,
+                0,
+                true,
+                false,
+                PlayerAnimation.Index_1_Point,
+                PlayerAnimation.None,
+                false,
+                false,
+                false,
+                string.Empty);
+
+            Item_Base metalIngot = FindVanillaItem(allItems, "MetalIngot");
+            Item_Base circuitBoard = FindVanillaItem(allItems, "CircuitBoard");
+
+            List<CostMultiple> costs = new List<CostMultiple>();
+            if (metalIngot != null) costs.Add(new CostMultiple(new Item_Base[] { metalIngot }, 6));
+            else if (plank != null) costs.Add(new CostMultiple(new Item_Base[] { plank }, 10));
+            if (copperIngot != null) costs.Add(new CostMultiple(new Item_Base[] { copperIngot }, 6));
+            if (circuitBoard != null) costs.Add(new CostMultiple(new Item_Base[] { circuitBoard }, 4));
+            if (glass != null) costs.Add(new CostMultiple(new Item_Base[] { glass }, 4));
+            if (plastic != null) costs.Add(new CostMultiple(new Item_Base[] { plastic }, 6));
+
+            ItemInstance_Recipe recipe = new ItemInstance_Recipe(CraftingCategory.Resources, true, true, string.Empty, 0);
+            recipe.NewCost = costs.ToArray();
+            item.settings_recipe = recipe;
+
+            return item;
+        }
+
+        private static Block CreateRadarTerminalPrefab(Block template, Item_Base item)
+        {
+            GameObject rootObj;
+            Block block;
+
+            if (template != null)
+            {
+                rootObj = UnityEngine.Object.Instantiate(template.gameObject, _prefabVault.transform);
+                rootObj.name = "IR_Prefab_RadarTerminal";
+                block = rootObj.GetComponent<Block>();
+                StripTemplateVisuals(rootObj);
+            }
+            else
+            {
+                rootObj = new GameObject("IR_Prefab_RadarTerminal");
+                rootObj.transform.SetParent(_prefabVault.transform, false);
+                rootObj.AddComponent<OccupyingComponent>();
+                block = rootObj.AddComponent<Block>();
+            }
+
+            block.buildableItem = item;
+            block.itemToReturnOnDestroy = item;
+            block.networkType = NetworkType.None;
+            block.networkedBehaviour = null;
+            block.networkedIDBehaviour = null;
+            block.canBeRemoved = true;
+            block.snapsToQuads = true;
+            block.isRotateable = true;
+            block.canRotateFreely = false;
+            block.perpendicularAxis = Axis.Y;
+            block.forceRotationToQuadDirection = false;
+            block.rotateAmount = 90f;
+            block.snapRotateAmount = 90f;
+            block.dpsType = DPS.Floor;
+
+            int overlapLayer;
+            StripTemplateColliders(rootObj, block, out overlapLayer);
+            EnsureFallbackStability(rootObj, block, rootObj.transform);
+            block.colliderPrefab = null;
+
+            // 高精度嵌入式 OBJ + 4 通道 Cycles 烘焙 PBR 贴图（舰桥 CIC 三联屏控制台：2.08m × 1.18m × 1.94m）
+            GameObject visualRoot = new GameObject("VisualRoot");
+            visualRoot.transform.SetParent(rootObj.transform, false);
+            visualRoot.transform.localPosition = Vector3.zero;
+            visualRoot.transform.localRotation = Quaternion.identity;
+
+            Material matBaked = ProceduralAssetFactory.CreateBakedPbrMaterial(
+                "IR_Terminal_BakedAtlas",
+                "IndustrialRaft.Assets.radar_terminal_albedo.png",
+                "IndustrialRaft.Assets.radar_terminal_normal.png",
+                "IndustrialRaft.Assets.radar_terminal_metgloss.png",
+                "IndustrialRaft.Assets.radar_terminal_ao.png",
+                0.80f,
+                0.24f);
+
+            Material matMainScreen = ProceduralAssetFactory.CreateSolidMaterial("IR_Terminal_MainScreen", Color.white, 0.04f, 0.88f, new Color(0.88f, 0.94f, 0.96f, 1f));
+            Material matLeftScreen = ProceduralAssetFactory.CreateSolidMaterial("IR_Terminal_LeftScreen", Color.white, 0.04f, 0.86f, new Color(0.88f, 0.94f, 0.96f, 1f));
+            Material matRightScreen = ProceduralAssetFactory.CreateSolidMaterial("IR_Terminal_RightScreen", Color.white, 0.04f, 0.86f, new Color(0.88f, 0.94f, 0.96f, 1f));
+            Material matStatusLed = ProceduralAssetFactory.CreateSolidMaterial("IR_Terminal_StatusLed", new Color(0.14f, 0.96f, 0.80f, 1f), 0.08f, 0.90f, new Color(0.12f, 0.88f, 0.78f, 1f));
+            Material matRackLed = ProceduralAssetFactory.CreateSolidMaterial("IR_Terminal_RackLed", new Color(0.14f, 0.88f, 0.96f, 1f), 0.08f, 0.86f, new Color(0.10f, 0.72f, 0.92f, 1f));
+            Material matIvory = ProceduralAssetFactory.CreateSolidMaterial("IR_Terminal_Trackball", new Color(0.88f, 0.86f, 0.80f, 1f), 0.05f, 0.80f, Color.black);
+            Material matBtnCyan = ProceduralAssetFactory.CreateSolidMaterial("IR_Terminal_BtnCyan", new Color(0.18f, 0.58f, 0.72f, 1f), 0.25f, 0.66f, new Color(0.08f, 0.36f, 0.48f, 1f));
+            Material matBtnAmber = ProceduralAssetFactory.CreateSolidMaterial("IR_Terminal_BtnAmber", new Color(0.86f, 0.52f, 0.14f, 1f), 0.22f, 0.66f, new Color(0.42f, 0.24f, 0.06f, 1f));
+            Material matBtnGreen = ProceduralAssetFactory.CreateSolidMaterial("IR_Terminal_BtnGreen", new Color(0.18f, 0.82f, 0.44f, 1f), 0.20f, 0.66f, new Color(0.12f, 0.64f, 0.32f, 1f));
+            Material matBtnRed = ProceduralAssetFactory.CreateSolidMaterial("IR_Terminal_BtnRed", new Color(0.90f, 0.20f, 0.14f, 1f), 0.20f, 0.66f, new Color(0.42f, 0.08f, 0.06f, 1f));
+            Material matArmCover = ProceduralAssetFactory.CreateSolidMaterial("IR_Terminal_ArmGuard", new Color(0.86f, 0.14f, 0.12f, 1f), 0.16f, 0.72f, Color.black);
+            Material matRed = ProceduralAssetFactory.CreateSolidMaterial("IR_Terminal_TermRed", new Color(0.86f, 0.18f, 0.16f, 1f), 0.35f, 0.56f, Color.black);
+            Material matBlue = ProceduralAssetFactory.CreateSolidMaterial("IR_Terminal_TermBlue", new Color(0.16f, 0.46f, 0.90f, 1f), 0.35f, 0.56f, Color.black);
+
+            Dictionary<string, Material> matMap = new Dictionary<string, Material>(StringComparer.OrdinalIgnoreCase);
+            matMap["Mat_TerminalBaked"] = matBaked;
+            matMap["Mat_MainScopeScreen"] = matMainScreen;
+            matMap["Mat_AuxScreenLeft"] = matLeftScreen;
+            matMap["Mat_AuxScreenRight"] = matRightScreen;
+            matMap["Mat_TerminalStatusLed"] = matStatusLed;
+            matMap["Mat_TerminalRackLed"] = matRackLed;
+            matMap["Mat_TrackballIvory"] = matIvory;
+            matMap["Mat_CtrlBtnCyan"] = matBtnCyan;
+            matMap["Mat_CtrlBtnAmber"] = matBtnAmber;
+            matMap["Mat_CtrlBtnGreen"] = matBtnGreen;
+            matMap["Mat_CtrlBtnRed"] = matBtnRed;
+            matMap["Mat_ArmGuardRed"] = matArmCover;
+            matMap["Mat_RedTerminal"] = matRed;
+            matMap["Mat_BlueTerminal"] = matBlue;
+
+            Dictionary<string, Renderer> parts = ObjMeshLoader.InstantiateParts(
+                "IndustrialRaft.Assets.radar_terminal.obj",
+                visualRoot.transform,
+                matMap,
+                matBaked);
+
+            Renderer mainScrRend = null;
+            Renderer leftScrRend = null;
+            Renderer rightScrRend = null;
+            Renderer statusLedRend = null;
+            Renderer rackLedRend = null;
+
+            foreach (KeyValuePair<string, Renderer> kv in parts)
+            {
+                string partName = kv.Key;
+                Renderer rend = kv.Value;
+                if (rend == null) continue;
+
+                if (partName.Equals("Terminal_MainScreen", StringComparison.OrdinalIgnoreCase)) mainScrRend = rend;
+                else if (partName.Equals("Terminal_LeftScreen", StringComparison.OrdinalIgnoreCase)) leftScrRend = rend;
+                else if (partName.Equals("Terminal_RightScreen", StringComparison.OrdinalIgnoreCase)) rightScrRend = rend;
+                else if (partName.Equals("Terminal_StatusLed", StringComparison.OrdinalIgnoreCase)) statusLedRend = rend;
+                else if (partName.Equals("Terminal_RackLeds", StringComparison.OrdinalIgnoreCase)) rackLedRend = rend;
+            }
+
+            // 精细化多盒实体碰撞体（Block 层：收紧退让按钮区与屏幕表面，绝不遮挡射线操控）
+            GameObject bodyColObj = new GameObject("TerminalBodyCollider");
+            bodyColObj.transform.SetParent(rootObj.transform, false);
+            bodyColObj.transform.localPosition = Vector3.zero;
+            int blockLayer = LayerMask.NameToLayer("Block");
+            if (blockLayer >= 0)
+            {
+                bodyColObj.layer = blockLayer;
+            }
+            BoxCollider baseCol = bodyColObj.AddComponent<BoxCollider>();
+            baseCol.center = new Vector3(0f, 0.45f, -0.02f);
+            baseCol.size = new Vector3(2.04f, 0.90f, 1.00f);
+
+            BoxCollider deskCol = bodyColObj.AddComponent<BoxCollider>();
+            deskCol.center = new Vector3(0f, 0.96f, 0.12f);
+            deskCol.size = new Vector3(2.06f, 0.12f, 1.02f);
+
+            BoxCollider hoodCol = bodyColObj.AddComponent<BoxCollider>();
+            hoodCol.center = new Vector3(0f, 1.48f, -0.26f);
+            hoodCol.size = new Vector3(2.02f, 0.82f, 0.44f);
+
+            // 重叠检测盒（必须位于 Ignore Raycast 层）
+            GameObject overlapObj = new GameObject("TerminalOverlapBox");
+            overlapObj.transform.SetParent(rootObj.transform, false);
+            overlapObj.transform.localPosition = Vector3.zero;
+            overlapObj.layer = overlapLayer;
+            BoxCollider overlapCol = overlapObj.AddComponent<BoxCollider>();
+            overlapCol.isTrigger = true;
+            overlapCol.center = new Vector3(0f, 0.98f, 0.02f);
+            overlapCol.size = new Vector3(1.98f, 1.90f, 1.06f);
+            overlapObj.AddComponent<AdvancedCollision>();
+
+            // 挂载核心逻辑组件
+            RadarTerminalNode node = rootObj.GetComponent<RadarTerminalNode>();
+            if (node == null)
+            {
+                node = rootObj.AddComponent<RadarTerminalNode>();
+            }
+            node.mainScreenRenderer = mainScrRend;
+            node.leftScreenRenderer = leftScrRend;
+            node.rightScreenRenderer = rightScrRend;
+            node.statusLedRenderer = statusLedRend;
+            node.rackLedsRenderer = rackLedRend;
+
+            RaycastInteractable raycast = rootObj.GetComponent<RaycastInteractable>();
+            if (raycast == null)
+            {
+                raycast = rootObj.AddComponent<RaycastInteractable>();
+            }
+            raycast.InitRaycastables();
+
+            int interactLayer = LayerMask.NameToLayer("RaycastInteractable");
+
+            // 仅在下部机柜区保留兜底状态提示区（避免吞噬上方 22 个实体按钮与主 PPI 屏的射线）
+            GameObject interactObj = new GameObject("InteractTrigger");
+            interactObj.transform.SetParent(rootObj.transform, false);
+            interactObj.transform.localPosition = Vector3.zero;
+            interactObj.transform.localRotation = Quaternion.identity;
+            if (interactLayer >= 0) interactObj.layer = interactLayer;
+            BoxCollider interactCol = interactObj.AddComponent<BoxCollider>();
+            interactCol.isTrigger = true;
+            interactCol.center = new Vector3(0f, 0.44f, -0.02f);
+            interactCol.size = new Vector3(2.04f, 0.88f, 1.02f);
+            RaycastInteractable_Redirect redirect = interactObj.AddComponent<RaycastInteractable_Redirect>();
+            redirect.SetRaycastInteractableTarget(raycast);
+            node.interactTriggerObject = interactObj;
+
+            List<Collider> allOnoffColliders = new List<Collider>();
+            allOnoffColliders.Add(baseCol);
+            allOnoffColliders.Add(deskCol);
+            allOnoffColliders.Add(hoodCol);
+            allOnoffColliders.Add(interactCol);
+
+            // 按 radar_terminal_instruments.txt 为 22 组军用实体控件创建独立动画枢轴与无遮挡交互碰撞体
+            List<RadarTerminalNode.ControlManifestEntry> manifest = RadarTerminalNode.ParseControlManifest();
+            for (int i = 0; i < manifest.Count; i++)
+            {
+                RadarTerminalNode.ControlManifestEntry entry = manifest[i];
+
+                GameObject pivotObj = new GameObject("CtrlPivot_" + entry.ControlId);
+                pivotObj.transform.SetParent(visualRoot.transform, false);
+                pivotObj.transform.localPosition = entry.LocalPivot;
+                pivotObj.transform.localRotation = Quaternion.identity;
+
+                Renderer partRend;
+                if (parts.TryGetValue(entry.PartName, out partRend) && partRend != null)
+                {
+                    partRend.transform.SetParent(pivotObj.transform, false);
+                    partRend.transform.localPosition = -entry.LocalPivot;
+                    partRend.transform.localRotation = Quaternion.identity;
+                }
+
+                // 独立射线交互盒（外推微凸，确保先于任何实体盒命中准星）
+                GameObject ctrlHitObj = new GameObject("CtrlInteract_" + entry.ControlId);
+                ctrlHitObj.transform.SetParent(rootObj.transform, false);
+                Vector3 hitOffset = entry.LocalPivot.y < 1.20f
+                    ? new Vector3(0f, 0.028f, 0.012f)
+                    : (-entry.LocalAxis * 0.036f);
+                // 武器保险护罩枢轴在后铰链，交互盒居中偏前覆盖整个护罩盖体
+                if (entry.ControlId == "ArmGuard")
+                {
+                    hitOffset = new Vector3(0f, 0.042f, 0.068f);
+                }
+                ctrlHitObj.transform.localPosition = entry.LocalPivot + hitOffset;
+                ctrlHitObj.transform.localRotation = Quaternion.identity;
+                if (interactLayer >= 0) ctrlHitObj.layer = interactLayer;
+
+                BoxCollider cBox = ctrlHitObj.AddComponent<BoxCollider>();
+                cBox.isTrigger = true;
+                cBox.center = Vector3.zero;
+                cBox.size = entry.ColliderSize;
+
+                RadarTerminalControlNode ctrlNode = ctrlHitObj.AddComponent<RadarTerminalControlNode>();
+                ctrlNode.controlId = entry.ControlId;
+                ctrlNode.ownerTerminal = node;
+
+                RaycastInteractable ctrlRay = ctrlHitObj.AddComponent<RaycastInteractable>();
+                ctrlRay.InitRaycastables();
+
+                allOnoffColliders.Add(cBox);
+            }
+
+            // 中央主 PPI 雷达显示屏直点交互盒（对准屏幕直接按 E 锁定生物光点或标记炮击坐标！）
+            GameObject ppiHitObj = new GameObject("CtrlInteract_PpiScreen");
+            ppiHitObj.transform.SetParent(rootObj.transform, false);
+            ppiHitObj.transform.localPosition = new Vector3(0f, 1.46f, 0.004f);
+            ppiHitObj.transform.localRotation = Quaternion.Euler(-10f, 0f, 0f);
+            if (interactLayer >= 0) ppiHitObj.layer = interactLayer;
+
+            BoxCollider ppiBox = ppiHitObj.AddComponent<BoxCollider>();
+            ppiBox.isTrigger = true;
+            ppiBox.center = Vector3.zero;
+            ppiBox.size = new Vector3(0.62f, 0.52f, 0.065f);
+
+            RadarTerminalControlNode ppiNode = ppiHitObj.AddComponent<RadarTerminalControlNode>();
+            ppiNode.controlId = "PpiScreen";
+            ppiNode.ownerTerminal = node;
+
+            RaycastInteractable ppiRay = ppiHitObj.AddComponent<RaycastInteractable>();
+            ppiRay.InitRaycastables();
+            allOnoffColliders.Add(ppiBox);
+
+            // 左副屏直点交互盒（按 E 快速轮换 NAV / GRID / SHIP 页面）
+            GameObject leftScrHitObj = new GameObject("CtrlInteract_LeftScreen");
+            leftScrHitObj.transform.SetParent(rootObj.transform, false);
+            leftScrHitObj.transform.localPosition = new Vector3(0.670f, 1.46f, 0.080f);
+            leftScrHitObj.transform.localRotation = Quaternion.Euler(-10f, -18f, 0f);
+            if (interactLayer >= 0) leftScrHitObj.layer = interactLayer;
+
+            BoxCollider leftScrBox = leftScrHitObj.AddComponent<BoxCollider>();
+            leftScrBox.isTrigger = true;
+            leftScrBox.center = Vector3.zero;
+            leftScrBox.size = new Vector3(0.38f, 0.44f, 0.060f);
+
+            RadarTerminalControlNode leftScrNode = leftScrHitObj.AddComponent<RadarTerminalControlNode>();
+            leftScrNode.controlId = "LeftScreen";
+            leftScrNode.ownerTerminal = node;
+
+            RaycastInteractable leftScrRay = leftScrHitObj.AddComponent<RaycastInteractable>();
+            leftScrRay.InitRaycastables();
+            allOnoffColliders.Add(leftScrBox);
+
+            // 右副屏直点交互盒（BIO 页直点某一行生物立即锁定，FIRE/GUNS 页直点某门阳离子炮选中/Shift+E 开关电源！）
+            GameObject rightScrHitObj = new GameObject("CtrlInteract_RightScreen");
+            rightScrHitObj.transform.SetParent(rootObj.transform, false);
+            rightScrHitObj.transform.localPosition = new Vector3(-0.670f, 1.46f, 0.080f);
+            rightScrHitObj.transform.localRotation = Quaternion.Euler(-10f, 18f, 0f);
+            if (interactLayer >= 0) rightScrHitObj.layer = interactLayer;
+
+            BoxCollider rightScrBox = rightScrHitObj.AddComponent<BoxCollider>();
+            rightScrBox.isTrigger = true;
+            rightScrBox.center = Vector3.zero;
+            rightScrBox.size = new Vector3(0.38f, 0.44f, 0.060f);
+
+            RadarTerminalControlNode rightScrNode = rightScrHitObj.AddComponent<RadarTerminalControlNode>();
+            rightScrNode.controlId = "RightScreen";
+            rightScrNode.ownerTerminal = node;
+
+            RaycastInteractable rightScrRay = rightScrHitObj.AddComponent<RaycastInteractable>();
+            rightScrRay.InitRaycastables();
+            allOnoffColliders.Add(rightScrBox);
+
+            block.onoffColliders = allOnoffColliders.ToArray();
+            block.blockColliders = new BoxCollider[] { baseCol, deskCol, hoodCol };
+
+            OccupyingComponent occ = rootObj.GetComponent<OccupyingComponent>();
+            if (occ != null)
+            {
+                occ.FindRenderers();
+            }
+
+            if (IndustrialRaftPlugin.Log != null)
+            {
+                IndustrialRaftPlugin.Log.LogInfo(string.Format(
+                    "[IndustrialRaft] Built RadarTerminal CIC console OBJ prefab (template={0}, parts={1}, renderers={2})",
+                    template != null ? template.name : "none",
+                    parts.Count,
                     occ != null && occ.renderers != null ? occ.renderers.Length : 0));
             }
 
@@ -4867,9 +5248,14 @@ namespace IndustrialRaft.Items
             main.startLifetime = new ParticleSystem.MinMaxCurve(0.65f, 1.25f);
             main.startSpeed = new ParticleSystem.MinMaxCurve(2.2f, 4.0f);
             main.startSize = new ParticleSystem.MinMaxCurve(0.28f, 0.58f);
+            main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
             main.startColor = new Color(0.92f, 0.96f, 1.0f, 0.65f);
             main.gravityModifier = -0.18f;
             main.maxParticles = 96;
+
+            var rotOverLifetime = ps.rotationOverLifetime;
+            rotOverLifetime.enabled = true;
+            rotOverLifetime.z = new ParticleSystem.MinMaxCurve(-0.9f, 0.9f);
 
             var emission = ps.emission;
             emission.enabled = false;
@@ -4908,14 +5294,10 @@ namespace IndustrialRaft.Items
             ParticleSystemRenderer psr = psObj.GetComponent<ParticleSystemRenderer>();
             if (psr != null)
             {
-                Shader sh = Shader.Find("Particles/Standard Unlit");
-                if (sh == null) sh = Shader.Find("Sprites/Default");
-                Material steamMat = new Material(sh);
-                steamMat.name = "IR_Cannon_SteamMat";
-                steamMat.mainTexture = CreateSoftSteamTexture();
-                if (steamMat.HasProperty("_Mode")) steamMat.SetFloat("_Mode", 2f);
-                steamMat.color = new Color(0.95f, 0.98f, 1.0f, 0.72f);
-                psr.sharedMaterial = steamMat;
+                psr.sharedMaterial = CreateAlphaBlendedParticleMaterial(
+                    "IR_Cannon_SteamMat",
+                    CreateSoftSteamTexture(),
+                    new Color(0.95f, 0.98f, 1.0f, 0.78f));
             }
 
             return ps;
@@ -4936,9 +5318,14 @@ namespace IndustrialRaft.Items
             main.startLifetime = new ParticleSystem.MinMaxCurve(1.10f, 1.85f);
             main.startSpeed = new ParticleSystem.MinMaxCurve(0.55f, 1.15f);
             main.startSize = new ParticleSystem.MinMaxCurve(0.26f, 0.52f);
+            main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
             main.startColor = new Color(0.24f, 0.80f, 1.0f, 0.58f);
             main.gravityModifier = -0.09f;
             main.maxParticles = 64;
+
+            var rotOverLifetime = ps.rotationOverLifetime;
+            rotOverLifetime.enabled = true;
+            rotOverLifetime.z = new ParticleSystem.MinMaxCurve(-0.6f, 0.6f);
 
             var emission = ps.emission;
             emission.enabled = false;
@@ -4977,19 +5364,28 @@ namespace IndustrialRaft.Items
             ParticleSystemRenderer psr = psObj.GetComponent<ParticleSystemRenderer>();
             if (psr != null)
             {
-                Shader sh = Shader.Find("Particles/Standard Unlit");
-                if (sh == null) sh = Shader.Find("Sprites/Default");
-                Material steamMat = new Material(sh);
-                steamMat.name = "IR_Cannon_BlueSteamMat";
-                steamMat.mainTexture = CreateSoftSteamTexture();
-                if (steamMat.HasProperty("_Mode")) steamMat.SetFloat("_Mode", 2f);
-                if (steamMat.HasProperty("_SrcBlend")) steamMat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
-                if (steamMat.HasProperty("_DstBlend")) steamMat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
-                if (steamMat.HasProperty("_ZWrite")) steamMat.SetInt("_ZWrite", 0);
-                steamMat.renderQueue = 3000;
-                psr.sharedMaterial = steamMat;
+                psr.sharedMaterial = CreateAlphaBlendedParticleMaterial(
+                    "IR_Cannon_BlueSteamMat",
+                    CreateSoftSteamTexture(),
+                    new Color(0.36f, 0.88f, 1.0f, 0.72f));
             }
             return ps;
+        }
+
+        private static Material CreateAlphaBlendedParticleMaterial(string matName, Texture2D tex, Color tint)
+        {
+            // Sprites/Default 在所有 Unity 打包版本中均原生保留且固定开启 SrcAlpha/OneMinusSrcAlpha 透明混合、
+            // 关闭深度写入并支持粒子顶点色（startColor / colorOverLifetime），彻底避免 Particles/Standard Unlit
+            // 运行时默认不透明或关键字被裁剪导致的“实心方片”问题。
+            Shader sh = Shader.Find("Sprites/Default")
+                ?? Shader.Find("Legacy Shaders/Particles/Alpha Blended")
+                ?? Shader.Find("UI/Default");
+            Material mat = new Material(sh);
+            mat.name = matName;
+            mat.mainTexture = tex;
+            mat.color = tint;
+            mat.renderQueue = 3000;
+            return mat;
         }
 
         private static Texture2D _cachedSteamTex;
@@ -4999,19 +5395,47 @@ namespace IndustrialRaft.Items
             {
                 return _cachedSteamTex;
             }
-            const int size = 64;
+            const int size = 128;
             Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
             tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
             float half = (size - 1) * 0.5f;
+
+            // 多叶柔和云团（中心主云 + 5 朵偏移副云），外缘严格归零（r >= 0.92），杜绝任何方片边缘
+            float[] cx = { 0.00f,  0.22f, -0.24f,  0.14f, -0.16f,  0.02f };
+            float[] cy = { 0.00f,  0.14f,  0.10f, -0.20f, -0.16f,  0.26f };
+            float[] cr = { 0.62f,  0.42f,  0.44f,  0.40f,  0.38f,  0.36f };
+            float[] cw = { 0.85f,  0.55f,  0.52f,  0.48f,  0.46f,  0.44f };
+
             for (int y = 0; y < size; y++)
             {
                 for (int x = 0; x < size; x++)
                 {
-                    float dx = (x - half) / half;
-                    float dy = (y - half) / half;
-                    float r = Mathf.Sqrt(dx * dx + dy * dy);
-                    float a = Mathf.Clamp01(1f - r);
-                    a = a * a * (3f - 2f * a);
+                    float nx = (x - half) / half;
+                    float ny = (y - half) / half;
+                    float rOuter = Mathf.Sqrt(nx * nx + ny * ny);
+                    if (rOuter >= 0.94f)
+                    {
+                        tex.SetPixel(x, y, new Color(1f, 1f, 1f, 0f));
+                        continue;
+                    }
+
+                    float puff = 0f;
+                    for (int k = 0; k < cx.Length; k++)
+                    {
+                        float dx = nx - cx[k];
+                        float dy = ny - cy[k];
+                        float d = Mathf.Sqrt(dx * dx + dy * dy) / cr[k];
+                        if (d < 1f)
+                        {
+                            float s = 1f - d;
+                            puff += cw[k] * (s * s * (3f - 2f * s));
+                        }
+                    }
+
+                    float edgeFade = Mathf.Clamp01((0.94f - rOuter) / 0.24f);
+                    edgeFade = edgeFade * edgeFade * (3f - 2f * edgeFade);
+                    float a = Mathf.Clamp01(puff * 0.72f) * edgeFade;
                     tex.SetPixel(x, y, new Color(1f, 1f, 1f, a));
                 }
             }

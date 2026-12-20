@@ -22,7 +22,6 @@ namespace IndustrialRaft.Core
         private ConfigEntry<KeyCode> _debugPanelKey;
         private ColliderDebugOverlay _colliderDebugOverlay;
         private DebugPanelUI _debugPanelUI;
-        private RadarTerminalUI _radarTerminalUI;
 
         private void Awake()
         {
@@ -44,7 +43,6 @@ namespace IndustrialRaft.Core
             _colliderDebugOverlay = gameObject.AddComponent<ColliderDebugOverlay>();
             _debugPanelUI = gameObject.AddComponent<DebugPanelUI>();
             _debugPanelUI.Initialize(_colliderDebugOverlay);
-            _radarTerminalUI = gameObject.AddComponent<RadarTerminalUI>();
 
             GameReflection.ValidateAll();
 
@@ -97,12 +95,9 @@ namespace IndustrialRaft.Core
             {
                 Instance._colliderDebugOverlay.SetEnabled(false);
             }
-            if (Instance != null && Instance._radarTerminalUI != null)
-            {
-                Instance._radarTerminalUI.Close();
-            }
             Machines.CationImpactFrameOverlay.ClearPreview();
             Machines.PhasedArrayRadarNode.ClearStaticCache();
+            Machines.RadarTerminalNode.ClearStaticCache();
             Machines.CationCannonNode.ClearStaticCache();
             PowerGridPersistence.ClearPendingRestore();
             IndustrialNetworkSync.ResetSession();

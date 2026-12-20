@@ -155,7 +155,8 @@ namespace IndustrialRaft.UI
                     continue;
                 }
 
-                if (col.GetComponent<InstrumentInteractNode>() != null)
+                if (col.GetComponent<InstrumentInteractNode>() != null
+                    || col.GetComponent<RadarTerminalControlNode>() != null)
                 {
                     _entries.Add(new DebugEntry { Collider = col, Kind = EntryKind.InstrumentInteract });
                     _instrumentCount++;
@@ -535,7 +536,8 @@ namespace IndustrialRaft.UI
                     layerName = "L" + col.gameObject.layer;
                 }
                 string tagColor = "#FFFFFF";
-                if (col.GetComponent<InstrumentInteractNode>() != null)
+                if (col.GetComponent<InstrumentInteractNode>() != null
+                    || col.GetComponent<RadarTerminalControlNode>() != null)
                 {
                     tagColor = "#FFC71F";
                 }

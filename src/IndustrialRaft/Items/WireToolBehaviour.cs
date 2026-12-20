@@ -385,6 +385,15 @@ namespace IndustrialRaft.Items
                     bestDist = hits[i].distance;
                     best = PowerEndpoint.FromCationCannon(cannon);
                     found = true;
+                    continue;
+                }
+
+                RadarTerminalNode term = col.GetComponentInParent<RadarTerminalNode>();
+                if (term != null && term.IsPlaced && hits[i].distance < bestDist)
+                {
+                    bestDist = hits[i].distance;
+                    best = PowerEndpoint.FromRadarTerminal(term);
+                    found = true;
                 }
             }
 

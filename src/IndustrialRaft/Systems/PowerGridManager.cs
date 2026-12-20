@@ -19,7 +19,8 @@ namespace IndustrialRaft.Systems
         ToolChargingStation = 7,
         Processor = 8,
         PhasedArrayRadar = 9,
-        CationCannon = 10
+        CationCannon = 10,
+        RadarTerminal = 11
     }
 
     public class PowerGridNetworkState
@@ -52,6 +53,7 @@ namespace IndustrialRaft.Systems
         public IndustrialProcessorNode Processor;
         public PhasedArrayRadarNode PhasedArrayRadar;
         public CationCannonNode CationCannon;
+        public RadarTerminalNode RadarTerminal;
 
         public bool IsValid
         {
@@ -97,6 +99,10 @@ namespace IndustrialRaft.Systems
                 {
                     return CationCannon != null;
                 }
+                if (Kind == PowerEndpointKind.RadarTerminal)
+                {
+                    return RadarTerminal != null;
+                }
                 return false;
             }
         }
@@ -113,7 +119,8 @@ namespace IndustrialRaft.Systems
                     || Kind == PowerEndpointKind.ToolChargingStation
                     || Kind == PowerEndpointKind.Processor
                     || Kind == PowerEndpointKind.PhasedArrayRadar
-                    || Kind == PowerEndpointKind.CationCannon;
+                    || Kind == PowerEndpointKind.CationCannon
+                    || Kind == PowerEndpointKind.RadarTerminal;
             }
         }
 
@@ -197,6 +204,14 @@ namespace IndustrialRaft.Systems
             return ep;
         }
 
+        public static PowerEndpoint FromRadarTerminal(RadarTerminalNode terminal)
+        {
+            PowerEndpoint ep = new PowerEndpoint();
+            ep.Kind = PowerEndpointKind.RadarTerminal;
+            ep.RadarTerminal = terminal;
+            return ep;
+        }
+
         public bool IsWindTurbineSlot()
         {
             return Kind == PowerEndpointKind.Battery
@@ -265,6 +280,10 @@ namespace IndustrialRaft.Systems
             if (Kind == PowerEndpointKind.CationCannon && CationCannon != null)
             {
                 return CationCannon.transform.TransformPoint(new Vector3(0f, 0.35f, 4.35f));
+            }
+            if (Kind == PowerEndpointKind.RadarTerminal && RadarTerminal != null)
+            {
+                return RadarTerminal.transform.TransformPoint(new Vector3(0.68f, 0.24f, 0.48f));
             }
             return Vector3.zero;
         }
@@ -429,6 +448,16 @@ namespace IndustrialRaft.Systems
                 return;
             }
 
+            if (Kind == PowerEndpointKind.RadarTerminal && RadarTerminal != null)
+            {
+                Transform t = RadarTerminal.transform;
+                posRed = t.TransformPoint(new Vector3(0.555f, 0.26f, 0.51f));
+                posBlue = t.TransformPoint(new Vector3(0.805f, 0.26f, 0.51f));
+                posJunction = t.TransformPoint(new Vector3(0.68f, 0.21f, 0.64f));
+                exitDir = (t.forward - t.up * 0.18f).normalized;
+                return;
+            }
+
             posRed = Vector3.zero;
             posBlue = Vector3.zero;
             posJunction = Vector3.zero;
@@ -480,6 +509,11 @@ namespace IndustrialRaft.Systems
             if (Kind == PowerEndpointKind.CationCannon && CationCannon != null)
             {
                 return string.Format("舰载阳离子炮 ({0:0}W)", CationCannon.EffectiveDemandPowerW);
+            }
+
+            if (Kind == PowerEndpointKind.RadarTerminal && RadarTerminal != null)
+            {
+                return string.Format("相控阵雷达终端 ({0:0}W)", RadarTerminalNode.RatedPowerW);
             }
 
             if (Kind == PowerEndpointKind.PrototypeGenerator && Generator != null)
@@ -563,6 +597,10 @@ namespace IndustrialRaft.Systems
             {
                 return CationCannon == other.CationCannon;
             }
+            if (Kind == PowerEndpointKind.RadarTerminal)
+            {
+                return RadarTerminal == other.RadarTerminal;
+            }
             return true;
         }
 
@@ -617,6 +655,10 @@ namespace IndustrialRaft.Systems
             {
                 return CationCannon.GetInstanceID();
             }
+            if (Kind == PowerEndpointKind.RadarTerminal && RadarTerminal != null)
+            {
+                return RadarTerminal.GetInstanceID();
+            }
             return 0;
         }
     }
@@ -660,6 +702,7 @@ namespace IndustrialRaft.Systems
         private static readonly List<IndustrialProcessorNode> Processors = new List<IndustrialProcessorNode>();
         private static readonly List<PhasedArrayRadarNode> PhasedArrayRadars = new List<PhasedArrayRadarNode>();
         private static readonly List<CationCannonNode> CationCannons = new List<CationCannonNode>();
+        private static readonly List<RadarTerminalNode> RadarTerminals = new List<RadarTerminalNode>();
         private static readonly List<PowerWireLink> Links = new List<PowerWireLink>();
 
         private static readonly HashSet<Battery> PoweredBatteries = new HashSet<Battery>();
@@ -734,6 +777,11 @@ namespace IndustrialRaft.Systems
         internal static List<CationCannonNode> GetCationCannonsSnapshot()
         {
             return new List<CationCannonNode>(CationCannons);
+        }
+
+        internal static List<RadarTerminalNode> GetRadarTerminalsSnapshot()
+        {
+            return new List<RadarTerminalNode>(RadarTerminals);
         }
 
         internal static List<PowerWireLink> GetLinksSnapshot()
@@ -1088,6 +1136,31 @@ namespace IndustrialRaft.Systems
             RecalculatePowerGrid(0f);
         }
 
+        public static void RegisterRadarTerminal(RadarTerminalNode terminal)
+        {
+            if (terminal == null || RadarTerminals.Contains(terminal))
+            {
+                return;
+            }
+            RadarTerminals.Add(terminal);
+            RefreshAllCableVisuals();
+            RecalculatePowerGrid(0f);
+        }
+
+        public static void UnregisterRadarTerminal(RadarTerminalNode terminal)
+        {
+            if (terminal == null)
+            {
+                return;
+            }
+            RadarTerminals.Remove(terminal);
+            PowerEndpoint ep = PowerEndpoint.FromRadarTerminal(terminal);
+            TrippedEndpoints.Remove(ep);
+            DisconnectAllFrom(ep);
+            RefreshAllCableVisuals();
+            RecalculatePowerGrid(0f);
+        }
+
         public static bool IsBatteryPowered(Battery battery)
         {
             return battery != null && PoweredBatteries.Contains(battery);
@@ -1267,6 +1340,7 @@ namespace IndustrialRaft.Systems
             Processors.Clear();
             PhasedArrayRadars.Clear();
             CationCannons.Clear();
+            RadarTerminals.Clear();
             PoweredBatteries.Clear();
             TrippedBatteries.Clear();
             PreviouslyLitBatteries.Clear();
@@ -1361,6 +1435,14 @@ namespace IndustrialRaft.Systems
                 if (CationCannons[i] == null)
                 {
                     CationCannons.RemoveAt(i);
+                    pruned = true;
+                }
+            }
+            for (int i = RadarTerminals.Count - 1; i >= 0; i--)
+            {
+                if (RadarTerminals[i] == null)
+                {
+                    RadarTerminals.RemoveAt(i);
                     pruned = true;
                 }
             }
@@ -1576,6 +1658,16 @@ namespace IndustrialRaft.Systems
                 AddApplianceArmTarget(applianceArmsByCable, FindNearestCableNodeForAppliance(cannonBasePos), cannonBasePos);
             }
 
+            for (int t = 0; t < RadarTerminals.Count; t++)
+            {
+                if (RadarTerminals[t] == null || !RadarTerminals[t].IsPlaced)
+                {
+                    continue;
+                }
+                Vector3 termBasePos = RadarTerminals[t].GetCableBaseWorldPosition();
+                AddApplianceArmTarget(applianceArmsByCable, FindNearestCableNodeForAppliance(termBasePos), termBasePos);
+            }
+
             for (int i = 0; i < CableNodes.Count; i++)
             {
                 DeckCableNode node = CableNodes[i];
@@ -1748,6 +1840,20 @@ namespace IndustrialRaft.Systems
                 }
             }
 
+            for (int t = 0; t < RadarTerminals.Count; t++)
+            {
+                RadarTerminalNode term = RadarTerminals[t];
+                if (term == null || !term.IsPlaced) continue;
+                DeckCableNode nearest = FindNearestCableNodeForAppliance(term.GetCableBaseWorldPosition());
+                if (nearest != null)
+                {
+                    PowerEndpoint epCable = PowerEndpoint.FromCableNode(nearest);
+                    PowerEndpoint epTerm = PowerEndpoint.FromRadarTerminal(term);
+                    AddEdge(adj, epCable, epTerm);
+                    AddEdge(adj, epTerm, epCable);
+                }
+            }
+
             for (int i = 0; i < Links.Count; i++)
             {
                 PowerWireLink l = Links[i];
@@ -1821,6 +1927,7 @@ namespace IndustrialRaft.Systems
             HashSet<IndustrialProcessorNode> handledProcessors = new HashSet<IndustrialProcessorNode>();
             HashSet<PhasedArrayRadarNode> handledRadars = new HashSet<PhasedArrayRadarNode>();
             HashSet<CationCannonNode> handledCannons = new HashSet<CationCannonNode>();
+            HashSet<RadarTerminalNode> handledTerminals = new HashSet<RadarTerminalNode>();
 
             foreach (PowerEndpoint root in adj.Keys)
             {
@@ -1851,7 +1958,7 @@ namespace IndustrialRaft.Systems
                     }
                 }
 
-                EvaluateSubnetwork(comp, dt, handledGenerators, handledBanks, handledLamps, handledEngines, handledStations, handledProcessors, handledRadars, handledCannons);
+                EvaluateSubnetwork(comp, dt, handledGenerators, handledBanks, handledLamps, handledEngines, handledStations, handledProcessors, handledRadars, handledCannons, handledTerminals);
             }
 
             // 未连接任何电网的独立发电机，恢复单机遥测
@@ -1934,6 +2041,16 @@ namespace IndustrialRaft.Systems
                 }
             }
 
+            // 未连接任何电网的独立相控阵雷达终端，保持无电状态
+            for (int i = 0; i < RadarTerminals.Count; i++)
+            {
+                RadarTerminalNode term = RadarTerminals[i];
+                if (term != null && !handledTerminals.Contains(term))
+                {
+                    term.SetGridState(false, false);
+                }
+            }
+
             // 若某个之前由电网供电的空电池槽现在失去供电（断电或跳闸），立即强制关停其开关状态
             foreach (Battery bat in prevPowered)
             {
@@ -1956,7 +2073,8 @@ namespace IndustrialRaft.Systems
             HashSet<ToolChargingStationNode> handledStations,
             HashSet<IndustrialProcessorNode> handledProcessors,
             HashSet<PhasedArrayRadarNode> handledRadars,
-            HashSet<CationCannonNode> handledCannons)
+            HashSet<CationCannonNode> handledCannons,
+            HashSet<RadarTerminalNode> handledTerminals)
         {
             PowerGridNetworkState state = new PowerGridNetworkState();
             List<PowerEndpoint> generatorEndpoints = new List<PowerEndpoint>();
@@ -1970,6 +2088,7 @@ namespace IndustrialRaft.Systems
             List<IndustrialProcessorNode> processors = new List<IndustrialProcessorNode>();
             List<PhasedArrayRadarNode> radars = new List<PhasedArrayRadarNode>();
             List<CationCannonNode> cannons = new List<CationCannonNode>();
+            List<RadarTerminalNode> terminals = new List<RadarTerminalNode>();
 
             float totalMaxDischargeW = 0f;
             float totalMaxChargeW = 0f;
@@ -2073,6 +2192,19 @@ namespace IndustrialRaft.Systems
                     if (cannon.IsDemandingPower)
                     {
                         state.DemandW += cannon.EffectiveDemandPowerW;
+                        state.ActiveConsumerCount++;
+                    }
+                    continue;
+                }
+
+                if (ep.Kind == PowerEndpointKind.RadarTerminal && ep.RadarTerminal != null && ep.RadarTerminal.IsPlaced)
+                {
+                    RadarTerminalNode term = ep.RadarTerminal;
+                    terminals.Add(term);
+                    state.TotalConsumerCount++;
+                    if (term.IsDemandingPower)
+                    {
+                        state.DemandW += RadarTerminalNode.RatedPowerW;
                         state.ActiveConsumerCount++;
                     }
                     continue;
@@ -2214,6 +2346,13 @@ namespace IndustrialRaft.Systems
                     cannon.SetGridState(false, true);
                 }
 
+                for (int i = 0; i < terminals.Count; i++)
+                {
+                    RadarTerminalNode term = terminals[i];
+                    handledTerminals.Add(term);
+                    term.SetGridState(false, true);
+                }
+
                 if (newlyTripped)
                 {
                     NotifyCircuitBreakerTripped(state);
@@ -2353,6 +2492,13 @@ namespace IndustrialRaft.Systems
                     handledCannons.Add(cannon);
                     cannon.SetGridState(true, false);
                 }
+
+                for (int i = 0; i < terminals.Count; i++)
+                {
+                    RadarTerminalNode term = terminals[i];
+                    handledTerminals.Add(term);
+                    term.SetGridState(true, false);
+                }
             }
             else
             {
@@ -2422,6 +2568,13 @@ namespace IndustrialRaft.Systems
                     CationCannonNode cannon = cannons[i];
                     handledCannons.Add(cannon);
                     cannon.SetGridState(false, false);
+                }
+
+                for (int i = 0; i < terminals.Count; i++)
+                {
+                    RadarTerminalNode term = terminals[i];
+                    handledTerminals.Add(term);
+                    term.SetGridState(false, false);
                 }
             }
         }

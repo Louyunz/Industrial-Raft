@@ -77,8 +77,9 @@ namespace IndustrialRaft.Items
             ElectricEngineNode nearestEngine = null;
             PhasedArrayRadarNode nearestRadar = null;
             CationCannonNode nearestCannon = null;
+            RadarTerminalNode nearestTerminal = null;
             float nearestDist = float.MaxValue;
-            int nearestKind = 0; // 1=Generator, 2=Cable, 3=Battery, 4=BatteryBank, 5=IndustrialLamp, 6=ElectricEngine, 7=PhasedArrayRadar, 8=CationCannon
+            int nearestKind = 0; // 1=Generator, 2=Cable, 3=Battery, 4=BatteryBank, 5=IndustrialLamp, 6=ElectricEngine, 7=PhasedArrayRadar, 8=CationCannon, 9=RadarTerminal
 
             for (int i = 0; i < hits.Length; i++)
             {
@@ -148,6 +149,15 @@ namespace IndustrialRaft.Items
                     nearestDist = hits[i].distance;
                     nearestCannon = cannon;
                     nearestKind = 8;
+                    continue;
+                }
+
+                RadarTerminalNode term = col.GetComponentInParent<RadarTerminalNode>();
+                if (term != null && term.IsPlaced)
+                {
+                    nearestDist = hits[i].distance;
+                    nearestTerminal = term;
+                    nearestKind = 9;
                     continue;
                 }
 
@@ -300,6 +310,25 @@ namespace IndustrialRaft.Items
                 return;
             }
 
+            if (nearestKind == 9 && nearestTerminal != null)
+            {
+                PowerEndpoint termEp = PowerEndpoint.FromRadarTerminal(nearestTerminal);
+                PowerGridNetworkState state = PowerGridManager.GetNetworkState(termEp);
+                if (state != null && state.IsTripped)
+                {
+                    string msg;
+                    IndustrialNetworkSync.RequestBreakerReset(termEp, out msg);
+                    ShowToast(msg);
+                }
+                else
+                {
+                    string fb;
+                    IndustrialNetworkSync.RequestMachineCommand(nearestTerminal, "toggle", null, out fb);
+                    ShowToast(!string.IsNullOrEmpty(fb) ? fb : nearestTerminal.GetStatusLabel());
+                }
+                return;
+            }
+
             ShowToast("工业扳手：左键调速/换向/查电网/合闸复位 / 右键拆除连接头");
         }
 
@@ -421,6 +450,18 @@ namespace IndustrialRaft.Items
                     {
                         bestDist = hits[i].distance;
                         targetEndpoint = cannonEp;
+                        foundTarget = true;
+                        continue;
+                    }
+                }
+                RadarTerminalNode term = col.GetComponentInParent<RadarTerminalNode>();
+                if (term != null && term.IsPlaced)
+                {
+                    PowerEndpoint termEp = PowerEndpoint.FromRadarTerminal(term);
+                    if (PowerGridManager.HasAnyWire(termEp) && hits[i].distance < bestDist)
+                    {
+                        bestDist = hits[i].distance;
+                        targetEndpoint = termEp;
                         foundTarget = true;
                     }
                 }

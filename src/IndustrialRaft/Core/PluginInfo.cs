@@ -36,6 +36,7 @@ namespace IndustrialRaft.Core
         public const int ItemIndexChemicalElectrolyzer = 29025;
         public const int ItemIndexPhasedArrayRadar = 29026;
         public const int ItemIndexCationCannon = 29027;
+        public const int ItemIndexRadarTerminal = 29028;
 
         public const string ItemNameWrench = "IR_IndustrialWrench";
         public const string ItemNamePrototypeGenerator = "IR_Placeable_PrototypeGenerator";
@@ -64,5 +65,6 @@ namespace IndustrialRaft.Core
         public const string ItemNameChemicalElectrolyzer = "IR_Placeable_ChemicalElectrolyzer";
         public const string ItemNamePhasedArrayRadar = "IR_Placeable_PhasedArrayRadar";
         public const string ItemNameCationCannon = "IR_Placeable_CationCannon";
+        public const string ItemNameRadarTerminal = "IR_Placeable_RadarTerminal";
     }
 }

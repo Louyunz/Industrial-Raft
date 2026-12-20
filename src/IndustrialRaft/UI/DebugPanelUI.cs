@@ -83,7 +83,8 @@ namespace IndustrialRaft.UI
         private static readonly PresetItemEntry[] ModBuildingEntries = new PresetItemEntry[]
         {
             new PresetItemEntry(PluginInfo.ItemNameCationCannon, "舰载阳离子炮", false),
-            new PresetItemEntry(PluginInfo.ItemNamePhasedArrayRadar, "相控阵雷达与终端", false),
+            new PresetItemEntry(PluginInfo.ItemNamePhasedArrayRadar, "相控阵雷达", false),
+            new PresetItemEntry(PluginInfo.ItemNameRadarTerminal, "相控阵雷达终端", false),
             new PresetItemEntry(PluginInfo.ItemNamePrototypeGenerator, "工业原型电机", false),
             new PresetItemEntry(PluginInfo.ItemNameBatteryBank, "工业电池模块", false),
             new PresetItemEntry(PluginInfo.ItemNamePowerCable, "甲板电缆", false),
@@ -189,10 +190,6 @@ namespace IndustrialRaft.UI
             {
                 return;
             }
-            if (RadarTerminalUI.Instance != null && RadarTerminalUI.Instance.IsOpen)
-            {
-                return;
-            }
 
             _isOpen = true;
             if (!_windowInitialized)
@@ -224,8 +221,7 @@ namespace IndustrialRaft.UI
             }
             _isOpen = false;
 
-            if (CanvasHelper.ActiveMenu == MenuType.None
-                && (RadarTerminalUI.Instance == null || !RadarTerminalUI.Instance.IsOpen))
+            if (CanvasHelper.ActiveMenu == MenuType.None)
             {
                 Helper.SetCursorVisibleAndLockState(false, CursorLockMode.Locked);
                 try
