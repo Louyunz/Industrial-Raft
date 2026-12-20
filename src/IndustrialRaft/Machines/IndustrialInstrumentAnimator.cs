@@ -614,28 +614,7 @@ namespace IndustrialRaft.Machines
 
         private static string ReadEmbeddedText(string resourceName)
         {
-            Assembly asm = Assembly.GetExecutingAssembly();
-            Stream stream = asm.GetManifestResourceStream(resourceName);
-            if (stream == null)
-            {
-                string[] allNames = asm.GetManifestResourceNames();
-                for (int i = 0; i < allNames.Length; i++)
-                {
-                    if (allNames[i].EndsWith(resourceName, StringComparison.OrdinalIgnoreCase))
-                    {
-                        stream = asm.GetManifestResourceStream(allNames[i]);
-                        break;
-                    }
-                }
-            }
-            if (stream == null)
-            {
-                return null;
-            }
-            using (StreamReader reader = new StreamReader(stream))
-            {
-                return reader.ReadToEnd();
-            }
+            return IndustrialRaft.Utils.AssetResourceLoader.ReadAllText(resourceName);
         }
     }
 }

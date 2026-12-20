@@ -1,14 +1,18 @@
 param(
     [string]$RaftDir = 'D:\Program Files (x86)\Steam\steamapps\common\Raft',
-    [switch]$NoDeploy
+    [switch]$NoDeploy,
+    [switch]$EmbedAssets,
+    [switch]$SkipAssetSync
 )
 
 $ErrorActionPreference = 'Stop'
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $srcDir = Join-Path $repoRoot 'src\IndustrialRaft'
-$buildDir = Join-Path $repoRoot 'build'
-$outDll = Join-Path $buildDir 'IndustrialRaft.dll'
+$buildRoot = Join-Path $repoRoot 'build'
+$pkgDir = Join-Path $buildRoot 'IndustrialRaft'
+$pkgAssetsDir = Join-Path $pkgDir 'Assets'
+$outDll = Join-Path $pkgDir 'IndustrialRaft.dll'
 
 $csc = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 if (-not (Test-Path -LiteralPath $csc)) {
@@ -53,7 +57,132 @@ if (-not $sourceFiles -or $sourceFiles.Count -eq 0) {
     throw "No C# source files found under: $srcDir"
 }
 
-New-Item -ItemType Directory -Force -Path $buildDir | Out-Null
+function Collect-RuntimeAssets {
+    $result = New-Object 'System.Collections.Generic.List[object]'
+    $seenNames = @{}
+
+    $modelsRoot = Join-Path $repoRoot 'assets\models'
+    if (Test-Path -LiteralPath $modelsRoot) {
+        $commonPartsDir = Join-Path $modelsRoot 'common_parts'
+        $discoveredAssets = Get-ChildItem -LiteralPath $modelsRoot -Recurse -File | Where-Object {
+            -not $_.FullName.StartsWith($commonPartsDir, [System.StringComparison]::OrdinalIgnoreCase) -and (
+                $_.Extension -ieq '.obj' -or
+                $_.Name -like '*_instruments.txt' -or
+                $_.Name -like '*_albedo.png' -or
+                $_.Name -like '*_normal.png' -or
+                $_.Name -like '*_metgloss.png' -or
+                $_.Name -like '*_ao.png'
+            )
+        } | Sort-Object FullName
+
+        foreach ($asset in $discoveredAssets) {
+            if ($seenNames.ContainsKey($asset.Name)) {
+                continue
+            }
+            $seenNames[$asset.Name] = $true
+
+            $category = 'models'
+            if ($asset.Extension -ieq '.png') {
+                $category = 'textures'
+            } elseif ($asset.Name -like '*_instruments.txt') {
+                $category = 'manifests'
+            }
+
+            $result.Add([PSCustomObject]@{
+                SourcePath   = $asset.FullName
+                TargetName   = $asset.Name
+                ResourceName = "IndustrialRaft.Assets.$($asset.Name)"
+                Category     = $category
+            })
+        }
+    }
+
+    $audioGenDir = Join-Path $repoRoot 'assets\audio\generated'
+    $audioMap = [ordered]@{
+        'A_start_nautical.wav'   = 'electric_engine_start.wav'
+        'A_loop_nautical.wav'    = 'electric_engine_loop.wav'
+        'A_stop_nautical.wav'    = 'electric_engine_stop.wav'
+        'cation_fire.wav'        = 'cation_fire.wav'
+        'cation_impact_tear.wav' = 'cation_impact_tear.wav'
+        'cation_explosion.wav'   = 'cation_explosion.wav'
+    }
+    foreach ($kv in $audioMap.GetEnumerator()) {
+        $wavPath = Join-Path $audioGenDir $kv.Key
+        if (Test-Path -LiteralPath $wavPath) {
+            $result.Add([PSCustomObject]@{
+                SourcePath   = $wavPath
+                TargetName   = $kv.Value
+                ResourceName = "IndustrialRaft.Assets.$($kv.Value)"
+                Category     = 'audio'
+            })
+        }
+    }
+
+    return $result
+}
+
+function Sync-RuntimeAssets {
+    param(
+        [Parameter(Mandatory = $true)] $Assets,
+        [Parameter(Mandatory = $true)] [string]$DestAssetsRoot
+    )
+
+    New-Item -ItemType Directory -Force -Path $DestAssetsRoot | Out-Null
+
+    $expectedPaths = @{}
+    $copied = 0
+    $skipped = 0
+
+    foreach ($item in $Assets) {
+        $subDir = Join-Path $DestAssetsRoot $item.Category
+        if (-not (Test-Path -LiteralPath $subDir)) {
+            New-Item -ItemType Directory -Force -Path $subDir | Out-Null
+        }
+
+        $destFile = Join-Path $subDir $item.TargetName
+        $expectedPaths[$destFile.ToLowerInvariant()] = $true
+
+        $needCopy = $true
+        if (Test-Path -LiteralPath $destFile) {
+            $srcInfo = Get-Item -LiteralPath $item.SourcePath
+            $dstInfo = Get-Item -LiteralPath $destFile
+            if ($srcInfo.Length -eq $dstInfo.Length -and $srcInfo.LastWriteTimeUtc -eq $dstInfo.LastWriteTimeUtc) {
+                $needCopy = $false
+            }
+        }
+
+        if ($needCopy) {
+            Copy-Item -LiteralPath $item.SourcePath -Destination $destFile -Force
+            $copied++
+        } else {
+            $skipped++
+        }
+    }
+
+    $removed = 0
+    Get-ChildItem -LiteralPath $DestAssetsRoot -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object {
+        if (-not $expectedPaths.ContainsKey($_.FullName.ToLowerInvariant())) {
+            Remove-Item -LiteralPath $_.FullName -Force
+            $removed++
+        }
+    }
+
+    return [PSCustomObject]@{
+        Copied  = $copied
+        Skipped = $skipped
+        Removed = $removed
+    }
+}
+
+New-Item -ItemType Directory -Force -Path $pkgDir | Out-Null
+
+# Remove stale legacy flat build/IndustrialRaft.dll if present
+$legacyBuildDll = Join-Path $buildRoot 'IndustrialRaft.dll'
+if (Test-Path -LiteralPath $legacyBuildDll) {
+    Remove-Item -LiteralPath $legacyBuildDll -Force
+}
+
+$runtimeAssets = Collect-RuntimeAssets
 
 $argsList = @(
     '/nologo',
@@ -69,63 +198,55 @@ foreach ($r in $refs) {
     $argsList += "/reference:$r"
 }
 
-# Auto-discover model assets (.obj, baked PBR .png maps, and *_instruments.txt manifests)
-# Excludes common_parts/ template library so only assembled machines/items/tools are embedded
-$modelsRoot = Join-Path $repoRoot 'assets\models'
-if (Test-Path -LiteralPath $modelsRoot) {
-    $commonPartsDir = Join-Path $modelsRoot 'common_parts'
-    $discoveredAssets = Get-ChildItem -LiteralPath $modelsRoot -Recurse -File | Where-Object {
-        -not $_.FullName.StartsWith($commonPartsDir, [System.StringComparison]::OrdinalIgnoreCase) -and (
-            $_.Extension -ieq '.obj' -or
-            $_.Name -like '*_instruments.txt' -or
-            $_.Name -like '*_albedo.png' -or
-            $_.Name -like '*_normal.png' -or
-            $_.Name -like '*_metgloss.png' -or
-            $_.Name -like '*_ao.png'
-        )
-    } | Sort-Object FullName
-
-    $seenResNames = @{}
-    foreach ($asset in $discoveredAssets) {
-        $resName = "IndustrialRaft.Assets.$($asset.Name)"
-        if (-not $seenResNames.ContainsKey($resName)) {
-            $seenResNames[$resName] = $true
-            $argsList += "/resource:$($asset.FullName),$resName"
-        }
-    }
-}
-
-$audioGenDir = Join-Path $repoRoot 'assets\audio\generated'
-$engineWavMap = @{
-    'A_start_nautical.wav'   = 'IndustrialRaft.Assets.electric_engine_start.wav'
-    'A_loop_nautical.wav'    = 'IndustrialRaft.Assets.electric_engine_loop.wav'
-    'A_stop_nautical.wav'    = 'IndustrialRaft.Assets.electric_engine_stop.wav'
-    'cation_fire.wav'        = 'IndustrialRaft.Assets.cation_fire.wav'
-    'cation_impact_tear.wav' = 'IndustrialRaft.Assets.cation_impact_tear.wav'
-    'cation_explosion.wav'   = 'IndustrialRaft.Assets.cation_explosion.wav'
-}
-foreach ($kv in $engineWavMap.GetEnumerator()) {
-    $wavPath = Join-Path $audioGenDir $kv.Key
-    if (Test-Path -LiteralPath $wavPath) {
-        $argsList += "/resource:$wavPath,$($kv.Value)"
+if ($EmbedAssets) {
+    foreach ($asset in $runtimeAssets) {
+        $argsList += "/resource:$($asset.SourcePath),$($asset.ResourceName)"
     }
 }
 
 $argsList += $sourceFiles
 
-Write-Host "Compiling $($sourceFiles.Count) source files..."
+$sw = [System.Diagnostics.Stopwatch]::StartNew()
+$modeLabel = if ($EmbedAssets) { 'embedded-assets' } else { 'external-assets' }
+Write-Host "Compiling $($sourceFiles.Count) source files ($modeLabel)..."
 & $csc @argsList
 if ($LASTEXITCODE -ne 0) {
     throw "csc.exe failed with exit code $LASTEXITCODE"
 }
+$sw.Stop()
 
-Write-Host "Build succeeded: $outDll"
+$dllSizeKB = [math]::Round((Get-Item -LiteralPath $outDll).Length / 1KB, 1)
+Write-Host ("Build succeeded in {0:F2}s: {1} ({2} KB)" -f $sw.Elapsed.TotalSeconds, $outDll, $dllSizeKB)
+
+if (-not $EmbedAssets -and -not $SkipAssetSync) {
+    $syncStats = Sync-RuntimeAssets -Assets $runtimeAssets -DestAssetsRoot $pkgAssetsDir
+    Write-Host ("Staged runtime assets -> {0} (copied: {1}, up-to-date: {2}, removed: {3})" -f $pkgAssetsDir, $syncStats.Copied, $syncStats.Skipped, $syncStats.Removed)
+} elseif ($EmbedAssets -and (Test-Path -LiteralPath $pkgAssetsDir)) {
+    Remove-Item -LiteralPath $pkgAssetsDir -Recurse -Force
+}
 
 if (-not $NoDeploy) {
     if (-not (Test-Path -LiteralPath $pluginsDir)) {
         throw "BepInEx plugins directory not found: $pluginsDir"
     }
-    $destDll = Join-Path $pluginsDir 'IndustrialRaft.dll'
+
+    # Remove legacy flat plugin DLL so BepInEx never loads two copies
+    $legacyPluginDll = Join-Path $pluginsDir 'IndustrialRaft.dll'
+    if (Test-Path -LiteralPath $legacyPluginDll) {
+        Remove-Item -LiteralPath $legacyPluginDll -Force
+        Write-Host "Removed legacy flat plugin: $legacyPluginDll"
+    }
+
+    $destModDir = Join-Path $pluginsDir 'IndustrialRaft'
+    New-Item -ItemType Directory -Force -Path $destModDir | Out-Null
+
+    $destDll = Join-Path $destModDir 'IndustrialRaft.dll'
     Copy-Item -LiteralPath $outDll -Destination $destDll -Force
-    Write-Host "Deployed to: $destDll"
+    Write-Host "Deployed DLL -> $destDll"
+
+    if (-not $EmbedAssets -and -not $SkipAssetSync) {
+        $destAssetsDir = Join-Path $destModDir 'Assets'
+        $deployStats = Sync-RuntimeAssets -Assets $runtimeAssets -DestAssetsRoot $destAssetsDir
+        Write-Host ("Deployed assets -> {0} (copied: {1}, up-to-date: {2}, removed: {3})" -f $destAssetsDir, $deployStats.Copied, $deployStats.Skipped, $deployStats.Removed)
+    }
 }

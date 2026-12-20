@@ -452,44 +452,32 @@ namespace IndustrialRaft.Utils
         private static bool CreateEmbeddedSound(FMOD.System core, string resourceName, MODE mode, out Sound sound)
         {
             sound = default(Sound);
-            Assembly asm = Assembly.GetExecutingAssembly();
-            using (Stream stream = asm.GetManifestResourceStream(resourceName))
+            byte[] bytes = AssetResourceLoader.ReadAllBytes(resourceName);
+            if (bytes == null || bytes.Length == 0)
             {
-                if (stream == null)
+                if (IndustrialRaftPlugin.Log != null)
                 {
-                    if (IndustrialRaftPlugin.Log != null)
-                    {
-                        IndustrialRaftPlugin.Log.LogError("[IndustrialRaft] Missing embedded audio resource: " + resourceName);
-                    }
-                    return false;
+                    IndustrialRaftPlugin.Log.LogError("[IndustrialRaft] Missing audio asset: " + resourceName);
                 }
-
-                byte[] bytes = new byte[stream.Length];
-                int read = 0;
-                while (read < bytes.Length)
-                {
-                    int n = stream.Read(bytes, read, bytes.Length - read);
-                    if (n <= 0) break;
-                    read += n;
-                }
-
-                CREATESOUNDEXINFO exinfo = new CREATESOUNDEXINFO();
-                exinfo.cbsize = Marshal.SizeOf(typeof(CREATESOUNDEXINFO));
-                exinfo.length = (uint)bytes.Length;
-
-                RESULT res = core.createSound(bytes, mode, ref exinfo, out sound);
-                if (res != RESULT.OK || !sound.hasHandle())
-                {
-                    if (IndustrialRaftPlugin.Log != null)
-                    {
-                        IndustrialRaftPlugin.Log.LogError("[IndustrialRaft] FMOD createSound failed for " + resourceName + ": " + res);
-                    }
-                    return false;
-                }
-
-                sound.set3DMinMaxDistance(MinDistance, MaxDistance);
-                return true;
+                return false;
             }
+
+            CREATESOUNDEXINFO exinfo = new CREATESOUNDEXINFO();
+            exinfo.cbsize = Marshal.SizeOf(typeof(CREATESOUNDEXINFO));
+            exinfo.length = (uint)bytes.Length;
+
+            RESULT res = core.createSound(bytes, mode, ref exinfo, out sound);
+            if (res != RESULT.OK || !sound.hasHandle())
+            {
+                if (IndustrialRaftPlugin.Log != null)
+                {
+                    IndustrialRaftPlugin.Log.LogError("[IndustrialRaft] FMOD createSound failed for " + resourceName + ": " + res);
+                }
+                return false;
+            }
+
+            sound.set3DMinMaxDistance(MinDistance, MaxDistance);
+            return true;
         }
     }
 }

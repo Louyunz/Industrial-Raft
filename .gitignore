@@ -1,4 +1,4 @@
-# .NET / C# Build outputs
+﻿# .NET / C# Build outputs
 [Bb]in/
 [Oo]bj/
 [Dd]ebug/
@@ -68,7 +68,8 @@ Desktop.ini
 *.mp3
 assets/audio/candidates/
 assets/audio/generated/B_*.wav
-assets/audio/generated/audition.html
+assets/audio/generated/*audition.html
+assets/audio/generated/*spectral_analysis.png
 
 __pycache__/
 *.pyc

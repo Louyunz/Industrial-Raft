@@ -364,8 +364,7 @@ namespace IndustrialRaft.Machines
         public static List<ControlManifestEntry> ParseControlManifest()
         {
             List<ControlManifestEntry> list = new List<ControlManifestEntry>();
-            Assembly asm = Assembly.GetExecutingAssembly();
-            Stream stream = asm.GetManifestResourceStream(ControlManifestResource);
+            Stream stream = IndustrialRaft.Utils.AssetResourceLoader.OpenStream(ControlManifestResource);
             if (stream == null)
             {
                 return list;

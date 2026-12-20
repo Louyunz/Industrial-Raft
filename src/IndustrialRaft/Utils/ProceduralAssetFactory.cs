@@ -698,33 +698,11 @@ namespace IndustrialRaft.Utils
                 return null;
             }
 
-            System.Reflection.Assembly asm = System.Reflection.Assembly.GetExecutingAssembly();
-            System.IO.Stream stream = asm.GetManifestResourceStream(resourceName);
-            if (stream == null)
-            {
-                string[] allNames = asm.GetManifestResourceNames();
-                for (int i = 0; i < allNames.Length; i++)
-                {
-                    if (allNames[i].EndsWith(resourceName, System.StringComparison.OrdinalIgnoreCase))
-                    {
-                        stream = asm.GetManifestResourceStream(allNames[i]);
-                        break;
-                    }
-                }
-            }
-
-            if (stream == null)
+            byte[] data = AssetResourceLoader.ReadAllBytes(resourceName);
+            if (data == null || data.Length == 0)
             {
                 return null;
             }
-
-            byte[] data;
-            using (System.IO.MemoryStream ms = new System.IO.MemoryStream())
-            {
-                stream.CopyTo(ms);
-                data = ms.ToArray();
-            }
-            stream.Dispose();
 
             Texture2D tex = new Texture2D(2, 2, TextureFormat.RGBA32, true, linear);
             tex.name = texName;

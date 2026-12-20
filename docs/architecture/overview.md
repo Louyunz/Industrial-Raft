@@ -4,9 +4,9 @@
 
 ## 1. 运行时与构建模型
 
-- **零 `.csproj` 构建**：由 `scripts/build.ps1` 直接调用 .NET Framework `csc.exe` 递归编译 `src/IndustrialRaft/**/*.cs`（当前共 42 个源文件），输出单文件 `build/IndustrialRaft.dll` 并默认部署到 `Raft\BepInEx\plugins\`。
+- **双模兼容构建**：提供 SDK 风格 `src/IndustrialRaft/IndustrialRaft.csproj`（供 IDE 导航与重构），同时保留 `scripts/build.ps1` 直接调用 .NET Framework `csc.exe` 递归编译 `src/IndustrialRaft/**/*.cs`，输出轻量插件目录 `build/IndustrialRaft/`（`IndustrialRaft.dll` 约 `476 KB` + `Assets/`）并默认增量部署到 `Raft\BepInEx\plugins\IndustrialRaft\`。
 - **依赖程序集**：Raft `Managed` 目录下的 `mscorlib`、`netstandard`、`System`、`System.Core`、`Assembly-CSharp`、`com.rlabrecque.steamworks.net`、`UnityEngine`（Core/ImageConversion/Physics/ParticleSystem/Animation/InputLegacy/IMGUI/TextRendering/UI）、`FMODUnity.dll` 以及 `BepInEx.dll`、`0Harmony.dll`。
-- **资源自动扫描内嵌**：`scripts/build.ps1` 自动递归扫描 `assets/models/` 下除 `common_parts/` 模板目录外的全部 `.obj`、Cycles 烘焙 4 通道 PBR 贴图（`*_albedo.png` / `*_normal.png` / `*_metgloss.png` / `*_ao.png`）与仪表枢轴清单（`*_instruments.txt`），连同重型电动引擎 FMOD WAV 音频统一通过 `/resource:...,IndustrialRaft.Assets.<name>` 打入 DLL，新增或翻新机器零手动配置、运行时零外部文件依赖。
+- **外置优先 + 内嵌兜底资源管线**：`scripts/build.ps1` 自动扫描 `assets/models/` 下除 `common_parts/` 外的 `.obj`、Cycles 烘焙 4 通道 PBR 贴图（`*_albedo.png` / `*_normal.png` / `*_metgloss.png` / `*_ao.png`）、仪表枢轴清单（`*_instruments.txt`）与 WAV 音频，默认按 `models/`、`textures/`、`manifests/`、`audio/` 增量同步到插件同级 `Assets/` 目录，由 `Utils/AssetResourceLoader.cs` 优先读取外部文件并自动回退到内嵌 Manifest 资源（传入 `-EmbedAssets` 仍可打包单文件自包含 DLL）。
 
 ## 2. 模块分层与职责
 

@@ -33,34 +33,14 @@ namespace IndustrialRaft.Utils
                 return cached;
             }
 
-            Assembly asm = Assembly.GetExecutingAssembly();
-            Stream stream = asm.GetManifestResourceStream(resourceName);
-            if (stream == null)
-            {
-                string[] allNames = asm.GetManifestResourceNames();
-                for (int i = 0; i < allNames.Length; i++)
-                {
-                    if (allNames[i].EndsWith(resourceName, StringComparison.OrdinalIgnoreCase))
-                    {
-                        stream = asm.GetManifestResourceStream(allNames[i]);
-                        break;
-                    }
-                }
-            }
-
-            if (stream == null)
+            string text = AssetResourceLoader.ReadAllText(resourceName);
+            if (text == null)
             {
                 if (IndustrialRaftPlugin.Log != null)
                 {
-                    IndustrialRaftPlugin.Log.LogError("[IndustrialRaft] Embedded OBJ resource not found: " + resourceName);
+                    IndustrialRaftPlugin.Log.LogError("[IndustrialRaft] OBJ asset not found: " + resourceName);
                 }
                 return new List<ParsedPart>();
-            }
-
-            string text;
-            using (StreamReader reader = new StreamReader(stream))
-            {
-                text = reader.ReadToEnd();
             }
 
             List<ParsedPart> parts = ParseObjText(text);

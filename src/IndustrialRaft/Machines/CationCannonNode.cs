@@ -1730,40 +1730,29 @@ namespace IndustrialRaft.Machines
             sound = default(FMOD.Sound);
             try
             {
-                System.Reflection.Assembly asm = typeof(CationImpactFrameOverlay).Assembly;
-                using (System.IO.Stream stream = asm.GetManifestResourceStream(resourceName))
+                byte[] wavBytes = AssetResourceLoader.ReadAllBytes(resourceName);
+                if (wavBytes == null || wavBytes.Length == 0)
                 {
-                    if (stream == null)
-                    {
-                        Core.IndustrialRaftPlugin.Log.LogWarning("[CationAudio] Missing embedded resource: " + resourceName);
-                        return false;
-                    }
-                    byte[] wavBytes = new byte[stream.Length];
-                    int offset = 0;
-                    while (offset < wavBytes.Length)
-                    {
-                        int read = stream.Read(wavBytes, offset, wavBytes.Length - offset);
-                        if (read <= 0) break;
-                        offset += read;
-                    }
-
-                    FMOD.CREATESOUNDEXINFO exInfo = new FMOD.CREATESOUNDEXINFO();
-                    exInfo.cbsize = System.Runtime.InteropServices.Marshal.SizeOf(typeof(FMOD.CREATESOUNDEXINFO));
-                    exInfo.length = (uint)wavBytes.Length;
-
-                    FMOD.MODE mode = FMOD.MODE.OPENMEMORY
-                        | FMOD.MODE.CREATESAMPLE
-                        | FMOD.MODE._2D
-                        | FMOD.MODE.LOOP_OFF;
-
-                    FMOD.RESULT res = FMODUnity.RuntimeManager.CoreSystem.createSound(wavBytes, mode, ref exInfo, out sound);
-                    if (res != FMOD.RESULT.OK)
-                    {
-                        Core.IndustrialRaftPlugin.Log.LogWarning("[CationAudio] FMOD createSound failed for " + resourceName + ": " + res);
-                        return false;
-                    }
-                    return true;
+                    Core.IndustrialRaftPlugin.Log.LogWarning("[CationAudio] Missing audio asset: " + resourceName);
+                    return false;
                 }
+
+                FMOD.CREATESOUNDEXINFO exInfo = new FMOD.CREATESOUNDEXINFO();
+                exInfo.cbsize = System.Runtime.InteropServices.Marshal.SizeOf(typeof(FMOD.CREATESOUNDEXINFO));
+                exInfo.length = (uint)wavBytes.Length;
+
+                FMOD.MODE mode = FMOD.MODE.OPENMEMORY
+                    | FMOD.MODE.CREATESAMPLE
+                    | FMOD.MODE._2D
+                    | FMOD.MODE.LOOP_OFF;
+
+                FMOD.RESULT res = FMODUnity.RuntimeManager.CoreSystem.createSound(wavBytes, mode, ref exInfo, out sound);
+                if (res != FMOD.RESULT.OK)
+                {
+                    Core.IndustrialRaftPlugin.Log.LogWarning("[CationAudio] FMOD createSound failed for " + resourceName + ": " + res);
+                    return false;
+                }
+                return true;
             }
             catch (Exception ex)
             {
