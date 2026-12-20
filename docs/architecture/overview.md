@@ -17,7 +17,7 @@
 | `Compat/GameReflection.cs` | **原版私有反射适配层**：统一收口全项目全部 38 处原版私有字段/方法反射绑定，并在 `Awake` 执行一次性 `ValidateAll()` 自检告警 |
 | `Compat/ItemRegistryCompat.cs` | **原版物品与存档契约兼容层**：强制校验 `short` 安全号段（`1..32766`）与防原版 ID 冲突、兜底 `ItemInstance_Recipe.NewCost` 防研究台异常、统一管理放置模板映射，并透明迁移旧存档 `90001..90025` 与历史溢出号段 `24465..24489` |
 | `Compat/RaftGameFacade.cs` | **运行时高频游戏门面**：统一封装 HUD 提示/隐藏、木筏 `lockedPivot` 坐标转换、Layer 常量、主机/读档状态与唯一 `OnSessionCleanup` 离局清理事件 |
-| `Items/CustomItemRegistry.cs` | 注入 `ItemManager.allAvailableItems`、定义合成配方、基于原版模板构建并剥离冗余碰撞体的自定义 Prefab 与手持模型 |
+| `Items/Registry/*` | **自定义物品与建筑注册子模块**（`CustomItemRegistry` 拆分为 9 个 partial 文件：核心目录/注册 `CustomItemRegistry.cs`、数据化中文本地化 `*.Localization.cs`、模板/碰撞体/粒子公共助手 `*.PrefabHelpers.cs`，以及按领域拆分的 `*.ToolsAndPropulsion.cs`、`*.PowerPrefabs.cs`、`*.DryProcessorPrefabs.cs`、`*.WetProcessorPrefabs.cs`、`*.RadarPrefabs.cs`、`*.CannonPrefabs.cs`） |
 | `Items/IndustrialWrenchBehaviour.cs` | 工业扳手：左键调速/换向/查电网/合闸复位/开关电灯，右键拆除端点连接头并返还（所有变更均经 `IndustrialNetworkSync` 路由） |
 | `Items/WireToolBehaviour.cs` | 电缆连接头工具：两端点选取、实时预览线渲染、经 `IndustrialNetworkSync` 建链/拆链并扣返物品 |
 | `Patches/ItemRegistrationPatches.cs` | `ItemManager` 生命周期与旧号段 `GetItemByIndex` 兼容映射、唯一 `Helper.OnLeaveGame` 清理广播、`Settings.LocalizeItemsDirectly`、建筑放置规则代理（`SO_BlockQuadType` / `SO_BlockCollisionMask`）、`UseItemController.Awake` 手持挂点注入 |
