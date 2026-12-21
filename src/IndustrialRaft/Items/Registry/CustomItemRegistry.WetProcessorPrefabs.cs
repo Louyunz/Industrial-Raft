@@ -601,7 +601,16 @@ namespace IndustrialRaft.Items
             Material matBlue = ProceduralAssetFactory.CreateSolidMaterial("IR_Elec_Blue", new Color(0.16f, 0.44f, 0.88f, 1f), 0.38f, 0.60f, Color.black);
             Material matInstGreen = ProceduralAssetFactory.CreateSolidMaterial("IR_Elec_InstGreen", new Color(0.18f, 0.56f, 0.24f, 1f), 0.18f, 0.54f, Color.black);
             Material matInstYellow = ProceduralAssetFactory.CreateSolidMaterial("IR_Elec_InstYellow", new Color(0.88f, 0.68f, 0.12f, 1f), 0.16f, 0.48f, Color.black);
+            Material matBaked = ProceduralAssetFactory.CreateBakedPbrMaterial(
+                "IR_Electrolyzer_BakedAtlas",
+                "IndustrialRaft.Assets.chemical_electrolyzer_albedo.png",
+                "IndustrialRaft.Assets.chemical_electrolyzer_normal.png",
+                "IndustrialRaft.Assets.chemical_electrolyzer_metgloss.png",
+                "IndustrialRaft.Assets.chemical_electrolyzer_ao.png",
+                0.80f,
+                0.28f);
 
+            matMap["Mat_ElectrolyzerBaked"] = matBaked;
             matMap["Mat_CastIron"] = matIron;
             matMap["Mat_WeatheredSteel"] = matSteel;
             matMap["Mat_CobaltHull"] = matCobalt;
