@@ -73,7 +73,17 @@ namespace IndustrialRaft.Machines
         private CationCannonPhase _phase = CationCannonPhase.Idle;
         private float _phaseTimer;
 
+        // 重型舰炮伺服运动学参数（带角加速度与制动减速度，体现巨型炮塔沉重惯性）
+        private const float MaxYawSpeedDegPerSec = 24f;
+        private const float YawAccelDegPerSecSq = 26f;
+        private const float YawDecelDegPerSecSq = 32f;
+        private const float MaxPitchSpeedDegPerSec = 14f;
+        private const float PitchAccelDegPerSecSq = 18f;
+        private const float PitchDecelDegPerSecSq = 24f;
+        private const float MaxFireAimTimeoutSeconds = 12.0f;
+
         private bool _hasTargetEntity;
+        private bool _hasTargetPosition;
         private uint _targetEntityObjectIndex;
         private Network_Entity _targetEntity;
         private Vector3 _targetWorldPos;
@@ -81,6 +91,8 @@ namespace IndustrialRaft.Machines
 
         private float _currentYawDeg;
         private float _currentPitchDeg = 12f;
+        private float _yawVelocityDeg;
+        private float _pitchVelocityDeg;
         private float _recoilOffset;
 
         private Material _indicatorMat;
@@ -321,9 +333,6 @@ namespace IndustrialRaft.Machines
             if ((!_isPowered || _isGridTripped) && (_phase == CationCannonPhase.Tracking || _phase == CationCannonPhase.ChargingFire))
             {
                 _phase = CationCannonPhase.Idle;
-                _hasTargetEntity = false;
-                _targetEntity = null;
-                _targetLabel = string.Empty;
             }
             if (changed)
             {
@@ -341,6 +350,10 @@ namespace IndustrialRaft.Machines
             if (_capacitorCharge < 0.999f)
             {
                 return string.Format("充能中 {0:0}%", _capacitorCharge * 100f);
+            }
+            if (_hasTargetEntity || _hasTargetPosition)
+            {
+                return "就绪 · 追踪中";
             }
             return "就绪 (100%)";
         }
@@ -362,6 +375,42 @@ namespace IndustrialRaft.Machines
             return string.Format(
                 "舰载阳离子炮 [{0} | {1:0}W | 伤害 {2:0}+{3:0}溅射] | 由相控阵雷达终端控制开火 | 按 E 开关机",
                 GetCompactStatusText(), EffectiveDemandPowerW, DirectDamage, SplashDamage);
+        }
+
+        /// <summary>
+        /// 供雷达终端调用：选定生物目标后立即通知炮塔持续追踪瞄准（不触发开火）。
+        /// </summary>
+        public bool RequestTrackEntity(uint entityObjectIndex, string label)
+        {
+            string fb;
+            Dictionary<string, string> args = new Dictionary<string, string>(StringComparer.Ordinal);
+            args["eid"] = entityObjectIndex.ToString(CultureInfo.InvariantCulture);
+            args["lbl"] = label ?? string.Empty;
+            return IndustrialNetworkSync.RequestMachineCommand(this, "track_entity", args, out fb);
+        }
+
+        /// <summary>
+        /// 供雷达终端调用：选定定点坐标后立即通知炮塔持续瞄准该坐标（不触发开火）。
+        /// </summary>
+        public bool RequestTrackWorldPosition(Vector3 worldPos, string label)
+        {
+            string fb;
+            Vector3 raftLocal = RaftGameFacade.WorldToRaftLocal(worldPos);
+            Dictionary<string, string> args = new Dictionary<string, string>(StringComparer.Ordinal);
+            args["lx"] = raftLocal.x.ToString("F2", CultureInfo.InvariantCulture);
+            args["ly"] = raftLocal.y.ToString("F2", CultureInfo.InvariantCulture);
+            args["lz"] = raftLocal.z.ToString("F2", CultureInfo.InvariantCulture);
+            args["lbl"] = label ?? "指定坐标";
+            return IndustrialNetworkSync.RequestMachineCommand(this, "track_pos", args, out fb);
+        }
+
+        /// <summary>
+        /// 供雷达终端调用：清除当前持续追踪目标。
+        /// </summary>
+        public bool RequestClearTrack()
+        {
+            string fb;
+            return IndustrialNetworkSync.RequestMachineCommand(this, "clear_track", null, out fb);
         }
 
         /// <summary>
@@ -402,6 +451,12 @@ namespace IndustrialRaft.Machines
             data["chg"] = _capacitorCharge.ToString("F3", CultureInfo.InvariantCulture);
             data["yaw"] = _currentYawDeg.ToString("F1", CultureInfo.InvariantCulture);
             data["pit"] = _currentPitchDeg.ToString("F1", CultureInfo.InvariantCulture);
+            data["tmode"] = _hasTargetEntity ? "1" : (_hasTargetPosition ? "2" : "0");
+            data["teid"] = _targetEntityObjectIndex.ToString(CultureInfo.InvariantCulture);
+            Vector3 trackLocal = RaftGameFacade.WorldToRaftLocal(_targetWorldPos);
+            data["tx"] = trackLocal.x.ToString("F2", CultureInfo.InvariantCulture);
+            data["ty"] = trackLocal.y.ToString("F2", CultureInfo.InvariantCulture);
+            data["tz"] = trackLocal.z.ToString("F2", CultureInfo.InvariantCulture);
             data["seq"] = _shotSequence.ToString(CultureInfo.InvariantCulture);
             Vector3 lastLocal = RaftGameFacade.WorldToRaftLocal(_lastShotTargetWorld);
             data["sx"] = lastLocal.x.ToString("F2", CultureInfo.InvariantCulture);
@@ -417,8 +472,53 @@ namespace IndustrialRaft.Machines
             }
             _switchOn = StateCodec.GetBool(data, "on", _switchOn);
             _capacitorCharge = Mathf.Clamp01(StateCodec.GetFloat(data, "chg", _capacitorCharge));
-            _currentYawDeg = StateCodec.GetFloat(data, "yaw", _currentYawDeg);
-            _currentPitchDeg = StateCodec.GetFloat(data, "pit", _currentPitchDeg);
+
+            int tmode = StateCodec.GetInt(data, "tmode", 0);
+            if (!RaftGameFacade.IsHost)
+            {
+                if (tmode == 1)
+                {
+                    uint incomingEid = (uint)Mathf.Max(0, StateCodec.GetInt(data, "teid", 0));
+                    if (!_hasTargetEntity || _targetEntityObjectIndex != incomingEid || _targetEntity == null)
+                    {
+                        _targetEntityObjectIndex = incomingEid;
+                        _targetEntity = FindNetworkEntityByIndex(incomingEid);
+                    }
+                    _hasTargetEntity = _targetEntity != null && !_targetEntity.IsDead;
+                    _hasTargetPosition = false;
+                }
+                else if (tmode == 2)
+                {
+                    _hasTargetEntity = false;
+                    _targetEntity = null;
+                    _targetEntityObjectIndex = 0u;
+                    _hasTargetPosition = true;
+                    Vector3 trackLocal = new Vector3(
+                        StateCodec.GetFloat(data, "tx", 0f),
+                        StateCodec.GetFloat(data, "ty", 0f),
+                        StateCodec.GetFloat(data, "tz", 0f));
+                    _targetWorldPos = RaftGameFacade.RaftLocalToWorld(trackLocal);
+                }
+                else
+                {
+                    _hasTargetEntity = false;
+                    _hasTargetPosition = false;
+                    _targetEntity = null;
+                    _targetEntityObjectIndex = 0u;
+                }
+            }
+
+            float incomingYaw = StateCodec.GetFloat(data, "yaw", _currentYawDeg);
+            float incomingPitch = StateCodec.GetFloat(data, "pit", _currentPitchDeg);
+            bool clientLocallyTracking = !RaftGameFacade.IsHost && _switchOn && _isPowered && !_isGridTripped && (_hasTargetEntity || _hasTargetPosition);
+            if (!clientLocallyTracking || Mathf.Abs(Mathf.DeltaAngle(_currentYawDeg, incomingYaw)) > 12f)
+            {
+                _currentYawDeg = incomingYaw;
+            }
+            if (!clientLocallyTracking || Mathf.Abs(_currentPitchDeg - incomingPitch) > 8f)
+            {
+                _currentPitchDeg = incomingPitch;
+            }
 
             int incomingSeq = StateCodec.GetInt(data, "seq", _shotSequence);
             if (!RaftGameFacade.IsHost && incomingSeq > _shotSequence)
@@ -445,12 +545,69 @@ namespace IndustrialRaft.Machines
                 if (!_switchOn)
                 {
                     _phase = CationCannonPhase.Idle;
-                    _hasTargetEntity = false;
-                    _targetEntity = null;
                 }
                 PowerGridManager.RecalculatePowerGrid(0f);
                 UpdateVisuals(0f);
                 feedback = _switchOn ? "舰载阳离子炮已开机" : "舰载阳离子炮已关机";
+                return true;
+            }
+
+            if (command == "clear_track")
+            {
+                if (_phase == CationCannonPhase.Idle)
+                {
+                    _hasTargetEntity = false;
+                    _hasTargetPosition = false;
+                    _targetEntityObjectIndex = 0u;
+                    _targetEntity = null;
+                    _targetLabel = string.Empty;
+                    IndustrialNetworkSync.BroadcastMachineState(this);
+                }
+                return true;
+            }
+
+            if (command == "track_entity" && args != null)
+            {
+                if (!_isPlaced || _phase != CationCannonPhase.Idle)
+                {
+                    return false;
+                }
+                uint eid = (uint)Mathf.Max(0, StateCodec.GetInt(args, "eid", 0));
+                Network_Entity target = FindNetworkEntityByIndex(eid);
+                if (target == null || target.IsDead)
+                {
+                    return false;
+                }
+
+                _hasTargetEntity = true;
+                _hasTargetPosition = false;
+                _targetEntityObjectIndex = eid;
+                _targetEntity = target;
+                _targetWorldPos = target.transform.position + Vector3.up * 0.6f;
+                string bioLbl;
+                _targetLabel = (args.TryGetValue("lbl", out bioLbl) && !string.IsNullOrEmpty(bioLbl)) ? bioLbl : "生物目标";
+                IndustrialNetworkSync.BroadcastMachineState(this);
+                return true;
+            }
+
+            if (command == "track_pos" && args != null)
+            {
+                if (!_isPlaced || _phase != CationCannonPhase.Idle)
+                {
+                    return false;
+                }
+                Vector3 localPos = new Vector3(
+                    StateCodec.GetFloat(args, "lx", 0f),
+                    StateCodec.GetFloat(args, "ly", 0f),
+                    StateCodec.GetFloat(args, "lz", 0f));
+                _hasTargetEntity = false;
+                _hasTargetPosition = true;
+                _targetEntityObjectIndex = 0u;
+                _targetEntity = null;
+                _targetWorldPos = RaftGameFacade.RaftLocalToWorld(localPos);
+                string posLbl;
+                _targetLabel = (args.TryGetValue("lbl", out posLbl) && !string.IsNullOrEmpty(posLbl)) ? posLbl : "指定坐标";
+                IndustrialNetworkSync.BroadcastMachineState(this);
                 return true;
             }
 
@@ -477,6 +634,7 @@ namespace IndustrialRaft.Machines
                 }
 
                 _hasTargetEntity = true;
+                _hasTargetPosition = false;
                 _targetEntityObjectIndex = eid;
                 _targetEntity = target;
                 _targetWorldPos = target.transform.position + Vector3.up * 0.6f;
@@ -484,6 +642,7 @@ namespace IndustrialRaft.Machines
                 _targetLabel = (args.TryGetValue("lbl", out bioLbl) && !string.IsNullOrEmpty(bioLbl)) ? bioLbl : "生物目标";
                 _phase = CationCannonPhase.Tracking;
                 _phaseTimer = 0f;
+                IndustrialNetworkSync.BroadcastMachineState(this);
                 feedback = string.Format("阳离子炮已锁定 [{0}]（{1:0}m），伺服瞄准中...", _targetLabel, dist);
                 return true;
             }
@@ -508,6 +667,7 @@ namespace IndustrialRaft.Machines
                 }
 
                 _hasTargetEntity = false;
+                _hasTargetPosition = true;
                 _targetEntityObjectIndex = 0u;
                 _targetEntity = null;
                 _targetWorldPos = worldPos;
@@ -515,6 +675,7 @@ namespace IndustrialRaft.Machines
                 _targetLabel = (args.TryGetValue("lbl", out posLbl) && !string.IsNullOrEmpty(posLbl)) ? posLbl : "指定坐标";
                 _phase = CationCannonPhase.Tracking;
                 _phaseTimer = 0f;
+                IndustrialNetworkSync.BroadcastMachineState(this);
                 feedback = string.Format("阳离子炮已锁定坐标 [{0}]（{1:0}m），准备轰击...", _targetLabel, dist);
                 return true;
             }
@@ -627,10 +788,15 @@ namespace IndustrialRaft.Machines
                 _capacitorCharge = Mathf.Min(1f, _capacitorCharge + dt / ChargeDurationSeconds);
             }
 
-            // 2. 房主权威火控状态机
+            // 2. 重型舰炮持续伺服追踪（开机且供电正常时，选定目标后立即带惯性平滑追踪；断电或无目标时自然减速停稳）
+            float yawErr = 999f;
+            float pitchErr = 999f;
+            bool hasActiveTrack = UpdateHeavyTurretTracking(dt, out yawErr, out pitchErr);
+
+            // 3. 房主权威火控发射状态机
             if (RaftGameFacade.IsHost && _phase != CationCannonPhase.Idle)
             {
-                TickFireControlHost(dt);
+                TickFireControlHost(dt, hasActiveTrack, yawErr, pitchErr);
             }
 
             if (_recoilOffset > 0f)
@@ -641,21 +807,70 @@ namespace IndustrialRaft.Machines
             UpdateVisuals(dt);
         }
 
-        private void TickFireControlHost(float dt)
+        private static float StepHeavyAxis(
+            float currentAngle,
+            float targetAngle,
+            bool wrapAngle,
+            ref float velocity,
+            float maxSpeed,
+            float accel,
+            float decel,
+            float dt)
         {
-            _phaseTimer += dt;
+            float err = wrapAngle ? Mathf.DeltaAngle(currentAngle, targetAngle) : (targetAngle - currentAngle);
+            float absErr = Mathf.Abs(err);
+            if (absErr < 0.06f && Mathf.Abs(velocity) < 0.4f)
+            {
+                velocity = 0f;
+                return targetAngle;
+            }
+
+            // 运动学制动曲线：根据剩余角度计算最大允许收敛角速度，避免过冲并呈现重型炮塔启停惯性
+            float desiredSpeed = Mathf.Sign(err) * Mathf.Min(maxSpeed, Mathf.Sqrt(2f * decel * absErr));
+            bool accelerating = (velocity * desiredSpeed >= 0f) && (Mathf.Abs(desiredSpeed) > Mathf.Abs(velocity));
+            float rate = accelerating ? accel : decel;
+            velocity = Mathf.MoveTowards(velocity, desiredSpeed, rate * dt);
+
+            float step = velocity * dt;
+            if (Mathf.Abs(step) >= absErr && (step * err > 0f) && absErr < 1.5f)
+            {
+                velocity = 0f;
+                return targetAngle;
+            }
+
+            float next = currentAngle + step;
+            return wrapAngle ? Mathf.Repeat(next + 180f, 360f) - 180f : next;
+        }
+
+        private bool UpdateHeavyTurretTracking(float dt, out float yawErr, out float pitchErr)
+        {
+            yawErr = 999f;
+            pitchErr = 999f;
 
             if (_hasTargetEntity)
             {
                 if (_targetEntity == null || _targetEntity.IsDead)
                 {
-                    _phase = CationCannonPhase.Idle;
                     _hasTargetEntity = false;
                     _targetEntity = null;
+                    _targetEntityObjectIndex = 0u;
                     _targetLabel = string.Empty;
-                    return;
                 }
-                _targetWorldPos = _targetEntity.transform.position + Vector3.up * 0.6f;
+                else
+                {
+                    _targetWorldPos = _targetEntity.transform.position + Vector3.up * 0.6f;
+                }
+            }
+
+            bool canSlew = _switchOn && _isPowered && !_isGridTripped && (_hasTargetEntity || _hasTargetPosition);
+            if (!canSlew)
+            {
+                // 断电、关机或取消锁定时按惯性平稳刹停，不瞬间卡死
+                _yawVelocityDeg = Mathf.MoveTowards(_yawVelocityDeg, 0f, YawDecelDegPerSecSq * dt);
+                _pitchVelocityDeg = Mathf.MoveTowards(_pitchVelocityDeg, 0f, PitchDecelDegPerSecSq * dt);
+                _currentYawDeg = Mathf.Repeat(_currentYawDeg + _yawVelocityDeg * dt + 180f, 360f) - 180f;
+                _currentPitchDeg = Mathf.Clamp(_currentPitchDeg + _pitchVelocityDeg * dt, -12f, 65f);
+                return false;
             }
 
             Vector3 aimOrigin = barrelPitchPivot != null ? barrelPitchPivot.position : (transform.position + Vector3.up * 2.8f);
@@ -666,15 +881,33 @@ namespace IndustrialRaft.Machines
             float horizDist = Mathf.Sqrt(toTargetLocal.x * toTargetLocal.x + toTargetLocal.z * toTargetLocal.z);
             float desiredPitch = Mathf.Clamp(Mathf.Atan2(toTargetLocal.y, Mathf.Max(0.1f, horizDist)) * Mathf.Rad2Deg, -12f, 65f);
 
-            _currentYawDeg = Mathf.MoveTowardsAngle(_currentYawDeg, desiredYaw, 115f * dt);
-            _currentPitchDeg = Mathf.MoveTowards(_currentPitchDeg, desiredPitch, 75f * dt);
+            _currentYawDeg = StepHeavyAxis(
+                _currentYawDeg, desiredYaw, true, ref _yawVelocityDeg,
+                MaxYawSpeedDegPerSec, YawAccelDegPerSecSq, YawDecelDegPerSecSq, dt);
+            _currentPitchDeg = Mathf.Clamp(
+                StepHeavyAxis(
+                    _currentPitchDeg, desiredPitch, false, ref _pitchVelocityDeg,
+                    MaxPitchSpeedDegPerSec, PitchAccelDegPerSecSq, PitchDecelDegPerSecSq, dt),
+                -12f, 65f);
 
-            float yawErr = Mathf.Abs(Mathf.DeltaAngle(_currentYawDeg, desiredYaw));
-            float pitchErr = Mathf.Abs(_currentPitchDeg - desiredPitch);
+            yawErr = Mathf.Abs(Mathf.DeltaAngle(_currentYawDeg, desiredYaw));
+            pitchErr = Mathf.Abs(_currentPitchDeg - desiredPitch);
+            return true;
+        }
+
+        private void TickFireControlHost(float dt, bool hasActiveTrack, float yawErr, float pitchErr)
+        {
+            _phaseTimer += dt;
+
+            if (!hasActiveTrack && _phase != CationCannonPhase.Cooldown)
+            {
+                _phase = CationCannonPhase.Idle;
+                return;
+            }
 
             if (_phase == CationCannonPhase.Tracking)
             {
-                if ((yawErr < 2.0f && pitchErr < 2.0f) || _phaseTimer >= 2.2f)
+                if ((yawErr < 1.5f && pitchErr < 1.5f) || _phaseTimer >= MaxFireAimTimeoutSeconds)
                 {
                     _phase = CationCannonPhase.ChargingFire;
                     _phaseTimer = 0f;
@@ -695,9 +928,15 @@ namespace IndustrialRaft.Machines
                 if (_phaseTimer >= 0.8f)
                 {
                     _phase = CationCannonPhase.Idle;
-                    _hasTargetEntity = false;
-                    _targetEntity = null;
-                    _targetLabel = string.Empty;
+                    // 若目标已阵亡则自动解除锁定；若目标仍存活或为定点坐标，则保持持续追踪等待下一次发射
+                    if (_hasTargetEntity && (_targetEntity == null || _targetEntity.IsDead))
+                    {
+                        _hasTargetEntity = false;
+                        _targetEntity = null;
+                        _targetEntityObjectIndex = 0u;
+                        _targetLabel = string.Empty;
+                        IndustrialNetworkSync.BroadcastMachineState(this);
+                    }
                 }
             }
         }

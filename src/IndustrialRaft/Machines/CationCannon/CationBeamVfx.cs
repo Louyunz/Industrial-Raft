@@ -17,12 +17,17 @@ namespace IndustrialRaft.Machines
         private const float BeamTravelDuration = 0.14f;
         private const float BeamHitDelay = 0.50f;
         private const float PostExplosionBeamFade = 0.64f;
+        private const float LateImpactGraceWindow = 0.90f;
+        private const float ImpactShakeRadiusMeters = 85f;
+        private const float MuzzleShakeRadiusMeters = 26f;
+
+        private static readonly float[] VisibilitySampleHeights = { 1.5f, 16f, 44f, 76f };
 
         private float _age;
         private float _impactDuration = 0.44f;
         private Vector3 _startPos;
         private Vector3 _endPos;
-        private bool _impactChecked;
+        private bool _impactTriggered;
         private bool _explosionSpawned;
 
         private LineRenderer _coreBeam;
@@ -53,6 +58,13 @@ namespace IndustrialRaft.Machines
             _endPos = endPos;
             _impactDuration = CationImpactFrameOverlay.ConfiguredDuration;
             CationImpactFrameOverlay.PlayFireSfx();
+
+            // 发射瞬间：处于木筏上或炮口附近的玩家触发舰炮后坐力视角摇晃
+            float recoilShake = EvaluateFireRecoilShakeIntensity(startPos);
+            if (recoilShake > 0.01f)
+            {
+                CationImpactFrameOverlay.TriggerCameraShake(0.55f, recoilShake, 19f);
+            }
 
             // 严格压缩色彩空间：纯白核心 + 猩红中层 + 深黑墨线外轮廓（2D 硬边缘无渐变）
             _coreMat = CreateFlatUnlitMat("IR_CationBeam_WhiteCore", Color.white);
@@ -132,26 +144,39 @@ namespace IndustrialRaft.Machines
             if (_midBeam != null) _midBeam.SetPosition(1, tipPos);
             if (_outerBeam != null) _outerBeam.SetPosition(1, tipPos);
 
-            // 1. 0.50s 光束命中引爆瞬间：检测本地玩家是否视野内且无遮挡直视命中点
-            if (!_impactChecked && _age >= BeamHitDelay)
+            float explosionTime = BeamHitDelay + _impactDuration;
+            float beamLifetime = explosionTime + PostExplosionBeamFade;
+            float totalLifetime = Mathf.Max(beamLifetime, explosionTime + LateImpactGraceWindow);
+
+            // 1. 冲击帧持续窗口判定（从 0.50s 命中起，持续至十字架爆炸云腾空后的宽限窗口）：
+            //    只要玩家在窗口内看向落点或正在升起的十字光柱且无遮挡，即可触发冲击帧（避免发炮后转头慢半拍漏掉冲击帧）
+            if (!_impactTriggered && _age >= BeamHitDelay && _age <= explosionTime + LateImpactGraceWindow)
             {
-                _impactChecked = true;
                 Vector2 impactUv;
-                if (CanLocalPlayerSeeImpactPoint(_endPos, out impactUv))
+                Vector3 anchorWorldPos;
+                if (CanLocalPlayerSeeExplosionZone(_endPos, out impactUv, out anchorWorldPos))
                 {
-                    CationImpactFrameOverlay.Trigger(impactUv, _impactDuration, _endPos);
+                    _impactTriggered = true;
+                    CationImpactFrameOverlay.Trigger(impactUv, _impactDuration, anchorWorldPos, false);
                 }
             }
 
-            // 2. 冲击帧结束瞬间（BeamHitDelay + _impactDuration）：切回彩色并升起巨大的 EVA 十字光柱爆炸
-            float explosionTime = BeamHitDelay + _impactDuration;
-            float beamLifetime = explosionTime + PostExplosionBeamFade;
+            // 2. 爆炸起爆瞬间（BeamHitDelay + _impactDuration）：升起巨大的 EVA 十字光柱爆炸
+            //    所有玩家均可听到主爆炸重低音；处于木筏上或落点附近的玩家同步触发重型视角摇晃
             if (!_explosionSpawned && _age >= explosionTime)
             {
                 _explosionSpawned = true;
                 GameObject crossObj = new GameObject("IR_CationEvaCrossExplosion");
                 CationEvaCrossExplosion cross = crossObj.AddComponent<CationEvaCrossExplosion>();
                 cross.Initialize(_endPos);
+
+                CationImpactFrameOverlay.PlayExplosionSfx(1.0f);
+
+                float blastShake = EvaluateExplosionShakeIntensity(_startPos, _endPos);
+                if (blastShake > 0.01f)
+                {
+                    CationImpactFrameOverlay.TriggerCameraShake(0.88f, blastShake, 14f);
+                }
             }
 
             // 硬朗干脆的宽度收缩曲线（冲击帧期间保持极强张力，爆发后锐利收窄）
@@ -160,30 +185,39 @@ namespace IndustrialRaft.Machines
             {
                 widthMul = 1.0f + 0.10f * Mathf.Sign(Mathf.Sin(_age * 46f));
             }
-            else
+            else if (_age < beamLifetime)
             {
                 float fadeT = Mathf.Clamp01((_age - explosionTime) / Mathf.Max(0.05f, beamLifetime - explosionTime));
                 widthMul = Mathf.Pow(1f - fadeT, 1.8f);
             }
+            else
+            {
+                widthMul = 0f;
+            }
 
             if (_coreBeam != null)
             {
+                _coreBeam.enabled = widthMul > 0.001f;
                 _coreBeam.startWidth = 0.48f * widthMul;
                 _coreBeam.endWidth = 0.36f * widthMul;
             }
             if (_midBeam != null)
             {
+                _midBeam.enabled = widthMul > 0.001f;
                 _midBeam.startWidth = 1.28f * widthMul;
                 _midBeam.endWidth = 1.02f * widthMul;
             }
             if (_outerBeam != null)
             {
+                _outerBeam.enabled = widthMul > 0.001f;
                 _outerBeam.startWidth = 1.68f * widthMul;
                 _outerBeam.endWidth = 1.38f * widthMul;
             }
             if (_muzzleSphere != null)
             {
-                _muzzleSphere.localScale = Vector3.one * Mathf.Max(0.01f, 2.2f * widthMul);
+                _muzzleSphere.localScale = widthMul > 0.001f
+                    ? Vector3.one * Mathf.Max(0.01f, 2.2f * widthMul)
+                    : Vector3.zero;
             }
             if (_impactChargeSphere != null && _impactChargeOutline != null)
             {
@@ -201,28 +235,98 @@ namespace IndustrialRaft.Machines
                 }
             }
 
-            if (_age >= beamLifetime && _explosionSpawned)
+            if (_age >= totalLifetime && _explosionSpawned)
             {
                 Destroy(gameObject);
             }
         }
 
-        private static bool CanLocalPlayerSeeImpactPoint(Vector3 worldPos, out Vector2 impactUv)
+        private static Vector3 GetLocalPlayerReferencePosition()
+        {
+            Network_Player localPlayer = RaftGameFacade.LocalPlayer;
+            if (localPlayer != null)
+            {
+                return localPlayer.transform.position;
+            }
+            Camera cam = Camera.main;
+            return cam != null ? cam.transform.position : Vector3.zero;
+        }
+
+        private static bool IsLocalPlayerOnRaft(Vector3 muzzlePos)
+        {
+            Network_Player localPlayer = RaftGameFacade.LocalPlayer;
+            if (localPlayer != null)
+            {
+                if (localPlayer.PersonController != null && localPlayer.PersonController.HasRaftAsParent)
+                {
+                    return true;
+                }
+
+                Transform lockedPivot = RaftGameFacade.RaftLockedPivot;
+                if (lockedPivot != null && localPlayer.transform.parent == lockedPivot)
+                {
+                    return true;
+                }
+            }
+
+            Vector3 refPos = GetLocalPlayerReferencePosition();
+            RaftBounds bounds = ComponentManager<RaftBounds>.Value;
+            if (bounds != null)
+            {
+                Vector3 delta = refPos - bounds.Center;
+                float projRight = Mathf.Abs(Vector3.Dot(delta, bounds.RightDir));
+                float projFwd = Mathf.Abs(Vector3.Dot(delta, bounds.ForwardDir));
+                float projUp = Vector3.Dot(delta, bounds.UpDir);
+                if (projRight <= bounds.HalfWidth + 2.5f
+                    && projFwd <= bounds.HalfLength + 2.5f
+                    && projUp >= -2.5f && projUp <= 20f)
+                {
+                    return true;
+                }
+            }
+
+            return Vector3.Distance(refPos, muzzlePos) <= MuzzleShakeRadiusMeters;
+        }
+
+        private static float EvaluateFireRecoilShakeIntensity(Vector3 muzzlePos)
+        {
+            if (!IsLocalPlayerOnRaft(muzzlePos))
+            {
+                return 0f;
+            }
+            float dist = Vector3.Distance(GetLocalPlayerReferencePosition(), muzzlePos);
+            return Mathf.Lerp(0.80f, 0.48f, Mathf.InverseLerp(6f, 45f, dist));
+        }
+
+        private static float EvaluateExplosionShakeIntensity(Vector3 muzzlePos, Vector3 impactPos)
+        {
+            Vector3 refPos = GetLocalPlayerReferencePosition();
+            float distToImpact = Vector3.Distance(refPos, impactPos);
+
+            float impactWeight = 0f;
+            if (distToImpact <= ImpactShakeRadiusMeters)
+            {
+                impactWeight = Mathf.Lerp(1.25f, 0.38f, Mathf.InverseLerp(22f, ImpactShakeRadiusMeters, distToImpact));
+            }
+
+            float raftWeight = 0f;
+            if (IsLocalPlayerOnRaft(muzzlePos))
+            {
+                raftWeight = Mathf.Lerp(0.95f, 0.50f, Mathf.InverseLerp(30f, 320f, distToImpact));
+            }
+
+            return Mathf.Max(impactWeight, raftWeight);
+        }
+
+        private static bool CanLocalPlayerSeeExplosionZone(Vector3 impactWorldPos, out Vector2 impactUv, out Vector3 anchorWorldPos)
         {
             impactUv = new Vector2(0.5f, 0.5f);
+            anchorWorldPos = impactWorldPos;
             Camera cam = Camera.main;
             if (cam == null)
             {
                 return false;
             }
-
-            Vector3 vp = cam.WorldToViewportPoint(worldPos);
-            if (vp.z <= 0.5f || vp.x < -0.05f || vp.x > 1.05f || vp.y < -0.05f || vp.y > 1.05f)
-            {
-                return false;
-            }
-
-            impactUv = new Vector2(Mathf.Clamp01(vp.x), Mathf.Clamp01(vp.y));
 
             // 忽略 Trigger、水体、射线交互层与玩家自身碰撞体，检查是否被实体地形/建筑遮挡
             int ignoreMask = (1 << 2) | (1 << 4); // Ignore Raycast & Water
@@ -230,20 +334,43 @@ namespace IndustrialRaft.Machines
             if (rayLayer >= 0) ignoreMask |= (1 << rayLayer);
             int playerLayer = LayerMask.NameToLayer("Player");
             if (playerLayer >= 0) ignoreMask |= (1 << playerLayer);
+            int localPlayerLayer = LayerMask.NameToLayer("LocalPlayer");
+            if (localPlayerLayer >= 0) ignoreMask |= (1 << localPlayerLayer);
             int mask = ~ignoreMask;
 
             Vector3 camPos = cam.transform.position;
-            RaycastHit hit;
-            if (Physics.Linecast(camPos, worldPos, out hit, mask, QueryTriggerInteraction.Ignore))
+
+            // 沿落点及 112m 十字光柱纵向多点采样（1.5m 核心 / 16m 下柱 / 44m 十字交点 / 76m 上柱），
+            // 只要玩家视野内无实体遮挡地看见任意一段爆炸柱即可触发冲击帧，避免被栏杆/浪峰/矮山脊误判遮挡
+            for (int i = 0; i < VisibilitySampleHeights.Length; i++)
             {
-                float distToImpact = Vector3.Distance(hit.point, worldPos);
-                if (distToImpact > 3.2f)
+                Vector3 samplePos = impactWorldPos + Vector3.up * VisibilitySampleHeights[i];
+                Vector3 vp = cam.WorldToViewportPoint(samplePos);
+                if (vp.z <= 0.5f || vp.x < -0.06f || vp.x > 1.06f || vp.y < -0.06f || vp.y > 1.06f)
                 {
-                    return false;
+                    continue;
                 }
+
+                Vector3 toSample = samplePos - camPos;
+                float dist = toSample.magnitude;
+                Vector3 castStart = dist > 1.2f ? (camPos + toSample * (0.65f / dist)) : camPos;
+
+                RaycastHit hit;
+                if (Physics.Linecast(castStart, samplePos, out hit, mask, QueryTriggerInteraction.Ignore))
+                {
+                    float distToSample = Vector3.Distance(hit.point, samplePos);
+                    if (distToSample > 3.5f)
+                    {
+                        continue;
+                    }
+                }
+
+                impactUv = new Vector2(Mathf.Clamp01(vp.x), Mathf.Clamp01(vp.y));
+                anchorWorldPos = samplePos;
+                return true;
             }
 
-            return true;
+            return false;
         }
     }
 }

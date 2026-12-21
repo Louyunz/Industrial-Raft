@@ -301,6 +301,7 @@ namespace IndustrialRaft.Machines
                 _hasMarkedWorldPos = false;
                 _selectedEntityName = string.Empty;
                 _markedCoordLabel = string.Empty;
+                SyncCannonTrackingTargets();
                 SetFireShortStatus("CLEARED");
                 RedrawMainScopeTexture();
                 RedrawRightFireTexture();
@@ -317,6 +318,7 @@ namespace IndustrialRaft.Machines
                 }
                 _selectedCannonIndex++;
                 if (_selectedCannonIndex >= cannons.Count) _selectedCannonIndex = -1;
+                SyncCannonTrackingTargets();
                 RedrawRightFireTexture();
                 return _selectedCannonIndex < 0
                     ? "炮塔分配：自动选择就绪阳离子炮"
@@ -441,6 +443,7 @@ namespace IndustrialRaft.Machines
                 _selectedEntityIndex = hit.EntityObjectIndex;
                 _selectedEntityName = hit.DisplayName;
                 _hasMarkedWorldPos = false;
+                SyncCannonTrackingTargets();
                 SetFireShortStatus("LOCKED");
                 RedrawMainScopeTexture();
                 RedrawRightFireTexture();
@@ -457,6 +460,7 @@ namespace IndustrialRaft.Machines
             _markedWorldPos = worldPoint;
             _hasSelectedEntity = false;
             _markedCoordLabel = string.Format("坐标 {0:0}m (高{1:0.0}m)", flatDist, worldPoint.y);
+            SyncCannonTrackingTargets();
             SetFireShortStatus("MARKED");
             RedrawMainScopeTexture();
             RedrawRightFireTexture();
@@ -555,6 +559,7 @@ namespace IndustrialRaft.Machines
                 int row = Mathf.FloorToInt(((normY - 0.18f) / 0.64f) * 4f);
                 row = Mathf.Clamp(row, 0, cannons.Count - 1);
                 _selectedCannonIndex = row;
+                SyncCannonTrackingTargets();
                 if (shiftHeld)
                 {
                     string fb;
@@ -576,6 +581,7 @@ namespace IndustrialRaft.Machines
                     int row = Mathf.FloorToInt(((normY - 0.50f) / 0.36f) * 4f);
                     row = Mathf.Clamp(row, 0, cannons.Count - 1);
                     _selectedCannonIndex = row;
+                    SyncCannonTrackingTargets();
                     RedrawRightFireTexture();
                     return string.Format("火控指定阳离子炮 #{0} ({1})", row + 1, cannons[row].GetCompactStatusText());
                 }
@@ -892,11 +898,44 @@ namespace IndustrialRaft.Machines
             _selectedEntityName = bio.DisplayName;
             _hasMarkedWorldPos = false;
             _trackballTargetEuler += new Vector3(38f, 0f, -45f);
+            SyncCannonTrackingTargets();
             SetFireShortStatus("LOCKED");
             RedrawMainScopeTexture();
             RedrawRightFireTexture();
             return string.Format("火控锁定 [{0}/{1}]: {2}（{3:0}m | 方位 {4:0}° | HP {5:0}/{6:0}）",
                 oneBasedIdx, total, bio.DisplayName, bio.Distance, bio.RelativeBearingDeg, bio.CurrentHealth, bio.MaxHealth);
+        }
+
+        private void SyncCannonTrackingTargets()
+        {
+            List<CationCannonNode> cannons = CationCannonNode.GetActiveCannonsSnapshot();
+            if (cannons.Count == 0)
+            {
+                return;
+            }
+
+            bool hasSpecificCannon = _selectedCannonIndex >= 0 && _selectedCannonIndex < cannons.Count;
+            bool hasTarget = _hasSelectedEntity || _hasMarkedWorldPos;
+
+            for (int i = 0; i < cannons.Count; i++)
+            {
+                CationCannonNode c = cannons[i];
+                if (c == null || !c.IsPlaced) continue;
+
+                bool shouldTrack = hasTarget && (!hasSpecificCannon || i == _selectedCannonIndex);
+                if (!shouldTrack)
+                {
+                    c.RequestClearTrack();
+                }
+                else if (_hasSelectedEntity)
+                {
+                    c.RequestTrackEntity(_selectedEntityIndex, _selectedEntityName);
+                }
+                else if (_hasMarkedWorldPos)
+                {
+                    c.RequestTrackWorldPosition(_markedWorldPos, _markedCoordLabel);
+                }
+            }
         }
 
         private string ExecuteFireCommand(bool salvoAll)

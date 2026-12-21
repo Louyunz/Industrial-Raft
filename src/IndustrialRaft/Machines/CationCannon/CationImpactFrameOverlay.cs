@@ -68,6 +68,14 @@ namespace IndustrialRaft.Machines
         private bool _postImpactActive;
         private float _postImpactAge;
         private const float PostImpactDuration = 0.58f;
+        private bool _playBoomOnEnd = true;
+
+        // 独立视角摇晃状态（供开火后坐力与落点/木筏爆炸冲击波调用，不依赖是否触发冲击帧）
+        private bool _shakeActive;
+        private float _shakeAge;
+        private float _shakeDuration;
+        private float _shakeIntensity;
+        private float _shakeFrequency = 14f;
 
         // 镜头 FOV 冲拳与无漂移震屏缓存（OnPreCull 施加，OnPostRender 还原）
         private bool _cameraEffectApplied;
@@ -262,20 +270,71 @@ namespace IndustrialRaft.Machines
 
         public static void DebugPlayBoomSfx()
         {
+            PlayExplosionSfx(1.0f);
+        }
+
+        /// <summary>
+        /// 向本地玩家播放阳离子炮主爆炸重低音（不依赖是否触发冲击帧，确保所有玩家都能听见）。
+        /// </summary>
+        public static void PlayExplosionSfx(float volume = 1.0f)
+        {
             EnsureAudioClips();
             if (!_fmodSoundsBuilt) return;
             try
             {
+                Camera cam = Camera.main;
+                if (cam != null)
+                {
+                    CationImpactFrameOverlay hook = cam.GetComponent<CationImpactFrameOverlay>();
+                    if (hook != null)
+                    {
+                        hook.StopTearSfx();
+                    }
+                }
+
                 FMOD.ChannelGroup masterCg;
                 FMODUnity.RuntimeManager.CoreSystem.getMasterChannelGroup(out masterCg);
                 FMOD.Channel ch;
                 if (FMODUnity.RuntimeManager.CoreSystem.playSound(_boomSound, masterCg, false, out ch) == FMOD.RESULT.OK)
                 {
-                    ch.setVolume(1.0f);
+                    ch.setVolume(Mathf.Clamp01(volume));
                 }
             }
             catch
             {
+            }
+        }
+
+        /// <summary>
+        /// 触发无漂移摄像机视角摇晃（在 OnPreCull 叠加、OnPostRender 还原，不依赖冲击帧）。
+        /// </summary>
+        public static void TriggerCameraShake(float duration, float intensity, float frequency = 14f)
+        {
+            if (duration <= 0.01f || intensity <= 0.01f)
+            {
+                return;
+            }
+
+            CationImpactFrameOverlay hook = EnsureHook();
+            if (hook == null)
+            {
+                return;
+            }
+
+            float currentEffective = 0f;
+            if (hook._shakeActive && hook._shakeDuration > 0.001f)
+            {
+                float curP = Mathf.Clamp01(hook._shakeAge / hook._shakeDuration);
+                currentEffective = hook._shakeIntensity * Mathf.Pow(1f - curP, 1.8f);
+            }
+
+            if (!hook._shakeActive || intensity >= currentEffective * 0.75f)
+            {
+                hook._shakeActive = true;
+                hook._shakeAge = 0f;
+                hook._shakeDuration = Mathf.Clamp(duration, 0.1f, 3.0f);
+                hook._shakeIntensity = Mathf.Clamp(Mathf.Max(intensity, currentEffective), 0.05f, 2.0f);
+                hook._shakeFrequency = Mathf.Clamp(frequency, 6f, 45f);
             }
         }
 
@@ -404,15 +463,15 @@ namespace IndustrialRaft.Machines
 
         public static void Trigger(Vector2 impactUv, float duration)
         {
-            Trigger(impactUv, duration, Vector3.zero, false);
+            Trigger(impactUv, duration, Vector3.zero, false, true);
         }
 
-        public static void Trigger(Vector2 impactUv, float duration, Vector3 worldAnchorPos)
+        public static void Trigger(Vector2 impactUv, float duration, Vector3 worldAnchorPos, bool playBoomOnEnd = true)
         {
-            Trigger(impactUv, duration, worldAnchorPos, true);
+            Trigger(impactUv, duration, worldAnchorPos, true, playBoomOnEnd);
         }
 
-        private static void Trigger(Vector2 impactUv, float duration, Vector3 worldAnchorPos, bool hasWorldAnchor)
+        private static void Trigger(Vector2 impactUv, float duration, Vector3 worldAnchorPos, bool hasWorldAnchor, bool playBoomOnEnd)
         {
             CationImpactFrameOverlay hook = EnsureHook();
             if (hook == null)
@@ -433,6 +492,7 @@ namespace IndustrialRaft.Machines
             hook._active = true;
             hook._postImpactActive = false;
             hook._postImpactAge = 0f;
+            hook._playBoomOnEnd = playBoomOnEnd;
             hook._captureRequested = true;
             hook._hasCapturedFrame = false;
 
@@ -512,6 +572,7 @@ namespace IndustrialRaft.Machines
             hook._previewMode = ImpactFramePreviewMode.None;
             hook._active = false;
             hook._postImpactActive = false;
+            hook._shakeActive = false;
             hook._pendingDebugCrossExplosion = false;
             hook._captureRequested = false;
             hook._hasCapturedFrame = false;
@@ -539,7 +600,7 @@ namespace IndustrialRaft.Machines
             Vector3 vp = cam.WorldToViewportPoint(targetPos);
             Vector2 uv = new Vector2(Mathf.Clamp01(vp.x), Mathf.Clamp01(vp.y));
 
-            Trigger(uv, ConfiguredDuration, targetPos, true);
+            Trigger(uv, ConfiguredDuration, targetPos, true, true);
             CationImpactFrameOverlay hook = EnsureHook();
             if (hook != null)
             {
@@ -706,12 +767,21 @@ namespace IndustrialRaft.Machines
                 return;
             }
 
+            if (_shakeActive)
+            {
+                _shakeAge += Time.unscaledDeltaTime;
+                if (_shakeAge >= _shakeDuration)
+                {
+                    _shakeActive = false;
+                }
+            }
+
             if (_active)
             {
                 _age += Time.unscaledDeltaTime;
                 if (_age >= _duration)
                 {
-                    // 阶段4：立刻解除黑白滤镜、恢复环境音、轰出重低音爆炸 + 切换低频重型震屏
+                    // 阶段4：立刻解除黑白滤镜、恢复环境音、按需轰出重低音爆炸 + 切换低频重型震屏
                     _active = false;
                     _hasCapturedFrame = false;
                     _captureRequested = false;
@@ -719,7 +789,14 @@ namespace IndustrialRaft.Machines
                     _postImpactAge = 0f;
 
                     RestoreAudioVacuum();
-                    PlayBoomSfx();
+                    if (_playBoomOnEnd)
+                    {
+                        PlayBoomSfx();
+                    }
+                    else
+                    {
+                        StopTearSfx();
+                    }
 
                     if (_pendingDebugCrossExplosion)
                     {
@@ -744,7 +821,7 @@ namespace IndustrialRaft.Machines
         private void OnPreCull()
         {
             if (_cam == null) _cam = GetComponent<Camera>();
-            if (_cam == null || (!_active && !_postImpactActive))
+            if (_cam == null || (!_active && !_postImpactActive && !_shakeActive))
             {
                 _cameraEffectApplied = false;
                 return;
@@ -755,28 +832,29 @@ namespace IndustrialRaft.Machines
             _savedLocalRot = _cam.transform.localRotation;
             _cameraEffectApplied = true;
 
+            Vector3 totalPosOffset = Vector3.zero;
+            Vector3 totalEulerOffset = Vector3.zero;
+
             if (_active)
             {
-                // 冲击帧 110ms 内：FOV 猛然骤缩(-11.5°) + 极高频小幅微颤
+                // 冲击帧内：FOV 猛然骤缩(-11.5°) + 极高频小幅微颤
                 float p = Mathf.Clamp01(_age / _duration);
                 float punch = p < 0.25f ? (p / 0.25f) : 1f;
                 _cam.fieldOfView = Mathf.Clamp(_savedFov - 11.5f * punch, 35f, 110f);
 
                 float t = Time.unscaledTime * 68f;
-                Vector3 jitter = new Vector3(
+                totalPosOffset += new Vector3(
                     Mathf.Sin(t * 1.13f) * 0.036f,
                     Mathf.Cos(t * 1.47f) * 0.036f,
                     0f);
-                Quaternion rotJitter = Quaternion.Euler(
+                totalEulerOffset += new Vector3(
                     Mathf.Sin(t * 1.71f) * 0.55f,
                     Mathf.Cos(t * 1.29f) * 0.45f,
                     Mathf.Sin(t * 2.03f) * 0.65f);
-                _cam.transform.localPosition = _savedLocalPos + jitter;
-                _cam.transform.localRotation = _savedLocalRot * rotJitter;
             }
             else if (_postImpactActive)
             {
-                // 切回彩色瞬间：FOV 先猛烈外扩回弹(+7.5°)再归位 + 低频重型震屏
+                // 切回彩色瞬间：FOV 先猛烈外扩回弹(+7.5°)再归位
                 float p = Mathf.Clamp01(_postImpactAge / PostImpactDuration);
                 float fovOffset;
                 if (p < 0.12f)
@@ -790,19 +868,39 @@ namespace IndustrialRaft.Machines
                 }
                 _cam.fieldOfView = Mathf.Clamp(_savedFov + fovOffset, 35f, 115f);
 
-                float decay = Mathf.Pow(1f - p, 2.0f);
-                float t = _postImpactAge * 14f;
-                Vector3 heavyPos = new Vector3(
-                    Mathf.Sin(t * 1.07f) * 0.26f * decay,
-                    Mathf.Cos(t * 1.31f) * 0.28f * decay,
-                    0f);
-                Quaternion heavyRot = Quaternion.Euler(
-                    Mathf.Sin(t * 1.19f) * 2.1f * decay,
-                    Mathf.Cos(t * 0.93f) * 1.5f * decay,
-                    Mathf.Sin(t * 1.43f) * 2.3f * decay);
-                _cam.transform.localPosition = _savedLocalPos + heavyPos;
-                _cam.transform.localRotation = _savedLocalRot * heavyRot;
+                // 若没有外部更强的低频震屏接管，则保留默认冲击帧后重型震屏
+                if (!_shakeActive)
+                {
+                    float decay = Mathf.Pow(1f - p, 2.0f);
+                    float t = _postImpactAge * 14f;
+                    totalPosOffset += new Vector3(
+                        Mathf.Sin(t * 1.07f) * 0.26f * decay,
+                        Mathf.Cos(t * 1.31f) * 0.28f * decay,
+                        0f);
+                    totalEulerOffset += new Vector3(
+                        Mathf.Sin(t * 1.19f) * 2.1f * decay,
+                        Mathf.Cos(t * 0.93f) * 1.5f * decay,
+                        Mathf.Sin(t * 1.43f) * 2.3f * decay);
+                }
             }
+
+            if (_shakeActive && !_active)
+            {
+                float sp = Mathf.Clamp01(_shakeAge / Mathf.Max(0.01f, _shakeDuration));
+                float decay = Mathf.Pow(1f - sp, 1.85f) * _shakeIntensity;
+                float t = _shakeAge * _shakeFrequency;
+                totalPosOffset += new Vector3(
+                    Mathf.Sin(t * 1.07f) * 0.24f * decay,
+                    Mathf.Cos(t * 1.31f) * 0.26f * decay,
+                    0f);
+                totalEulerOffset += new Vector3(
+                    Mathf.Sin(t * 1.19f) * 2.2f * decay,
+                    Mathf.Cos(t * 0.93f) * 1.6f * decay,
+                    Mathf.Sin(t * 1.43f) * 2.4f * decay);
+            }
+
+            _cam.transform.localPosition = _savedLocalPos + totalPosOffset;
+            _cam.transform.localRotation = _savedLocalRot * Quaternion.Euler(totalEulerOffset);
         }
 
         private void OnPostRender()

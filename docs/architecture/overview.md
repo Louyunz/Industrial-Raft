@@ -43,7 +43,7 @@
 | `Machines/IndustrialInstrumentAnimator.cs` | **通用仪表联动动画与自动绑定器**：读取 `*_instruments.txt` 自动创建指针/拉闸/旋钮/按钮枢轴与沿外法线定向延伸的 `RaycastInteractable` 碰撞体，运行时通过 `ResolveRuntimeRigs()` 在克隆实例上回绑并按 `MachineTelemetry` 驱动实时动画 |
 | `Machines/InstrumentInteractNode.cs` | **控制件射线交互代理**：自动挂载于仪表/开关子碰撞体上，处理准星实时查表与按 `E` 触发拉闸、急停、切档、启停操作 |
 | `Machines/Radar/*` | **相控阵雷达与军用 CIC 终端子模块**：含独立式相控阵雷达塔 `PhasedArrayRadarNode.cs`（`RADAR`，`160W`）、纯实体三联屏终端 `RadarTerminalNode.cs`（按职责拆为核心状态、`*.Controls.cs` 物理控件与远程舰控、`*.MfdScreens.cs` 三联屏光栅绘制、`*.PixelCanvas.cs` 5×7 点阵字库与绘图原语）及物理交互代理 `RadarTerminalControlNode.cs` |
-| `Machines/CationCannon/*` | **舰载阳离子炮子模块**：核心火控与状态 `CationCannonNode.cs`（`CANNON`，充能 `320W` / 待机 `20W`，500 直接 + 12m 220 溅射伤害），以及独立特效组件 `CationBeamVfx.cs`、`CationImpactFrameOverlay.cs`（4 阶段漫画冲击帧）、`CationEvaCrossExplosion.cs`（2D 赛璐璐 EVA 十字光柱爆炸） |
+| `Machines/CationCannon/*` | **舰载阳离子炮子模块**：核心火控与状态 `CationCannonNode.cs`（`CANNON`，充能 `320W` / 待机 `20W`，雷达选定目标后即刻带惯性重型持续追踪 `24°/s` 水平、`14°/s` 俯仰，500 直接 + 12m 220 溅射伤害），以及独立特效组件 `CationBeamVfx.cs`（全员爆炸声、木筏/落点近距离开火与起爆视角摇晃、纵向多点与宽限窗口冲击帧判定）、`CationImpactFrameOverlay.cs`（4 阶段漫画冲击帧与独立无漂移震屏）、`CationEvaCrossExplosion.cs`（2D 赛璐璐 EVA 十字光柱爆炸） |
 | `UI/ColliderDebugOverlay.cs` | **碰撞体与交互体实时可视化调试层（`F8`）**：基于 Unity `GL` 双通道渲染 16m 内实体碰撞体（绿）、交互区（青）、面板仪表/军用终端实体按钮（橙黄）与放置重叠盒（紫）线框，并在左上角 HUD 实时列出准星 5m 内按距离排序的射线命中详情 |
 | `Utils/AssetResourceLoader.cs` | **统一资源加载器**：优先从插件同级 `Assets/` 目录索引读取外部模型、PBR 贴图、仪表清单与 WAV 音频，缺失时自动回退至内嵌 Manifest 资源 |
 | `Utils/ObjMeshLoader.cs` | 轻量 OBJ 解析器与网格缓存（处理 Blender 右手系到 Unity 左手系转换） |
