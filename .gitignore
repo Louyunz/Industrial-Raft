@@ -75,3 +75,4 @@ __pycache__/
 *.pyc
 assets/textures/icons/.export_cache.json
 
+*.wav
