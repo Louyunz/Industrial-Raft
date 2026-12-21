@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <filter id="ds" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#050a10" flood-opacity="0.55"/>
+    </filter>
+    <linearGradient id="steelMain" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#e5edf5"/>
+      <stop offset="38%" stop-color="#a8b7c6"/>
+      <stop offset="72%" stop-color="#6c7b8a"/>
+      <stop offset="100%" stop-color="#485460"/>
+    </linearGradient>
+    <linearGradient id="steelHighlight" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.85"/>
+      <stop offset="100%" stop-color="#b4c4d4" stop-opacity="0.2"/>
+    </linearGradient>
+    <linearGradient id="steelRecess" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#3c4652"/>
+      <stop offset="100%" stop-color="#627180"/>
+    </linearGradient>
+    <linearGradient id="gripOrange" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ff8a3d"/>
+      <stop offset="45%" stop-color="#e35619"/>
+      <stop offset="100%" stop-color="#962f08"/>
+    </linearGradient>
+    <linearGradient id="gripBand" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#333b44"/>
+      <stop offset="100%" stop-color="#171b20"/>
+    </linearGradient>
+  </defs>
+
+  <g filter="url(#ds)" transform="translate(128,128) rotate(-45)">
+    <!-- Tail ring end -->
+    <circle cx="-86" cy="0" r="22" fill="url(#steelMain)" stroke="#232a32" stroke-width="4.5"/>
+    <circle cx="-86" cy="0" r="10" fill="#182028" stroke="#2c3540" stroke-width="3"/>
+    <path d="M-98,-12 A17,17 0 0,1 -74,-12" fill="none" stroke="#ffffff" stroke-opacity="0.6" stroke-width="2.5" stroke-linecap="round"/>
+
+    <!-- Steel shaft -->
+    <rect x="-70" y="-13" width="128" height="26" rx="5" fill="url(#steelMain)" stroke="#232a32" stroke-width="4.5"/>
+    <!-- Recessed I-beam groove -->
+    <rect x="-12" y="-6.5" width="56" height="13" rx="4" fill="url(#steelRecess)" stroke="#2d353e" stroke-width="2"/>
+    <line x1="-10" y1="-9.5" x2="48" y2="-9.5" stroke="#ffffff" stroke-opacity="0.65" stroke-width="2" stroke-linecap="round"/>
+
+    <!-- Rubberized orange industrial handle sleeve -->
+    <rect x="-74" y="-17.5" width="76" height="35" rx="9" fill="url(#gripOrange)" stroke="#261810" stroke-width="4.5"/>
+    <!-- Handle highlight -->
+    <rect x="-67" y="-13" width="62" height="7" rx="3.5" fill="#ffb673" fill-opacity="0.65"/>
+    <!-- Grip anti-slip dark bands -->
+    <rect x="-60" y="-17.5" width="9" height="35" rx="2" fill="url(#gripBand)" stroke="#14181c" stroke-width="2"/>
+    <rect x="-41" y="-17.5" width="9" height="35" rx="2" fill="url(#gripBand)" stroke="#14181c" stroke-width="2"/>
+    <rect x="-22" y="-17.5" width="9" height="35" rx="2" fill="url(#gripBand)" stroke="#14181c" stroke-width="2"/>
+    <!-- Collar ferrule -->
+    <rect x="-2" y="-16" width="11" height="32" rx="3" fill="#525f6d" stroke="#20262e" stroke-width="3"/>
+
+    <!-- Heavy C-jaw wrench head -->
+    <path d="M 42,-20
+             C 52,-38 78,-42 98,-32
+             L 114,-21
+             L 106,-11
+             L 81,-14
+             C 71,-14 66,-8 66,0
+             C 66,8 71,14 81,14
+             L 106,11
+             L 114,21
+             L 98,32
+             C 78,42 52,38 42,20 Z"
+          fill="url(#steelMain)" stroke="#202730" stroke-width="5" stroke-linejoin="round"/>
+    <!-- Inner jaw bevel -->
+    <path d="M 55,-22 C 66,-32 84,-33 99,-24" fill="none" stroke="url(#steelHighlight)" stroke-width="4" stroke-linecap="round"/>
+    <path d="M 67,17 C 75,23 89,24 102,19" fill="none" stroke="#2d3640" stroke-opacity="0.55" stroke-width="3" stroke-linecap="round"/>
+    <!-- Brass pivot bolt accent -->
+    <circle cx="52" cy="0" r="7.5" fill="#d9a13b" stroke="#2a2416" stroke-width="2.5"/>
+    <circle cx="50.5" cy="-1.5" r="2.5" fill="#fff0b8" fill-opacity="0.85"/>
+  </g>
+</svg>

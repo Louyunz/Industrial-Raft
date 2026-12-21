@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <filter id="ds" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="7" stdDeviation="6" flood-color="#050b18" flood-opacity="0.58"/>
+    </filter>
+    <linearGradient id="dishTi" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#a8c2d9"/>
+      <stop offset="50%" stop-color="#587491"/>
+      <stop offset="100%" stop-color="#2c3f54"/>
+    </linearGradient>
+    <linearGradient id="slurryTi" x1="22%" y1="8%" x2="82%" y2="95%">
+      <stop offset="0%" stop-color="#edf7ff"/>
+      <stop offset="34%" stop-color="#8bb8e6"/>
+      <stop offset="70%" stop-color="#3c5d87"/>
+      <stop offset="100%" stop-color="#1d304c"/>
+    </linearGradient>
+    <linearGradient id="waterRimTi" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#4fd4ff"/>
+      <stop offset="50%" stop-color="#c4f3ff"/>
+      <stop offset="100%" stop-color="#2e94e6"/>
+    </linearGradient>
+    <linearGradient id="dropGrad" x1="30%" y1="10%" x2="80%" y2="95%">
+      <stop offset="0%" stop-color="#e3faff"/>
+      <stop offset="50%" stop-color="#5cc8ff"/>
+      <stop offset="100%" stop-color="#1966b8"/>
+    </linearGradient>
+  </defs>
+
+  <g filter="url(#ds)">
+    <path d="M 26,166 L 42,198 C 50,213 100,219 128,219 C 156,219 206,213 214,198 L 230,166 Z"
+          fill="url(#dishTi)" stroke="#19283b" stroke-width="4" stroke-linejoin="round"/>
+    <ellipse cx="128" cy="166" rx="102" ry="30" fill="#1c2f47" stroke="#19283b" stroke-width="4"/>
+    <ellipse cx="128" cy="166" rx="92" ry="23" fill="url(#waterRimTi)" fill-opacity="0.54"/>
+
+    <path d="M 46,168 C 52,140 68,118 86,104 C 98,95 110,82 128,78 C 146,74 162,92 178,108 C 194,124 206,144 210,168 C 212,179 176,188 128,188 C 80,188 44,179 46,168 Z"
+          fill="url(#slurryTi)" stroke="#192a40" stroke-width="4.2" stroke-linejoin="round"/>
+
+    <path d="M 68,162 C 80,136 98,116 122,110 C 144,104 166,118 184,144 C 192,156 184,172 152,176 C 118,180 62,174 68,162 Z"
+          fill="#4a709e" fill-opacity="0.46"/>
+    <path d="M 90,124 C 102,102 120,88 140,86 C 152,96 158,110 156,126 C 136,136 106,138 90,124 Z"
+          fill="#b8dcff" fill-opacity="0.46"/>
+
+    <path d="M 88,112 C 100,96 116,86 134,84" fill="none" stroke="#ffffff" stroke-opacity="0.92" stroke-width="5.5" stroke-linecap="round"/>
+    <path d="M 70,152 C 84,136 104,126 126,124" fill="none" stroke="#e0f4ff" stroke-opacity="0.72" stroke-width="4" stroke-linecap="round"/>
+    <path d="M 148,142 C 162,146 176,154 186,164" fill="none" stroke="#b0ebff" stroke-opacity="0.62" stroke-width="3.5" stroke-linecap="round"/>
+
+    <g fill="#ffffff">
+      <polygon points="104,146 111,142 114,149 107,153"/>
+      <polygon points="142,130 148,127 150,134 144,136"/>
+      <polygon points="126,160 133,157 135,163 128,166"/>
+      <polygon points="82,168 88,165 90,171 84,173"/>
+      <polygon points="164,166 170,163 172,169 166,171"/>
+    </g>
+
+    <path d="M 196,38 C 196,38 218,64 218,77 C 218,89 208,99 196,99 C 184,99 174,89 174,77 C 174,64 196,38 196,38 Z"
+          fill="url(#dropGrad)" stroke="#0d3566" stroke-width="3.5" stroke-linejoin="round"/>
+    <path d="M 188,73 C 188,66 192,59 196,53" fill="none" stroke="#ffffff" stroke-opacity="0.92" stroke-width="3.2" stroke-linecap="round"/>
+
+    <path d="M 60,72 L 64,58 L 68,72 L 82,76 L 68,80 L 64,94 L 60,80 L 46,76 Z" fill="#b3ecff" stroke="#14497d" stroke-width="2" stroke-linejoin="round"/>
+  </g>
+</svg>

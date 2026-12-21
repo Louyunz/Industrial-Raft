@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <filter id="ds" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="7" stdDeviation="6" flood-color="#050a10" flood-opacity="0.55"/>
+    </filter>
+    <linearGradient id="mound" x1="25%" y1="10%" x2="80%" y2="95%">
+      <stop offset="0%" stop-color="#c4ced9"/>
+      <stop offset="38%" stop-color="#85919e"/>
+      <stop offset="75%" stop-color="#4e5863"/>
+      <stop offset="100%" stop-color="#313840"/>
+    </linearGradient>
+    <linearGradient id="moundSide" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#a2aebc"/>
+      <stop offset="100%" stop-color="#3d454f"/>
+    </linearGradient>
+    <radialGradient id="baseShadow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#10151c" stop-opacity="0.7"/>
+      <stop offset="100%" stop-color="#10151c" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <g filter="url(#ds)">
+    <ellipse cx="128" cy="196" rx="94" ry="24" fill="url(#baseShadow)"/>
+
+    <!-- Back secondary dust shoulder -->
+    <path d="M 38,186 C 50,148 76,122 104,112 C 132,102 162,126 196,154 C 210,166 220,178 220,186 C 220,202 180,210 128,210 C 76,210 38,202 38,186 Z"
+          fill="url(#moundSide)" stroke="#232930" stroke-width="4" stroke-linejoin="round"/>
+
+    <!-- Primary conical metallic ore dust mound -->
+    <path d="M 34,188 C 48,164 78,108 114,66 C 122,57 134,57 142,66 C 178,108 208,162 222,188 C 226,196 212,208 128,208 C 44,208 30,196 34,188 Z"
+          fill="url(#mound)" stroke="#222830" stroke-width="4.5" stroke-linejoin="round"/>
+
+    <!-- Sculpted slope contour facets -->
+    <path d="M 128,62 C 118,104 92,158 70,198 C 102,204 148,204 188,196 C 166,158 142,108 128,62 Z"
+          fill="#626d7a" fill-opacity="0.38"/>
+    <path d="M 128,62 C 112,96 84,142 54,182 C 74,174 96,150 116,112 Z"
+          fill="#eef4fa" fill-opacity="0.32"/>
+
+    <!-- Granular iron filings & metallic sparkles -->
+    <g fill="#eef5fc">
+      <circle cx="118" cy="86" r="3.5"/>
+      <circle cx="104" cy="118" r="3"/>
+      <circle cx="136" cy="108" r="2.8"/>
+      <circle cx="88" cy="148" r="3.5"/>
+      <circle cx="122" cy="140" r="2.8"/>
+      <circle cx="152" cy="142" r="3.2"/>
+      <circle cx="72" cy="176" r="3"/>
+      <circle cx="108" cy="174" r="3.5"/>
+      <circle cx="144" cy="178" r="2.8"/>
+      <circle cx="176" cy="170" r="3"/>
+    </g>
+    <g fill="#2d343d" fill-opacity="0.65">
+      <circle cx="146" cy="122" r="3.5"/>
+      <circle cx="164" cy="154" r="4"/>
+      <circle cx="134" cy="162" r="3.2"/>
+      <circle cx="186" cy="184" r="3.8"/>
+      <circle cx="94" cy="188" r="3.5"/>
+      <circle cx="158" cy="190" r="3.5"/>
+    </g>
+
+    <!-- Scattered fine ore dust granules around base -->
+    <circle cx="32" cy="202" r="4.5" fill="#8b97a5" stroke="#222830" stroke-width="2"/>
+    <circle cx="48" cy="212" r="3.2" fill="#bac6d4" stroke="#222830" stroke-width="1.5"/>
+    <circle cx="222" cy="202" r="4.2" fill="#6f7b87" stroke="#222830" stroke-width="2"/>
+    <circle cx="206" cy="212" r="3" fill="#a9b5c2" stroke="#222830" stroke-width="1.5"/>
+
+    <!-- Crisp star glints -->
+    <path d="M 118,86 L 122,74 L 126,86 L 138,90 L 126,94 L 122,106 L 118,94 L 106,90 Z" fill="#ffffff" fill-opacity="0.88"/>
+    <path d="M 86,144 L 89,136 L 92,144 L 100,147 L 92,150 L 89,158 L 86,150 L 78,147 Z" fill="#ffffff" fill-opacity="0.78"/>
+  </g>
+</svg>

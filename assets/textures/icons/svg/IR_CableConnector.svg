@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <filter id="ds" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#050a10" flood-opacity="0.58"/>
+    </filter>
+    <linearGradient id="copper" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ffd08a"/>
+      <stop offset="45%" stop-color="#e37c2d"/>
+      <stop offset="100%" stop-color="#8c3c0e"/>
+    </linearGradient>
+    <linearGradient id="redBoot" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ff5a4f"/>
+      <stop offset="50%" stop-color="#d92620"/>
+      <stop offset="100%" stop-color="#82110e"/>
+    </linearGradient>
+    <linearGradient id="blueBoot" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#4da3ff"/>
+      <stop offset="50%" stop-color="#1e66db"/>
+      <stop offset="100%" stop-color="#0d357d"/>
+    </linearGradient>
+    <linearGradient id="splitter" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#4a5460"/>
+      <stop offset="55%" stop-color="#252b33"/>
+      <stop offset="100%" stop-color="#12161b"/>
+    </linearGradient>
+    <linearGradient id="boltGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#fff499"/>
+      <stop offset="100%" stop-color="#f5a614"/>
+    </linearGradient>
+  </defs>
+
+  <g filter="url(#ds)">
+    <!-- Bottom braided black trunk cable -->
+    <path d="M 128,228 C 128,205 128,195 128,178" fill="none" stroke="#11151a" stroke-width="28" stroke-linecap="round"/>
+    <path d="M 128,228 C 128,205 128,195 128,178" fill="none" stroke="#2f3640" stroke-width="20" stroke-linecap="round"/>
+
+    <!-- Curved Red (+) Lead -->
+    <path d="M 114,158 C 100,124 72,118 68,88" fill="none" stroke="#590d0b" stroke-width="22" stroke-linecap="round"/>
+    <path d="M 114,158 C 100,124 72,118 68,88" fill="none" stroke="url(#redBoot)" stroke-width="15" stroke-linecap="round"/>
+
+    <!-- Curved Blue (-) Lead -->
+    <path d="M 142,158 C 156,124 184,118 188,88" fill="none" stroke="#092457" stroke-width="22" stroke-linecap="round"/>
+    <path d="M 142,158 C 156,124 184,118 188,88" fill="none" stroke="url(#blueBoot)" stroke-width="15" stroke-linecap="round"/>
+
+    <!-- Central Y-Splitter Strain Relief Block -->
+    <rect x="98" y="146" width="60" height="44" rx="10" fill="url(#splitter)" stroke="#101419" stroke-width="4"/>
+    <rect x="108" y="156" width="40" height="7" rx="3" fill="#637080" fill-opacity="0.55"/>
+    <rect x="108" y="170" width="40" height="7" rx="3" fill="#14181e"/>
+    <circle cx="110" cy="182" r="3" fill="#9fb0c2"/>
+    <circle cx="146" cy="182" r="3" fill="#9fb0c2"/>
+
+    <!-- Left Red (+) Terminal Plug & Heavy Copper Fork Clamp -->
+    <g transform="translate(68,86) rotate(-14)">
+      <!-- Copper U-fork terminal -->
+      <path d="M -16,-52 L -6,-52 L -6,-26 C -6,-21 6,-21 6,-26 L 6,-52 L 16,-52 L 16,-12 L -16,-12 Z"
+            fill="url(#copper)" stroke="#3d1a07" stroke-width="3.5" stroke-linejoin="round"/>
+      <!-- Copper crimp collar -->
+      <rect x="-12" y="-16" width="24" height="12" rx="3" fill="url(#copper)" stroke="#3d1a07" stroke-width="3"/>
+      <!-- Red insulated grip boot -->
+      <path d="M -16,-4 L 16,-4 L 19,28 C 19,34 -19,34 -19,28 Z" fill="url(#redBoot)" stroke="#3b0907" stroke-width="3.5"/>
+      <!-- Plus sign (+) -->
+      <path d="M -6,13 L 6,13 M 0,7 L 0,19" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round"/>
+    </g>
+
+    <!-- Right Blue (-) Terminal Plug & Heavy Copper Fork Clamp -->
+    <g transform="translate(188,86) rotate(14)">
+      <!-- Copper U-fork terminal -->
+      <path d="M -16,-52 L -6,-52 L -6,-26 C -6,-21 6,-21 6,-26 L 6,-52 L 16,-52 L 16,-12 L -16,-12 Z"
+            fill="url(#copper)" stroke="#3d1a07" stroke-width="3.5" stroke-linejoin="round"/>
+      <!-- Copper crimp collar -->
+      <rect x="-12" y="-16" width="24" height="12" rx="3" fill="url(#copper)" stroke="#3d1a07" stroke-width="3"/>
+      <!-- Blue insulated grip boot -->
+      <path d="M -16,-4 L 16,-4 L 19,28 C 19,34 -19,34 -19,28 Z" fill="url(#blueBoot)" stroke="#071f4a" stroke-width="3.5"/>
+      <!-- Minus sign (-) -->
+      <path d="M -6,13 L 6,13" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round"/>
+    </g>
+
+    <!-- Crisp Electric Spark Bolt between dual poles -->
+    <polygon points="134,54 115,82 128,82 121,108 144,76 130,76" fill="url(#boltGrad)" stroke="#523102" stroke-width="3" stroke-linejoin="round"/>
+  </g>
+</svg>

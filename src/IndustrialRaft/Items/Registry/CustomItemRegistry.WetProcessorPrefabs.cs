@@ -24,7 +24,7 @@ namespace IndustrialRaft.Items
 
             InitDefaultEmptySettings(item);
 
-            Sprite icon = ProceduralAssetFactory.CreateOreWasherIcon();
+            Sprite icon = ProceduralAssetFactory.LoadItemIcon(PluginInfo.ItemNameOreWasher);
             item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/OreWasher", 5);
             item.settings_Inventory.DisplayName = "工业洗矿磁选机";
             item.settings_Inventory.Description = "3×3 湿法调浆与永磁筒式磁选机组（工作负载 100W，空闲 0W 待机）。将 2 份矿粉经调浆、湿式磁选与脱水刮板洗选为 3 份湿法精矿浆（附带黏土/沙子/金属矿粉副产物，供化学电解槽提纯至 4 倍产出），也可将 2 份沙子水洗淘出 1 份黏土。对准右侧投料口按 E 投料（Shift+E 批量），对准左侧出料区按 E 领取成品。";
@@ -459,7 +459,7 @@ namespace IndustrialRaft.Items
 
             InitDefaultEmptySettings(item);
 
-            Sprite icon = ProceduralAssetFactory.CreateChemicalElectrolyzerIcon();
+            Sprite icon = ProceduralAssetFactory.LoadItemIcon(PluginInfo.ItemNameChemicalElectrolyzer);
             item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/ChemicalElectrolyzer", 5);
             item.settings_Inventory.DisplayName = "工业化学电解槽";
             item.settings_Inventory.Description = "3×3 高功率直流电化学精炼与氯碱电解机组（工作负载 180W，空闲 0W 待机）。将 3 份湿法精矿浆经酸浸溶料、阴极电积、桁车吊运与液压剥片精炼为 4 份电解晶/海绵钛（实现 4 倍矿石产出并伴生爆炸粉末/金属矿粉），也可将 4 份沙子配合卤水电解制取爆炸粉末。对准右侧酸浸投料口按 E 投料（Shift+E 批量），对准左侧出料区按 E 领取成品。";

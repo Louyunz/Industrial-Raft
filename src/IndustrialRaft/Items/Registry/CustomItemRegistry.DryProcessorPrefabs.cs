@@ -22,7 +22,7 @@ namespace IndustrialRaft.Items
 
             InitDefaultEmptySettings(item);
 
-            Sprite icon = ProceduralAssetFactory.CreateOreCrusherIcon();
+            Sprite icon = ProceduralAssetFactory.LoadItemIcon(PluginInfo.ItemNameOreCrusher);
             item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/OreCrusher", 5);
             item.settings_Inventory.DisplayName = "工业粉碎机";
             item.settings_Inventory.Description = "3×2 重型颚式工业矿石粉碎机（工作负载 80W，空闲 0W 待机）。可将金属/铜/钛原矿粉碎为双倍矿粉（25% 伴生沙子），也可将石头粉碎为沙子或从废料回收金属矿粉。对准右侧进料槽或破碎主机按 E 投料（Shift+E 批量），对准左侧出料滚筒台按 E 领取产物。";
@@ -446,7 +446,7 @@ namespace IndustrialRaft.Items
 
             InitDefaultEmptySettings(item);
 
-            Sprite icon = ProceduralAssetFactory.CreateElectricArcFurnaceIcon();
+            Sprite icon = ProceduralAssetFactory.LoadItemIcon(PluginInfo.ItemNameElectricArcFurnace);
             item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/ElectricArcFurnace", 5);
             item.settings_Inventory.DisplayName = "工业电弧炉";
             item.settings_Inventory.Description = "三相石墨电极高温电弧冶炼炉（工作负载 140W，空闲 0W 待机）。无需木板燃料，可高速冶炼金属/铜/钛矿粉或原矿为金属锭，并可快速将沙子烧制成玻璃。对准炉体按 E 投料（Shift+E 批量），对准下方取料区按 E 领取产物。";

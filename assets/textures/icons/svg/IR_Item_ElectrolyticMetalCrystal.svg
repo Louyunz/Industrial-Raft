@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <filter id="ds" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="7" stdDeviation="6" flood-color="#09071a" flood-opacity="0.58"/>
+    </filter>
+    <linearGradient id="cLit" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="40%" stop-color="#d5e4f5"/>
+      <stop offset="100%" stop-color="#8da4bf"/>
+    </linearGradient>
+    <linearGradient id="cMid" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#b8cbe0"/>
+      <stop offset="50%" stop-color="#768ca6"/>
+      <stop offset="100%" stop-color="#485a73"/>
+    </linearGradient>
+    <linearGradient id="cDark" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#6c809c"/>
+      <stop offset="100%" stop-color="#2c384d"/>
+    </linearGradient>
+    <linearGradient id="boltGold" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#fff49c"/>
+      <stop offset="100%" stop-color="#f5a214"/>
+    </linearGradient>
+  </defs>
+
+  <g filter="url(#ds)">
+    <!-- Back-left angled iron crystal prism -->
+    <g>
+      <polygon points="50,92 78,76 106,184 74,196" fill="url(#cLit)" stroke="#1e2736" stroke-width="3.5" stroke-linejoin="round"/>
+      <polygon points="78,76 96,100 116,180 106,184" fill="url(#cDark)" stroke="#1e2736" stroke-width="3.5" stroke-linejoin="round"/>
+      <polygon points="50,92 66,68 78,76" fill="#ffffff" stroke="#1e2736" stroke-width="3" stroke-linejoin="round"/>
+    </g>
+
+    <!-- Back-right angled iron crystal prism -->
+    <g>
+      <polygon points="178,86 206,102 180,196 152,184" fill="url(#cMid)" stroke="#1e2736" stroke-width="3.5" stroke-linejoin="round"/>
+      <polygon points="178,86 158,108 142,180 152,184" fill="url(#cLit)" stroke="#1e2736" stroke-width="3.5" stroke-linejoin="round"/>
+      <polygon points="178,86 192,72 206,102" fill="#e6f0fa" stroke="#1e2736" stroke-width="3" stroke-linejoin="round"/>
+    </g>
+
+    <!-- Main Central Tall Hexagonal Electrolytic Pure Iron Crystal -->
+    <g>
+      <!-- Left bright facet -->
+      <polygon points="128,28 96,74 102,208 128,218" fill="url(#cLit)" stroke="#1c2433" stroke-width="4" stroke-linejoin="round"/>
+      <!-- Right shaded facet -->
+      <polygon points="128,28 160,74 154,208 128,218" fill="url(#cDark)" stroke="#1c2433" stroke-width="4" stroke-linejoin="round"/>
+      <!-- Center spine facet -->
+      <polygon points="128,28 112,78 116,210 128,218 140,210 144,78" fill="url(#cMid)" stroke="#1c2433" stroke-width="3" stroke-linejoin="round"/>
+      <!-- Specular ridge glint -->
+      <line x1="128" y1="34" x2="115" y2="78" stroke="#ffffff" stroke-width="3" stroke-linecap="round"/>
+      <line x1="115" y1="78" x2="118" y2="196" stroke="#ffffff" stroke-opacity="0.72" stroke-width="2.5" stroke-linecap="round"/>
+    </g>
+
+    <!-- Front-left small crystal shard -->
+    <polygon points="80,136 96,154 98,212 72,204 68,158" fill="url(#cLit)" stroke="#1c2433" stroke-width="3.5" stroke-linejoin="round"/>
+    <polygon points="80,136 96,154 98,212 84,208" fill="url(#cDark)" stroke="#1c2433" stroke-width="3" stroke-linejoin="round"/>
+
+    <!-- Front-right small crystal shard -->
+    <polygon points="174,132 190,156 182,206 156,214 158,152" fill="url(#cMid)" stroke="#1c2433" stroke-width="3.5" stroke-linejoin="round"/>
+    <polygon points="174,132 158,152 156,214 170,210" fill="url(#cLit)" stroke="#1c2433" stroke-width="3" stroke-linejoin="round"/>
+
+    <!-- Dark metallic cathode base -->
+    <ellipse cx="128" cy="212" rx="68" ry="16" fill="#2c3545" stroke="#161c26" stroke-width="3.5"/>
+    <ellipse cx="128" cy="209" rx="54" ry="10" fill="#4f5f75" fill-opacity="0.5"/>
+
+    <!-- Subtle top-right golden electro-refining lightning emblem -->
+    <polygon points="210,30 186,66 202,66 194,96 222,56 205,56" fill="url(#boltGold)" stroke="#4a2b04" stroke-width="3.5" stroke-linejoin="round"/>
+    <!-- Star sparkle -->
+    <path d="M 124,48 L 128,36 L 132,48 L 144,52 L 132,56 L 128,68 L 124,56 L 112,52 Z" fill="#ffffff" fill-opacity="0.95"/>
+  </g>
+</svg>

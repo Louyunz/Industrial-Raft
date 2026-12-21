@@ -1,0 +1,6 @@
+# Industrial Raft Python 工具脚本依赖
+# 仅包含独立 Python 脚本（音效合成、图标导出）所需的第三方 PyPI 包。
+# 建模与 3D 图标渲染脚本使用的 bpy / bmesh / mathutils 由 Blender 内置提供，无需通过 pip 安装。
+
+numpy>=2.0     # assets/audio/generate_engine_audio.py, assets/audio/generate_cation_cannon_audio.py (当前环境: 2.4.2)
+Pillow>=11.0   # assets/audio/generate_*.py, scripts/icons/export_icons.py (当前环境: 12.1.1)

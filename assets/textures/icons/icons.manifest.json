@@ -1,0 +1,265 @@
+{
+  "$schema_comment": "Industrial Raft unified icon export manifest. New items can either be added here, dropped as assets/textures/icons/svg/<UniqueName>.svg, or placed under assets/models/<snake_name>/<snake_name>.blend|.obj matching PluginInfo.ItemName*.",
+  "defaults": {
+    "size": 256,
+    "padding": 0.07,
+    "engine": "cycles",
+    "samples": 32,
+    "supersample": 2,
+    "projection": "PERSP",
+    "lens": 52,
+    "azimuth": 36,
+    "elevation": 24,
+    "drop_shadow": true
+  },
+  "items": {
+    "IR_IndustrialWrench": {
+      "mode": "svg",
+      "source": "assets/textures/icons/svg/IR_IndustrialWrench.svg"
+    },
+    "IR_Placeable_PrototypeGenerator": {
+      "mode": "svg",
+      "source": "assets/textures/icons/svg/IR_Placeable_PrototypeGenerator.svg"
+    },
+    "IR_Placeable_PowerCable": {
+      "mode": "svg",
+      "source": "assets/textures/icons/svg/IR_Placeable_PowerCable.svg"
+    },
+    "IR_CableConnector": {
+      "mode": "svg",
+      "source": "assets/textures/icons/svg/IR_CableConnector.svg"
+    },
+    "IR_Placeable_BatteryBank": {
+      "mode": "svg",
+      "source": "assets/textures/icons/svg/IR_Placeable_BatteryBank.svg"
+    },
+    "IR_Placeable_IndustrialLamp": {
+      "mode": "3d",
+      "source": "assets/models/industrial_lamp/industrial_lamp.blend",
+      "azimuth": 34,
+      "elevation": 16,
+      "lens": 55,
+      "padding": 0.06,
+      "srgb_to_linear_materials": true,
+      "material_overrides": {
+        "Mat_Filament": { "emission": [1.0, 0.78, 0.32], "emission_strength": 8.0 },
+        "Mat_GlassBulb": { "base_color": [1.0, 0.90, 0.62], "alpha": 0.35, "emission": [1.0, 0.76, 0.30], "emission_strength": 1.8 },
+        "Mat_IndicatorLed": { "emission": [0.18, 0.96, 0.55], "emission_strength": 3.5 }
+      }
+    },
+    "IR_Placeable_ElectricEngine": {
+      "mode": "3d",
+      "source": "assets/models/electric_engine/electric_engine.blend",
+      "azimuth": -38,
+      "elevation": 28,
+      "lens": 50,
+      "padding": 0.06,
+      "srgb_to_linear_materials": true,
+      "material_overrides": {
+        "Mat_IndicatorLed": { "emission": [0.18, 0.96, 0.55], "emission_strength": 3.5 }
+      }
+    },
+    "IR_Tool_ElectricKnife": {
+      "mode": "3d",
+      "source": "assets/models/electric_tools/electric_tools.blend",
+      "collection": "ElectricKnife",
+      "azimuth": 76,
+      "elevation": 14,
+      "camera_roll": -38,
+      "lens": 60,
+      "padding": 0.07,
+      "srgb_to_linear_materials": true,
+      "material_overrides": {
+        "Mat_LedCyan": { "emission": [0.12, 0.94, 1.0], "emission_strength": 5.0 }
+      }
+    },
+    "IR_Tool_ElectricBow": {
+      "mode": "3d",
+      "source": "assets/models/electric_tools/electric_tools.blend",
+      "collection": "ElectricBow",
+      "hide_objects": ["Bow_Cable1", "Bow_Cable2"],
+      "azimuth": 74,
+      "elevation": 10,
+      "camera_roll": 28,
+      "lens": 60,
+      "padding": 0.06,
+      "srgb_to_linear_materials": true,
+      "material_overrides": {
+        "Mat_LedCyan": { "emission": [0.12, 0.94, 1.0], "emission_strength": 5.0 }
+      }
+    },
+    "IR_Tool_ElectricAxe": {
+      "mode": "3d",
+      "source": "assets/models/electric_tools/electric_tools.blend",
+      "collection": "ElectricAxe",
+      "azimuth": 74,
+      "elevation": 12,
+      "camera_roll": -34,
+      "lens": 60,
+      "padding": 0.06,
+      "srgb_to_linear_materials": true,
+      "material_overrides": {
+        "Mat_LedCyan": { "emission": [0.12, 0.94, 1.0], "emission_strength": 5.0 }
+      }
+    },
+    "IR_Tool_ElectricShovel": {
+      "mode": "3d",
+      "source": "assets/models/electric_tools/electric_tools.blend",
+      "collection": "ElectricShovel",
+      "azimuth": 68,
+      "elevation": 26,
+      "camera_roll": -38,
+      "lens": 60,
+      "padding": 0.07,
+      "srgb_to_linear_materials": true,
+      "material_overrides": {
+        "Mat_LedCyan": { "emission": [0.12, 0.94, 1.0], "emission_strength": 5.0 }
+      }
+    },
+    "IR_Placeable_ToolChargingStation": {
+      "mode": "3d",
+      "source": "assets/models/charging_station/charging_station.obj",
+      "azimuth": 34,
+      "elevation": 24,
+      "lens": 52,
+      "padding": 0.06,
+      "srgb_to_linear_materials": true,
+      "material_overrides": {
+        "Mat_ChargePad": { "base_color": [0.14, 0.85, 0.98], "emission": [0.14, 0.85, 0.98], "emission_strength": 2.4 },
+        "Mat_StatusLed": { "base_color": [0.18, 0.96, 0.85], "emission": [0.18, 0.96, 0.85], "emission_strength": 4.0 },
+        "Mat_ChargeBar": { "base_color": [0.16, 0.92, 1.0], "emission": [0.16, 0.92, 1.0], "emission_strength": 3.0 }
+      }
+    },
+    "IR_Item_MetalDust": {
+      "mode": "svg",
+      "source": "assets/textures/icons/svg/IR_Item_MetalDust.svg"
+    },
+    "IR_Item_CopperDust": {
+      "mode": "svg",
+      "source": "assets/textures/icons/svg/IR_Item_CopperDust.svg"
+    },
+    "IR_Item_TitaniumDust": {
+      "mode": "svg",
+      "source": "assets/textures/icons/svg/IR_Item_TitaniumDust.svg"
+    },
+    "IR_Placeable_OreCrusher": {
+      "mode": "3d",
+      "source": "assets/models/ore_crusher/ore_crusher.blend",
+      "azimuth": 32,
+      "elevation": 24,
+      "lens": 50,
+      "padding": 0.06,
+      "material_overrides": {
+        "Mat_StatusLed": { "emission": [0.95, 0.72, 0.16], "emission_strength": 3.5 },
+        "Mat_ProgressBar": { "emission": [0.95, 0.68, 0.16], "emission_strength": 2.0 }
+      }
+    },
+    "IR_Placeable_ElectricArcFurnace": {
+      "mode": "3d",
+      "source": "assets/models/electric_arc_furnace/electric_arc_furnace.blend",
+      "azimuth": 34,
+      "elevation": 24,
+      "lens": 50,
+      "padding": 0.06,
+      "srgb_to_linear_materials": true,
+      "material_overrides": {
+        "Mat_MoltenPool": { "base_color": [1.0, 0.45, 0.08], "emission": [1.0, 0.45, 0.08], "emission_strength": 5.5 },
+        "Mat_MoltenStream": { "base_color": [1.0, 0.56, 0.12], "emission": [1.0, 0.56, 0.12], "emission_strength": 6.0 },
+        "Mat_MoldMoltenFill": { "base_color": [1.0, 0.48, 0.10], "emission": [1.0, 0.48, 0.10], "emission_strength": 4.5 },
+        "Mat_StatusLed": { "emission": [1.0, 0.48, 0.12], "emission_strength": 3.5 }
+      }
+    },
+    "IR_Item_PurifiedMetalDust": {
+      "mode": "svg",
+      "source": "assets/textures/icons/svg/IR_Item_PurifiedMetalDust.svg"
+    },
+    "IR_Item_PurifiedCopperDust": {
+      "mode": "svg",
+      "source": "assets/textures/icons/svg/IR_Item_PurifiedCopperDust.svg"
+    },
+    "IR_Item_PurifiedTitaniumDust": {
+      "mode": "svg",
+      "source": "assets/textures/icons/svg/IR_Item_PurifiedTitaniumDust.svg"
+    },
+    "IR_Placeable_OreWasher": {
+      "mode": "3d",
+      "source": "assets/models/ore_washer/ore_washer.blend",
+      "azimuth": 36,
+      "elevation": 26,
+      "lens": 50,
+      "padding": 0.06,
+      "srgb_to_linear_materials": true,
+      "material_overrides": {
+        "Mat_SlurryStream": { "base_color": [0.18, 0.78, 0.94], "emission": [0.14, 0.65, 0.85], "emission_strength": 2.0 },
+        "Mat_StatusLed": { "emission": [0.18, 0.88, 1.0], "emission_strength": 3.5 }
+      }
+    },
+    "IR_Item_ElectrolyticMetalCrystal": {
+      "mode": "svg",
+      "source": "assets/textures/icons/svg/IR_Item_ElectrolyticMetalCrystal.svg"
+    },
+    "IR_Item_ElectrolyticCopperCrystal": {
+      "mode": "svg",
+      "source": "assets/textures/icons/svg/IR_Item_ElectrolyticCopperCrystal.svg"
+    },
+    "IR_Item_SpongeTitaniumCrystal": {
+      "mode": "svg",
+      "source": "assets/textures/icons/svg/IR_Item_SpongeTitaniumCrystal.svg"
+    },
+    "IR_Placeable_ChemicalElectrolyzer": {
+      "mode": "3d",
+      "source": "assets/models/chemical_electrolyzer/chemical_electrolyzer.blend",
+      "azimuth": 36,
+      "elevation": 26,
+      "lens": 50,
+      "padding": 0.06,
+      "srgb_to_linear_materials": true,
+      "material_overrides": {
+        "Mat_ElectrolyteBath": { "base_color": [0.56, 0.34, 0.98], "emission": [0.56, 0.32, 0.98], "emission_strength": 2.6 },
+        "Mat_CrystalDeposit": { "base_color": [0.78, 0.88, 1.0], "emission": [0.42, 0.62, 1.0], "emission_strength": 1.8 },
+        "Mat_StatusLed": { "emission": [0.72, 0.42, 1.0], "emission_strength": 3.5 }
+      }
+    },
+    "IR_Placeable_PhasedArrayRadar": {
+      "mode": "3d",
+      "source": "assets/models/phased_array_radar/phased_array_radar.blend",
+      "azimuth": 38,
+      "elevation": 20,
+      "lens": 52,
+      "padding": 0.06,
+      "material_overrides": {
+        "Mat_ArrayActiveTrim": { "emission": [0.14, 0.90, 1.0], "emission_strength": 3.2 },
+        "Mat_RadarBeacon": { "emission": [0.16, 0.96, 0.78], "emission_strength": 4.0 },
+        "Mat_RadarStatusLed": { "emission": [0.16, 0.96, 0.78], "emission_strength": 3.5 }
+      }
+    },
+    "IR_Placeable_CationCannon": {
+      "mode": "3d",
+      "source": "assets/models/cation_cannon/cation_cannon.blend",
+      "azimuth": -28,
+      "elevation": 22,
+      "lens": 50,
+      "padding": 0.05,
+      "material_overrides": {
+        "Mat_PlasmaCore": { "emission": [0.34, 0.90, 1.0], "emission_strength": 5.5 },
+        "Mat_CoilGlowCore": { "emission": [1.0, 0.92, 0.70], "emission_strength": 6.0 },
+        "Mat_CoilGlowMid": { "emission": [1.0, 0.44, 0.08], "emission_strength": 4.5 },
+        "Mat_SideEnergyGrille": { "base_color": [0.24, 0.84, 1.0], "emission": [0.24, 0.84, 1.0], "emission_strength": 3.5 }
+      }
+    },
+    "IR_Placeable_RadarTerminal": {
+      "mode": "3d",
+      "source": "assets/models/radar_terminal/radar_terminal.blend",
+      "azimuth": 26,
+      "elevation": 18,
+      "lens": 52,
+      "padding": 0.06,
+      "material_overrides": {
+        "Mat_MainScopeScreen": { "base_color": [0.16, 0.86, 0.88], "emission": [0.14, 0.82, 0.84], "emission_strength": 2.4 },
+        "Mat_AuxScreenLeft": { "base_color": [0.24, 0.64, 0.96], "emission": [0.20, 0.58, 0.92], "emission_strength": 2.2 },
+        "Mat_AuxScreenRight": { "base_color": [0.96, 0.52, 0.18], "emission": [0.94, 0.46, 0.14], "emission_strength": 2.2 },
+        "Mat_TerminalStatusLed": { "emission": [0.16, 0.96, 0.82], "emission_strength": 4.0 }
+      }
+    }
+  }
+}

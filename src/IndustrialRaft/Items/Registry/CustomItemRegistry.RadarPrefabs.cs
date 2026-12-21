@@ -24,7 +24,7 @@ namespace IndustrialRaft.Items
 
             InitDefaultEmptySettings(item);
 
-            Sprite icon = ProceduralAssetFactory.CreatePhasedArrayRadarIcon();
+            Sprite icon = ProceduralAssetFactory.LoadItemIcon(PluginInfo.ItemNamePhasedArrayRadar);
             item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/PhasedArrayRadar", 1);
             item.settings_Inventory.DisplayName = "相控阵雷达";
             item.settings_Inventory.Description = "4×4 甲板宽、3 层高的舰载四面有源相控阵雷达塔（额定 160W）。兼容原版天线与 4 位剧情频率调谐体系，可追踪周边岛屿、测绘周边地形并实时锁定 500m 内生物目标。需搭配独立部署的【相控阵雷达终端】进行操作与阳离子炮火控引导。按 E 开关雷达电源。";
@@ -295,7 +295,7 @@ namespace IndustrialRaft.Items
 
             InitDefaultEmptySettings(item);
 
-            Sprite icon = ProceduralAssetFactory.CreateRadarTerminalIcon();
+            Sprite icon = ProceduralAssetFactory.LoadItemIcon(PluginInfo.ItemNameRadarTerminal);
             item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/RadarTerminal", 1);
             item.settings_Inventory.DisplayName = "相控阵雷达终端";
             item.settings_Inventory.Description = "军用舰桥/CIC 三联屏实体按钮操控终端与阳离子炮火控台（约 2×1 甲板、1 层高，额定 40W，无弹窗纯实景交互）。三块屏幕实时渲染 PPI 扫描屏、4 位剧情频率导航屏与阳离子炮火控屏；直接瞄准台面 22 组实体按钮、4 位频率旋钮、轨迹球、红色武器保险护罩或主雷达屏按 E 即可完成全部雷达与火控操控！";

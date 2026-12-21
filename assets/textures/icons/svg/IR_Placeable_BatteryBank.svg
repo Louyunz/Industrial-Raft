@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <filter id="ds" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="7" stdDeviation="6" flood-color="#050b12" flood-opacity="0.58"/>
+    </filter>
+    <filter id="glowE" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="3.5" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <linearGradient id="caseL" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#3b4654"/>
+      <stop offset="100%" stop-color="#202730"/>
+    </linearGradient>
+    <linearGradient id="caseR" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#536273"/>
+      <stop offset="100%" stop-color="#2d3642"/>
+    </linearGradient>
+    <linearGradient id="caseT" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#76879c"/>
+      <stop offset="100%" stop-color="#414e5e"/>
+    </linearGradient>
+    <linearGradient id="barLit" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#1ce88a"/>
+      <stop offset="50%" stop-color="#57ffbe"/>
+      <stop offset="100%" stop-color="#19d4a5"/>
+    </linearGradient>
+  </defs>
+
+  <g filter="url(#ds)">
+    <!-- Heavy Steel Base Plate -->
+    <polygon points="128,226 34,180 34,166 128,212" fill="#1d2228" stroke="#111418" stroke-width="3.5" stroke-linejoin="round"/>
+    <polygon points="128,226 222,180 222,166 128,212" fill="#2c343d" stroke="#111418" stroke-width="3.5" stroke-linejoin="round"/>
+    <polygon points="128,122 222,166 128,212 34,166" fill="#46505c" stroke="#111418" stroke-width="3.5" stroke-linejoin="round"/>
+
+    <!-- Main Industrial Battery Cabinet -->
+    <polygon points="48,86 128,124 128,200 48,162" fill="url(#caseL)" stroke="#141920" stroke-width="4" stroke-linejoin="round"/>
+    <polygon points="128,124 208,86 208,162 128,200" fill="url(#caseR)" stroke="#141920" stroke-width="4" stroke-linejoin="round"/>
+    <polygon points="128,48 208,86 128,124 48,86" fill="url(#caseT)" stroke="#141920" stroke-width="4" stroke-linejoin="round"/>
+
+    <!-- Left-side reinforcement ribs & bolts -->
+    <line x1="60" y1="104" x2="116" y2="131" stroke="#1a2028" stroke-width="4" stroke-linecap="round"/>
+    <line x1="60" y1="148" x2="116" y2="175" stroke="#1a2028" stroke-width="4" stroke-linecap="round"/>
+    <circle cx="60" cy="119" r="3.5" fill="#8e9eae"/>
+    <circle cx="114" cy="145" r="3.5" fill="#8e9eae"/>
+
+    <!-- Twin Top Cell Modules -->
+    <!-- Back-left cell -->
+    <polygon points="78,76 112,92 112,78 78,62" fill="#1e242c" stroke="#101419" stroke-width="2.5" stroke-linejoin="round"/>
+    <polygon points="112,92 146,76 146,62 112,78" fill="#2c3440" stroke="#101419" stroke-width="2.5" stroke-linejoin="round"/>
+    <polygon points="112,46 146,62 112,78 78,62" fill="#3f4a59" stroke="#101419" stroke-width="2.5" stroke-linejoin="round"/>
+    <!-- Back-right cell -->
+    <polygon points="122,96 156,112 156,98 122,82" fill="#1e242c" stroke="#101419" stroke-width="2.5" stroke-linejoin="round"/>
+    <polygon points="156,112 190,96 190,82 156,98" fill="#2c3440" stroke="#101419" stroke-width="2.5" stroke-linejoin="round"/>
+    <polygon points="156,66 190,82 156,98 122,82" fill="#3f4a59" stroke="#101419" stroke-width="2.5" stroke-linejoin="round"/>
+
+    <!-- Red (+) and Blue (-) Top Cylindrical Terminal Posts -->
+    <g transform="translate(106,56)">
+      <path d="M-9,-14 L-9,4 A9,5 0 0,0 9,4 L9,-14 Z" fill="#d42b24" stroke="#3b0907" stroke-width="2.8"/>
+      <ellipse cx="0" cy="-14" rx="9" ry="5" fill="#ff685c" stroke="#3b0907" stroke-width="2.5"/>
+    </g>
+    <g transform="translate(158,78)">
+      <path d="M-9,-14 L-9,4 A9,5 0 0,0 9,4 L9,-14 Z" fill="#2366d6" stroke="#081d45" stroke-width="2.8"/>
+      <ellipse cx="0" cy="-14" rx="9" ry="5" fill="#63a6ff" stroke="#081d45" stroke-width="2.5"/>
+    </g>
+
+    <!-- Front-right Recessed 5-Bar LED Charge Gauge -->
+    <polygon points="140,126 196,99 196,158 140,185" fill="#13181f" stroke="#222a34" stroke-width="3" stroke-linejoin="round"/>
+    <!-- 5 slanted charge bars (4 glowing green-cyan, top 1 dim) -->
+    <!-- Bar 5 (top, dim) -->
+    <polygon points="146,129 190,108 190,115 146,136" fill="#26303b"/>
+    <!-- Bars 1..4 (lit glowing) -->
+    <g filter="url(#glowE)">
+      <polygon points="146,140 190,119 190,126 146,147" fill="url(#barLit)"/>
+      <polygon points="146,151 190,130 190,137 146,158" fill="url(#barLit)"/>
+      <polygon points="146,162 190,141 190,148 146,169" fill="url(#barLit)"/>
+      <polygon points="146,173 190,152 190,159 146,180" fill="url(#barLit)"/>
+    </g>
+
+    <!-- Top Status Indicator Dome -->
+    <circle cx="130" cy="108" r="8" fill="#2af598" stroke="#0c4d32" stroke-width="2.5" filter="url(#glowE)"/>
+    <circle cx="128" cy="106" r="2.6" fill="#e6fff4"/>
+  </g>
+</svg>

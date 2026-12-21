@@ -2,7 +2,8 @@ param(
     [string]$RaftDir = 'D:\Program Files (x86)\Steam\steamapps\common\Raft',
     [switch]$NoDeploy,
     [switch]$EmbedAssets,
-    [switch]$SkipAssetSync
+    [switch]$SkipAssetSync,
+    [switch]$ExportIcons
 )
 
 $ErrorActionPreference = 'Stop'
@@ -97,6 +98,24 @@ function Collect-RuntimeAssets {
         }
     }
 
+    $iconsRoot = Join-Path $repoRoot 'assets\textures\icons'
+    if (Test-Path -LiteralPath $iconsRoot) {
+        $discoveredIcons = Get-ChildItem -LiteralPath $iconsRoot -Filter 'icon_*.png' -File | Sort-Object FullName
+        foreach ($iconFile in $discoveredIcons) {
+            if ($seenNames.ContainsKey($iconFile.Name)) {
+                continue
+            }
+            $seenNames[$iconFile.Name] = $true
+
+            $result.Add([PSCustomObject]@{
+                SourcePath   = $iconFile.FullName
+                TargetName   = $iconFile.Name
+                ResourceName = "IndustrialRaft.Assets.$($iconFile.Name)"
+                Category     = 'icons'
+            })
+        }
+    }
+
     $audioGenDir = Join-Path $repoRoot 'assets\audio\generated'
     $audioMap = [ordered]@{
         'A_start_nautical.wav'   = 'electric_engine_start.wav'
@@ -180,6 +199,18 @@ New-Item -ItemType Directory -Force -Path $pkgDir | Out-Null
 $legacyBuildDll = Join-Path $buildRoot 'IndustrialRaft.dll'
 if (Test-Path -LiteralPath $legacyBuildDll) {
     Remove-Item -LiteralPath $legacyBuildDll -Force
+}
+
+if ($ExportIcons) {
+    $exportScript = Join-Path $PSScriptRoot 'export-icons.ps1'
+    if (-not (Test-Path -LiteralPath $exportScript)) {
+        throw "Icon export script not found: $exportScript"
+    }
+    Write-Host "Exporting item icons via $exportScript..."
+    & $exportScript
+    if ($LASTEXITCODE -ne 0) {
+        throw "export-icons.ps1 failed with exit code $LASTEXITCODE"
+    }
 }
 
 $runtimeAssets = Collect-RuntimeAssets

@@ -19,7 +19,7 @@ namespace IndustrialRaft.Items
 
             InitDefaultEmptySettings(item);
 
-            Sprite icon = ProceduralAssetFactory.CreateGeneratorIcon();
+            Sprite icon = ProceduralAssetFactory.LoadItemIcon(PluginInfo.ItemNamePrototypeGenerator);
             item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/PrototypeGenerator", 5);
             item.settings_Inventory.DisplayName = "工业原型电机";
             item.settings_Inventory.Description = "带实时运转动画的测试用工业建筑。放置后自动运转，按 E 启停，用工业扳手左键调速。";
@@ -62,7 +62,7 @@ namespace IndustrialRaft.Items
 
             InitDefaultEmptySettings(item);
 
-            Sprite icon = ProceduralAssetFactory.CreateCopperWireIcon();
+            Sprite icon = ProceduralAssetFactory.LoadItemIcon(PluginInfo.ItemNamePowerCable);
             item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/PowerCable", 20);
             item.settings_Inventory.DisplayName = "甲板电缆";
             item.settings_Inventory.Description = "固定在木筏甲板或墙面上的低矮工业电缆。支持水平、垂直跨层与贴墙自动拼接，仅在首尾、分支及连接处显示接线盒。";
@@ -125,7 +125,7 @@ namespace IndustrialRaft.Items
 
             InitDefaultEmptySettings(item);
 
-            Sprite icon = ProceduralAssetFactory.CreateBatteryBankIcon();
+            Sprite icon = ProceduralAssetFactory.LoadItemIcon(PluginInfo.ItemNameBatteryBank);
             item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/BatteryBank", 5);
             item.settings_Inventory.DisplayName = "工业储电模块";
             item.settings_Inventory.Description = "容量 3600Wh 的电网储能电池组。发电盈余时自动蓄电、发电不足时自动放电补足；储存电量会随时间少量自放电。紧邻甲板电缆自动并网，按 E 切换工作模式。";
@@ -323,7 +323,7 @@ namespace IndustrialRaft.Items
 
             InitDefaultEmptySettings(item);
 
-            Sprite icon = ProceduralAssetFactory.CreateIndustrialLampIcon();
+            Sprite icon = ProceduralAssetFactory.LoadItemIcon(PluginInfo.ItemNameIndustrialLamp);
             item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/IndustrialLamp", 10);
             item.settings_Inventory.DisplayName = "航海工业电灯";
             item.settings_Inventory.Description = "废土航海风鹅颈搪瓷铁笼立灯（额定 15W）。紧邻甲板电缆自动并网，也可使用电缆连接头接入底座红/蓝接线柱；按 E 开关照明。";
@@ -540,7 +540,7 @@ namespace IndustrialRaft.Items
 
             InitDefaultEmptySettings(item);
 
-            Sprite icon = ProceduralAssetFactory.CreateToolChargingStationIcon();
+            Sprite icon = ProceduralAssetFactory.LoadItemIcon(PluginInfo.ItemNameToolChargingStation);
             item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/ToolChargingStation", 5);
             item.settings_Inventory.DisplayName = "工具充电站";
             item.settings_Inventory.Description = "电动工具专用磁感应充电台（充电功率 60W，充满自动 0W 待机）。紧邻甲板电缆自动并网，也可使用电缆连接头接入正面红/蓝接线柱；手持电动工具按 E 放入或取回。";

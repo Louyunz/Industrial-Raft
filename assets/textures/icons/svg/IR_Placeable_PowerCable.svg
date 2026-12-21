@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <filter id="ds" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="7" stdDeviation="6" flood-color="#050a10" flood-opacity="0.58"/>
+    </filter>
+    <filter id="glowC" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="3.5" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <linearGradient id="rubber" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#3c434d"/>
+      <stop offset="45%" stop-color="#1e2228"/>
+      <stop offset="100%" stop-color="#0f1216"/>
+    </linearGradient>
+    <linearGradient id="copper" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ffbe7d"/>
+      <stop offset="50%" stop-color="#d9712b"/>
+      <stop offset="100%" stop-color="#873c10"/>
+    </linearGradient>
+    <linearGradient id="boxTop" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#626e7d"/>
+      <stop offset="100%" stop-color="#353d47"/>
+    </linearGradient>
+    <linearGradient id="clamp" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#8fa0b2"/>
+      <stop offset="50%" stop-color="#d4e0ec"/>
+      <stop offset="100%" stop-color="#5d6b7a"/>
+    </linearGradient>
+  </defs>
+
+  <g filter="url(#ds)">
+    <!-- Back coiled armored cable loops -->
+    <ellipse cx="128" cy="126" rx="84" ry="56" fill="none" stroke="#101317" stroke-width="30"/>
+    <ellipse cx="128" cy="126" rx="84" ry="56" fill="none" stroke="url(#rubber)" stroke-width="23"/>
+    <ellipse cx="128" cy="122" rx="84" ry="56" fill="none" stroke="#535d6b" stroke-opacity="0.45" stroke-width="4" stroke-dasharray="90 360"/>
+
+    <!-- Inner coiled cable loop -->
+    <ellipse cx="128" cy="126" rx="58" ry="37" fill="none" stroke="#0d1014" stroke-width="25"/>
+    <ellipse cx="128" cy="126" rx="58" ry="37" fill="none" stroke="url(#rubber)" stroke-width="19"/>
+    <ellipse cx="128" cy="123" rx="58" ry="37" fill="none" stroke="#616d7c" stroke-opacity="0.4" stroke-width="3"/>
+
+    <!-- Steel cable clamps holding coil together -->
+    <rect x="34" y="114" width="38" height="16" rx="4" transform="rotate(-12 53 122)" fill="url(#clamp)" stroke="#1b2027" stroke-width="3"/>
+    <rect x="184" y="114" width="38" height="16" rx="4" transform="rotate(12 203 122)" fill="url(#clamp)" stroke="#1b2027" stroke-width="3"/>
+
+    <!-- Cut cable tail sticking out top-right with exposed copper strands -->
+    <path d="M 164,74 C 184,54 202,46 218,46" fill="none" stroke="#12151a" stroke-width="22" stroke-linecap="round"/>
+    <path d="M 164,74 C 184,54 202,46 218,46" fill="none" stroke="url(#rubber)" stroke-width="15" stroke-linecap="round"/>
+    <!-- Copper core bundle -->
+    <path d="M 214,42 L 234,36" stroke="url(#copper)" stroke-width="5" stroke-linecap="round"/>
+    <path d="M 216,46 L 238,46" stroke="url(#copper)" stroke-width="5.5" stroke-linecap="round"/>
+    <path d="M 214,50 L 234,56" stroke="url(#copper)" stroke-width="5" stroke-linecap="round"/>
+    <circle cx="216" cy="46" r="6" fill="#c96724" stroke="#421d08" stroke-width="2"/>
+
+    <!-- Low-profile Industrial Deck Junction Box mounted front-center -->
+    <g transform="translate(128,166)">
+      <!-- Steel mounting flange -->
+      <polygon points="0,-24 54,-2 0,24 -54,-2" fill="#8291a0" stroke="#1b2128" stroke-width="3.5" stroke-linejoin="round"/>
+      <!-- Box body -->
+      <polygon points="-40,-8 0,12 0,26 -40,6" fill="#232930" stroke="#12161b" stroke-width="3" stroke-linejoin="round"/>
+      <polygon points="40,-8 0,12 0,26 40,6" fill="#323a44" stroke="#12161b" stroke-width="3" stroke-linejoin="round"/>
+      <polygon points="0,-28 40,-8 0,12 -40,-8" fill="url(#boxTop)" stroke="#12161b" stroke-width="3" stroke-linejoin="round"/>
+      <!-- Top cable gland -->
+      <ellipse cx="-6" cy="-10" rx="12" ry="7" fill="#1a1f25" stroke="#0d1014" stroke-width="2.5"/>
+      <ellipse cx="-6" cy="-12" rx="6" ry="3.5" fill="url(#copper)"/>
+      <!-- Glowing power status LED -->
+      <ellipse cx="16" cy="-6" rx="7.5" ry="4.5" fill="#28f0d4" stroke="#0e524a" stroke-width="2" filter="url(#glowC)"/>
+      <!-- Corner bolts -->
+      <circle cx="-43" cy="-2" r="2.6" fill="#dce6f0"/>
+      <circle cx="43" cy="-2" r="2.6" fill="#dce6f0"/>
+    </g>
+  </g>
+</svg>

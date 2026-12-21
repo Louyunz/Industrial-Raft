@@ -24,7 +24,7 @@ namespace IndustrialRaft.Items
 
             InitDefaultEmptySettings(item);
 
-            Sprite icon = ProceduralAssetFactory.CreateCationCannonIcon();
+            Sprite icon = ProceduralAssetFactory.LoadItemIcon(PluginInfo.ItemNameCationCannon);
             item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/CationCannon", 1);
             item.settings_Inventory.DisplayName = "舰载阳离子炮";
             item.settings_Inventory.Description = "4×6 甲板、2 层高的重型舰载高能阳离子炮塔（充能 320W / 满能待机 20W）。需配合相控阵雷达终端进行火控锁定与开火指令，射程 500m，对主目标造成 500 点高额直接伤害并对落点 12m 内敌对/野生生物造成 220 点等离子溅射伤害。按 E 开关机。";

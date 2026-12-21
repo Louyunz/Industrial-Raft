@@ -73,3 +73,5 @@ assets/audio/generated/*spectral_analysis.png
 
 __pycache__/
 *.pyc
+assets/textures/icons/.export_cache.json
+

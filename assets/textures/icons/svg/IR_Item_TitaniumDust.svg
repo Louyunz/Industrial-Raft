@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <filter id="ds" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="7" stdDeviation="6" flood-color="#050c18" flood-opacity="0.58"/>
+    </filter>
+    <linearGradient id="moundTi" x1="25%" y1="10%" x2="80%" y2="95%">
+      <stop offset="0%" stop-color="#f2f9ff"/>
+      <stop offset="36%" stop-color="#b5d3f0"/>
+      <stop offset="74%" stop-color="#6284ad"/>
+      <stop offset="100%" stop-color="#375173"/>
+    </linearGradient>
+    <linearGradient id="moundSideTi" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#cde2f7"/>
+      <stop offset="100%" stop-color="#48668c"/>
+    </linearGradient>
+  </defs>
+
+  <g filter="url(#ds)">
+    <path d="M 38,186 C 50,148 76,122 104,112 C 132,102 162,126 196,154 C 210,166 220,178 220,186 C 220,202 180,210 128,210 C 76,210 38,202 38,186 Z"
+          fill="url(#moundSideTi)" stroke="#1f324a" stroke-width="4" stroke-linejoin="round"/>
+
+    <path d="M 34,188 C 48,164 78,108 114,66 C 122,57 134,57 142,66 C 178,108 208,162 222,188 C 226,196 212,208 128,208 C 44,208 30,196 34,188 Z"
+          fill="url(#moundTi)" stroke="#1f324a" stroke-width="4.5" stroke-linejoin="round"/>
+
+    <path d="M 128,62 C 118,104 92,158 70,198 C 102,204 148,204 188,196 C 166,158 142,108 128,62 Z"
+          fill="#4a6c94" fill-opacity="0.34"/>
+    <path d="M 128,62 C 112,96 84,142 54,182 C 74,174 96,150 116,112 Z"
+          fill="#ffffff" fill-opacity="0.45"/>
+
+    <g fill="#ffffff">
+      <circle cx="118" cy="86" r="3.8"/>
+      <circle cx="102" cy="120" r="3.2"/>
+      <circle cx="138" cy="110" r="3"/>
+      <circle cx="84" cy="152" r="3.6"/>
+      <circle cx="122" cy="142" r="3"/>
+      <circle cx="154" cy="144" r="3.4"/>
+      <circle cx="70" cy="178" r="3.2"/>
+      <circle cx="110" cy="176" r="3.6"/>
+      <circle cx="146" cy="180" r="3"/>
+      <circle cx="178" cy="172" r="3.2"/>
+    </g>
+    <g fill="#2e4866" fill-opacity="0.55">
+      <circle cx="148" cy="124" r="3.6"/>
+      <circle cx="166" cy="156" r="4"/>
+      <circle cx="132" cy="166" r="3.5"/>
+      <circle cx="188" cy="184" r="3.6"/>
+    </g>
+
+    <circle cx="32" cy="202" r="4.5" fill="#9fc2e6" stroke="#1f324a" stroke-width="2"/>
+    <circle cx="48" cy="212" r="3.2" fill="#e6f3ff" stroke="#1f324a" stroke-width="1.5"/>
+    <circle cx="222" cy="202" r="4.2" fill="#7da2c9" stroke="#1f324a" stroke-width="2"/>
+    <circle cx="206" cy="212" r="3" fill="#c7e0f7" stroke="#1f324a" stroke-width="1.5"/>
+
+    <path d="M 118,86 L 122,72 L 126,86 L 140,90 L 126,94 L 122,108 L 118,94 L 104,90 Z" fill="#ffffff"/>
+    <path d="M 88,144 L 91,135 L 94,144 L 103,147 L 94,150 L 91,159 L 88,150 L 79,147 Z" fill="#e8f7ff" fill-opacity="0.9"/>
+  </g>
+</svg>

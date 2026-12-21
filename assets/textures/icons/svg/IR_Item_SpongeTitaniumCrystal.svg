@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <filter id="ds" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="7" stdDeviation="6" flood-color="#051121" flood-opacity="0.58"/>
+    </filter>
+    <linearGradient id="tiLit" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="36%" stop-color="#c9ecff"/>
+      <stop offset="100%" stop-color="#6fa8db"/>
+    </linearGradient>
+    <linearGradient id="tiMid" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#a8d8fc"/>
+      <stop offset="50%" stop-color="#5a90c9"/>
+      <stop offset="100%" stop-color="#2e5687"/>
+    </linearGradient>
+    <linearGradient id="tiDark" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#4e7db3"/>
+      <stop offset="100%" stop-color="#1e3759"/>
+    </linearGradient>
+    <linearGradient id="boltGold" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#fff49c"/>
+      <stop offset="100%" stop-color="#f5a214"/>
+    </linearGradient>
+  </defs>
+
+  <g filter="url(#ds)">
+    <!-- Back-left titanium crystal -->
+    <polygon points="50,92 78,76 106,184 74,196" fill="url(#tiLit)" stroke="#162a42" stroke-width="3.5" stroke-linejoin="round"/>
+    <polygon points="78,76 96,100 116,180 106,184" fill="url(#tiDark)" stroke="#162a42" stroke-width="3.5" stroke-linejoin="round"/>
+    <polygon points="50,92 66,68 78,76" fill="#ffffff" stroke="#162a42" stroke-width="3" stroke-linejoin="round"/>
+
+    <!-- Back-right titanium crystal -->
+    <polygon points="178,86 206,102 180,196 152,184" fill="url(#tiMid)" stroke="#162a42" stroke-width="3.5" stroke-linejoin="round"/>
+    <polygon points="178,86 158,108 142,180 152,184" fill="url(#tiLit)" stroke="#162a42" stroke-width="3.5" stroke-linejoin="round"/>
+    <polygon points="178,86 192,72 206,102" fill="#e6f7ff" stroke="#162a42" stroke-width="3" stroke-linejoin="round"/>
+
+    <!-- Central Sponge Titanium Crystal Cluster -->
+    <polygon points="128,28 96,74 102,208 128,218" fill="url(#tiLit)" stroke="#142740" stroke-width="4" stroke-linejoin="round"/>
+    <polygon points="128,28 160,74 154,208 128,218" fill="url(#tiDark)" stroke="#142740" stroke-width="4" stroke-linejoin="round"/>
+    <polygon points="128,28 112,78 116,210 128,218 140,210 144,78" fill="url(#tiMid)" stroke="#142740" stroke-width="3" stroke-linejoin="round"/>
+    <line x1="128" y1="34" x2="115" y2="78" stroke="#ffffff" stroke-width="3" stroke-linecap="round"/>
+    <line x1="115" y1="78" x2="118" y2="196" stroke="#ffffff" stroke-opacity="0.82" stroke-width="2.5" stroke-linecap="round"/>
+
+    <!-- Subtle porous sponge-titanium micro-pits on main crystal -->
+    <g fill="#213d5e" fill-opacity="0.58" stroke="#d9f4ff" stroke-opacity="0.45" stroke-width="1">
+      <circle cx="126" cy="116" r="4"/>
+      <circle cx="136" cy="144" r="3.2"/>
+      <circle cx="122" cy="164" r="4.2"/>
+      <circle cx="135" cy="182" r="3"/>
+    </g>
+
+    <!-- Front-left crystal -->
+    <polygon points="80,136 96,154 98,212 72,204 68,158" fill="url(#tiLit)" stroke="#142740" stroke-width="3.5" stroke-linejoin="round"/>
+    <polygon points="80,136 96,154 98,212 84,208" fill="url(#tiDark)" stroke="#142740" stroke-width="3" stroke-linejoin="round"/>
+
+    <!-- Front-right crystal -->
+    <polygon points="174,132 190,156 182,206 156,214 158,152" fill="url(#tiMid)" stroke="#142740" stroke-width="3.5" stroke-linejoin="round"/>
+    <polygon points="174,132 158,152 156,214 170,210" fill="url(#tiLit)" stroke="#142740" stroke-width="3" stroke-linejoin="round"/>
+
+    <!-- Base -->
+    <ellipse cx="128" cy="212" rx="68" ry="16" fill="#233d59" stroke="#101f30" stroke-width="3.5"/>
+    <ellipse cx="128" cy="209" rx="54" ry="10" fill="#5c91c2" fill-opacity="0.5"/>
+
+    <!-- Electro-refining lightning emblem -->
+    <polygon points="210,30 186,66 202,66 194,96 222,56 205,56" fill="url(#boltGold)" stroke="#4a2b04" stroke-width="3.5" stroke-linejoin="round"/>
+    <path d="M 124,48 L 128,36 L 132,48 L 144,52 L 132,56 L 128,68 L 124,56 L 112,52 Z" fill="#ffffff"/>
+  </g>
+</svg>

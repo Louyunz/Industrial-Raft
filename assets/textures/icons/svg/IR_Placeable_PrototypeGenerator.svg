@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <filter id="ds" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="7" stdDeviation="6" flood-color="#050b12" flood-opacity="0.55"/>
+    </filter>
+    <filter id="glowG" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="4" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <linearGradient id="baseTop" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#4e5864"/>
+      <stop offset="100%" stop-color="#2c333b"/>
+    </linearGradient>
+    <linearGradient id="bodyLeft" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#3c7a98"/>
+      <stop offset="100%" stop-color="#1e4960"/>
+    </linearGradient>
+    <linearGradient id="bodyRight" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#5398b8"/>
+      <stop offset="100%" stop-color="#295d78"/>
+    </linearGradient>
+    <linearGradient id="bodyTop" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#76bad6"/>
+      <stop offset="100%" stop-color="#3a7b98"/>
+    </linearGradient>
+    <linearGradient id="rotorGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ffca4f"/>
+      <stop offset="55%" stop-color="#f28c18"/>
+      <stop offset="100%" stop-color="#b85609"/>
+    </linearGradient>
+    <linearGradient id="chrome" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#7b8896"/>
+      <stop offset="35%" stop-color="#eef5fc"/>
+      <stop offset="65%" stop-color="#b2c0ce"/>
+      <stop offset="100%" stop-color="#586470"/>
+    </linearGradient>
+  </defs>
+
+  <g filter="url(#ds)">
+    <!-- Isometric Heavy Cast-Iron Baseplate -->
+    <polygon points="128,226 30,178 30,162 128,210" fill="#232930" stroke="#14181d" stroke-width="3.5" stroke-linejoin="round"/>
+    <polygon points="128,226 226,178 226,162 128,210" fill="#323b44" stroke="#14181d" stroke-width="3.5" stroke-linejoin="round"/>
+    <polygon points="128,118 226,162 128,210 30,162" fill="url(#baseTop)" stroke="#14181d" stroke-width="3.5" stroke-linejoin="round"/>
+    <!-- Baseplate corner bolts -->
+    <circle cx="52" cy="162" r="4" fill="#8b99a8" stroke="#181d23" stroke-width="1.5"/>
+    <circle cx="204" cy="162" r="4" fill="#8b99a8" stroke="#181d23" stroke-width="1.5"/>
+    <circle cx="128" cy="197" r="4" fill="#8b99a8" stroke="#181d23" stroke-width="1.5"/>
+
+    <!-- Main Teal-Blue Generator Housing -->
+    <!-- Left side face (with cooling louvers) -->
+    <polygon points="56,90 128,124 128,192 56,158" fill="url(#bodyLeft)" stroke="#162834" stroke-width="4" stroke-linejoin="round"/>
+    <!-- Right front face (rotor side) -->
+    <polygon points="128,124 200,90 200,158 128,192" fill="url(#bodyRight)" stroke="#162834" stroke-width="4" stroke-linejoin="round"/>
+    <!-- Top face -->
+    <polygon points="128,58 200,90 128,124 56,90" fill="url(#bodyTop)" stroke="#162834" stroke-width="4" stroke-linejoin="round"/>
+
+    <!-- Cooling louvers on left face -->
+    <g stroke="#132b38" stroke-width="4.5" stroke-linecap="round">
+      <line x1="68" y1="112" x2="114" y2="134"/>
+      <line x1="68" y1="125" x2="114" y2="147"/>
+      <line x1="68" y1="138" x2="114" y2="160"/>
+      <line x1="68" y1="151" x2="114" y2="173"/>
+    </g>
+    <g stroke="#6eb4cf" stroke-opacity="0.55" stroke-width="1.8" stroke-linecap="round">
+      <line x1="69" y1="109.5" x2="113" y2="131"/>
+      <line x1="69" y1="122.5" x2="113" y2="144"/>
+      <line x1="69" y1="135.5" x2="113" y2="157"/>
+    </g>
+
+    <!-- Front Orange Cross-Rotor (projected on right-front isometric plane) -->
+    <g transform="translate(166,142)">
+      <!-- Mounting flange ring -->
+      <ellipse cx="0" cy="0" rx="22" ry="32" transform="rotate(14)" fill="#242b33" stroke="#14191f" stroke-width="3"/>
+      <!-- Rotor vertical/diagonal blades -->
+      <path d="M-8,-42 L8,-47 L11,42 L-6,47 Z" fill="url(#rotorGrad)" stroke="#3b1d06" stroke-width="3.5" stroke-linejoin="round"/>
+      <path d="M-32,-16 L33,-30 L33,-12 L-32,2 Z" fill="url(#rotorGrad)" stroke="#3b1d06" stroke-width="3.5" stroke-linejoin="round"/>
+      <!-- Rotor center hub -->
+      <ellipse cx="2" cy="-2" rx="11" ry="15" transform="rotate(12)" fill="#3b444f" stroke="#151a20" stroke-width="3"/>
+      <ellipse cx="4" cy="-3" rx="4.5" ry="6.5" transform="rotate(12)" fill="#c9d5e2"/>
+    </g>
+
+    <!-- Top Reciprocating Chrome Piston Rod & Cap -->
+    <ellipse cx="128" cy="86" rx="22" ry="11" fill="#232a32" stroke="#15191f" stroke-width="2.5"/>
+    <rect x="117" y="42" width="22" height="44" fill="url(#chrome)" stroke="#232a32" stroke-width="3"/>
+    <!-- Piston Orange Cap (isometric slab) -->
+    <polygon points="128,60 90,44 90,34 128,50" fill="#c7640c" stroke="#361a04" stroke-width="3.2" stroke-linejoin="round"/>
+    <polygon points="128,60 166,44 166,34 128,50" fill="#e57d14" stroke="#361a04" stroke-width="3.2" stroke-linejoin="round"/>
+    <polygon points="128,20 166,34 128,50 90,34" fill="url(#rotorGrad)" stroke="#361a04" stroke-width="3.2" stroke-linejoin="round"/>
+    <polyline points="98,34 128,23 158,34" fill="none" stroke="#ffe599" stroke-opacity="0.7" stroke-width="2"/>
+
+    <!-- Glowing Green Status LED Dome on front corner of top -->
+    <ellipse cx="168" cy="88" rx="11" ry="6" fill="#20272e" stroke="#12161b" stroke-width="2"/>
+    <circle cx="168" cy="82" r="9.5" fill="#2cf572" stroke="#144d28" stroke-width="2.5" filter="url(#glowG)"/>
+    <circle cx="165" cy="79" r="3.2" fill="#d9ffe7"/>
+  </g>
+</svg>

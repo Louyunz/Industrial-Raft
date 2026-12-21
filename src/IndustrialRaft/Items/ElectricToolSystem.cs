@@ -370,7 +370,7 @@ namespace IndustrialRaft.Items
             item.settings_equipment = new ItemInstance_Equipment(EquipSlotType.None);
             item.settings_buildable = new ItemInstance_Buildable(null, false, false, false);
 
-            Sprite icon = CreateElectricToolIcon(kind);
+            Sprite icon = ProceduralAssetFactory.LoadItemIcon(uniqueName);
             item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/" + uniqueName, 1);
             item.settings_Inventory.DisplayName = displayName;
             item.settings_Inventory.Description = description;
@@ -1269,92 +1269,6 @@ namespace IndustrialRaft.Items
             int pct = GetChargePercent(tool);
             feedback = string.Format("⚡ 已从背包电池充能，当前电量 {0}%", pct);
             return true;
-        }
-
-        /// <summary>
-        /// 生成带闪电标志的工业青色电动工具图标（刀/弓/斧/铲）。
-        /// </summary>
-        public static Sprite CreateElectricToolIcon(ElectricToolKind kind)
-        {
-            const int size = 64;
-            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
-            Color clear = new Color(0f, 0f, 0f, 0f);
-            Color[] pixels = new Color[size * size];
-            for (int i = 0; i < pixels.Length; i++) pixels[i] = clear;
-
-            Color bg = new Color(0.08f, 0.14f, 0.19f, 0.88f);
-            Color border = new Color(0.24f, 0.85f, 0.94f, 1f);
-            Color steel = new Color(0.74f, 0.88f, 0.94f, 1f);
-            Color accent = new Color(0.18f, 0.82f, 0.92f, 1f);
-            Color bolt = new Color(1.0f, 0.86f, 0.22f, 1f);
-
-            // 背景圆角块与青色工业边框
-            for (int y = 4; y < size - 4; y++)
-            {
-                for (int x = 4; x < size - 4; x++)
-                {
-                    bool isBorder = (x <= 5 || x >= size - 6 || y <= 5 || y >= size - 6);
-                    pixels[y * size + x] = isBorder ? border : bg;
-                }
-            }
-
-            // 工具主体轮廓
-            switch (kind)
-            {
-                case ElectricToolKind.Knife:
-                    DrawLine(pixels, size, 14, 14, 50, 50, 3, steel);
-                    DrawLine(pixels, size, 12, 16, 22, 26, 4, accent);
-                    DrawLine(pixels, size, 24, 20, 48, 48, 2, border);
-                    break;
-                case ElectricToolKind.Bow:
-                    DrawLine(pixels, size, 18, 12, 46, 52, 1, steel); // 弦
-                    DrawLine(pixels, size, 18, 12, 42, 22, 3, accent);
-                    DrawLine(pixels, size, 42, 22, 46, 52, 3, accent);
-                    DrawLine(pixels, size, 14, 48, 50, 16, 2, steel); // 箭
-                    break;
-                case ElectricToolKind.Axe:
-                    DrawLine(pixels, size, 16, 12, 48, 52, 3, accent); // 柄
-                    DrawRect(pixels, size, 32, 34, 52, 50, steel);     // 斧头
-                    DrawRect(pixels, size, 48, 34, 53, 50, border);    // 链锯刃
-                    break;
-                case ElectricToolKind.Shovel:
-                    DrawLine(pixels, size, 14, 14, 40, 40, 3, accent); // 柄
-                    DrawRect(pixels, size, 36, 36, 52, 52, steel);     // 铲斗
-                    DrawLine(pixels, size, 10, 18, 18, 10, 3, steel);  // T形把
-                    break;
-            }
-
-            // 右下角黄色闪电徽章
-            DrawLine(pixels, size, 52, 24, 46, 15, 2, bolt);
-            DrawLine(pixels, size, 46, 15, 53, 15, 2, bolt);
-            DrawLine(pixels, size, 53, 15, 47, 7, 2, bolt);
-
-            tex.SetPixels(pixels);
-            tex.Apply();
-            return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
-        }
-
-        private static void DrawRect(Color[] pixels, int size, int x0, int y0, int x1, int y1, Color c)
-        {
-            for (int y = Mathf.Max(0, y0); y <= Mathf.Min(size - 1, y1); y++)
-            {
-                for (int x = Mathf.Max(0, x0); x <= Mathf.Min(size - 1, x1); x++)
-                {
-                    pixels[y * size + x] = c;
-                }
-            }
-        }
-
-        private static void DrawLine(Color[] pixels, int size, int x0, int y0, int x1, int y1, int radius, Color c)
-        {
-            int steps = Mathf.Max(Mathf.Abs(x1 - x0), Mathf.Abs(y1 - y0)) + 1;
-            for (int i = 0; i <= steps; i++)
-            {
-                float t = i / (float)steps;
-                int cx = Mathf.RoundToInt(Mathf.Lerp(x0, x1, t));
-                int cy = Mathf.RoundToInt(Mathf.Lerp(y0, y1, t));
-                DrawRect(pixels, size, cx - radius, cy - radius, cx + radius, cy + radius, c);
-            }
         }
     }
 }

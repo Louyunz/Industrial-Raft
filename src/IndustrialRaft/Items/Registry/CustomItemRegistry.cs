@@ -343,20 +343,17 @@ namespace IndustrialRaft.Items
             _metalDustItem = BuildOreDustItem(
                 PluginInfo.ItemIndexMetalDust, PluginInfo.ItemNameMetalDust,
                 "IR/Item/MetalDust", "金属矿粉",
-                "原金属矿经工业粉碎机研磨而成的精细金属矿粉。放入工业电弧炉即可高效冶炼为金属锭（1 份原矿 → 2 份矿粉 → 2 块金属锭）。",
-                ProceduralAssetFactory.CreateMetalDustIcon());
+                "原金属矿经工业粉碎机研磨而成的精细金属矿粉。放入工业电弧炉即可高效冶炼为金属锭（1 份原矿 → 2 份矿粉 → 2 块金属锭）。");
 
             _copperDustItem = BuildOreDustItem(
                 PluginInfo.ItemIndexCopperDust, PluginInfo.ItemNameCopperDust,
                 "IR/Item/CopperDust", "铜矿粉",
-                "原铜矿经工业粉碎机研磨而成的精细铜矿粉。放入工业电弧炉即可高效冶炼为铜锭（1 份原矿 → 2 份矿粉 → 2 块铜锭）。",
-                ProceduralAssetFactory.CreateCopperDustIcon());
+                "原铜矿经工业粉碎机研磨而成的精细铜矿粉。放入工业电弧炉即可高效冶炼为铜锭（1 份原矿 → 2 份矿粉 → 2 块铜锭）。");
 
             _titaniumDustItem = BuildOreDustItem(
                 PluginInfo.ItemIndexTitaniumDust, PluginInfo.ItemNameTitaniumDust,
                 "IR/Item/TitaniumDust", "钛矿粉",
-                "原钛矿经工业粉碎机研磨而成的精细钛矿粉。放入工业电弧炉即可高效冶炼为钛锭（1 份原矿 → 2 份矿粉 → 2 块钛锭）。",
-                ProceduralAssetFactory.CreateTitaniumDustIcon());
+                "原钛矿经工业粉碎机研磨而成的精细钛矿粉。放入工业电弧炉即可高效冶炼为钛锭（1 份原矿 → 2 份矿粉 → 2 块钛锭）。");
 
             _oreCrusherItem = BuildOreCrusherItem(allItems, plank, copperIngot);
             _electricArcFurnaceItem = BuildElectricArcFurnaceItem(allItems, plank, copperIngot, glass);
@@ -364,40 +361,34 @@ namespace IndustrialRaft.Items
             _purifiedMetalDustItem = BuildOreDustItem(
                 PluginInfo.ItemIndexPurifiedMetalDust, PluginInfo.ItemNamePurifiedMetalDust,
                 "IR/Item/PurifiedMetalDust", "湿法金属精矿浆",
-                "金属矿粉经海水湿式磁选后的含水精矿浆（含水分与氯盐），需送入工业化学电解槽电积提纯为电解纯铁晶。",
-                ProceduralAssetFactory.CreatePurifiedMetalDustIcon());
+                "金属矿粉经海水湿式磁选后的含水精矿浆（含水分与氯盐），需送入工业化学电解槽电积提纯为电解纯铁晶。");
 
             _purifiedCopperDustItem = BuildOreDustItem(
                 PluginInfo.ItemIndexPurifiedCopperDust, PluginInfo.ItemNamePurifiedCopperDust,
                 "IR/Item/PurifiedCopperDust", "湿法铜精矿浆",
-                "铜矿粉经海水泡沫浮选后的含水精矿浆（含水分与浮选盐分），需送入工业化学电解槽电解精炼为阴极电解铜晶。",
-                ProceduralAssetFactory.CreatePurifiedCopperDustIcon());
+                "铜矿粉经海水泡沫浮选后的含水精矿浆（含水分与浮选盐分），需送入工业化学电解槽电解精炼为阴极电解铜晶。");
 
             _purifiedTitaniumDustItem = BuildOreDustItem(
                 PluginInfo.ItemIndexPurifiedTitaniumDust, PluginInfo.ItemNamePurifiedTitaniumDust,
                 "IR/Item/PurifiedTitaniumDust", "湿法钛精矿浆",
-                "钛矿粉经海水重磁选后的含水精矿浆（含水分与氯盐），需送入工业化学电解槽经克罗尔氯化还原为海绵钛晶块。",
-                ProceduralAssetFactory.CreatePurifiedTitaniumDustIcon());
+                "钛矿粉经海水重磁选后的含水精矿浆（含水分与氯盐），需送入工业化学电解槽经克罗尔氯化还原为海绵钛晶块。");
 
             _oreWasherItem = BuildOreWasherItem(allItems, plank, plastic, copperIngot, glass);
 
             _electrolyticMetalCrystalItem = BuildOreDustItem(
                 PluginInfo.ItemIndexElectrolyticMetalCrystal, PluginInfo.ItemNameElectrolyticMetalCrystal,
                 "IR/Item/ElectrolyticMetalCrystal", "电解纯铁晶",
-                "高纯金属精矿经氯盐电积析出的高纯电解铁晶。投入工业电弧炉极速真空重熔即可铸成金属锭（1 原矿 → 2 矿粉 → 3 精矿 → 4 电解晶 → 4 金属锭）。",
-                ProceduralAssetFactory.CreateElectrolyticMetalCrystalIcon());
+                "高纯金属精矿经氯盐电积析出的高纯电解铁晶。投入工业电弧炉极速真空重熔即可铸成金属锭（1 原矿 → 2 矿粉 → 3 精矿 → 4 电解晶 → 4 金属锭）。");
 
             _electrolyticCopperCrystalItem = BuildOreDustItem(
                 PluginInfo.ItemIndexElectrolyticCopperCrystal, PluginInfo.ItemNameElectrolyticCopperCrystal,
                 "IR/Item/ElectrolyticCopperCrystal", "阴极电解铜晶",
-                "高纯铜精矿经湿法电解精炼在阴极沉积的 99.99% 电解铜晶。投入工业电弧炉极速重熔即可铸成铜锭（1 原矿 → 4 铜锭）。",
-                ProceduralAssetFactory.CreateElectrolyticCopperCrystalIcon());
+                "高纯铜精矿经湿法电解精炼在阴极沉积的 99.99% 电解铜晶。投入工业电弧炉极速重熔即可铸成铜锭（1 原矿 → 4 铜锭）。");
 
             _spongeTitaniumCrystalItem = BuildOreDustItem(
                 PluginInfo.ItemIndexSpongeTitaniumCrystal, PluginInfo.ItemNameSpongeTitaniumCrystal,
                 "IR/Item/SpongeTitaniumCrystal", "海绵钛晶块",
-                "高纯钛精矿经克罗尔氯化与电化学还原制得的多孔海绵钛晶块。投入工业电弧炉真空电弧重熔即可铸成钛锭（1 原矿 → 4 钛锭）。",
-                ProceduralAssetFactory.CreateSpongeTitaniumCrystalIcon());
+                "高纯钛精矿经克罗尔氯化与电化学还原制得的多孔海绵钛晶块。投入工业电弧炉真空电弧重熔即可铸成钛锭（1 原矿 → 4 钛锭）。");
 
             _chemicalElectrolyzerItem = BuildChemicalElectrolyzerItem(allItems, plank, copperIngot, glass);
             _phasedArrayRadarItem = BuildPhasedArrayRadarItem(allItems, plank, plastic, copperIngot, glass);
@@ -447,7 +438,7 @@ namespace IndustrialRaft.Items
             string localizationKey,
             string displayName,
             string description,
-            Sprite icon)
+            Sprite icon = null)
         {
             Item_Base item = ScriptableObject.CreateInstance<Item_Base>();
             item.name = uniqueName;
@@ -455,7 +446,8 @@ namespace IndustrialRaft.Items
 
             InitDefaultEmptySettings(item);
 
-            item.settings_Inventory = new ItemInstance_Inventory(icon, localizationKey, 20);
+            Sprite resolvedIcon = icon != null ? icon : ProceduralAssetFactory.LoadItemIcon(uniqueName);
+            item.settings_Inventory = new ItemInstance_Inventory(resolvedIcon, localizationKey, 20);
             item.settings_Inventory.DisplayName = displayName;
             item.settings_Inventory.Description = description;
 

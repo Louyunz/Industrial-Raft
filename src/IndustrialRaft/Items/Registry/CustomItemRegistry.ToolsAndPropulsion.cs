@@ -19,7 +19,7 @@ namespace IndustrialRaft.Items
 
             InitDefaultEmptySettings(item);
 
-            Sprite icon = ProceduralAssetFactory.CreateWrenchIcon();
+            Sprite icon = ProceduralAssetFactory.LoadItemIcon(PluginInfo.ItemNameWrench);
             item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/IndustrialWrench", 1);
             item.settings_Inventory.DisplayName = "工业扳手";
             item.settings_Inventory.Description = "工业化基础工具。手持后对准工业机器左键可切换转速挡位与启停。";
@@ -53,7 +53,7 @@ namespace IndustrialRaft.Items
 
             InitDefaultEmptySettings(item);
 
-            Sprite icon = ProceduralAssetFactory.CreateCopperWireIcon();
+            Sprite icon = ProceduralAssetFactory.LoadItemIcon(PluginInfo.ItemNameCableConnector);
             item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/CableConnector", 20);
             item.settings_Inventory.DisplayName = "电缆连接头";
             item.settings_Inventory.Description = "末端双极接线头。手持后左键依次点击甲板电缆接线盒和附近的电池充电座即可接入供电，右键取消或拆除。";
@@ -91,7 +91,7 @@ namespace IndustrialRaft.Items
 
             InitDefaultEmptySettings(item);
 
-            Sprite icon = ProceduralAssetFactory.CreateElectricEngineIcon();
+            Sprite icon = ProceduralAssetFactory.LoadItemIcon(PluginInfo.ItemNameElectricEngine);
             item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/ElectricEngine", 2);
             item.settings_Inventory.DisplayName = "重型电动推进引擎";
             item.settings_Inventory.Description = "3x3 甲板中央大明轮电动船用引擎（额定 180W，承重 250 地基）。接入电网后按 E 启停，按 R 或扳手左键切换前进/倒船，可与原版引擎叠加推力。";

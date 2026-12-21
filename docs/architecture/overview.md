@@ -6,7 +6,7 @@
 
 - **双模兼容构建**：提供 SDK 风格 `src/IndustrialRaft/IndustrialRaft.csproj`（供 IDE 导航与重构），同时保留 `scripts/build.ps1` 直接调用 .NET Framework `csc.exe` 递归编译 `src/IndustrialRaft/**/*.cs`，输出轻量插件目录 `build/IndustrialRaft/`（`IndustrialRaft.dll` 约 `476 KB` + `Assets/`）并默认增量部署到 `Raft\BepInEx\plugins\IndustrialRaft\`。
 - **依赖程序集**：Raft `Managed` 目录下的 `mscorlib`、`netstandard`、`System`、`System.Core`、`Assembly-CSharp`、`com.rlabrecque.steamworks.net`、`UnityEngine`（Core/ImageConversion/Physics/ParticleSystem/Animation/InputLegacy/IMGUI/TextRendering/UI）、`FMODUnity.dll` 以及 `BepInEx.dll`、`0Harmony.dll`。
-- **外置优先 + 内嵌兜底资源管线**：`scripts/build.ps1` 自动扫描 `assets/models/` 下除 `common_parts/` 外的 `.obj`、Cycles 烘焙 4 通道 PBR 贴图（`*_albedo.png` / `*_normal.png` / `*_metgloss.png` / `*_ao.png`）、仪表枢轴清单（`*_instruments.txt`）与 WAV 音频，默认按 `models/`、`textures/`、`manifests/`、`audio/` 增量同步到插件同级 `Assets/` 目录，由 `Utils/AssetResourceLoader.cs` 优先读取外部文件并自动回退到内嵌 Manifest 资源（传入 `-EmbedAssets` 仍可打包单文件自包含 DLL）。
+- **外置优先 + 内嵌兜底资源管线**：`scripts/build.ps1` 自动扫描 `assets/models/` 下除 `common_parts/` 外的 `.obj`、Cycles 烘焙 4 通道 PBR 贴图（`*_albedo.png` / `*_normal.png` / `*_metgloss.png` / `*_ao.png`）、仪表枢轴清单（`*_instruments.txt`）、`assets/textures/icons/icon_*.png` 物品图标与 WAV 音频，默认按 `models/`、`textures/`、`manifests/`、`icons/`、`audio/` 增量同步到插件同级 `Assets/` 目录，由 `Utils/AssetResourceLoader.cs` 优先读取外部文件并自动回退到内嵌 Manifest 资源（传入 `-EmbedAssets` 仍可打包单文件自包含 DLL，传入 `-ExportIcons` 可在编译前自动增量导出图标）。
 
 ## 2. 模块分层与职责
 
@@ -47,7 +47,7 @@
 | `UI/ColliderDebugOverlay.cs` | **碰撞体与交互体实时可视化调试层（`F8`）**：基于 Unity `GL` 双通道渲染 16m 内实体碰撞体（绿）、交互区（青）、面板仪表/军用终端实体按钮（橙黄）与放置重叠盒（紫）线框，并在左上角 HUD 实时列出准星 5m 内按距离排序的射线命中详情 |
 | `Utils/AssetResourceLoader.cs` | **统一资源加载器**：优先从插件同级 `Assets/` 目录索引读取外部模型、PBR 贴图、仪表清单与 WAV 音频，缺失时自动回退至内嵌 Manifest 资源 |
 | `Utils/ObjMeshLoader.cs` | 轻量 OBJ 解析器与网格缓存（处理 Blender 右手系到 Unity 左手系转换） |
-| `Utils/ProceduralAssetFactory.cs` / `*.Icons.cs` | 程序化材质、Cycles 烘焙 PBR 图集加载（`CreateBakedPbrMaterial` + Windows DX11 DXT5nm 法线通道重排）与层设置辅助；程序化物品图标已拆分至 `ProceduralAssetFactory.Icons.cs` |
+| `Utils/ProceduralAssetFactory.cs` / `*.Icons.cs` | 程序化材质、Cycles 烘焙 PBR 图集加载（`CreateBakedPbrMaterial` + Windows DX11 DXT5nm 法线通道重排）与层设置辅助；物品图标统一通过 `LoadItemIcon(uniqueName)` 加载离线导出的 3D 渲染 / SVG 光栅化 PNG 图标（`Assets/icons/icon_<UniqueName>.png`） |
 
 ## 3. 核心交互与数据流
 
@@ -257,7 +257,12 @@ flowchart TD
 5. **嵌入式 FMOD 3D 空间音效管线（`ElectricEngineAudio`）**：
    - 物理合成的 3 段 WAV（`electric_engine_start.wav` 5.6s / `electric_engine_loop.wav` 4.0s / `electric_engine_stop.wav` 4.8s）作为嵌入资源打包进 `IndustrialRaft.dll`，运行时通过 Raft 原生 `FMODUnity.RuntimeManager.CoreSystem`（`MODE.OPENMEMORY | MODE._3D | MODE.CREATESAMPLE`）直接加载到内存，不依赖 Unity Audio。
    - 运行循环采用 `MODE.LOOP_NORMAL` 实现采样级严格零间断循环；启动→运行（`0.45s`）与运行→停机（`0.095s`，停机 `110ms` 即刻触发高压接触器脱扣）均采用等功率 `cos/sin` 交叉淡化，并实时读取 `vca:/master` 与 `vca:/sfx` 音量滑块与大明轮中心 3D 空间衰减（`3.5m–32m`）。
-6. **高效率可充电电动工具套装（`ElectricToolSystem` & `ElectricToolPatches`）**：
+6. **统一物品图标离线导出管线（`scripts/export-icons.ps1`）**：
+   - 所有 28 个自定义物品均不再在 C# 中手绘像素图标，统一由 `ProceduralAssetFactory.LoadItemIcon(uniqueName)` 按约定加载 `assets/textures/icons/icon_<UniqueName>.png`（256×256 透明 RGBA PNG）。
+   - **双源自动导出**：大/中型 3D 建模物品（14 件）通过 `scripts/icons/render_3d_icons.py` 在单次 Blender 无头批次中以 Cycles 工作室三点布光 + 自动包围盒居中 + 柔和投影渲染导出；无 3D 模型或体积极小的通用物料（14 件）通过 `assets/textures/icons/svg/<UniqueName>.svg` 手绘矢量原稿经无头浏览器高倍抗锯齿光栅化导出。
+   - **一键命令与新物品兼容**：运行 `.\scripts\export-icons.ps1` 即可增量导出全部图标（支持 `-Force`、`-Item <关键词>`、`-Only3D`、`-OnlySvg`、`-ContactSheet`、`-Engine cycles|eevee`）。后续新增物品只需在 `PluginInfo.cs` 注册 `ItemName*` 并放好对应 `assets/models/<snake_name>/<snake_name>.blend|.obj` 或 `assets/textures/icons/svg/<UniqueName>.svg`（或在 `assets/textures/icons/icons.manifest.json` 微调视角），执行一键命令即可自动发现并导出，运行时零额外代码改动。
+
+7. **高效率可充电电动工具套装（`ElectricToolSystem` & `ElectricToolPatches`）**：
    - 新增 4 件工具类物品：`IR_Tool_ElectricKnife`（29008 电动高频刀）、`IR_Tool_ElectricBow`（29009 电磁复合弓）、`IR_Tool_ElectricAxe`（29010 电动链锯斧）、`IR_Tool_ElectricShovel`（29011 电动震动铲），均参照现实工业原型在 Blender 中建模（`assets/models/electric_tools/electric_*.obj`）并嵌入 DLL，保留原版手部骨骼动画与 `AnimationEventCaller` 事件绑定。
    - 以原生 `ItemInstance.Uses` 映射电量条，通过 `PlayerInventory.RemoveStacksFromSlot` 拦截保证电量耗尽（`Uses == 1`）不损毁工具且禁止继续使用；支持放入 `ToolChargingStationNode` 磁感应充电或手持按 `R` 消耗背包原版电池应急充能。
 
