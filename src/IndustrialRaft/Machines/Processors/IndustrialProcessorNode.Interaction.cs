@@ -35,11 +35,7 @@ namespace IndustrialRaft.Machines
             if (data == null) return;
             _inputItemIndex = IndustrialRaft.Compat.ItemRegistryCompat.RemapLegacyItemIndex(StateCodec.GetInt(data, "inItem", _inputItemIndex));
             _inputCount = Mathf.Clamp(StateCodec.GetInt(data, "inCnt", _inputCount), 0, MaxInputQueue);
-            _crusherTransitItemIndex = 0;
-            _crusherTransitCount = 0;
-            _crusherTransitProgress = 0f;
-            _crusherChamberItemIndex = 0;
-            _crusherChamberCount = 0;
+            Pipeline.ResetTransientState();
             _moltenItemIndex = IndustrialRaft.Compat.ItemRegistryCompat.RemapLegacyItemIndex(StateCodec.GetInt(data, "molItem", _moltenItemIndex));
             _moltenCount = Mathf.Clamp(StateCodec.GetInt(data, "molCnt", _moltenCount), 0, MaxOutputBuffer);
             _outputItemIndex = IndustrialRaft.Compat.ItemRegistryCompat.RemapLegacyItemIndex(StateCodec.GetInt(data, "outItem", _outputItemIndex));
@@ -55,7 +51,10 @@ namespace IndustrialRaft.Machines
             if (_moltenCount <= 0) _moltenItemIndex = 0;
             if (_outputCount <= 0) _outputItemIndex = 0;
             if (_byproductCount <= 0) _byproductItemIndex = 0;
-            _stagedTrackedOutputCount = -1;
+            if (visualController != null)
+            {
+                visualController.OnStateApplied();
+            }
             PowerGridManager.RecalculatePowerGrid(0f);
             ApplyVisuals(0f);
         }
@@ -386,7 +385,7 @@ namespace IndustrialRaft.Machines
             }
             else if (IsActivelyProcessing)
             {
-                if (machineKind == ProcessorMachineKind.OreCrusher && _crusherChamberCount == 0 && _crusherTransitCount > 0)
+                if (Pipeline.IsFeedingWithoutCrushing)
                 {
                     statePart = string.Format("给料上料中 [{0}] ({1:0}W)", OperatingModeName, modePowerW);
                 }
@@ -534,7 +533,7 @@ namespace IndustrialRaft.Machines
             return string.Format("{0} [{1}]{2}{3}", zoneTitle, statePart, bufPart, actionPart);
         }
 
-        private void TriggerSteamExplosion()
+        internal void TriggerSteamExplosion()
         {
             if (_exploded)
             {

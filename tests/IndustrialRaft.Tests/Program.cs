@@ -1,4 +1,5 @@
 using System;
+using IndustrialRaft.Machines;
 using IndustrialRaft.Systems;
 using IndustrialRaft.Systems.Logistics;
 
@@ -28,6 +29,8 @@ namespace IndustrialRaft.Tests
             Run("Logistics_BufferInputCapacityAndFilter", TestLogisticsBufferInputCapacityAndFilter);
             Run("Logistics_BufferAlternatingMainAndByproductPull", TestLogisticsBufferAlternatingMainAndByproductPull);
             Run("Logistics_BufferExtractGateAndItemFilter", TestLogisticsBufferExtractGateAndItemFilter);
+            Run("Processor_BatchDischargeStepperEvenAndRemainder", TestBatchDischargeStepperEvenAndRemainder);
+            Run("Processor_BatchDischargeStepperSmallBatch", TestBatchDischargeStepperSmallBatch);
 
             Console.WriteLine(string.Format("=== Results: {0} passed, {1} failed ===", _passed, _failed));
             return _failed == 0 ? 0 : 1;
@@ -279,6 +282,52 @@ namespace IndustrialRaft.Tests
             AssertTrue(output.TryPull(301, out item, out count) && item == 301 && count == 1, "pulls second filtered byproduct");
             AssertTrue(output.PeekAvailableItem(301) == 0, "filtered byproduct drained");
             AssertTrue(output.PeekAvailableItem(0) == 201, "main output still available");
+        }
+
+        private static void TestBatchDischargeStepperEvenAndRemainder()
+        {
+            BatchDischargeStepper stepper = new BatchDischargeStepper();
+            int remaining = 17;
+            int transferred = 0;
+            stepper.Start(remaining, 6);
+            AssertTrue(stepper.VisualSteps == 6, "clamps visual steps to max 6");
+            AssertTrue(stepper.IsActive, "stepper active after start");
+
+            int loops = 0;
+            while (stepper.IsActive && loops < 10)
+            {
+                int delta = stepper.TriggerCurrentStep(remaining);
+                AssertTrue(delta > 0, "each step transfers at least 1 item");
+                AssertTrue(stepper.TriggerCurrentStep(remaining) == 0, "double trigger in same step returns 0");
+                remaining -= delta;
+                transferred += delta;
+                bool done = stepper.CompleteCurrentStep(remaining);
+                loops++;
+                if (done) break;
+            }
+
+            AssertTrue(loops == 6, "completes in exactly 6 steps");
+            AssertTrue(remaining == 0 && transferred == 17, "transfers exact total without remainder loss");
+        }
+
+        private static void TestBatchDischargeStepperSmallBatch()
+        {
+            BatchDischargeStepper stepper = new BatchDischargeStepper();
+            int remaining = 2;
+            int transferred = 0;
+            stepper.Start(remaining, 6);
+            AssertTrue(stepper.VisualSteps == 2, "uses total count when smaller than max steps");
+
+            int d1 = stepper.TriggerCurrentStep(remaining);
+            remaining -= d1;
+            transferred += d1;
+            AssertFalse(stepper.CompleteCurrentStep(remaining), "not done after step 1 of 2");
+
+            int d2 = stepper.TriggerCurrentStep(remaining);
+            remaining -= d2;
+            transferred += d2;
+            AssertTrue(stepper.CompleteCurrentStep(remaining), "done after step 2 of 2");
+            AssertTrue(remaining == 0 && transferred == 2, "exact transfer for small batch");
         }
     }
 }

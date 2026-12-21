@@ -339,17 +339,20 @@ namespace IndustrialRaft.Items
             node.machineTypeId = "CRSH";
             node.displayName = "工业粉碎机";
             node.ratedPowerW = 80f;
-            if (parts.TryGetValue("Crusher_StatusLed", out tmpRend)) node.statusLedRenderer = tmpRend;
-            node.progressBarRenderers = progressBars;
-            node.crusherFlywheelPivot = flywheelPivot.transform;
-            node.crusherRearSheavePivot = rearSheavePivot.transform;
-            node.crusherMotorPulleyPivot = motorPulleyPivot.transform;
-            node.crusherMovingJawPivot = movingJawPivot.transform;
-            node.crusherInputSlotRenderer = inputSlot;
-            node.crusherFeedTravelRenderers = feedTravelSlots;
-            node.crusherChamberOreRenderers = chamberOreSlots;
-            node.crusherStagingSlotRenderers = stagingSlots;
-            node.crusherDustPS = dustPS;
+
+            OreCrusherVisualController vis = rootObj.AddComponent<OreCrusherVisualController>();
+            if (parts.TryGetValue("Crusher_StatusLed", out tmpRend)) vis.statusLedRenderer = tmpRend;
+            vis.progressBarRenderers = progressBars;
+            vis.flywheelPivot = flywheelPivot.transform;
+            vis.rearSheavePivot = rearSheavePivot.transform;
+            vis.motorPulleyPivot = motorPulleyPivot.transform;
+            vis.movingJawPivot = movingJawPivot.transform;
+            vis.inputSlotRenderer = inputSlot;
+            vis.feedTravelRenderers = feedTravelSlots;
+            vis.chamberOreRenderers = chamberOreSlots;
+            vis.stagingSlotRenderers = stagingSlots;
+            vis.dustPS = dustPS;
+            node.visualController = vis;
 
             AutomationPortNode.AttachTo(
                 rootObj.transform,
@@ -815,21 +818,24 @@ namespace IndustrialRaft.Items
             node.machineTypeId = "EFRC";
             node.displayName = "工业电弧炉";
             node.ratedPowerW = 140f;
-            if (parts.TryGetValue("Furnace_StatusLed", out tmpRend)) node.statusLedRenderer = tmpRend;
-            if (parts.TryGetValue("Furnace_MoltenPool", out tmpRend)) node.chamberGlowRenderer = tmpRend;
-            node.progressBarRenderers = progressBars;
-            node.workLight = workLight;
-            node.furnaceLidPivot = lidPivot.transform;
-            node.furnaceElectrodePivot = electrodePivot.transform;
-            node.furnaceBilletPivot = billetPivot.transform;
-            node.furnaceCutterBladePivot = cutterBladePivot.transform;
-            node.furnaceOutputSlidePivot = outputSlidePivot.transform;
-            node.furnaceMoltenStreamRenderer = moltenStreamRend;
-            node.furnaceMoldFillRenderer = moldFillRend;
-            node.furnaceInputSlotRenderer = inputSlot;
-            node.furnaceStagingSlotRenderers = stagingSlots;
-            node.furnaceSlidingSlotRenderer = slidingSlot;
-            node.furnaceChimneySmokePS = chimneySmokePS;
+
+            ElectricArcFurnaceVisualController vis = rootObj.AddComponent<ElectricArcFurnaceVisualController>();
+            if (parts.TryGetValue("Furnace_StatusLed", out tmpRend)) vis.statusLedRenderer = tmpRend;
+            if (parts.TryGetValue("Furnace_MoltenPool", out tmpRend)) vis.chamberGlowRenderer = tmpRend;
+            vis.progressBarRenderers = progressBars;
+            vis.workLight = workLight;
+            vis.lidPivot = lidPivot.transform;
+            vis.electrodePivot = electrodePivot.transform;
+            vis.billetPivot = billetPivot.transform;
+            vis.cutterBladePivot = cutterBladePivot.transform;
+            vis.outputSlidePivot = outputSlidePivot.transform;
+            vis.moltenStreamRenderer = moltenStreamRend;
+            vis.moldFillRenderer = moldFillRend;
+            vis.inputSlotRenderer = inputSlot;
+            vis.stagingSlotRenderers = stagingSlots;
+            vis.slidingSlotRenderer = slidingSlot;
+            vis.chimneySmokePS = chimneySmokePS;
+            node.visualController = vis;
 
             AutomationPortNode.AttachTo(
                 rootObj.transform,

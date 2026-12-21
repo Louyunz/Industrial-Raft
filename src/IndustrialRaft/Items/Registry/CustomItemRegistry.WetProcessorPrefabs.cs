@@ -355,23 +355,26 @@ namespace IndustrialRaft.Items
             node.machineTypeId = "WASH";
             node.displayName = "工业洗矿磁选机";
             node.ratedPowerW = 100f;
-            if (parts.TryGetValue("Washer_StatusLed", out tmpRend)) node.statusLedRenderer = tmpRend;
+
+            OreWasherVisualController vis = rootObj.AddComponent<OreWasherVisualController>();
+            if (parts.TryGetValue("Washer_StatusLed", out tmpRend)) vis.statusLedRenderer = tmpRend;
             if (parts.TryGetValue("Washer_MixSlurry", out tmpRend))
             {
-                node.chamberGlowRenderer = tmpRend;
-                node.washerMixSlurryRenderer = tmpRend;
+                vis.chamberGlowRenderer = tmpRend;
+                vis.mixSlurryRenderer = tmpRend;
             }
-            node.progressBarRenderers = progressBars;
-            node.workLight = workLight;
-            node.washerAgitatorPivot = agitatorPivot.transform;
-            node.washerDrumPivot = drumPivot.transform;
-            node.washerBasinFillPivot = basinFillPivot.transform;
-            node.washerScraperPivot = scraperPivot.transform;
-            node.washerSlurryStreamRenderer = slurryStreamRend;
-            node.washerBasinFillRenderer = basinFillRend;
-            node.washerInputSlotRenderer = inputSlot;
-            node.washerStagingSlotRenderers = stagingSlots;
-            node.washerSteamPS = steamPS;
+            vis.progressBarRenderers = progressBars;
+            vis.workLight = workLight;
+            vis.agitatorPivot = agitatorPivot.transform;
+            vis.drumPivot = drumPivot.transform;
+            vis.basinFillPivot = basinFillPivot.transform;
+            vis.scraperPivot = scraperPivot.transform;
+            vis.slurryStreamRenderer = slurryStreamRend;
+            vis.basinFillRenderer = basinFillRend;
+            vis.inputSlotRenderer = inputSlot;
+            vis.stagingSlotRenderers = stagingSlots;
+            vis.steamPS = steamPS;
+            node.visualController = vis;
 
             AutomationPortNode.AttachTo(
                 rootObj.transform,
@@ -807,17 +810,20 @@ namespace IndustrialRaft.Items
             node.machineTypeId = "ELEC";
             node.displayName = "工业化学电解槽";
             node.ratedPowerW = 180f;
-            if (parts.TryGetValue("Elec_StatusLed", out tmpRend)) node.statusLedRenderer = tmpRend;
-            if (parts.TryGetValue("Elec_ElectrolyteBath", out tmpRend)) node.chamberGlowRenderer = tmpRend;
-            node.progressBarRenderers = progressBars;
-            node.workLight = workLight;
-            node.elecHoistTravelPivot = hoistTravelPivot.transform;
-            node.elecCathodeLiftPivot = cathodeLiftPivot.transform;
-            node.elecStripperJawsPivot = stripperJawsPivot.transform;
-            node.elecCathodeCrystalsRenderer = cathodeCrystalsRend;
-            node.elecInputSlotRenderer = inputSlot;
-            node.elecStagingSlotRenderers = stagingSlots;
-            node.elecMistPS = mistPS;
+
+            ChemicalElectrolyzerVisualController vis = rootObj.AddComponent<ChemicalElectrolyzerVisualController>();
+            if (parts.TryGetValue("Elec_StatusLed", out tmpRend)) vis.statusLedRenderer = tmpRend;
+            if (parts.TryGetValue("Elec_ElectrolyteBath", out tmpRend)) vis.chamberGlowRenderer = tmpRend;
+            vis.progressBarRenderers = progressBars;
+            vis.workLight = workLight;
+            vis.hoistTravelPivot = hoistTravelPivot.transform;
+            vis.cathodeLiftPivot = cathodeLiftPivot.transform;
+            vis.stripperJawsPivot = stripperJawsPivot.transform;
+            vis.cathodeCrystalsRenderer = cathodeCrystalsRend;
+            vis.inputSlotRenderer = inputSlot;
+            vis.stagingSlotRenderers = stagingSlots;
+            vis.mistPS = mistPS;
+            node.visualController = vis;
 
             AutomationPortNode.AttachTo(
                 rootObj.transform,
