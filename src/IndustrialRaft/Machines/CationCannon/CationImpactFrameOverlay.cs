@@ -230,7 +230,45 @@ namespace IndustrialRaft.Machines
             _fmodSoundsBuilt = okFire && okTear && okBoom;
         }
 
+        private const float CannonAudioMaxDistanceMeters = 100f;
+
+        private static float EvaluateLinearAttenuation(Vector3 sourceWorldPos)
+        {
+            Network_Player localPlayer = RaftGameFacade.LocalPlayer;
+            Vector3 listenerPos;
+            if (localPlayer != null)
+            {
+                listenerPos = localPlayer.transform.position;
+            }
+            else if (Camera.main != null)
+            {
+                listenerPos = Camera.main.transform.position;
+            }
+            else
+            {
+                return 0f;
+            }
+
+            float dist = Vector3.Distance(listenerPos, sourceWorldPos);
+            return Mathf.Clamp01(1f - dist / CannonAudioMaxDistanceMeters);
+        }
+
         public static void PlayFireSfx()
+        {
+            PlayFireSfxWithVolume(0.95f);
+        }
+
+        /// <summary>
+        /// 在炮口世界坐标播放发射音效，100m 内按距离线性衰减，超过 100m 静音。
+        /// </summary>
+        public static void PlayFireSfxAtWorldPos(Vector3 sourceWorldPos)
+        {
+            float atten = EvaluateLinearAttenuation(sourceWorldPos);
+            if (atten <= 0.001f) return;
+            PlayFireSfxWithVolume(0.95f * atten);
+        }
+
+        private static void PlayFireSfxWithVolume(float volume)
         {
             EnsureAudioClips();
             if (!_fmodSoundsBuilt) return;
@@ -241,7 +279,44 @@ namespace IndustrialRaft.Machines
                 FMOD.Channel ch;
                 if (FMODUnity.RuntimeManager.CoreSystem.playSound(_fireSound, masterCg, false, out ch) == FMOD.RESULT.OK)
                 {
-                    ch.setVolume(0.95f);
+                    ch.setVolume(Mathf.Clamp01(volume));
+                }
+            }
+            catch
+            {
+            }
+        }
+
+        /// <summary>
+        /// 在炮口世界坐标播放前置击穿/撕裂音效（发射前触发），100m 内按距离线性衰减，超过 100m 静音。
+        /// </summary>
+        public static void PlayTearSfxAtWorldPos(Vector3 sourceWorldPos)
+        {
+            float atten = EvaluateLinearAttenuation(sourceWorldPos);
+            if (atten <= 0.001f) return;
+
+            EnsureAudioClips();
+            if (!_fmodSoundsBuilt) return;
+            try
+            {
+                Camera cam = Camera.main;
+                CationImpactFrameOverlay hook = cam != null ? cam.GetComponent<CationImpactFrameOverlay>() : null;
+                if (hook != null)
+                {
+                    hook.StopTearSfx();
+                }
+
+                FMOD.ChannelGroup masterCg;
+                FMODUnity.RuntimeManager.CoreSystem.getMasterChannelGroup(out masterCg);
+                FMOD.Channel ch;
+                if (FMODUnity.RuntimeManager.CoreSystem.playSound(_tearSound, masterCg, false, out ch) == FMOD.RESULT.OK)
+                {
+                    ch.setVolume(Mathf.Clamp01(0.95f * atten));
+                    if (hook != null)
+                    {
+                        hook._tearChannel = ch;
+                        hook._hasTearChannel = true;
+                    }
                 }
             }
             catch
@@ -496,9 +571,8 @@ namespace IndustrialRaft.Machines
             hook._captureRequested = true;
             hook._hasCapturedFrame = false;
 
-            // 音频抽真空 + FMOD CoreSystem 刺耳高频撕裂声
+            // 音频抽真空（击穿/撕裂音效已前移至发射前按 100m 线性衰减播放）
             hook.BeginAudioVacuum();
-            hook.PlayTearSfx();
         }
 
         public static void SetPreviewMode(ImpactFramePreviewMode mode, bool liveUpdate)

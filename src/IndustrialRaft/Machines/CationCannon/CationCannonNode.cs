@@ -127,7 +127,8 @@ namespace IndustrialRaft.Machines
         private string _feedbackMessage;
         private float _feedbackTimer;
 
-        // 供联机同步触发视觉特效的序列号
+        // 供联机同步触发视觉/音效的序列号
+        private int _chargeSequence;
         private int _shotSequence;
         private Vector3 _lastShotTargetWorld;
 
@@ -457,6 +458,7 @@ namespace IndustrialRaft.Machines
             data["tx"] = trackLocal.x.ToString("F2", CultureInfo.InvariantCulture);
             data["ty"] = trackLocal.y.ToString("F2", CultureInfo.InvariantCulture);
             data["tz"] = trackLocal.z.ToString("F2", CultureInfo.InvariantCulture);
+            data["cseq"] = _chargeSequence.ToString(CultureInfo.InvariantCulture);
             data["seq"] = _shotSequence.ToString(CultureInfo.InvariantCulture);
             Vector3 lastLocal = RaftGameFacade.WorldToRaftLocal(_lastShotTargetWorld);
             data["sx"] = lastLocal.x.ToString("F2", CultureInfo.InvariantCulture);
@@ -518,6 +520,13 @@ namespace IndustrialRaft.Machines
             if (!clientLocallyTracking || Mathf.Abs(_currentPitchDeg - incomingPitch) > 8f)
             {
                 _currentPitchDeg = incomingPitch;
+            }
+
+            int incomingChargeSeq = StateCodec.GetInt(data, "cseq", _chargeSequence);
+            if (!RaftGameFacade.IsHost && incomingChargeSeq > _chargeSequence)
+            {
+                _chargeSequence = incomingChargeSeq;
+                CationImpactFrameOverlay.PlayTearSfxAtWorldPos(GetMuzzleWorldPosition());
             }
 
             int incomingSeq = StateCodec.GetInt(data, "seq", _shotSequence);
@@ -911,11 +920,14 @@ namespace IndustrialRaft.Machines
                 {
                     _phase = CationCannonPhase.ChargingFire;
                     _phaseTimer = 0f;
+                    _chargeSequence++;
+                    CationImpactFrameOverlay.PlayTearSfxAtWorldPos(GetMuzzleWorldPosition());
+                    IndustrialNetworkSync.BroadcastMachineState(this);
                 }
             }
             else if (_phase == CationCannonPhase.ChargingFire)
             {
-                if (_phaseTimer >= 0.45f)
+                if (_phaseTimer >= 0.52f)
                 {
                     ExecuteCationStrikeHost();
                     _capacitorCharge = 0f;

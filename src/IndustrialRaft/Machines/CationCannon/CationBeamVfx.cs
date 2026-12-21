@@ -57,7 +57,7 @@ namespace IndustrialRaft.Machines
             _startPos = startPos;
             _endPos = endPos;
             _impactDuration = CationImpactFrameOverlay.ConfiguredDuration;
-            CationImpactFrameOverlay.PlayFireSfx();
+            CationImpactFrameOverlay.PlayFireSfxAtWorldPos(startPos);
 
             // 发射瞬间：处于木筏上或炮口附近的玩家触发舰炮后坐力视角摇晃
             float recoilShake = EvaluateFireRecoilShakeIntensity(startPos);
