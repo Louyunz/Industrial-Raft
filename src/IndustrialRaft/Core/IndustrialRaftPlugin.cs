@@ -70,6 +70,7 @@ namespace IndustrialRaft.Core
             PowerGridPersistence.TickPendingRestore();
             IndustrialNetworkSync.Tick();
             PowerGridManager.Tick();
+            Systems.Logistics.ConveyorNetworkManager.Tick();
 
             if (_enableDebugHotkey == null || !_enableDebugHotkey.Value)
             {
@@ -102,6 +103,7 @@ namespace IndustrialRaft.Core
             PowerGridPersistence.ClearPendingRestore();
             IndustrialNetworkSync.ResetSession();
             MachineStateRegistry.Clear();
+            Systems.Logistics.ConveyorNetworkManager.ClearAll();
             Systems.Logistics.LogisticsManager.ClearAll();
             PowerGridManager.ClearAll();
         }

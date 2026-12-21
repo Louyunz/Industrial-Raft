@@ -1,0 +1,34 @@
+# Blender 5.3.0 MTL File: 'None'
+# www.blender.org
+
+newmtl Mat_BeltTrack
+Ns 67.599998
+Ka 0.080000 0.080000 0.080000
+Kd 0.800000 0.800000 0.800000
+Ks 0.500000 0.500000 0.500000
+Ke 0.000000 0.000000 0.000000
+Ni 1.500000
+d 1.000000
+illum 3
+
+newmtl Mat_ConveyorBaked
+Ns 250.000000
+Ka 1.000000 1.000000 1.000000
+Ks 0.500000 0.500000 0.500000
+Ke 0.000000 0.000000 0.000000
+Ni 1.500000
+d 1.000000
+illum 2
+map_Kd conveyor_belt_albedo.png
+map_refl conveyor_belt_metgloss.png
+map_Bump -bm 0.850000 conveyor_belt_normal.png
+
+newmtl Mat_StatusLed
+Ns 640.000000
+Ka 0.050000 0.050000 0.050000
+Kd 0.021981 0.868899 0.318547
+Ks 0.500000 0.500000 0.500000
+Ke 0.070339 2.780478 1.019350
+Ni 1.500000
+d 1.000000
+illum 3

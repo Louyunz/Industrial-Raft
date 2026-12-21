@@ -78,8 +78,10 @@ namespace IndustrialRaft.Items
             PhasedArrayRadarNode nearestRadar = null;
             CationCannonNode nearestCannon = null;
             RadarTerminalNode nearestTerminal = null;
+            ConveyorBeltNode nearestBelt = null;
+            ConveyorSplitterNode nearestSplitter = null;
             float nearestDist = float.MaxValue;
-            int nearestKind = 0; // 1=Generator, 2=Cable, 3=Battery, 4=BatteryBank, 5=IndustrialLamp, 6=ElectricEngine, 7=PhasedArrayRadar, 8=CationCannon, 9=RadarTerminal
+            int nearestKind = 0; // 1=Generator, 2=Cable, 3=Battery, 4=BatteryBank, 5=IndustrialLamp, 6=ElectricEngine, 7=PhasedArrayRadar, 8=CationCannon, 9=RadarTerminal, 10=ConveyorBelt, 11=ConveyorSplitter
 
             for (int i = 0; i < hits.Length; i++)
             {
@@ -158,6 +160,24 @@ namespace IndustrialRaft.Items
                     nearestDist = hits[i].distance;
                     nearestTerminal = term;
                     nearestKind = 9;
+                    continue;
+                }
+
+                ConveyorBeltNode belt = col.GetComponentInParent<ConveyorBeltNode>();
+                if (belt != null && belt.IsPlaced)
+                {
+                    nearestDist = hits[i].distance;
+                    nearestBelt = belt;
+                    nearestKind = 10;
+                    continue;
+                }
+
+                ConveyorSplitterNode splitter = col.GetComponentInParent<ConveyorSplitterNode>();
+                if (splitter != null && splitter.IsPlaced)
+                {
+                    nearestDist = hits[i].distance;
+                    nearestSplitter = splitter;
+                    nearestKind = 11;
                     continue;
                 }
 
@@ -326,6 +346,22 @@ namespace IndustrialRaft.Items
                     IndustrialNetworkSync.RequestMachineCommand(nearestTerminal, "toggle", null, out fb);
                     ShowToast(!string.IsNullOrEmpty(fb) ? fb : nearestTerminal.GetStatusLabel());
                 }
+                return;
+            }
+
+            if (nearestKind == 10 && nearestBelt != null)
+            {
+                string fb;
+                IndustrialNetworkSync.RequestMachineCommand(nearestBelt, "cycle_speed", null, out fb);
+                ShowToast(!string.IsNullOrEmpty(fb) ? fb : nearestBelt.GetStatusLabel());
+                return;
+            }
+
+            if (nearestKind == 11 && nearestSplitter != null)
+            {
+                string fb;
+                IndustrialNetworkSync.RequestMachineCommand(nearestSplitter, "cycle_speed", null, out fb);
+                ShowToast(!string.IsNullOrEmpty(fb) ? fb : nearestSplitter.GetStatusLabel());
                 return;
             }
 

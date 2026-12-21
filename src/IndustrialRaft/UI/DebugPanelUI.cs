@@ -96,6 +96,8 @@ namespace IndustrialRaft.UI
             new PresetItemEntry(PluginInfo.ItemNameOreWasher, "工业洗矿机", false),
             new PresetItemEntry(PluginInfo.ItemNameChemicalElectrolyzer, "化学电解槽", false),
             new PresetItemEntry(PluginInfo.ItemNameElectricArcFurnace, "工业电弧炉", false),
+            new PresetItemEntry(PluginInfo.ItemNameConveyorBelt, "自动化传送带", false),
+            new PresetItemEntry(PluginInfo.ItemNameConveyorSplitter, "智能分拣分流器", false),
             new PresetItemEntry("WindTurbine", "原版风力发电机", true)
         };
 

@@ -12,7 +12,7 @@
 
 | 目录 / 文件 | 核心职责 |
 | :--- | :--- |
-| `Core/PluginInfo.cs` | 插件元信息与自定义物品号段常量（`29001`–`29027`，位于 `RGD_Slot` `short` 安全区间） |
+| `Core/PluginInfo.cs` | 插件元信息与自定义物品号段常量（`29001`–`29030`，位于 `RGD_Slot` `short` 安全区间） |
 | `Core/IndustrialRaftPlugin.cs` | BepInEx 入口：配置项绑定（`F8` 开关碰撞体/交互体调试层、`F7` 发放测试套装）、启动期反射自检、全部 Harmony 补丁注册、统一离局清理订阅、`Update` 驱动持久化延迟恢复、联机同步与 `PowerGridManager.Tick()` |
 | `Compat/GameReflection.cs` | **原版私有反射适配层**：统一收口全项目全部 38 处原版私有字段/方法反射绑定，并在 `Awake` 执行一次性 `ValidateAll()` 自检告警 |
 | `Compat/ItemRegistryCompat.cs` | **原版物品与存档契约兼容层**：强制校验 `short` 安全号段（`1..32766`）与防原版 ID 冲突、兜底 `ItemInstance_Recipe.NewCost` 防研究台异常、统一管理放置模板映射，并透明迁移旧存档 `90001..90025` 与历史溢出号段 `24465..24489` |
@@ -31,7 +31,7 @@
 | `Systems/PowerGridPersistence.cs` | 世界级快照引擎（`VERSION=2` 通用格式，兼容 `VERSION=1`）：统一服务磁盘 Sidecar 存档持久化与联机全量快照序列化/应用 |
 | `Systems/IndustrialNetworkSync.cs` | 房主权威联机同步层：指令转发、单机增量状态广播、3 秒周期全量快照收敛、末端接线与跳闸复位同步 |
 | `Systems/Power/*` | **工业电网子模块**：含端点/连线模型 `PowerEndpoint.cs`、零 Unity 依赖纯数值求解器与拓扑几何判定 `PowerBalanceSolver.cs`（已纳入 `tests/` 单元测试）、电网注册/接线门面 `PowerGridManager.cs`、邻接图与 BFS 拓扑 `PowerGridManager.Topology.cs`、子网能量结算与跳闸 `PowerGridManager.Evaluation.cs`、功率换算基准 `PowerRatings.cs` 及 3D 电缆视觉 `PowerWireVisual.cs` |
-| `Systems/Logistics/*` | **组合式自动化物流底座**：物理端口子物体 `AutomationPortNode.cs`（由 `Transform` 定义端口坐标与外法线，消除按 `machineKind` 硬编码）、统一能力接口 `AutomationPortTypes.cs`（`IItemPortHandler` / `DelegateItemPortHandler`）、零 Unity 依赖纯 C# 通用缓冲仓 `MachineItemBuffer.cs`（支持主/副产物交替提取与过滤，已纳入 `tests/` 单测）、原版储物箱适配器 `VanillaStoragePortAdapter.cs` 及全局端口注册/吸附管理器 `LogisticsManager.cs` |
+| `Systems/Logistics/*` | **组合式自动化物流与传送带底座**：物理端口子物体 `AutomationPortNode.cs`、统一能力接口 `AutomationPortTypes.cs`、纯 C# 通用缓冲仓 `MachineItemBuffer.cs`、零 Unity 依赖连续传送带车道与分拣路由器 `ConveyorLaneSimulator.cs`（已纳入 `tests/` 单测）、原版储物箱适配器 `VanillaStoragePortAdapter.cs`、全局端口管理器 `LogisticsManager.cs` 及网格拓扑/自动变形/机器与储物箱自动对接总控 `ConveyorNetworkManager.cs` |
 | `Systems/OreProcessingRecipes.cs` | 现实世界矿物倍增配方表（粉碎 1→2 矿粉 + 伴生沙子、电弧炉免木板高速冶炼与砂烧玻璃） |
 | `Machines/DeckCableNode.cs` | 贴面甲板/墙面电缆节点：动态 6 向管段拉伸（支持电器全长贴合臂）、直通/弯头/接线盒形态切换与电网状态指示灯 |
 | `Machines/PrototypeGeneratorAnimator.cs` | 工业原型电机（实现 `IStatefulMachine`，组合挂载 `fuel_in` `AutomationPortNode`）：燃料管理、1x/2x/3x 挡位、按电网负载动态调耗油与动画、房主权威自动化供料 |
@@ -106,6 +106,8 @@ flowchart TD
 | `29026` | `IR_Placeable_PhasedArrayRadar` | 相控阵雷达 | `DPS.Floor` | 金属锭 x14 + 铜锭 x10 + 电路板 x4 + 钛锭 x6 + 玻璃 x2 | 4×4 甲板 × 3 层高（`6.0m × 6.0m × 7.26m`），额定 `160W`，4 面八角 AESA 相控阵桅杆（4×4 模块化 RMA 阵元 + 两侧液冷机组 + 顶层旋转 IFF/导航扫描条），兼容原版天线与剧情频率，需配合独立终端操作 |
 | `29027` | `IR_Placeable_CationCannon` | 舰载阳离子炮 | `DPS.Floor` | 金属锭 x20 + 钛锭 x12 + 铜锭 x16 + 电路板 x6 + 玻璃 x6 | 4×6 甲板 × 2 层高（`6.0m × 9.0m × 4.84m`），充能 `320W` / 满能待机 `20W`，射程 `500m`，主目标 `500` 直接伤害 + 12m 范围 `220` 溅射伤害（高精度模块化 Blender 建模 + Cycles 烘焙 PBR + 发射后 120° 三瓣散热护甲展开喷蒸汽） |
 | `29028` | `IR_Placeable_RadarTerminal` | 相控阵雷达终端 | `DPS.Floor` | 金属锭 x6 + 铜锭 x6 + 电路板 x4 + 玻璃 x4 + 塑料 x6 | 约 2×1 甲板 × 1 层高（`2.08m × 1.18m × 1.94m`），额定 `40W`，现实舰桥 CIC 三联屏战术雷达与阳离子炮火控台（带轨迹球、4 位调频旋钮、护罩火控面板、抗风浪不锈钢扶手与 3 块动态程序化屏幕），可独立布置在船桥舱室 |
+| `29029` | `IR_Placeable_ConveyorBelt` | 自动化传送带 | `DPS.Floor` | 废料 x2 + 塑料 x2 + 木板 x1 + 铜锭 x1 | 1×1 甲板 `1.50m` 网格自动对齐（承载面 `0.65m`、内宽 `0.64m`），自动变形为直线 / 90° 左弯 / 90° 右弯（Cycles 1024×1024 烘焙 PBR + 共享人字纹滚动皮带 + 端辊旋转）；自动对接工业加工机/原型电机（含电弧炉 `1.78m` 高位爬坡桥）与原版储物箱，按 `E` 放取、`R` 启停、扳手切换 `1x/2x` |
+| `29030` | `IR_Placeable_ConveyorSplitter` | 智能分拣分流器 | `DPS.Floor` | 金属锭 x2 + 铜锭 x2 + 塑料 x2 + 电路板 x1 + 玻璃 x1 | 1×1 甲板三向工业分拣枢纽（后进，前/左/右三出），内置气动摆动拨板与装甲观察顶窗；默认三向轮询均衡分流，对准左/右青色过滤箱手持物品按 `E` 设定专属分拣过滤并悬浮展示 3D 图标 |
 
 ### 模板复用与放置规则代理
 

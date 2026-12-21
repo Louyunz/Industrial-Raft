@@ -31,6 +31,12 @@ namespace IndustrialRaft.Tests
             Run("Logistics_BufferExtractGateAndItemFilter", TestLogisticsBufferExtractGateAndItemFilter);
             Run("Processor_BatchDischargeStepperEvenAndRemainder", TestBatchDischargeStepperEvenAndRemainder);
             Run("Processor_BatchDischargeStepperSmallBatch", TestBatchDischargeStepperSmallBatch);
+            Run("Conveyor_LaneSpacingAndBackpressure", TestConveyorLaneSpacingAndBackpressure);
+            Run("Conveyor_OutletHandoffAndManualInsert", TestConveyorOutletHandoffAndManualInsert);
+            Run("Conveyor_CompactSerializationRoundTrip", TestConveyorCompactSerializationRoundTrip);
+            Run("Splitter_UnfilteredRoundRobinAndOverflow", TestSplitterUnfilteredRoundRobinAndOverflow);
+            Run("Splitter_SideFilterStrictRouting", TestSplitterSideFilterStrictRouting);
+            Run("Splitter_DualSameFilterAlternation", TestSplitterDualSameFilterAlternation);
 
             Console.WriteLine(string.Format("=== Results: {0} passed, {1} failed ===", _passed, _failed));
             return _failed == 0 ? 0 : 1;
@@ -328,6 +334,101 @@ namespace IndustrialRaft.Tests
             transferred += d2;
             AssertTrue(stepper.CompleteCurrentStep(remaining), "done after step 2 of 2");
             AssertTrue(remaining == 0 && transferred == 2, "exact transfer for small batch");
+        }
+
+        private static void TestConveyorLaneSpacingAndBackpressure()
+        {
+            ConveyorLane lane = new ConveyorLane();
+            AssertTrue(lane.TryInsertAtRear(101, 0f), "inserts first item at rear");
+            AssertFalse(lane.CanAcceptAtRear(), "blocks rear insert before first moves past MinItemSpacing");
+
+            lane.Advance(0.40f);
+            AssertTrue(lane.CanAcceptAtRear(), "accepts second item after spacing cleared");
+            AssertTrue(lane.TryInsertAtRear(102, 0f), "inserts second item");
+
+            lane.Advance(0.40f);
+            AssertTrue(lane.TryInsertAtRear(103, 0f), "inserts third item");
+            AssertTrue(lane.IsFull, "lane full at 3 items");
+
+            // Push all items hard against blocked outlet and verify zero overlap
+            lane.Advance(2.0f);
+            AssertNear(lane.GetItem(0).Progress, 1.0f, 0.001f, "frontmost clamped at 1.0");
+            AssertNear(lane.GetItem(1).Progress, 1.0f - ConveyorLane.MinItemSpacing, 0.002f, "second backs up cleanly");
+            AssertNear(lane.GetItem(2).Progress, 1.0f - 2f * ConveyorLane.MinItemSpacing, 0.002f, "third backs up cleanly");
+        }
+
+        private static void TestConveyorOutletHandoffAndManualInsert()
+        {
+            ConveyorLane lane = new ConveyorLane();
+            AssertTrue(lane.TryInsertManual(201), "manual insert 1");
+            AssertTrue(lane.PeekReadyAtOutlet() == 0, "not ready before reaching outlet");
+
+            lane.Advance(0.80f);
+            AssertTrue(lane.PeekReadyAtOutlet() == 201, "peeks 201 at outlet");
+            int taken;
+            AssertTrue(lane.TryConsumeAtOutlet(out taken) && taken == 201, "consumes 201 at outlet");
+            AssertTrue(lane.IsEmpty, "empty after outlet handoff");
+
+            AssertTrue(lane.TryInsertAtRear(301, 0.90f), "inserts near front");
+            AssertTrue(lane.TryInsertAtRear(302, 0.05f), "inserts near rear");
+            AssertTrue(lane.TryInsertManual(303), "manual insert finds middle gap");
+            AssertTrue(lane.Count == 3, "holds 3 items");
+            System.Collections.Generic.List<int> refunded = new System.Collections.Generic.List<int>();
+            AssertTrue(lane.TakeAll(refunded) == 3 && refunded.Count == 3, "refunds all 3 items on destroy");
+            AssertTrue(lane.IsEmpty, "empty after TakeAll");
+        }
+
+        private static void TestConveyorCompactSerializationRoundTrip()
+        {
+            ConveyorLane a = new ConveyorLane();
+            a.TryInsertAtRear(29013, 0.82f);
+            a.TryInsertAtRear(14, 0.41f);
+            string encoded = a.SerializeCompact();
+
+            ConveyorLane b = new ConveyorLane();
+            b.DeserializeCompact(encoded);
+            AssertTrue(b.Count == 2, "restored 2 items");
+            AssertTrue(b.GetItem(0).ItemIndex == 29013, "front item index preserved");
+            AssertNear(b.GetItem(0).Progress, 0.82f, 0.002f, "front progress preserved");
+            AssertTrue(b.GetItem(1).ItemIndex == 14, "rear item index preserved");
+            AssertNear(b.GetItem(1).Progress, 0.41f, 0.002f, "rear progress preserved");
+        }
+
+        private static void TestSplitterUnfilteredRoundRobinAndOverflow()
+        {
+            ConveyorSplitterRouter router = new ConveyorSplitterRouter();
+            AssertTrue(router.ChooseOutput(100, true, true, true) == SplitterOutputChannel.Straight, "rr 1 -> Straight");
+            AssertTrue(router.ChooseOutput(100, true, true, true) == SplitterOutputChannel.Left, "rr 2 -> Left");
+            AssertTrue(router.ChooseOutput(100, true, true, true) == SplitterOutputChannel.Right, "rr 3 -> Right");
+            AssertTrue(router.ChooseOutput(100, true, true, true) == SplitterOutputChannel.Straight, "rr 4 -> wraps to Straight");
+
+            // Overflow when Left is blocked
+            AssertTrue(router.ChooseOutput(100, true, false, true) == SplitterOutputChannel.Right, "skips blocked Left to Right");
+        }
+
+        private static void TestSplitterSideFilterStrictRouting()
+        {
+            ConveyorSplitterRouter router = new ConveyorSplitterRouter();
+            router.LeftFilterItemIndex = 50; // e.g., Sand byproduct
+
+            // Sand strictly routes Left; if Left is blocked, waits (never contaminates Straight!)
+            AssertTrue(router.ChooseOutput(50, true, true, true) == SplitterOutputChannel.Left, "Sand routes Left");
+            AssertTrue(router.ChooseOutput(50, true, false, true) == SplitterOutputChannel.None, "Sand waits if Left blocked");
+
+            // Metal Dust (29013) never enters Left filter chute; balances between Straight & unfiltered Right
+            AssertTrue(router.ChooseOutput(29013, true, true, false) == SplitterOutputChannel.Straight, "Dust goes Straight when Right unconnected");
+            AssertTrue(router.ChooseOutput(29013, false, true, false) == SplitterOutputChannel.None, "Dust never leaks into filtered Left");
+        }
+
+        private static void TestSplitterDualSameFilterAlternation()
+        {
+            ConveyorSplitterRouter router = new ConveyorSplitterRouter();
+            router.LeftFilterItemIndex = 77;
+            router.RightFilterItemIndex = 77;
+
+            AssertTrue(router.ChooseOutput(77, true, true, true) == SplitterOutputChannel.Left, "dual filter 1 -> Left");
+            AssertTrue(router.ChooseOutput(77, true, true, true) == SplitterOutputChannel.Right, "dual filter 2 -> Right");
+            AssertTrue(router.ChooseOutput(77, true, true, false) == SplitterOutputChannel.Left, "dual filter falls back to available Left");
         }
     }
 }

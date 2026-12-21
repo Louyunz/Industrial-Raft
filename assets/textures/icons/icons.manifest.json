@@ -260,6 +260,30 @@
         "Mat_AuxScreenRight": { "base_color": [0.96, 0.52, 0.18], "emission": [0.94, 0.46, 0.14], "emission_strength": 2.2 },
         "Mat_TerminalStatusLed": { "emission": [0.16, 0.96, 0.82], "emission_strength": 4.0 }
       }
+    },
+    "IR_Placeable_ConveyorBelt": {
+      "mode": "3d",
+      "source": "assets/models/conveyor_belt/conveyor_belt.blend",
+      "azimuth": 38,
+      "elevation": 26,
+      "lens": 50,
+      "padding": 0.06,
+      "material_overrides": {
+        "Mat_StatusLed": { "emission": [0.16, 0.96, 0.58], "emission_strength": 3.5 }
+      }
+    },
+    "IR_Placeable_ConveyorSplitter": {
+      "mode": "3d",
+      "source": "assets/models/conveyor_splitter/conveyor_splitter.blend",
+      "azimuth": 36,
+      "elevation": 24,
+      "lens": 50,
+      "padding": 0.06,
+      "material_overrides": {
+        "Mat_StatusLed": { "emission": [0.16, 0.96, 0.58], "emission_strength": 3.5 },
+        "Mat_LeftFilterLed": { "emission": [0.20, 0.82, 1.0], "emission_strength": 3.2 },
+        "Mat_RightFilterLed": { "emission": [1.0, 0.66, 0.16], "emission_strength": 3.2 }
+      }
     }
   }
 }

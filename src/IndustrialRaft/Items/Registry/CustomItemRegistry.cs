@@ -44,6 +44,8 @@ namespace IndustrialRaft.Items
         private static Item_Base _phasedArrayRadarItem;
         private static Item_Base _cationCannonItem;
         private static Item_Base _radarTerminalItem;
+        private static Item_Base _conveyorBeltItem;
+        private static Item_Base _conveyorSplitterItem;
         private static bool _initialized;
 
         private static void RegisterPlacementTemplate(int uniqueIndex, Item_Base templateItem)
@@ -196,6 +198,16 @@ namespace IndustrialRaft.Items
             get { return _radarTerminalItem; }
         }
 
+        public static Item_Base ConveyorBeltItem
+        {
+            get { return _conveyorBeltItem; }
+        }
+
+        public static Item_Base ConveyorSplitterItem
+        {
+            get { return _conveyorSplitterItem; }
+        }
+
         public static void EnsureRegistered()
         {
             List<Item_Base> allItems = ItemRegistryCompat.GetAllAvailableItems();
@@ -249,7 +261,9 @@ namespace IndustrialRaft.Items
                 _chemicalElectrolyzerItem,
                 _phasedArrayRadarItem,
                 _cationCannonItem,
-                _radarTerminalItem
+                _radarTerminalItem,
+                _conveyorBeltItem,
+                _conveyorSplitterItem
             };
         }
 
@@ -394,6 +408,8 @@ namespace IndustrialRaft.Items
             _phasedArrayRadarItem = BuildPhasedArrayRadarItem(allItems, plank, plastic, copperIngot, glass);
             _cationCannonItem = BuildCationCannonItem(allItems, plank, plastic, copperIngot, glass);
             _radarTerminalItem = BuildRadarTerminalItem(allItems, plank, plastic, copperIngot, glass);
+            _conveyorBeltItem = BuildConveyorBeltItem(allItems, plank, plastic, copperIngot);
+            _conveyorSplitterItem = BuildConveyorSplitterItem(allItems, plank, plastic, copperIngot, glass);
 
             if (IndustrialRaftPlugin.Log != null)
             {

@@ -14,6 +14,7 @@ $sources = @(
     (Join-Path $repoRoot 'src\IndustrialRaft\Systems\Power\PowerBalanceSolver.cs'),
     (Join-Path $repoRoot 'src\IndustrialRaft\Systems\Logistics\AutomationPortTypes.cs'),
     (Join-Path $repoRoot 'src\IndustrialRaft\Systems\Logistics\MachineItemBuffer.cs'),
+    (Join-Path $repoRoot 'src\IndustrialRaft\Systems\Logistics\ConveyorLaneSimulator.cs'),
     (Join-Path $repoRoot 'src\IndustrialRaft\Machines\Processors\BatchDischargeStepper.cs'),
     (Join-Path $repoRoot 'tests\IndustrialRaft.Tests\Program.cs')
 )
