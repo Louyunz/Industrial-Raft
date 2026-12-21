@@ -69,20 +69,9 @@ namespace IndustrialRaft.Items
             int hitMask = LayerMasks.MASK_Block.value | LayerMasks.MASK_RaycastInteractable.value | (1 << 0);
             RaycastHit[] hits = Physics.RaycastAll(ray, 5.5f, hitMask, QueryTriggerInteraction.Collide);
 
-            PrototypeGeneratorAnimator nearestMachine = null;
-            DeckCableNode nearestCable = null;
+            IWrenchInteractable nearestTarget = null;
             Battery nearestBattery = null;
-            BatteryBankNode nearestBank = null;
-            IndustrialLampNode nearestLamp = null;
-            ElectricEngineNode nearestEngine = null;
-            PhasedArrayRadarNode nearestRadar = null;
-            CationCannonNode nearestCannon = null;
-            RadarTerminalNode nearestTerminal = null;
-            ConveyorBeltSpan nearestBelt = null;
-            ConveyorSplitterNode nearestSplitter = null;
-            StorageHopperNode nearestHopper = null;
             float nearestDist = float.MaxValue;
-            int nearestKind = 0; // 1=Generator, 2=Cable, 3=Battery, 4=BatteryBank, 5=IndustrialLamp, 6=ElectricEngine, 7=PhasedArrayRadar, 8=CationCannon, 9=RadarTerminal, 10=ConveyorBeltSpan, 11=ConveyorSplitter, 12=StorageHopper
 
             for (int i = 0; i < hits.Length; i++)
             {
@@ -92,102 +81,12 @@ namespace IndustrialRaft.Items
                     continue;
                 }
 
-                PrototypeGeneratorAnimator machine = col.GetComponentInParent<PrototypeGeneratorAnimator>();
-                if (machine != null)
+                IWrenchInteractable target = col.GetComponentInParent<IWrenchInteractable>();
+                if (target != null && target.IsWrenchTargetActive)
                 {
                     nearestDist = hits[i].distance;
-                    nearestMachine = machine;
-                    nearestKind = 1;
-                    continue;
-                }
-
-                DeckCableNode cable = col.GetComponentInParent<DeckCableNode>();
-                if (cable != null && cable.IsPlaced)
-                {
-                    nearestDist = hits[i].distance;
-                    nearestCable = cable;
-                    nearestKind = 2;
-                    continue;
-                }
-
-                BatteryBankNode bank = col.GetComponentInParent<BatteryBankNode>();
-                if (bank != null && bank.IsPlaced)
-                {
-                    nearestDist = hits[i].distance;
-                    nearestBank = bank;
-                    nearestKind = 4;
-                    continue;
-                }
-
-                IndustrialLampNode lamp = col.GetComponentInParent<IndustrialLampNode>();
-                if (lamp != null && lamp.IsPlaced)
-                {
-                    nearestDist = hits[i].distance;
-                    nearestLamp = lamp;
-                    nearestKind = 5;
-                    continue;
-                }
-
-                ElectricEngineNode engine = col.GetComponentInParent<ElectricEngineNode>();
-                if (engine != null && engine.IsPlaced)
-                {
-                    nearestDist = hits[i].distance;
-                    nearestEngine = engine;
-                    nearestKind = 6;
-                    continue;
-                }
-
-                PhasedArrayRadarNode radar = col.GetComponentInParent<PhasedArrayRadarNode>();
-                if (radar != null && radar.IsPlaced)
-                {
-                    nearestDist = hits[i].distance;
-                    nearestRadar = radar;
-                    nearestKind = 7;
-                    continue;
-                }
-
-                CationCannonNode cannon = col.GetComponentInParent<CationCannonNode>();
-                if (cannon != null && cannon.IsPlaced)
-                {
-                    nearestDist = hits[i].distance;
-                    nearestCannon = cannon;
-                    nearestKind = 8;
-                    continue;
-                }
-
-                RadarTerminalNode term = col.GetComponentInParent<RadarTerminalNode>();
-                if (term != null && term.IsPlaced)
-                {
-                    nearestDist = hits[i].distance;
-                    nearestTerminal = term;
-                    nearestKind = 9;
-                    continue;
-                }
-
-                ConveyorBeltSpan belt = col.GetComponentInParent<ConveyorBeltSpan>();
-                if (belt != null)
-                {
-                    nearestDist = hits[i].distance;
-                    nearestBelt = belt;
-                    nearestKind = 10;
-                    continue;
-                }
-
-                ConveyorSplitterNode splitter = col.GetComponentInParent<ConveyorSplitterNode>();
-                if (splitter != null && splitter.IsPlaced)
-                {
-                    nearestDist = hits[i].distance;
-                    nearestSplitter = splitter;
-                    nearestKind = 11;
-                    continue;
-                }
-
-                StorageHopperNode hopper = col.GetComponentInParent<StorageHopperNode>();
-                if (hopper != null && hopper.IsPlaced)
-                {
-                    nearestDist = hits[i].distance;
-                    nearestHopper = hopper;
-                    nearestKind = 12;
+                    nearestTarget = target;
+                    nearestBattery = null;
                     continue;
                 }
 
@@ -199,38 +98,25 @@ namespace IndustrialRaft.Items
                 if (bat != null)
                 {
                     nearestDist = hits[i].distance;
+                    nearestTarget = null;
                     nearestBattery = bat;
-                    nearestKind = 3;
                 }
             }
 
-            if (nearestKind == 1 && nearestMachine != null)
+            if (nearestTarget != null)
             {
-                if (!nearestMachine.HasFuel)
+                string toast;
+                if (nearestTarget.HandleWrenchLeftClick(out toast))
                 {
-                    ShowToast("工业原型电机无燃料，请先对准按 E 添加木板或生物燃料");
+                    if (!string.IsNullOrEmpty(toast))
+                    {
+                        ShowToast(toast);
+                    }
                     return;
                 }
-
-                string fb;
-                IndustrialNetworkSync.RequestMachineCommand(nearestMachine, "cycle_gear", null, out fb);
-                ShowToast(!string.IsNullOrEmpty(fb) ? fb : nearestMachine.GetStatusLabel());
-                if (IndustrialRaftPlugin.Log != null)
-                {
-                    IndustrialRaftPlugin.Log.LogInfo("[IndustrialRaft] Wrench toggled machine: " + nearestMachine.GetStatusLabel());
-                }
-                return;
             }
 
-            if (nearestKind == 2 && nearestCable != null)
-            {
-                string msg;
-                IndustrialNetworkSync.RequestBreakerReset(PowerEndpoint.FromCableNode(nearestCable), out msg);
-                ShowToast(msg);
-                return;
-            }
-
-            if (nearestKind == 3 && nearestBattery != null)
+            if (nearestBattery != null)
             {
                 PowerEndpoint batEp = PowerEndpoint.FromBattery(nearestBattery);
                 PowerGridNetworkState state = PowerGridManager.GetNetworkState(batEp);
@@ -252,87 +138,6 @@ namespace IndustrialRaft.Items
                 {
                     ShowToast(batEp.GetDisplayName() + "（未接入电网）");
                 }
-                return;
-            }
-
-            if (nearestKind == 4 && nearestBank != null)
-            {
-                PowerEndpoint bankEp = PowerEndpoint.FromBatteryBank(nearestBank);
-                PowerGridNetworkState state = PowerGridManager.GetNetworkState(bankEp);
-                if (state != null && state.IsTripped)
-                {
-                    string msg;
-                    IndustrialNetworkSync.RequestBreakerReset(bankEp, out msg);
-                    ShowToast(msg);
-                }
-                else
-                {
-                    ShowToast(nearestBank.GetStatusLabel());
-                }
-                return;
-            }
-
-            if (nearestKind == 5 && nearestLamp != null)
-            {
-                string fb;
-                IndustrialNetworkSync.RequestMachineCommand(nearestLamp, "toggle", null, out fb);
-                ShowToast(!string.IsNullOrEmpty(fb) ? fb : nearestLamp.GetStatusLabel());
-                return;
-            }
-
-            if (nearestKind == 6 && nearestEngine != null)
-            {
-                string fb;
-                IndustrialNetworkSync.RequestMachineCommand(nearestEngine, "reverse", null, out fb);
-                ShowToast(!string.IsNullOrEmpty(fb) ? fb : nearestEngine.GetStatusLabel());
-                return;
-            }
-
-            if (nearestKind == 7 && nearestRadar != null)
-            {
-                string fb;
-                IndustrialNetworkSync.RequestMachineCommand(nearestRadar, "toggle", null, out fb);
-                ShowToast(!string.IsNullOrEmpty(fb) ? fb : nearestRadar.GetStatusLabel());
-                return;
-            }
-
-            if (nearestKind == 8 && nearestCannon != null)
-            {
-                string fb;
-                IndustrialNetworkSync.RequestMachineCommand(nearestCannon, "toggle", null, out fb);
-                ShowToast(!string.IsNullOrEmpty(fb) ? fb : nearestCannon.GetStatusLabel());
-                return;
-            }
-
-            if (nearestKind == 9 && nearestTerminal != null)
-            {
-                string fb;
-                IndustrialNetworkSync.RequestMachineCommand(nearestTerminal, "toggle", null, out fb);
-                ShowToast(!string.IsNullOrEmpty(fb) ? fb : nearestTerminal.GetStatusLabel());
-                return;
-            }
-
-            if (nearestKind == 10 && nearestBelt != null)
-            {
-                string fb;
-                IndustrialNetworkSync.RequestConveyorSpanCommand(nearestBelt.SpanId, "cycle_speed", null, out fb);
-                ShowToast(!string.IsNullOrEmpty(fb) ? fb : nearestBelt.GetStatusLabel());
-                return;
-            }
-
-            if (nearestKind == 11 && nearestSplitter != null)
-            {
-                string fb;
-                IndustrialNetworkSync.RequestMachineCommand(nearestSplitter, "cycle_speed", null, out fb);
-                ShowToast(!string.IsNullOrEmpty(fb) ? fb : nearestSplitter.GetStatusLabel());
-                return;
-            }
-
-            if (nearestKind == 12 && nearestHopper != null)
-            {
-                string fb;
-                IndustrialNetworkSync.RequestMachineCommand(nearestHopper, "cycle_speed", null, out fb);
-                ShowToast(!string.IsNullOrEmpty(fb) ? fb : nearestHopper.GetStatusLabel());
                 return;
             }
 

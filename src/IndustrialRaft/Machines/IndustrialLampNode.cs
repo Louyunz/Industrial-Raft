@@ -12,7 +12,7 @@ namespace IndustrialRaft.Machines
     /// 3. 支持紧邻甲板电缆自动并网，也支持电缆连接头接入底座红/蓝接线柱；
     /// 4. 对准按 E 开关电灯（电网跳闸时按 E 可直接合闸复位）。
     /// </summary>
-    public class IndustrialLampNode : MonoBehaviour, IRaycastable, IStatefulMachine
+    public class IndustrialLampNode : MonoBehaviour, IRaycastable, IStatefulMachine, IWrenchInteractable
     {
         public const string TypeId = "LAMP";
         public const float RatedPowerW = 15f;
@@ -354,6 +354,19 @@ namespace IndustrialRaft.Machines
                 _feedbackMessage = !string.IsNullOrEmpty(fb) ? fb : (_switchOn ? "已请求关闭电灯" : "已请求开启电灯");
                 _feedbackTimer = 1.6f;
             }
+        }
+
+        public bool IsWrenchTargetActive
+        {
+            get { return _isPlaced; }
+        }
+
+        public bool HandleWrenchLeftClick(out string toastMessage)
+        {
+            string fb;
+            IndustrialNetworkSync.RequestMachineCommand(this, "toggle", null, out fb);
+            toastMessage = !string.IsNullOrEmpty(fb) ? fb : GetStatusLabel();
+            return true;
         }
 
         public void OnRayExit()

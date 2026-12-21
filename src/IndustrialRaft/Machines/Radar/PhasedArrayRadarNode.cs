@@ -59,7 +59,7 @@ namespace IndustrialRaft.Machines
     /// 4. 内置异步分帧地形测绘模式，采样周边地形高程生成热力等高图；
     /// 5. 完整接入电网（额定 160W）、IStatefulMachine 持久化与房主权威联机同步；雷达塔本体按 E 开关电源或合闸复位，战术操作由独立终端完成。
     /// </summary>
-    public class PhasedArrayRadarNode : MonoBehaviour, IRaycastable, IStatefulMachine
+    public class PhasedArrayRadarNode : MonoBehaviour, IRaycastable, IStatefulMachine, IWrenchInteractable
     {
         public const string TypeId = "RADAR";
         public const float RatedPowerW = 160f;
@@ -1174,6 +1174,18 @@ namespace IndustrialRaft.Machines
                 default:
                     category = RadarBioCategory.Wildlife; return type.ToString();
             }
+        }
+        public bool IsWrenchTargetActive
+        {
+            get { return _isPlaced; }
+        }
+
+        public bool HandleWrenchLeftClick(out string toastMessage)
+        {
+            string fb;
+            IndustrialNetworkSync.RequestMachineCommand(this, "toggle", null, out fb);
+            toastMessage = !string.IsNullOrEmpty(fb) ? fb : GetStatusLabel();
+            return true;
         }
     }
 }

@@ -80,45 +80,8 @@ namespace IndustrialRaft.UI
 
         private static readonly int[] AmountOptions = new int[] { 1, 5, 10, 20, 50 };
 
-        private static readonly PresetItemEntry[] ModBuildingEntries = new PresetItemEntry[]
-        {
-            new PresetItemEntry(PluginInfo.ItemNameCationCannon, "舰载阳离子炮", false),
-            new PresetItemEntry(PluginInfo.ItemNamePhasedArrayRadar, "相控阵雷达", false),
-            new PresetItemEntry(PluginInfo.ItemNameRadarTerminal, "相控阵雷达终端", false),
-            new PresetItemEntry(PluginInfo.ItemNamePrototypeGenerator, "工业原型电机", false),
-            new PresetItemEntry(PluginInfo.ItemNameBatteryBank, "工业电池模块", false),
-            new PresetItemEntry(PluginInfo.ItemNamePowerCable, "甲板电缆", false),
-            new PresetItemEntry(PluginInfo.ItemNameCableConnector, "电缆接线头", false),
-            new PresetItemEntry(PluginInfo.ItemNameIndustrialLamp, "工业防爆灯", false),
-            new PresetItemEntry(PluginInfo.ItemNameElectricEngine, "重型电动推进器", false),
-            new PresetItemEntry(PluginInfo.ItemNameToolChargingStation, "电动工具充电站", false),
-            new PresetItemEntry(PluginInfo.ItemNameOreCrusher, "重型颚式粉碎机", false),
-            new PresetItemEntry(PluginInfo.ItemNameOreWasher, "工业洗矿机", false),
-            new PresetItemEntry(PluginInfo.ItemNameChemicalElectrolyzer, "化学电解槽", false),
-            new PresetItemEntry(PluginInfo.ItemNameElectricArcFurnace, "工业电弧炉", false),
-            new PresetItemEntry(PluginInfo.ItemNameConveyorBelt, "自动化传送带", false),
-            new PresetItemEntry(PluginInfo.ItemNameConveyorSplitter, "智能分拣分流器", false),
-            new PresetItemEntry(PluginInfo.ItemNameStorageHopper, "工业漏斗", false),
-            new PresetItemEntry("WindTurbine", "原版风力发电机", true)
-        };
-
-        private static readonly PresetItemEntry[] ModToolAndMaterialEntries = new PresetItemEntry[]
-        {
-            new PresetItemEntry(PluginInfo.ItemNameWrench, "工业扳手", false),
-            new PresetItemEntry(PluginInfo.ItemNameElectricKnife, "高频电热刀", false),
-            new PresetItemEntry(PluginInfo.ItemNameElectricBow, "电磁复合弓", false),
-            new PresetItemEntry(PluginInfo.ItemNameElectricAxe, "工业电链锯斧", false),
-            new PresetItemEntry(PluginInfo.ItemNameElectricShovel, "电动震动铲", false),
-            new PresetItemEntry(PluginInfo.ItemNameMetalDust, "粗铁矿粉", false),
-            new PresetItemEntry(PluginInfo.ItemNameCopperDust, "粗铜矿粉", false),
-            new PresetItemEntry(PluginInfo.ItemNameTitaniumDust, "粗钛矿粉", false),
-            new PresetItemEntry(PluginInfo.ItemNamePurifiedMetalDust, "精制铁矿粉", false),
-            new PresetItemEntry(PluginInfo.ItemNamePurifiedCopperDust, "精制铜矿粉", false),
-            new PresetItemEntry(PluginInfo.ItemNamePurifiedTitaniumDust, "精制钛矿粉", false),
-            new PresetItemEntry(PluginInfo.ItemNameElectrolyticMetalCrystal, "电解铁结晶", false),
-            new PresetItemEntry(PluginInfo.ItemNameElectrolyticCopperCrystal, "电解铜结晶", false),
-            new PresetItemEntry(PluginInfo.ItemNameSpongeTitaniumCrystal, "海绵钛结晶", false)
-        };
+        private readonly List<PresetItemEntry> _modBuildingEntries = new List<PresetItemEntry>();
+        private readonly List<PresetItemEntry> _modToolAndMaterialEntries = new List<PresetItemEntry>();
 
         private static readonly PresetItemEntry[] VanillaCommonEntries = new PresetItemEntry[]
         {
@@ -195,6 +158,7 @@ namespace IndustrialRaft.UI
             }
 
             _isOpen = true;
+            RefreshDynamicModEntries();
             if (!_windowInitialized)
             {
                 float w = Mathf.Min(560f, Screen.width - 40f);
@@ -491,11 +455,20 @@ namespace IndustrialRaft.UI
             {
                 DrawAllGameItemsList();
             }
+            else if (_itemCategory == ItemCategory.VanillaCommon)
+            {
+                DrawPresetItemGrid(VanillaCommonEntries);
+            }
             else
             {
-                PresetItemEntry[] list = ModBuildingEntries;
-                if (_itemCategory == ItemCategory.ModToolsAndMaterials) list = ModToolAndMaterialEntries;
-                else if (_itemCategory == ItemCategory.VanillaCommon) list = VanillaCommonEntries;
+                if (_modBuildingEntries.Count <= 1 && _modToolAndMaterialEntries.Count == 0)
+                {
+                    RefreshDynamicModEntries();
+                }
+
+                IList<PresetItemEntry> list = _itemCategory == ItemCategory.ModBuildings
+                    ? (IList<PresetItemEntry>)_modBuildingEntries
+                    : (IList<PresetItemEntry>)_modToolAndMaterialEntries;
 
                 DrawPresetItemGrid(list);
             }
@@ -503,11 +476,50 @@ namespace IndustrialRaft.UI
             GUILayout.EndScrollView();
         }
 
-        private void DrawPresetItemGrid(PresetItemEntry[] entries)
+        private void RefreshDynamicModEntries()
+        {
+            CustomItemRegistry.EnsureRegistered();
+            _modBuildingEntries.Clear();
+            _modToolAndMaterialEntries.Clear();
+
+            Item_Base[] customItems = CustomItemRegistry.GetAllCustomItems();
+            if (customItems != null)
+            {
+                for (int i = 0; i < customItems.Length; i++)
+                {
+                    Item_Base item = customItems[i];
+                    if (item == null || string.IsNullOrEmpty(item.UniqueName))
+                    {
+                        continue;
+                    }
+
+                    string label = item.settings_Inventory != null && !string.IsNullOrEmpty(item.settings_Inventory.DisplayName)
+                        ? item.settings_Inventory.DisplayName
+                        : item.UniqueName;
+
+                    bool isBuilding = (item.settings_buildable != null && item.settings_buildable.HasBuildablePrefabs)
+                        || string.Equals(item.UniqueName, PluginInfo.ItemNameCableConnector, StringComparison.Ordinal)
+                        || string.Equals(item.UniqueName, PluginInfo.ItemNameConveyorBelt, StringComparison.Ordinal);
+
+                    if (isBuilding)
+                    {
+                        _modBuildingEntries.Add(new PresetItemEntry(item.UniqueName, label, false));
+                    }
+                    else
+                    {
+                        _modToolAndMaterialEntries.Add(new PresetItemEntry(item.UniqueName, label, false));
+                    }
+                }
+            }
+
+            _modBuildingEntries.Add(new PresetItemEntry("WindTurbine", "原版风力发电机", true));
+        }
+
+        private void DrawPresetItemGrid(IList<PresetItemEntry> entries)
         {
             string filter = (_searchText ?? string.Empty).Trim();
             int col = 0;
-            for (int i = 0; i < entries.Length; i++)
+            for (int i = 0; i < entries.Count; i++)
             {
                 PresetItemEntry e = entries[i];
                 if (!string.IsNullOrEmpty(filter)

@@ -15,7 +15,7 @@ namespace IndustrialRaft.Machines
     /// 4. 按 E 添加燃料（优先生物燃料 +90s，其次木板 +30s）；电网跳闸时对准电机按 E 可直接合闸复位；
     /// 5. 手持工业扳手左键切换转速挡位（1x/2x/3x/暂停）。
     /// </summary>
-    public class PrototypeGeneratorAnimator : MonoBehaviour, IRaycastable, IStatefulMachine
+    public class PrototypeGeneratorAnimator : MonoBehaviour, IRaycastable, IStatefulMachine, IWrenchInteractable, IMachineDisplayName
     {
         public const string TypeId = "GEN";
         public Transform rotorTransform;
@@ -609,6 +609,34 @@ namespace IndustrialRaft.Machines
                     _feedbackTimer = 2.2f;
                 }
             }
+        }
+
+        public string MachineDisplayName
+        {
+            get { return "工业原型电机"; }
+        }
+
+        public bool IsWrenchTargetActive
+        {
+            get { return true; }
+        }
+
+        public bool HandleWrenchLeftClick(out string toastMessage)
+        {
+            if (!HasFuel)
+            {
+                toastMessage = "工业原型电机无燃料，请先对准按 E 添加木板或生物燃料";
+                return true;
+            }
+
+            string fb;
+            IndustrialNetworkSync.RequestMachineCommand(this, "cycle_gear", null, out fb);
+            toastMessage = !string.IsNullOrEmpty(fb) ? fb : GetStatusLabel();
+            if (IndustrialRaftPlugin.Log != null)
+            {
+                IndustrialRaftPlugin.Log.LogInfo("[IndustrialRaft] Wrench toggled machine: " + GetStatusLabel());
+            }
+            return true;
         }
 
         public void OnRayExit()

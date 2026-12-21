@@ -33,7 +33,7 @@ namespace IndustrialRaft.Machines
     ///    中间直通段自动隐藏接线盒保持平滑直管，90° 拐角仅显示紧凑圆角弯头；
     /// 4. 瞄准电缆接线盒可实时查看所属电网发/用电功率与负载率，跳闸时按 E 可直接合闸复位。
     /// </summary>
-    public class DeckCableNode : MonoBehaviour, IRaycastable
+    public class DeckCableNode : MonoBehaviour, IRaycastable, IWrenchInteractable
     {
         public const float CableCenterHeight = 0.017f;
         public const float CableDiameter = 0.032f;
@@ -444,6 +444,19 @@ namespace IndustrialRaft.Machines
                 _feedbackMessage = resetMsg;
                 _feedbackTimer = 2.5f;
             }
+        }
+
+        public bool IsWrenchTargetActive
+        {
+            get { return _isPlaced; }
+        }
+
+        public bool HandleWrenchLeftClick(out string toastMessage)
+        {
+            string msg;
+            IndustrialNetworkSync.RequestBreakerReset(PowerEndpoint.FromCableNode(this), out msg);
+            toastMessage = msg;
+            return true;
         }
 
         public void OnRayExit()

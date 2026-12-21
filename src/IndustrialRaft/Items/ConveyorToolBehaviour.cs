@@ -640,38 +640,49 @@ namespace IndustrialRaft.Items
 
         private static AutomationPortNode FindPortOnColliderOwner(Collider col, bool wantOutput, Vector3 hitPoint)
         {
-            Transform root = col.transform;
-            IndustrialProcessorNode proc = root.GetComponentInParent<IndustrialProcessorNode>();
-            if (proc != null)
+            if (col == null) return null;
+
+            Transform searchRoot = null;
+            Block block = col.GetComponentInParent<Block>();
+            if (block != null)
             {
-                return wantOutput ? proc.OutputPort : proc.InputPort;
+                searchRoot = block.transform;
             }
-            PrototypeGeneratorAnimator gen = root.GetComponentInParent<PrototypeGeneratorAnimator>();
-            if (gen != null && !wantOutput)
+            else
             {
-                return gen.FuelPort;
-            }
-            ConveyorSplitterNode sp = root.GetComponentInParent<ConveyorSplitterNode>();
-            if (sp != null)
-            {
-                if (!wantOutput) return sp.InputPort;
-                AutomationPortNode[] outs = new AutomationPortNode[] { sp.StraightOutPort, sp.LeftOutPort, sp.RightOutPort };
-                AutomationPortNode best = null;
-                float bestD = float.MaxValue;
-                for (int i = 0; i < outs.Length; i++)
+                AutomationPortNode directPort = col.GetComponentInParent<AutomationPortNode>();
+                if (directPort != null && directPort.OwnerMachine != null)
                 {
-                    if (outs[i] == null) continue;
-                    float d = Vector3.Distance(hitPoint, outs[i].WorldPosition);
-                    if (d < bestD) { bestD = d; best = outs[i]; }
+                    searchRoot = directPort.OwnerMachine.transform;
                 }
-                return best;
+                else
+                {
+                    searchRoot = col.transform;
+                }
             }
-            StorageHopperNode hopper = root.GetComponentInParent<StorageHopperNode>();
-            if (hopper != null && hopper.IsPlaced)
+            if (searchRoot == null) return null;
+
+            AutomationPortNode[] ports = searchRoot.GetComponentsInChildren<AutomationPortNode>(false);
+            if (ports == null || ports.Length == 0) return null;
+
+            AutomationPortNode best = null;
+            float bestDistSq = float.MaxValue;
+            for (int i = 0; i < ports.Length; i++)
             {
-                return hopper.IoPort;
+                AutomationPortNode p = ports[i];
+                if (p == null || !p.IsActive || p.OwnerMachine == null) continue;
+                if (p.OwnerMachine is ConveyorBeltSpan) continue;
+                if (wantOutput && !p.ProvidesOutput) continue;
+                if (!wantOutput && !p.AcceptsInput) continue;
+
+                float dsq = (hitPoint - p.WorldPosition).sqrMagnitude;
+                if (dsq < bestDistSq)
+                {
+                    bestDistSq = dsq;
+                    best = p;
+                }
             }
-            return null;
+            return best;
         }
 
         private static ConveyorBeltSpan FindBestSpanEndpointAlongRay(Ray ray, bool selectingStart)

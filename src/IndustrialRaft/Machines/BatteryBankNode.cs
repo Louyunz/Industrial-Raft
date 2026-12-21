@@ -19,7 +19,7 @@ namespace IndustrialRaft.Machines
     /// 3. 电网联动：接入甲板电缆/电机邻接后参与子网充放电调度，按 E 切换工作模式（自动 / 仅充电 / 仅放电）；
     /// 4. 视觉反馈：顶部多段电量灯条 + 实时状态指示灯（充电青绿 / 放电亮蓝 / 自放电待机琥珀 / 空电暗红）。
     /// </summary>
-    public class BatteryBankNode : MonoBehaviour, IRaycastable, IStatefulMachine
+    public class BatteryBankNode : MonoBehaviour, IRaycastable, IStatefulMachine, IWrenchInteractable
     {
         public const string TypeId = "BANK";
         public const float DefaultCapacityWh = 3600f;
@@ -433,6 +433,28 @@ namespace IndustrialRaft.Machines
                 _feedbackMessage = !string.IsNullOrEmpty(fb) ? fb : "已请求切换模式";
                 _feedbackTimer = 2.0f;
             }
+        }
+
+        public bool IsWrenchTargetActive
+        {
+            get { return _isPlaced; }
+        }
+
+        public bool HandleWrenchLeftClick(out string toastMessage)
+        {
+            PowerEndpoint bankEp = PowerEndpoint.FromBatteryBank(this);
+            PowerGridNetworkState state = PowerGridManager.GetNetworkState(bankEp);
+            if (state != null && state.IsTripped)
+            {
+                string msg;
+                IndustrialNetworkSync.RequestBreakerReset(bankEp, out msg);
+                toastMessage = msg;
+            }
+            else
+            {
+                toastMessage = GetStatusLabel();
+            }
+            return true;
         }
 
         public void OnRayExit()

@@ -430,46 +430,27 @@ namespace IndustrialRaft.Items
 
         private static Block CreateStorageHopperPrefab(Block template, Item_Base item)
         {
-            GameObject rootObj;
-            Block block;
+            PlaceableBlockPrefabContext ctx = CreateBasePlaceableBlockPrefab(
+                template,
+                item,
+                "IR_Prefab_StorageHopper",
+                DPS.Wall,
+                false,
+                true,
+                Axis.Z,
+                false);
+            GameObject rootObj = ctx.RootObj;
+            Block block = ctx.Block;
+            GameObject visualRoot = ctx.VisualRoot;
 
-            if (template != null)
-            {
-                rootObj = UnityEngine.Object.Instantiate(template.gameObject, _prefabVault.transform);
-                rootObj.name = "IR_Prefab_StorageHopper";
-                block = rootObj.GetComponent<Block>();
-                StripTemplateVisuals(rootObj);
-            }
-            else
-            {
-                rootObj = new GameObject("IR_Prefab_StorageHopper");
-                rootObj.transform.SetParent(_prefabVault.transform, false);
-                rootObj.AddComponent<OccupyingComponent>();
-                block = rootObj.AddComponent<Block>();
-            }
-
-            block.buildableItem = item;
-            block.itemToReturnOnDestroy = item;
-            block.networkType = NetworkType.None;
-            block.networkedBehaviour = null;
-            block.networkedIDBehaviour = null;
-            block.canBeRemoved = true;
-            block.snapsToQuads = true;
-            block.isRotateable = false;
-            block.canRotateFreely = false;
-            block.forceRotationToQuadDirection = true;
-            block.perpendicularAxis = Axis.Z;
-            block.rotateAmount = 90f;
-            block.snapRotateAmount = 90f;
-            block.dpsType = DPS.Wall;
-
-            int overlapLayer;
-            StripTemplateColliders(rootObj, block, out overlapLayer);
-            ConfigureHopperChestStability(rootObj, block);
-            block.colliderPrefab = null;
-
-            GameObject visualRoot = new GameObject("VisualRoot");
-            visualRoot.transform.SetParent(rootObj.transform, false);
+            // 清理模板原有 GizmoBox，改为向后伸入箱子 Block 碰撞体 10cm 的专用稳定盒：
+            // 贴在箱子侧面时稳定，拆掉箱子时自动触发原版稳定性回收返还漏斗！
+            ConfigureStabilityGizmo(
+                rootObj,
+                block,
+                "HopperChestStableGizmo",
+                new Vector3(0f, 0f, -0.10f),
+                new Vector3(0.20f, 0.20f, 0.22f));
 
             Material matBaked = ProceduralAssetFactory.CreateBakedPbrMaterial(
                 "IR_StorageHopper_BakedAtlas",
@@ -514,23 +495,12 @@ namespace IndustrialRaft.Items
                 "HopperFilterBadge", rootObj.transform, new Vector3(0f, 0.72f, 0.155f), Quaternion.identity, 0.52f);
 
             // 实体碰撞箱位于箱体外部（宽 0.82m，Z: 0.02..0.58，与 0.76m 标准传送带严丝合缝）
-            GameObject bodyColObj = new GameObject("HopperBodyCollider");
-            bodyColObj.transform.SetParent(rootObj.transform, false);
-            int blockLayer = LayerMask.NameToLayer("Block");
-            if (blockLayer >= 0) bodyColObj.layer = blockLayer;
-            BoxCollider colBody = bodyColObj.AddComponent<BoxCollider>();
-            colBody.center = new Vector3(0f, 0.16f, 0.30f);
-            colBody.size = new Vector3(0.82f, 0.56f, 0.56f);
+            BoxCollider colBody = AddSolidBoxCollider(
+                rootObj.transform, "HopperBodyCollider", new Vector3(0f, 0.16f, 0.30f), new Vector3(0.82f, 0.56f, 0.56f));
 
             // 重叠盒严格从 Z=+0.11 起向外延伸，避开所附着箱子自身碰撞体，同时防止同侧重复叠放漏斗或穿墙
-            GameObject overlapObj = new GameObject("HopperOverlapBox");
-            overlapObj.transform.SetParent(rootObj.transform, false);
-            overlapObj.layer = overlapLayer;
-            BoxCollider overlapCol = overlapObj.AddComponent<BoxCollider>();
-            overlapCol.isTrigger = true;
-            overlapCol.center = new Vector3(0f, 0.16f, 0.34f);
-            overlapCol.size = new Vector3(0.76f, 0.50f, 0.46f);
-            overlapObj.AddComponent<AdvancedCollision>();
+            AddOverlapBox(
+                rootObj.transform, "HopperOverlapBox", ctx.OverlapLayer, new Vector3(0f, 0.16f, 0.34f), new Vector3(0.76f, 0.50f, 0.46f));
 
             StorageHopperNode node = rootObj.AddComponent<StorageHopperNode>();
             node.gateFlapPivot = flapPivot.transform;
@@ -550,86 +520,27 @@ namespace IndustrialRaft.Items
                 Vector3.forward,
                 0.70f);
 
-            int interactLayer = LayerMask.NameToLayer("RaycastInteractable");
-            GameObject filterZoneObj = CreateHopperZone(
-                rootObj.transform, "HopperInteractFilter", node, HopperZoneMode.Filter, interactLayer,
-                new Vector3(0f, 0.53f, 0.155f), new Vector3(0.42f, 0.22f, 0.26f));
-            GameObject mainZoneObj = CreateHopperZone(
-                rootObj.transform, "HopperInteractMain", node, HopperZoneMode.Main, interactLayer,
-                new Vector3(0f, 0.14f, 0.31f), new Vector3(0.86f, 0.54f, 0.58f));
+            HopperInteractZone filterZone;
+            GameObject filterZoneObj = CreateInteractZone<HopperInteractZone>(
+                rootObj.transform, "HopperInteractFilter", new Vector3(0f, 0.53f, 0.155f), new Vector3(0.42f, 0.22f, 0.26f), out filterZone);
+            filterZone.ownerNode = node;
+            filterZone.zoneMode = HopperZoneMode.Filter;
+
+            HopperInteractZone mainZone;
+            GameObject mainZoneObj = CreateInteractZone<HopperInteractZone>(
+                rootObj.transform, "HopperInteractMain", new Vector3(0f, 0.14f, 0.31f), new Vector3(0.86f, 0.54f, 0.58f), out mainZone);
+            mainZone.ownerNode = node;
+            mainZone.zoneMode = HopperZoneMode.Main;
 
             node.filterInteractZoneObj = filterZoneObj;
             node.mainInteractZoneObj = mainZoneObj;
 
-            BoxCollider cF = filterZoneObj.GetComponent<BoxCollider>();
-            BoxCollider cM = mainZoneObj.GetComponent<BoxCollider>();
-            block.onoffColliders = new Collider[] { colBody, cF, cM };
-            block.blockColliders = new BoxCollider[] { colBody };
-
-            OccupyingComponent occ = rootObj.GetComponent<OccupyingComponent>();
-            if (occ != null) occ.FindRenderers();
+            FinalizePlaceableBlockPrefab(
+                block,
+                new BoxCollider[] { colBody },
+                new Collider[] { colBody, filterZoneObj.GetComponent<BoxCollider>(), mainZoneObj.GetComponent<BoxCollider>() });
 
             return block;
-        }
-
-        private static void ConfigureHopperChestStability(GameObject rootObj, Block block)
-        {
-            // 清理模板原有 GizmoBox，改为向后伸入箱子 Block 碰撞体 10cm 的专用稳定盒：
-            // 贴在箱子侧面时稳定，拆掉箱子时自动触发原版稳定性回收返还漏斗！
-            GizmoBox[] oldGizmos = rootObj.GetComponentsInChildren<GizmoBox>(true);
-            for (int i = 0; i < oldGizmos.Length; i++)
-            {
-                if (oldGizmos[i] != null)
-                {
-                    UnityEngine.Object.DestroyImmediate(oldGizmos[i].gameObject);
-                }
-            }
-
-            StableComponent stable = rootObj.GetComponent<StableComponent>();
-            if (stable == null)
-            {
-                stable = rootObj.AddComponent<StableComponent>();
-            }
-
-            GameObject gizmoObj = new GameObject("HopperChestStableGizmo");
-            gizmoObj.transform.SetParent(rootObj.transform, false);
-            gizmoObj.transform.localPosition = new Vector3(0f, 0f, -0.10f);
-            gizmoObj.transform.localRotation = Quaternion.identity;
-
-            GizmoBox gizmo = gizmoObj.AddComponent<GizmoBox>();
-            gizmo.size = new Vector3(0.20f, 0.20f, 0.22f);
-
-            stable.requireAll = true;
-            stable.requiredHitCount = 1;
-            stable.requiredGizmoColliders = new GizmoBox[] { gizmo };
-            block.stableComponent = stable;
-        }
-
-        private static GameObject CreateHopperZone(
-            Transform parent,
-            string name,
-            StorageHopperNode owner,
-            HopperZoneMode mode,
-            int interactLayer,
-            Vector3 center,
-            Vector3 size)
-        {
-            GameObject zoneObj = new GameObject(name);
-            zoneObj.transform.SetParent(parent, false);
-            if (interactLayer >= 0) zoneObj.layer = interactLayer;
-
-            HopperInteractZone zone = zoneObj.AddComponent<HopperInteractZone>();
-            zone.ownerNode = owner;
-            zone.zoneMode = mode;
-
-            RaycastInteractable rc = zoneObj.AddComponent<RaycastInteractable>();
-            rc.InitRaycastables();
-
-            BoxCollider col = zoneObj.AddComponent<BoxCollider>();
-            col.isTrigger = true;
-            col.center = center;
-            col.size = size;
-            return zoneObj;
         }
     }
 }

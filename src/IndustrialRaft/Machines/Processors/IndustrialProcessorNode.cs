@@ -10,7 +10,7 @@ namespace IndustrialRaft.Machines
     /// 协调电网注册、物料缓冲、工艺流水线策略（IProcessorPipeline）、
     /// 自动化物流端口（ProcessorLogisticsAdapter）与视觉控制器（ProcessorVisualBase）。
     /// </summary>
-    public partial class IndustrialProcessorNode : MonoBehaviour, IRaycastable, IStatefulMachine, IControllableMachine
+    public partial class IndustrialProcessorNode : MonoBehaviour, IRaycastable, IStatefulMachine, IControllableMachine, IMachineDisplayName
     {
         public const int MaxInputQueue = 20;
         public const int MaxOutputBuffer = 40;
@@ -92,6 +92,11 @@ namespace IndustrialRaft.Machines
         public CrusherProcessorPipeline CrusherPipeline
         {
             get { return Pipeline as CrusherProcessorPipeline; }
+        }
+
+        public string MachineDisplayName
+        {
+            get { return !string.IsNullOrEmpty(displayName) ? displayName : "工业设备"; }
         }
 
         public AutomationPortNode InputPort { get { return Logistics.InputPort; } }

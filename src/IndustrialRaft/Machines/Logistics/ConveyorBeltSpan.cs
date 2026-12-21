@@ -85,7 +85,7 @@ namespace IndustrialRaft.Machines
     /// 2. 外包一层略大的 RaycastInteractable 交互区，支持任意角度瞄准 E 放取物料、R 启停、扳手调速、右键拆除并全额返还；
     /// 3. 自动与起点/终点机器端口、原版储物箱或下一段连续传送带无缝接力传输，物料沿真实 3D 样条连续匀速运行。
     /// </summary>
-    public sealed class ConveyorBeltSpan : MonoBehaviour, IRaycastable
+    public sealed class ConveyorBeltSpan : MonoBehaviour, IRaycastable, IWrenchInteractable
     {
         public const float Speed1xMetersPerSec = 0.65f;
         public const float Speed2xMetersPerSec = 1.30f;
@@ -803,6 +803,19 @@ namespace IndustrialRaft.Machines
                 return true;
             }
             return false;
+        }
+
+        public bool IsWrenchTargetActive
+        {
+            get { return true; }
+        }
+
+        public bool HandleWrenchLeftClick(out string toastMessage)
+        {
+            string fb;
+            IndustrialNetworkSync.RequestConveyorSpanCommand(SpanId, "cycle_speed", null, out fb);
+            toastMessage = !string.IsNullOrEmpty(fb) ? fb : GetStatusLabel();
+            return true;
         }
 
         public void OnRayExit()

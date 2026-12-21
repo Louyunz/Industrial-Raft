@@ -31,7 +31,7 @@ namespace IndustrialRaft.Machines
     /// 2. 未设置过滤时对所有已连出传送带轮询均衡分流；
     /// 3. 对准左/右侧青色过滤箱手持任意物品按 E 设为专属过滤物品（空手按 E 清除），上方实时旋转显示 3D 过滤图标。
     /// </summary>
-    public sealed class ConveyorSplitterNode : MonoBehaviour, IRaycastable, IStatefulMachine
+    public sealed class ConveyorSplitterNode : MonoBehaviour, IRaycastable, IStatefulMachine, IWrenchInteractable, IMachineDisplayName
     {
         public const string TypeId = "SPLIT";
 
@@ -591,6 +591,24 @@ namespace IndustrialRaft.Machines
                     }
                 }
             }
+        }
+
+        public string MachineDisplayName
+        {
+            get { return "智能分拣分流器"; }
+        }
+
+        public bool IsWrenchTargetActive
+        {
+            get { return _isPlaced; }
+        }
+
+        public bool HandleWrenchLeftClick(out string toastMessage)
+        {
+            string fb;
+            IndustrialNetworkSync.RequestMachineCommand(this, "cycle_speed", null, out fb);
+            toastMessage = !string.IsNullOrEmpty(fb) ? fb : GetStatusLabel();
+            return true;
         }
 
         public void HandleZoneRayExit(SplitterZoneMode mode)

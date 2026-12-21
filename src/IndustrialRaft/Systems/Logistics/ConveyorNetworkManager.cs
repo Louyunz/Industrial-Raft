@@ -645,6 +645,11 @@ namespace IndustrialRaft.Systems.Logistics
         public static string ResolvePortOwnerDisplayName(Component owner)
         {
             if (owner == null) return "工业设备";
+            IMachineDisplayName named = owner as IMachineDisplayName;
+            if (named != null && !string.IsNullOrEmpty(named.MachineDisplayName))
+            {
+                return named.MachineDisplayName;
+            }
             IndustrialProcessorNode proc = owner as IndustrialProcessorNode;
             if (proc != null && !string.IsNullOrEmpty(proc.displayName)) return proc.displayName;
             if (owner is PrototypeGeneratorAnimator) return "工业原型电机";

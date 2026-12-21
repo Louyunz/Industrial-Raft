@@ -14,7 +14,7 @@ namespace IndustrialRaft.Machines
     /// 3. 完整实现 IStatefulMachine，自动支持存档持久化与房主权威多人联机同步；
     /// 4. 通过 RaftVelocityManager 补丁无缝接入原版木筏物理推进、舵轮转向与抛锚系统。
     /// </summary>
-    public class ElectricEngineNode : MonoBehaviour, IRaycastable, IStatefulMachine
+    public class ElectricEngineNode : MonoBehaviour, IRaycastable, IStatefulMachine, IWrenchInteractable
     {
         public const string TypeId = "EENGINE";
         public const float RatedPowerW = 180f;
@@ -497,6 +497,19 @@ namespace IndustrialRaft.Machines
         public void OnRayEnter()
         {
             _isHovered = true;
+        }
+
+        public bool IsWrenchTargetActive
+        {
+            get { return _isPlaced; }
+        }
+
+        public bool HandleWrenchLeftClick(out string toastMessage)
+        {
+            string fb;
+            IndustrialNetworkSync.RequestMachineCommand(this, "reverse", null, out fb);
+            toastMessage = !string.IsNullOrEmpty(fb) ? fb : GetStatusLabel();
+            return true;
         }
 
         public void OnRayExit()

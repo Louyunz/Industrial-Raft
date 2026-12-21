@@ -33,7 +33,7 @@ namespace IndustrialRaft.Machines
     /// 2. 支持单物品精确过滤（对准顶部青色过滤盒手持任意物品按 E 设定，空手按 E 清除），上方实时旋转显示 3D 过滤预览；
     /// 3. 按 R 启停，工业扳手左键切换 1x / 2x / 暂停。
     /// </summary>
-    public sealed class StorageHopperNode : MonoBehaviour, IRaycastable, IStatefulMachine
+    public sealed class StorageHopperNode : MonoBehaviour, IRaycastable, IStatefulMachine, IWrenchInteractable, IMachineDisplayName
     {
         public const string TypeId = "HOPPER";
 
@@ -650,6 +650,24 @@ namespace IndustrialRaft.Machines
                     }
                 }
             }
+        }
+
+        public string MachineDisplayName
+        {
+            get { return "工业漏斗"; }
+        }
+
+        public bool IsWrenchTargetActive
+        {
+            get { return _isPlaced; }
+        }
+
+        public bool HandleWrenchLeftClick(out string toastMessage)
+        {
+            string fb;
+            IndustrialNetworkSync.RequestMachineCommand(this, "cycle_speed", null, out fb);
+            toastMessage = !string.IsNullOrEmpty(fb) ? fb : GetStatusLabel();
+            return true;
         }
 
         public void HandleZoneRayExit(HopperZoneMode mode)

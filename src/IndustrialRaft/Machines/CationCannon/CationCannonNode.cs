@@ -25,7 +25,7 @@ namespace IndustrialRaft.Machines
     /// 4. 主目标造成 500 点高额直接伤害，落点 12m 半径内非玩家生物造成 220 点等离子溅射伤害（通过 Network_Host.DamageEntity 同步联机）；
     /// 5. 完整实现 IStatefulMachine，自动支持持久化与房主权威多人同步。
     /// </summary>
-    public class CationCannonNode : MonoBehaviour, IRaycastable, IStatefulMachine
+    public class CationCannonNode : MonoBehaviour, IRaycastable, IStatefulMachine, IWrenchInteractable
     {
         public const string TypeId = "CANNON";
         public const float ChargingPowerW = 320f;
@@ -1554,6 +1554,19 @@ namespace IndustrialRaft.Machines
         public void OnRayEnter()
         {
             _isHovered = true;
+        }
+
+        public bool IsWrenchTargetActive
+        {
+            get { return _isPlaced; }
+        }
+
+        public bool HandleWrenchLeftClick(out string toastMessage)
+        {
+            string fb;
+            IndustrialNetworkSync.RequestMachineCommand(this, "toggle", null, out fb);
+            toastMessage = !string.IsNullOrEmpty(fb) ? fb : GetStatusLabel();
+            return true;
         }
 
         public void OnRayExit()

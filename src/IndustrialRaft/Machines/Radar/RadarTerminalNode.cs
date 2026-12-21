@@ -16,7 +16,7 @@ namespace IndustrialRaft.Machines
     /// 彻底移除 2D 弹窗 UI，全部通过 3D 控制台的 22 组实体按钮/旋钮/保险护罩 + 主 PPI 可点击雷达屏直接操控，
     /// 并在三联 MFD 屏幕上以高对比度军用像素图形实时渲染 PPI 扫描屏、频率导航屏与阳离子炮火控遥测屏。
     /// </summary>
-    public partial class RadarTerminalNode : MonoBehaviour, IRaycastable, IStatefulMachine
+    public partial class RadarTerminalNode : MonoBehaviour, IRaycastable, IStatefulMachine, IWrenchInteractable
     {
         public const string TypeId = "RTERM";
         public const float RatedPowerW = 40f;
@@ -889,6 +889,19 @@ namespace IndustrialRaft.Machines
 
         public void OnRayEnter()
         {
+        }
+
+        public bool IsWrenchTargetActive
+        {
+            get { return _isPlaced; }
+        }
+
+        public bool HandleWrenchLeftClick(out string toastMessage)
+        {
+            string fb;
+            IndustrialNetworkSync.RequestMachineCommand(this, "toggle", null, out fb);
+            toastMessage = !string.IsNullOrEmpty(fb) ? fb : GetStatusLabel();
+            return true;
         }
 
         public void OnRayExit()

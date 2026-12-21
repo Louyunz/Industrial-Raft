@@ -572,5 +572,175 @@ namespace IndustrialRaft.Items
             }
             return part;
         }
+
+        /// <summary>
+        /// 标准化可放置建筑 Prefab 构建上下文，封装模板克隆/剥离、Block 通用参数、VisualRoot 与重叠层信息。
+        /// </summary>
+        internal struct PlaceableBlockPrefabContext
+        {
+            public GameObject RootObj;
+            public Block Block;
+            public GameObject VisualRoot;
+            public int OverlapLayer;
+        }
+
+        /// <summary>
+        /// 一键创建已清理原版残留视觉与碰撞体的可放置 Block 预制体骨架：
+        /// 新建工业建筑时只需 ~15 行即可完成骨架、碰撞盒、稳定盒与交互区装配。
+        /// </summary>
+        internal static PlaceableBlockPrefabContext CreateBasePlaceableBlockPrefab(
+            Block template,
+            Item_Base item,
+            string prefabName,
+            DPS dpsType,
+            bool isRotateable,
+            bool forceRotationToQuadDirection,
+            Axis perpendicularAxis,
+            bool useFallbackFloorStability)
+        {
+            GameObject rootObj;
+            Block block;
+
+            if (template != null)
+            {
+                rootObj = UnityEngine.Object.Instantiate(template.gameObject, _prefabVault.transform);
+                rootObj.name = prefabName;
+                block = rootObj.GetComponent<Block>();
+                StripTemplateVisuals(rootObj);
+            }
+            else
+            {
+                rootObj = new GameObject(prefabName);
+                rootObj.transform.SetParent(_prefabVault.transform, false);
+                rootObj.AddComponent<OccupyingComponent>();
+                block = rootObj.AddComponent<Block>();
+            }
+
+            block.buildableItem = item;
+            block.itemToReturnOnDestroy = item;
+            block.networkType = NetworkType.None;
+            block.networkedBehaviour = null;
+            block.networkedIDBehaviour = null;
+            block.canBeRemoved = true;
+            block.snapsToQuads = true;
+            block.isRotateable = isRotateable;
+            block.canRotateFreely = false;
+            block.forceRotationToQuadDirection = forceRotationToQuadDirection;
+            block.perpendicularAxis = perpendicularAxis;
+            block.rotateAmount = 90f;
+            block.snapRotateAmount = 90f;
+            block.dpsType = dpsType;
+
+            int overlapLayer;
+            StripTemplateColliders(rootObj, block, out overlapLayer);
+            if (useFallbackFloorStability)
+            {
+                EnsureFallbackStability(rootObj, block, rootObj.transform);
+            }
+            block.colliderPrefab = null;
+
+            GameObject visualRoot = new GameObject("VisualRoot");
+            visualRoot.transform.SetParent(rootObj.transform, false);
+
+            PlaceableBlockPrefabContext ctx;
+            ctx.RootObj = rootObj;
+            ctx.Block = block;
+            ctx.VisualRoot = visualRoot;
+            ctx.OverlapLayer = overlapLayer;
+            return ctx;
+        }
+
+        internal static BoxCollider AddSolidBoxCollider(Transform parent, string name, Vector3 center, Vector3 size)
+        {
+            GameObject colObj = new GameObject(name);
+            colObj.transform.SetParent(parent, false);
+            int blockLayer = LayerMask.NameToLayer("Block");
+            if (blockLayer >= 0) colObj.layer = blockLayer;
+            BoxCollider col = colObj.AddComponent<BoxCollider>();
+            col.center = center;
+            col.size = size;
+            return col;
+        }
+
+        internal static BoxCollider AddOverlapBox(Transform parent, string name, int overlapLayer, Vector3 center, Vector3 size)
+        {
+            GameObject overlapObj = new GameObject(name);
+            overlapObj.transform.SetParent(parent, false);
+            overlapObj.layer = overlapLayer;
+            BoxCollider overlapCol = overlapObj.AddComponent<BoxCollider>();
+            overlapCol.isTrigger = true;
+            overlapCol.center = center;
+            overlapCol.size = size;
+            overlapObj.AddComponent<AdvancedCollision>();
+            return overlapCol;
+        }
+
+        internal static void ConfigureStabilityGizmo(GameObject rootObj, Block block, string gizmoName, Vector3 localPos, Vector3 size)
+        {
+            if (rootObj == null || block == null) return;
+
+            GizmoBox[] oldGizmos = rootObj.GetComponentsInChildren<GizmoBox>(true);
+            for (int i = 0; i < oldGizmos.Length; i++)
+            {
+                if (oldGizmos[i] != null)
+                {
+                    UnityEngine.Object.DestroyImmediate(oldGizmos[i].gameObject);
+                }
+            }
+
+            StableComponent stable = rootObj.GetComponent<StableComponent>();
+            if (stable == null)
+            {
+                stable = rootObj.AddComponent<StableComponent>();
+            }
+
+            GameObject gizmoObj = new GameObject(gizmoName);
+            gizmoObj.transform.SetParent(rootObj.transform, false);
+            gizmoObj.transform.localPosition = localPos;
+            gizmoObj.transform.localRotation = Quaternion.identity;
+
+            GizmoBox gizmo = gizmoObj.AddComponent<GizmoBox>();
+            gizmo.size = size;
+
+            stable.requireAll = true;
+            stable.requiredHitCount = 1;
+            stable.requiredGizmoColliders = new GizmoBox[] { gizmo };
+            block.stableComponent = stable;
+        }
+
+        internal static GameObject CreateInteractZone<T>(
+            Transform parent,
+            string name,
+            Vector3 center,
+            Vector3 size,
+            out T zoneComponent)
+            where T : MonoBehaviour, IRaycastable
+        {
+            GameObject zoneObj = new GameObject(name);
+            zoneObj.transform.SetParent(parent, false);
+            int interactLayer = LayerMask.NameToLayer("RaycastInteractable");
+            if (interactLayer >= 0) zoneObj.layer = interactLayer;
+
+            zoneComponent = zoneObj.AddComponent<T>();
+
+            RaycastInteractable rc = zoneObj.AddComponent<RaycastInteractable>();
+            rc.InitRaycastables();
+
+            BoxCollider col = zoneObj.AddComponent<BoxCollider>();
+            col.isTrigger = true;
+            col.center = center;
+            col.size = size;
+            return zoneObj;
+        }
+
+        internal static void FinalizePlaceableBlockPrefab(Block block, BoxCollider[] solidColliders, Collider[] onOffColliders)
+        {
+            if (block == null) return;
+            block.blockColliders = solidColliders ?? new BoxCollider[0];
+            block.onoffColliders = onOffColliders ?? new Collider[0];
+
+            OccupyingComponent occ = block.GetComponent<OccupyingComponent>();
+            if (occ != null) occ.FindRenderers();
+        }
     }
 }
