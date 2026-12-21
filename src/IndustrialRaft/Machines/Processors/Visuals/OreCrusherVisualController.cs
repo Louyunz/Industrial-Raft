@@ -79,7 +79,16 @@ namespace IndustrialRaft.Machines
 
             UpdateFeedTravelVisuals(active, transitCount, transitItemIndex, transitProgress);
             UpdateChamberOreVisuals(isCrushing, chamberCount, chamberItemIndex, node.ProgressRatio);
-            StagingAnimator.Update(stagingSlotRenderers, node.OutputItemIndex, node.OutputCount, dt, 0f);
+            int dispItem = (node.OutputCount > 0 && node.OutputItemIndex != 0) ? node.OutputItemIndex : node.ByproductItemIndex;
+            int dispCount = (node.OutputCount > 0 && node.OutputItemIndex != 0) ? node.OutputCount : node.ByproductCount;
+            StagingAnimator.Update(
+                stagingSlotRenderers,
+                dispItem,
+                dispCount,
+                dt,
+                0f,
+                node.HasConnectedOutputConveyor,
+                node.AutoOutletLocalPosition);
         }
 
         private void UpdateFeedTravelVisuals(bool active, int transitCount, int transitItemIndex, float transitProgress)

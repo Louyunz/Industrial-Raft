@@ -211,7 +211,7 @@ namespace IndustrialRaft.UI
                 || col.GetComponentInParent<ToolChargingStationNode>() != null
                 || col.GetComponentInParent<PrototypeGeneratorAnimator>() != null
                 || col.GetComponentInParent<DeckCableNode>() != null
-                || col.GetComponentInParent<ConveyorBeltNode>() != null
+                || col.GetComponentInParent<ConveyorBeltSpan>() != null
                 || col.GetComponentInParent<ConveyorSplitterNode>() != null)
             {
                 return true;

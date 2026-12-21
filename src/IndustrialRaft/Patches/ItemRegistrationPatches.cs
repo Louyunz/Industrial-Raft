@@ -241,7 +241,46 @@ namespace IndustrialRaft.Patches
                 }
             }
 
-            // 3. 注册电动工具套装（电动刀、电动弓、电动斧、电动铲）
+            // 3. 注册连续自动化传送带手持铺设工具
+            Item_Base conveyorTool = CustomItemRegistry.ConveyorBeltItem;
+            if (conveyorTool != null && !dict.ContainsKey(conveyorTool.UniqueName))
+            {
+                List<GameObject> convVisuals = new List<GameObject>();
+                if (hammerConn != null && hammerConn.objs != null && hammerConn.objs.Count > 0)
+                {
+                    for (int i = 0; i < hammerConn.objs.Count; i++)
+                    {
+                        GameObject refVisual = hammerConn.objs[i];
+                        if (refVisual != null && refVisual.transform.parent != null)
+                        {
+                            GameObject convVisual = CustomItemRegistry.CreateConveyorToolVisualModel(
+                                refVisual.transform.parent,
+                                refVisual.transform.localPosition,
+                                refVisual.transform.localRotation,
+                                refVisual.layer);
+                            convVisuals.Add(convVisual);
+                        }
+                    }
+                }
+
+                bool needFallbackConvVisual = convVisuals.Count == 0;
+                GameObject convHandObj = CustomItemRegistry.CreateConveyorToolHandObject(logicParent, fallbackLayer, needFallbackConvVisual);
+                ItemConnection convConn = new ItemConnection();
+                convConn.name = conveyorTool.UniqueName;
+                convConn.inventoryItem = conveyorTool;
+                convConn.obj = convHandObj;
+                convConn.objs = convVisuals;
+
+                __instance.allConnections.Add(convConn);
+                dict[conveyorTool.UniqueName] = convConn;
+
+                if (IndustrialRaftPlugin.Log != null)
+                {
+                    IndustrialRaftPlugin.Log.LogInfo("[IndustrialRaft] Registered ConveyorBelt hand tool connection on UseItemController.");
+                }
+            }
+
+            // 4. 注册电动工具套装（电动刀、电动弓、电动斧、电动铲）
             ElectricToolSystem.RegisterElectricToolsOnController(__instance, dict);
         }
     }

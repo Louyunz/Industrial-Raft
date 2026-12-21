@@ -264,6 +264,96 @@ namespace IndustrialRaft.Systems
             return false;
         }
 
+        // =========================================================================
+        // 连续点对点传送带联机同步接口
+        // =========================================================================
+        public static bool RequestCreateConveyorSpan(
+            IndustrialRaft.Machines.ConveyorAnchorSpec startSpec,
+            IndustrialRaft.Machines.ConveyorAnchorSpec endSpec,
+            IndustrialRaft.Systems.Logistics.ConveyorRouteMode routeMode,
+            out string message)
+        {
+            if (IsHostAuthority)
+            {
+                IndustrialRaft.Machines.ConveyorBeltSpan created;
+                bool ok = IndustrialRaft.Systems.Logistics.ConveyorNetworkManager.TryCreateSpan(
+                    null, startSpec, endSpec, routeMode, out created, out message);
+                if (ok)
+                {
+                    BroadcastFullSnapshot();
+                }
+                return ok;
+            }
+
+            string id = Guid.NewGuid().ToString("N").Substring(0, 10);
+            string payload = string.Format(CultureInfo.InvariantCulture,
+                "CONV_ADD|{0}|{1}|{2}|{3}",
+                StateCodec.EscapeToken(id),
+                startSpec.EncodeToken(),
+                endSpec.EncodeToken(),
+                (int)routeMode);
+            SendToHost(payload);
+            message = "已向房主发送传送带铺设请求";
+            return true;
+        }
+
+        public static bool RequestRemoveConveyorSpan(string spanId, List<int> outRefundedItems)
+        {
+            if (string.IsNullOrEmpty(spanId)) return false;
+            if (IsHostAuthority)
+            {
+                bool ok = IndustrialRaft.Systems.Logistics.ConveyorNetworkManager.RemoveSpan(spanId, outRefundedItems);
+                if (ok)
+                {
+                    BroadcastFullSnapshot();
+                }
+                return ok;
+            }
+
+            IndustrialRaft.Machines.ConveyorBeltSpan local = IndustrialRaft.Systems.Logistics.ConveyorNetworkManager.FindSpanById(spanId);
+            if (local != null && outRefundedItems != null)
+            {
+                local.DrainAllItemsForRefund(outRefundedItems);
+            }
+            SendToHost("CONV_DEL|" + StateCodec.EscapeToken(spanId));
+            return true;
+        }
+
+        public static bool RequestConveyorSpanCommand(
+            string spanId,
+            string command,
+            Dictionary<string, string> args,
+            out string feedback)
+        {
+            feedback = string.Empty;
+            if (string.IsNullOrEmpty(spanId) || string.IsNullOrEmpty(command)) return false;
+
+            if (IsHostAuthority)
+            {
+                IndustrialRaft.Machines.ConveyorBeltSpan span = IndustrialRaft.Systems.Logistics.ConveyorNetworkManager.FindSpanById(spanId);
+                if (span == null) return false;
+                bool ok = span.ExecuteHostCommand(command, args, out feedback);
+                if (ok)
+                {
+                    BroadcastConveyorSpanState(span);
+                }
+                return ok;
+            }
+
+            SendToHost(string.Format(CultureInfo.InvariantCulture,
+                "CONV_CMD|{0}|{1}|{2}",
+                StateCodec.EscapeToken(spanId),
+                StateCodec.EscapeToken(command),
+                StateCodec.EncodeKV(args)));
+            return true;
+        }
+
+        public static void BroadcastConveyorSpanState(IndustrialRaft.Machines.ConveyorBeltSpan span)
+        {
+            if (!HasRemotePlayers() || span == null) return;
+            BroadcastToClients("CONV_STATE|" + span.SerializeStateLine());
+        }
+
         public static void BroadcastMachineState(IStatefulMachine machine)
         {
             if (!HasRemotePlayers() || machine == null || !machine.IsPlaced || machine.MachineTransform == null)
@@ -446,6 +536,92 @@ namespace IndustrialRaft.Systems
                             string unusedMsg;
                             PowerGridManager.TryResetBreaker(ep, out unusedMsg);
                             BroadcastFullSnapshot();
+                        }
+                    }
+                    return true;
+                }
+
+                if (op == "CONV_ADD" && parts.Length >= 5)
+                {
+                    if (IsHostAuthority)
+                    {
+                        IndustrialRaft.Machines.ConveyorAnchorSpec sSpec, eSpec;
+                        if (IndustrialRaft.Machines.ConveyorAnchorSpec.TryDecodeToken(parts[2], out sSpec)
+                            && IndustrialRaft.Machines.ConveyorAnchorSpec.TryDecodeToken(parts[3], out eSpec))
+                        {
+                            int modeInt;
+                            int.TryParse(parts[4], NumberStyles.Integer, CultureInfo.InvariantCulture, out modeInt);
+                            IndustrialRaft.Machines.ConveyorBeltSpan unusedSpan;
+                            string unusedMsg;
+                            if (IndustrialRaft.Systems.Logistics.ConveyorNetworkManager.TryCreateSpan(
+                                StateCodec.UnescapeToken(parts[1]),
+                                sSpec,
+                                eSpec,
+                                (IndustrialRaft.Systems.Logistics.ConveyorRouteMode)modeInt,
+                                out unusedSpan,
+                                out unusedMsg))
+                            {
+                                BroadcastFullSnapshot();
+                            }
+                        }
+                    }
+                    return true;
+                }
+
+                if (op == "CONV_DEL" && parts.Length >= 2)
+                {
+                    if (IsHostAuthority)
+                    {
+                        if (IndustrialRaft.Systems.Logistics.ConveyorNetworkManager.RemoveSpan(StateCodec.UnescapeToken(parts[1]), null))
+                        {
+                            BroadcastFullSnapshot();
+                        }
+                    }
+                    return true;
+                }
+
+                if (op == "CONV_CMD" && parts.Length >= 4)
+                {
+                    if (IsHostAuthority)
+                    {
+                        IndustrialRaft.Machines.ConveyorBeltSpan span = IndustrialRaft.Systems.Logistics.ConveyorNetworkManager.FindSpanById(StateCodec.UnescapeToken(parts[1]));
+                        if (span != null)
+                        {
+                            string unusedFb;
+                            if (span.ExecuteHostCommand(StateCodec.UnescapeToken(parts[2]), StateCodec.DecodeKV(parts[3]), out unusedFb))
+                            {
+                                BroadcastConveyorSpanState(span);
+                            }
+                        }
+                    }
+                    return true;
+                }
+
+                if (op == "CONV_STATE" && parts.Length >= 9 && parts[1] == "CONVEYOR")
+                {
+                    if (!IsHostAuthority)
+                    {
+                        string id = StateCodec.UnescapeToken(parts[2]);
+                        IndustrialRaft.Machines.ConveyorBeltSpan span = IndustrialRaft.Systems.Logistics.ConveyorNetworkManager.FindSpanById(id);
+                        if (span == null)
+                        {
+                            IndustrialRaft.Machines.ConveyorAnchorSpec sSpec, eSpec;
+                            if (IndustrialRaft.Machines.ConveyorAnchorSpec.TryDecodeToken(parts[3], out sSpec)
+                                && IndustrialRaft.Machines.ConveyorAnchorSpec.TryDecodeToken(parts[4], out eSpec))
+                            {
+                                int modeInt;
+                                int.TryParse(parts[5], NumberStyles.Integer, CultureInfo.InvariantCulture, out modeInt);
+                                string unusedMsg;
+                                IndustrialRaft.Systems.Logistics.ConveyorNetworkManager.TryCreateSpan(
+                                    id, sSpec, eSpec, (IndustrialRaft.Systems.Logistics.ConveyorRouteMode)modeInt, out span, out unusedMsg);
+                            }
+                        }
+                        if (span != null)
+                        {
+                            bool paused = parts[6] == "1" || string.Equals(parts[6], "true", StringComparison.OrdinalIgnoreCase);
+                            int spd;
+                            if (!int.TryParse(parts[7], NumberStyles.Integer, CultureInfo.InvariantCulture, out spd)) spd = 1;
+                            span.SetControlState(paused, spd, StateCodec.UnescapeToken(parts[8]));
                         }
                     }
                     return true;

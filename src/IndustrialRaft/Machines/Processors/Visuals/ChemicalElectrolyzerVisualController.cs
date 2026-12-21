@@ -89,7 +89,16 @@ namespace IndustrialRaft.Machines
             {
                 IndustrialItemVisuals.ApplyItemToSlot(inputSlotRenderer, node.InputCount > 0 ? node.InputItemIndex : 0, 0f);
             }
-            StagingAnimator.Update(stagingSlotRenderers, node.OutputItemIndex, node.OutputCount, dt, 0f);
+            int dispItem = (node.OutputCount > 0 && node.OutputItemIndex != 0) ? node.OutputItemIndex : node.ByproductItemIndex;
+            int dispCount = (node.OutputCount > 0 && node.OutputItemIndex != 0) ? node.OutputCount : node.ByproductCount;
+            StagingAnimator.Update(
+                stagingSlotRenderers,
+                dispItem,
+                dispCount,
+                dt,
+                0f,
+                node.HasConnectedOutputConveyor,
+                node.AutoOutletLocalPosition);
         }
 
         private void AdvanceHarvestStateMachine(IndustrialProcessorNode node, float dt)

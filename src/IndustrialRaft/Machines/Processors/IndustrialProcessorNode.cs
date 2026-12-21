@@ -135,6 +135,11 @@ namespace IndustrialRaft.Machines
             get { return visualController != null && visualController.IsDischargeBusy; }
         }
 
+        public bool IsOutputAtPortalMouth
+        {
+            get { return visualController == null || visualController.IsStagingFrontAtPortal; }
+        }
+
         public float ModeSpeedMultiplier
         {
             get

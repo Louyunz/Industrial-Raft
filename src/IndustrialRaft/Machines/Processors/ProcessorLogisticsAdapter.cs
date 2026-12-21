@@ -143,7 +143,16 @@ namespace IndustrialRaft.Machines
 
         private bool CanExtractNow()
         {
-            return _owner.IsPlaced && !_owner.IsDischargeAnimationBusy;
+            if (!_owner.IsPlaced || _owner.IsDischargeAnimationBusy)
+            {
+                return false;
+            }
+            // 连接自动化传送带时，等待机器内部滚筒把最前端产出平滑滚抵传送带接口口沿再移交，彻底消除瞬移感
+            if (HasConnectedOutputConveyor && !_owner.IsOutputAtPortalMouth)
+            {
+                return false;
+            }
+            return true;
         }
 
         private int PeekOutput(int filterItemIndex)

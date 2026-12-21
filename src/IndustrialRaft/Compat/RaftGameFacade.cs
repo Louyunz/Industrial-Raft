@@ -137,6 +137,39 @@ namespace IndustrialRaft.Compat
         }
 
         /// <summary>
+        /// 获取玩家快捷栏当前选中格的物品（兼容所有不可手持的材料/矿粉/精矿浆/晶体/沙子等物品）。
+        /// </summary>
+        public static Item_Base GetSelectedHotbarItem(Network_Player player = null)
+        {
+            Network_Player target = player != null ? player : LocalPlayer;
+            if (target == null) return null;
+
+            if (target.Inventory != null)
+            {
+                ItemInstance inst = target.Inventory.GetSelectedHotbarItem();
+                if (inst != null && inst.Valid && inst.baseItem != null)
+                {
+                    return inst.baseItem;
+                }
+                Slot slot = target.Inventory.GetSelectedHotbarSlot();
+                if (slot != null)
+                {
+                    if (!slot.IsEmpty && slot.itemInstance != null && slot.itemInstance.Valid && slot.itemInstance.baseItem != null)
+                    {
+                        return slot.itemInstance.baseItem;
+                    }
+                    return null;
+                }
+            }
+
+            if (target.PlayerItemManager != null && target.PlayerItemManager.useItemController != null)
+            {
+                return target.PlayerItemManager.useItemController.GetCurrentItemInHand();
+            }
+            return null;
+        }
+
+        /// <summary>
         /// 由统一生命周期补丁在离开游戏会话时调用，安全广播给所有已订阅子系统。
         /// </summary>
         public static void NotifySessionCleanup()

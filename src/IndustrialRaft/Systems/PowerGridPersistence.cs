@@ -41,14 +41,26 @@ namespace IndustrialRaft.Systems
             public SavedEndpointRef EndpointB;
         }
 
+        private class SavedConveyorState
+        {
+            public string SpanId;
+            public ConveyorAnchorSpec StartSpec;
+            public ConveyorAnchorSpec EndSpec;
+            public IndustrialRaft.Systems.Logistics.ConveyorRouteMode RouteMode;
+            public bool IsPaused;
+            public int SpeedTier;
+            public string CompactItems;
+        }
+
         private class WorldStateSnapshot
         {
             public List<SavedMachineState> Machines = new List<SavedMachineState>();
             public List<SavedLinkState> Links = new List<SavedLinkState>();
+            public List<SavedConveyorState> Conveyors = new List<SavedConveyorState>();
 
             public bool IsEmpty
             {
-                get { return Machines.Count == 0 && Links.Count == 0; }
+                get { return Machines.Count == 0 && Links.Count == 0 && Conveyors.Count == 0; }
             }
         }
 
@@ -194,6 +206,16 @@ namespace IndustrialRaft.Systems
                     StateCodec.FormatFloat(refA.LocalPos.x), StateCodec.FormatFloat(refA.LocalPos.y), StateCodec.FormatFloat(refA.LocalPos.z),
                     (int)refB.Kind, refB.BlockObjectIndex, refB.SubIndex,
                     StateCodec.FormatFloat(refB.LocalPos.x), StateCodec.FormatFloat(refB.LocalPos.y), StateCodec.FormatFloat(refB.LocalPos.z));
+            }
+
+            List<ConveyorBeltSpan> spans = IndustrialRaft.Systems.Logistics.ConveyorNetworkManager.GetSpansSnapshot();
+            for (int i = 0; i < spans.Count; i++)
+            {
+                if (spans[i] != null)
+                {
+                    sb.Append(spans[i].SerializeStateLine());
+                    sb.Append('\n');
+                }
             }
 
             return sb.ToString();
@@ -571,6 +593,23 @@ namespace IndustrialRaft.Systems
                     };
                     snapshot.Links.Add(s);
                 }
+                else if (tag == "CONVEYOR" && parts.Length >= 8)
+                {
+                    ConveyorAnchorSpec startSpec, endSpec;
+                    if (ConveyorAnchorSpec.TryDecodeToken(parts[2], out startSpec)
+                        && ConveyorAnchorSpec.TryDecodeToken(parts[3], out endSpec))
+                    {
+                        SavedConveyorState cs = new SavedConveyorState();
+                        cs.SpanId = StateCodec.UnescapeToken(parts[1]);
+                        cs.StartSpec = startSpec;
+                        cs.EndSpec = endSpec;
+                        cs.RouteMode = (IndustrialRaft.Systems.Logistics.ConveyorRouteMode)ParseInt(parts[4], 0);
+                        cs.IsPaused = parts[5] == "1" || string.Equals(parts[5], "true", StringComparison.OrdinalIgnoreCase);
+                        cs.SpeedTier = ParseInt(parts[6], 1);
+                        cs.CompactItems = StateCodec.UnescapeToken(parts[7]);
+                        snapshot.Conveyors.Add(cs);
+                    }
+                }
             }
 
             return snapshot;
@@ -637,6 +676,36 @@ namespace IndustrialRaft.Systems
             if (syncLinksExact && snapshot.Links.Count == 0)
             {
                 prunedLinks = PowerGridManager.PruneLinksNotIn(resolvedPairs);
+            }
+
+            if (snapshot.Conveyors.Count > 0 || syncLinksExact)
+            {
+                HashSet<string> validSpanIds = syncLinksExact ? new HashSet<string>(StringComparer.Ordinal) : null;
+                for (int i = snapshot.Conveyors.Count - 1; i >= 0; i--)
+                {
+                    SavedConveyorState cs = snapshot.Conveyors[i];
+                    if (validSpanIds != null) validSpanIds.Add(cs.SpanId);
+
+                    ConveyorBeltSpan span = IndustrialRaft.Systems.Logistics.ConveyorNetworkManager.FindSpanById(cs.SpanId);
+                    if (span == null)
+                    {
+                        string unusedMsg;
+                        if (IndustrialRaft.Systems.Logistics.ConveyorNetworkManager.TryCreateSpan(
+                            cs.SpanId, cs.StartSpec, cs.EndSpec, cs.RouteMode, out span, out unusedMsg))
+                        {
+                            appliedLinks++;
+                        }
+                    }
+                    if (span != null)
+                    {
+                        span.SetControlState(cs.IsPaused, cs.SpeedTier, cs.CompactItems);
+                        snapshot.Conveyors.RemoveAt(i);
+                    }
+                }
+                if (syncLinksExact && snapshot.Conveyors.Count == 0)
+                {
+                    IndustrialRaft.Systems.Logistics.ConveyorNetworkManager.PruneSpansNotIn(validSpanIds);
+                }
             }
         }
 

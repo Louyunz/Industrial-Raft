@@ -78,10 +78,10 @@ namespace IndustrialRaft.Items
             PhasedArrayRadarNode nearestRadar = null;
             CationCannonNode nearestCannon = null;
             RadarTerminalNode nearestTerminal = null;
-            ConveyorBeltNode nearestBelt = null;
+            ConveyorBeltSpan nearestBelt = null;
             ConveyorSplitterNode nearestSplitter = null;
             float nearestDist = float.MaxValue;
-            int nearestKind = 0; // 1=Generator, 2=Cable, 3=Battery, 4=BatteryBank, 5=IndustrialLamp, 6=ElectricEngine, 7=PhasedArrayRadar, 8=CationCannon, 9=RadarTerminal, 10=ConveyorBelt, 11=ConveyorSplitter
+            int nearestKind = 0; // 1=Generator, 2=Cable, 3=Battery, 4=BatteryBank, 5=IndustrialLamp, 6=ElectricEngine, 7=PhasedArrayRadar, 8=CationCannon, 9=RadarTerminal, 10=ConveyorBeltSpan, 11=ConveyorSplitter
 
             for (int i = 0; i < hits.Length; i++)
             {
@@ -163,8 +163,8 @@ namespace IndustrialRaft.Items
                     continue;
                 }
 
-                ConveyorBeltNode belt = col.GetComponentInParent<ConveyorBeltNode>();
-                if (belt != null && belt.IsPlaced)
+                ConveyorBeltSpan belt = col.GetComponentInParent<ConveyorBeltSpan>();
+                if (belt != null)
                 {
                     nearestDist = hits[i].distance;
                     nearestBelt = belt;
@@ -352,7 +352,7 @@ namespace IndustrialRaft.Items
             if (nearestKind == 10 && nearestBelt != null)
             {
                 string fb;
-                IndustrialNetworkSync.RequestMachineCommand(nearestBelt, "cycle_speed", null, out fb);
+                IndustrialNetworkSync.RequestConveyorSpanCommand(nearestBelt.SpanId, "cycle_speed", null, out fb);
                 ShowToast(!string.IsNullOrEmpty(fb) ? fb : nearestBelt.GetStatusLabel());
                 return;
             }
@@ -381,6 +381,7 @@ namespace IndustrialRaft.Items
             RaycastHit[] hits = Physics.RaycastAll(ray, 5.5f, hitMask, QueryTriggerInteraction.Collide);
 
             PowerEndpoint targetEndpoint = default(PowerEndpoint);
+            ConveyorBeltSpan targetBeltSpan = null;
             bool foundTarget = false;
             float bestDist = float.MaxValue;
             for (int i = 0; i < hits.Length; i++)
@@ -388,6 +389,14 @@ namespace IndustrialRaft.Items
                 Collider col = hits[i].collider;
                 if (col == null)
                 {
+                    continue;
+                }
+                ConveyorBeltSpan beltSpan = col.GetComponentInParent<ConveyorBeltSpan>();
+                if (beltSpan != null && hits[i].distance < bestDist)
+                {
+                    bestDist = hits[i].distance;
+                    targetBeltSpan = beltSpan;
+                    foundTarget = false;
                     continue;
                 }
                 Battery bat = col.GetComponent<Battery>();
@@ -501,6 +510,28 @@ namespace IndustrialRaft.Items
                         foundTarget = true;
                     }
                 }
+            }
+
+            if (targetBeltSpan != null && !foundTarget)
+            {
+                System.Collections.Generic.List<int> refunded = new System.Collections.Generic.List<int>();
+                if (IndustrialNetworkSync.RequestRemoveConveyorSpan(targetBeltSpan.SpanId, refunded))
+                {
+                    _swingTimer = SwingDuration;
+                    if (_playerNetwork != null && _playerNetwork.Inventory != null)
+                    {
+                        _playerNetwork.Inventory.AddItem(PluginInfo.ItemNameConveyorBelt, 1);
+                        for (int r = 0; r < refunded.Count; r++)
+                        {
+                            Item_Base it = ItemManager.GetItemByIndex(refunded[r]);
+                            if (it != null) _playerNetwork.Inventory.AddItem(it.UniqueName, 1);
+                        }
+                    }
+                    ShowToast(refunded.Count > 0
+                        ? string.Format("已拆除连续传送带并回收物品与 {0} 件物料", refunded.Count)
+                        : "已拆除连续传送带并回收到背包");
+                }
+                return;
             }
 
             if (foundTarget)

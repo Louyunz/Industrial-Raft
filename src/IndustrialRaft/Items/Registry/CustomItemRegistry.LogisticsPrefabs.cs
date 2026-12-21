@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using IndustrialRaft.Compat;
 using IndustrialRaft.Core;
 using IndustrialRaft.Machines;
 using IndustrialRaft.Systems.Logistics;
@@ -11,6 +10,10 @@ namespace IndustrialRaft.Items
 {
     public static partial class CustomItemRegistry
     {
+        /// <summary>
+        /// 连续点对点自动化传送带手持铺设物品（单件最多连接 10m，按 R 切换【优先直线连接 / 优先最短路径】）。
+        /// 与电缆完全零碰撞，可自由跨过或叠加铺设在甲板电缆上方。
+        /// </summary>
         private static Item_Base BuildConveyorBeltItem(
             List<Item_Base> allItems,
             Item_Base plank,
@@ -26,24 +29,15 @@ namespace IndustrialRaft.Items
             Sprite icon = ProceduralAssetFactory.LoadItemIcon(PluginInfo.ItemNameConveyorBelt);
             item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/ConveyorBelt", 20);
             item.settings_Inventory.DisplayName = "自动化传送带";
-            item.settings_Inventory.Description = "1×1 甲板模块化工业传送带（承载面高 0.65m，自动对齐 1.5m 地基网格）。相邻铺设自动识别并变形为直线/90°左弯/90°右弯，紧邻工业加工机、原型电机或原版储物箱时自动生成防尘对接滑槽与爬坡桥并实现全自动装卸。按 E 放上/取回物料（Shift 批量），按 R 暂停/启动，工业扳手左键切换 1x/2x 速率。";
+            item.settings_Inventory.Description = "连续点对点工业传送带（单件可连接最长 10m）。手持左键依次点击起点（机器出料口/储物箱/传送带末端/甲板）与终点即可自动生成连续传送带；按 R 切换【优先直线连接 / 优先最短路径】，右键取消或拆除回收；与甲板电线零碰撞可自由共位铺设。";
 
-            Item_Base templateItem;
-            Block template = FindCleanPlaceableTemplate(allItems, out templateItem);
-            if (templateItem != null)
-            {
-                RegisterPlacementTemplate(item.UniqueIndex, templateItem);
-            }
-            Block customPrefab = CreateConveyorBeltPrefab(template, item);
-
-            item.settings_buildable = new ItemInstance_Buildable(customPrefab, true, true, false);
             item.settings_usable = new ItemInstance_Usable(
                 "LMB",
-                0.15f,
+                0.22f,
                 0,
                 true,
                 false,
-                PlayerAnimation.Index_1_Point,
+                PlayerAnimation.Index_5_HoldItem,
                 PlayerAnimation.None,
                 false,
                 false,
@@ -66,45 +60,35 @@ namespace IndustrialRaft.Items
             return item;
         }
 
-        private static Block CreateConveyorBeltPrefab(Block template, Item_Base item)
+        public static GameObject CreateConveyorToolHandObject(Transform parent, int layer, bool includeFallbackVisual)
         {
-            GameObject rootObj;
-            Block block;
+            GameObject handObj = new GameObject("IR_ConveyorTool_Logic");
+            handObj.transform.SetParent(parent, false);
+            handObj.layer = layer;
+            handObj.SetActive(false);
 
-            if (template != null)
+            handObj.AddComponent<ConveyorToolBehaviour>();
+
+            if (includeFallbackVisual)
             {
-                rootObj = UnityEngine.Object.Instantiate(template.gameObject, _prefabVault.transform);
-                rootObj.name = "IR_Prefab_ConveyorBelt";
-                block = rootObj.GetComponent<Block>();
-                StripTemplateVisuals(rootObj);
+                CreateConveyorToolVisualModel(handObj.transform, new Vector3(0.18f, -0.14f, 0.36f), Quaternion.Euler(12f, -32f, 0f), layer);
             }
-            else
-            {
-                rootObj = new GameObject("IR_Prefab_ConveyorBelt");
-                rootObj.transform.SetParent(_prefabVault.transform, false);
-                rootObj.AddComponent<OccupyingComponent>();
-                block = rootObj.AddComponent<Block>();
-            }
+            return handObj;
+        }
 
-            block.buildableItem = item;
-            block.itemToReturnOnDestroy = item;
-            block.networkType = NetworkType.None;
-            block.networkedBehaviour = null;
-            block.networkedIDBehaviour = null;
-            block.canBeRemoved = true;
-            block.snapsToQuads = true;
-            block.isRotateable = true;
-            block.canRotateFreely = false;
-            block.perpendicularAxis = Axis.Y;
-            block.forceRotationToQuadDirection = false;
-            block.rotateAmount = 90f;
-            block.snapRotateAmount = 90f;
-            block.dpsType = DPS.Floor;
+        public static GameObject CreateConveyorToolVisualModel(Transform parent, Vector3 localPos, Quaternion localRot, int layer)
+        {
+            GameObject root = new GameObject("IR_ConveyorTool_Visual");
+            root.transform.SetParent(parent, false);
+            root.transform.localPosition = localPos;
+            root.transform.localRotation = localRot;
+            root.layer = layer;
 
-            int overlapLayer;
-            StripTemplateColliders(rootObj, block, out overlapLayer);
-            EnsureFallbackStability(rootObj, block, rootObj.transform);
-            block.colliderPrefab = null;
+            GameObject miniRoot = new GameObject("MiniConveyor");
+            miniRoot.transform.SetParent(root.transform, false);
+            miniRoot.transform.localPosition = new Vector3(0f, -0.06f, 0.04f);
+            miniRoot.transform.localRotation = Quaternion.Euler(18f, 35f, -10f);
+            miniRoot.transform.localScale = Vector3.one * 0.20f;
 
             Material matBaked = ProceduralAssetFactory.CreateBakedPbrMaterial(
                 "IR_ConveyorBelt_BakedAtlas",
@@ -116,10 +100,9 @@ namespace IndustrialRaft.Items
                 0.28f);
             Material matTrack = ConveyorNetworkManager.GetSharedTrackMaterial(1);
             Material matLed = ProceduralAssetFactory.CreateSolidMaterial(
-                "IR_ConveyorBelt_Led",
+                "IR_ConveyorTool_Led",
                 new Color(0.16f, 0.96f, 0.58f, 1f),
-                0.05f,
-                0.85f,
+                0.05f, 0.85f,
                 new Color(0.16f, 0.96f, 0.58f, 1f) * 1.4f);
 
             Dictionary<string, Material> matMap = new Dictionary<string, Material>(StringComparer.OrdinalIgnoreCase);
@@ -127,169 +110,26 @@ namespace IndustrialRaft.Items
             matMap["Mat_BeltTrack"] = matTrack;
             matMap["Mat_StatusLed"] = matLed;
 
-            // 1. 直线形态（默认激活）
-            GameObject straightRoot = new GameObject("Variant_Straight");
-            straightRoot.transform.SetParent(rootObj.transform, false);
-            Dictionary<string, Renderer> straightParts = ObjMeshLoader.InstantiateParts(
-                "IndustrialRaft.Assets.conveyor_belt_straight.obj",
-                straightRoot.transform,
-                matMap,
-                matBaked);
-
-            Renderer tmpRend;
-            // 头/尾端辊独立枢轴（Blender (0, -0.708, 0.606) -> Unity (0, 0.606, +0.708)）
-            GameObject frontRollerPivot = new GameObject("FrontRollerPivot");
-            frontRollerPivot.transform.SetParent(straightRoot.transform, false);
-            frontRollerPivot.transform.localPosition = new Vector3(0f, 0.606f, 0.708f);
-            if (straightParts.TryGetValue("Belt_RollerFront", out tmpRend) && tmpRend != null)
-            {
-                tmpRend.transform.SetParent(frontRollerPivot.transform, false);
-                tmpRend.transform.localPosition = new Vector3(0f, -0.606f, -0.708f);
-            }
-
-            GameObject rearRollerPivot = new GameObject("RearRollerPivot");
-            rearRollerPivot.transform.SetParent(straightRoot.transform, false);
-            rearRollerPivot.transform.localPosition = new Vector3(0f, 0.606f, -0.708f);
-            if (straightParts.TryGetValue("Belt_RollerRear", out tmpRend) && tmpRend != null)
-            {
-                tmpRend.transform.SetParent(rearRollerPivot.transform, false);
-                tmpRend.transform.localPosition = new Vector3(0f, -0.606f, 0.708f);
-            }
-
-            // 2. 90° 左弯形态（默认隐藏，拓扑检测到左侧来料时自动激活）
-            GameObject turnLeftRoot = new GameObject("Variant_TurnLeft");
-            turnLeftRoot.transform.SetParent(rootObj.transform, false);
-            Dictionary<string, Renderer> turnLeftParts = ObjMeshLoader.InstantiateParts(
-                "IndustrialRaft.Assets.conveyor_belt_turn_left.obj",
-                turnLeftRoot.transform,
-                matMap,
-                matBaked);
-            turnLeftRoot.SetActive(false);
-
-            // 3. 90° 右弯形态（默认隐藏）
-            GameObject turnRightRoot = new GameObject("Variant_TurnRight");
-            turnRightRoot.transform.SetParent(rootObj.transform, false);
-            Dictionary<string, Renderer> turnRightParts = ObjMeshLoader.InstantiateParts(
-                "IndustrialRaft.Assets.conveyor_belt_turn_right.obj",
-                turnRightRoot.transform,
-                matMap,
-                matBaked);
-            turnRightRoot.SetActive(false);
-
-            // 4. 标准化对接防尘罩模板（默认隐藏，对接机器/箱子时动态实例化）
-            GameObject dockHoodTemplate = new GameObject("DockHoodTemplate");
-            dockHoodTemplate.transform.SetParent(rootObj.transform, false);
             ObjMeshLoader.InstantiateParts(
-                "IndustrialRaft.Assets.conveyor_belt_dock.obj",
-                dockHoodTemplate.transform,
+                "IndustrialRaft.Assets.conveyor_belt_straight.obj",
+                miniRoot.transform,
                 matMap,
                 matBaked);
-            dockHoodTemplate.SetActive(false);
 
-            GameObject rearDockMount = new GameObject("RearDockMount");
-            rearDockMount.transform.SetParent(rootObj.transform, false);
-            GameObject frontDockMount = new GameObject("FrontDockMount");
-            frontDockMount.transform.SetParent(rootObj.transform, false);
+            SetLayerRecursiveLocal(root, layer);
+            root.SetActive(false);
+            return root;
+        }
 
-            // 5. 3 个独立 3D 物料展示槽位（复用 IndustrialItemVisuals 物料库）
-            MeshRenderer[] itemSlots = new MeshRenderer[ConveyorLane.MaxSlots];
-            for (int i = 0; i < ConveyorLane.MaxSlots; i++)
+        private static void SetLayerRecursiveLocal(GameObject obj, int layer)
+        {
+            if (obj == null) return;
+            obj.layer = layer;
+            Transform tr = obj.transform;
+            for (int i = 0; i < tr.childCount; i++)
             {
-                itemSlots[i] = IndustrialItemVisuals.CreateSlotVisual(
-                    "BeltItemSlot_" + i,
-                    rootObj.transform,
-                    new Vector3(0f, IndustrialItemVisuals.StandardConveyorSurfaceY, 0f),
-                    Quaternion.identity,
-                    1.0f);
+                SetLayerRecursiveLocal(tr.GetChild(i).gameObject, layer);
             }
-
-            // 6. 紧贴机体的 Block 碰撞体 + Ignore Raycast 放置重叠盒（允许紧贴相邻格无干涉铺设）
-            GameObject bodyColObj = new GameObject("ConveyorBodyCollider");
-            bodyColObj.transform.SetParent(rootObj.transform, false);
-            int blockLayer = LayerMask.NameToLayer("Block");
-            if (blockLayer >= 0) bodyColObj.layer = blockLayer;
-
-            BoxCollider colDeck = bodyColObj.AddComponent<BoxCollider>();
-            colDeck.center = new Vector3(0f, 0.36f, 0f);
-            colDeck.size = new Vector3(0.84f, 0.72f, 1.46f);
-
-            GameObject overlapObj = new GameObject("ConveyorOverlapBox");
-            overlapObj.transform.SetParent(rootObj.transform, false);
-            overlapObj.layer = overlapLayer;
-            BoxCollider overlapCol = overlapObj.AddComponent<BoxCollider>();
-            overlapCol.isTrigger = true;
-            overlapCol.center = new Vector3(0f, 0.36f, 0f);
-            overlapCol.size = new Vector3(0.80f, 0.68f, 1.32f);
-            overlapObj.AddComponent<AdvancedCollision>();
-
-            // 7. 绑定逻辑节点与标准进/出物理物流端口
-            ConveyorBeltNode beltNode = rootObj.AddComponent<ConveyorBeltNode>();
-            beltNode.straightVariantRoot = straightRoot;
-            beltNode.turnLeftVariantRoot = turnLeftRoot;
-            beltNode.turnRightVariantRoot = turnRightRoot;
-            beltNode.frontRollerPivot = frontRollerPivot.transform;
-            beltNode.rearRollerPivot = rearRollerPivot.transform;
-            beltNode.rearDockMount = rearDockMount.transform;
-            beltNode.frontDockMount = frontDockMount.transform;
-            beltNode.dockHoodTemplate = dockHoodTemplate;
-            beltNode.itemSlotRenderers = itemSlots;
-
-            if (straightParts.TryGetValue("Belt_Track", out tmpRend)) beltNode.straightTrackRenderer = tmpRend;
-            if (turnLeftParts.TryGetValue("Belt_Track", out tmpRend)) beltNode.turnLeftTrackRenderer = tmpRend;
-            if (turnRightParts.TryGetValue("Belt_Track", out tmpRend)) beltNode.turnRightTrackRenderer = tmpRend;
-            if (straightParts.TryGetValue("Belt_StatusLed", out tmpRend)) beltNode.straightLedRenderer = tmpRend;
-            if (turnLeftParts.TryGetValue("Belt_StatusLed", out tmpRend)) beltNode.turnLeftLedRenderer = tmpRend;
-            if (turnRightParts.TryGetValue("Belt_StatusLed", out tmpRend)) beltNode.turnRightLedRenderer = tmpRend;
-
-            AutomationPortNode.AttachTo(
-                rootObj.transform,
-                "AutoPort_BeltIn",
-                "belt_in",
-                AutomationPortDirection.Input,
-                AutomationTransportMedium.SolidBelt,
-                new Vector3(0f, IndustrialItemVisuals.StandardConveyorSurfaceY, -0.75f),
-                Vector3.back,
-                0.70f);
-            AutomationPortNode.AttachTo(
-                rootObj.transform,
-                "AutoPort_BeltOut",
-                "belt_out",
-                AutomationPortDirection.Output,
-                AutomationTransportMedium.SolidBelt,
-                new Vector3(0f, IndustrialItemVisuals.StandardConveyorSurfaceY, 0.75f),
-                Vector3.forward,
-                0.70f);
-
-            RaycastInteractable raycast = rootObj.GetComponent<RaycastInteractable>();
-            if (raycast == null) raycast = rootObj.AddComponent<RaycastInteractable>();
-            raycast.InitRaycastables();
-
-            GameObject interactObj = new GameObject("ConveyorInteractTrigger");
-            interactObj.transform.SetParent(rootObj.transform, false);
-            int interactLayer = LayerMask.NameToLayer("RaycastInteractable");
-            if (interactLayer >= 0) interactObj.layer = interactLayer;
-            BoxCollider interactCol = interactObj.AddComponent<BoxCollider>();
-            interactCol.isTrigger = true;
-            interactCol.center = new Vector3(0f, 0.56f, 0f);
-            interactCol.size = new Vector3(0.92f, 0.62f, 1.44f);
-            RaycastInteractable_Redirect redirect = interactObj.AddComponent<RaycastInteractable_Redirect>();
-            redirect.SetRaycastInteractableTarget(raycast);
-            beltNode.interactTriggerObject = interactObj;
-
-            block.onoffColliders = new Collider[] { colDeck, interactCol };
-            block.blockColliders = new BoxCollider[] { colDeck };
-
-            OccupyingComponent occ = rootObj.GetComponent<OccupyingComponent>();
-            if (occ != null) occ.FindRenderers();
-
-            if (IndustrialRaftPlugin.Log != null)
-            {
-                IndustrialRaftPlugin.Log.LogInfo(string.Format(
-                    "[IndustrialRaft] Built ConveyorBelt prefab (straight={0}, turnL={1}, turnR={2})",
-                    straightParts.Count, turnLeftParts.Count, turnRightParts.Count));
-            }
-
-            return block;
         }
 
         private static Item_Base BuildConveyorSplitterItem(
@@ -308,7 +148,7 @@ namespace IndustrialRaft.Items
             Sprite icon = ProceduralAssetFactory.LoadItemIcon(PluginInfo.ItemNameConveyorSplitter);
             item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/ConveyorSplitter", 10);
             item.settings_Inventory.DisplayName = "智能分拣分流器";
-            item.settings_Inventory.Description = "1×1 工业三向分拣与均衡分流枢纽（后进，前/左/右三出）。默认对所有连通出口轮询均衡分流；对准左/右侧青色过滤箱手持任意物品按 E 即可设定该侧专属分拣过滤（空手按 E 清除），自动将沙子/黏土/爆炸粉末等副产物精准分流至侧方储物箱而不污染主产线。";
+            item.settings_Inventory.Description = "1×1 工业三向分拣与均衡分流枢纽（后进，前/左/右三出，底部留空允许甲板电缆无碰撞穿行）。使用连续传送带接入其后方与三向出口；默认轮询均衡分流，对准左/右侧青色过滤箱手持任意物品按 E 即可设定该侧专属分拣过滤（空手按 E 清除）。";
 
             Item_Base templateItem;
             Block template = FindCleanPlaceableTemplate(allItems, out templateItem);
@@ -421,7 +261,6 @@ namespace IndustrialRaft.Items
                 matBaked);
 
             Renderer tmpRend;
-            // 机械气动拨板独立旋转枢轴（Blender (0, 0, 0.78) -> Unity (0, 0.78, 0)）
             GameObject diverterPivot = new GameObject("SplitterDiverterPivot");
             diverterPivot.transform.SetParent(visualRoot.transform, false);
             diverterPivot.transform.localPosition = new Vector3(0f, 0.78f, 0f);
@@ -431,7 +270,6 @@ namespace IndustrialRaft.Items
                 tmpRend.transform.localPosition = new Vector3(0f, -0.78f, 0f);
             }
 
-            // 1 个分拣室物料槽 + 左/右 2 个悬浮 3D 过滤图标预览槽
             MeshRenderer carriedSlot = IndustrialItemVisuals.CreateSlotVisual(
                 "SplitterCarriedSlot", rootObj.transform, new Vector3(0f, IndustrialItemVisuals.StandardConveyorSurfaceY, 0f), Quaternion.identity, 1.0f);
             MeshRenderer leftFilterBadge = IndustrialItemVisuals.CreateSlotVisual(
@@ -439,22 +277,22 @@ namespace IndustrialRaft.Items
             MeshRenderer rightFilterBadge = IndustrialItemVisuals.CreateSlotVisual(
                 "RightFilterBadge", rootObj.transform, new Vector3(0.52f, 1.36f, 0f), Quaternion.identity, 0.56f);
 
-            // 紧贴碰撞体 + Ignore Raycast 重叠盒
+            // 碰撞体底部抬高至 Y=0.14m 以上，彻底避开甲板 4cm 电缆（Y=0..0.04m），实现电线与分拣器同格无碰撞共位！
             GameObject bodyColObj = new GameObject("SplitterBodyCollider");
             bodyColObj.transform.SetParent(rootObj.transform, false);
             int blockLayer = LayerMask.NameToLayer("Block");
             if (blockLayer >= 0) bodyColObj.layer = blockLayer;
             BoxCollider colBody = bodyColObj.AddComponent<BoxCollider>();
-            colBody.center = new Vector3(0f, 0.68f, 0f);
-            colBody.size = new Vector3(1.12f, 1.36f, 1.12f);
+            colBody.center = new Vector3(0f, 0.75f, 0f);
+            colBody.size = new Vector3(1.10f, 1.22f, 1.10f);
 
             GameObject overlapObj = new GameObject("SplitterOverlapBox");
             overlapObj.transform.SetParent(rootObj.transform, false);
             overlapObj.layer = overlapLayer;
             BoxCollider overlapCol = overlapObj.AddComponent<BoxCollider>();
             overlapCol.isTrigger = true;
-            overlapCol.center = new Vector3(0f, 0.68f, 0f);
-            overlapCol.size = new Vector3(1.24f, 1.32f, 1.24f);
+            overlapCol.center = new Vector3(0f, 0.76f, 0f);
+            overlapCol.size = new Vector3(1.16f, 1.20f, 1.16f);
             overlapObj.AddComponent<AdvancedCollision>();
 
             ConveyorSplitterNode node = rootObj.AddComponent<ConveyorSplitterNode>();
@@ -467,7 +305,6 @@ namespace IndustrialRaft.Items
             if (parts.TryGetValue("Splitter_LeftLed", out tmpRend)) node.leftLedRenderer = tmpRend;
             if (parts.TryGetValue("Splitter_RightLed", out tmpRend)) node.rightLedRenderer = tmpRend;
 
-            // 4 个标准化物理物流端口（后进 + 前/左/右出）
             AutomationPortNode.AttachTo(rootObj.transform, "AutoPort_SplitIn", "split_in", AutomationPortDirection.Input, AutomationTransportMedium.SolidBelt,
                 new Vector3(0f, IndustrialItemVisuals.StandardConveyorSurfaceY, -0.75f), Vector3.back, 0.70f);
             AutomationPortNode.AttachTo(rootObj.transform, "AutoPort_SplitStraight", "split_straight", AutomationPortDirection.Output, AutomationTransportMedium.SolidBelt,
@@ -478,14 +315,12 @@ namespace IndustrialRaft.Items
                 new Vector3(0.75f, IndustrialItemVisuals.StandardConveyorSurfaceY, 0f), Vector3.right, 0.70f);
 
             int interactLayer = LayerMask.NameToLayer("RaycastInteractable");
-
-            // 无重叠 3 分区纯实景交互区：左侧过滤箱 (-X)、右侧过滤箱 (+X) 与中央主体
             GameObject leftZoneObj = CreateSplitterZone(rootObj.transform, "SplitterInteractLeft", node, SplitterZoneMode.LeftFilter, interactLayer,
                 new Vector3(-0.56f, 1.24f, 0f), new Vector3(0.32f, 0.42f, 0.56f));
             GameObject rightZoneObj = CreateSplitterZone(rootObj.transform, "SplitterInteractRight", node, SplitterZoneMode.RightFilter, interactLayer,
                 new Vector3(0.56f, 1.24f, 0f), new Vector3(0.32f, 0.42f, 0.56f));
             GameObject mainZoneObj = CreateSplitterZone(rootObj.transform, "SplitterInteractMain", node, SplitterZoneMode.Main, interactLayer,
-                new Vector3(0f, 0.74f, 0f), new Vector3(0.78f, 1.12f, 1.28f));
+                new Vector3(0f, 0.76f, 0f), new Vector3(0.78f, 1.12f, 1.28f));
 
             node.leftInteractZoneObj = leftZoneObj;
             node.rightInteractZoneObj = rightZoneObj;
@@ -499,13 +334,6 @@ namespace IndustrialRaft.Items
 
             OccupyingComponent occ = rootObj.GetComponent<OccupyingComponent>();
             if (occ != null) occ.FindRenderers();
-
-            if (IndustrialRaftPlugin.Log != null)
-            {
-                IndustrialRaftPlugin.Log.LogInfo(string.Format(
-                    "[IndustrialRaft] Built ConveyorSplitter prefab (parts={0})",
-                    parts.Count));
-            }
 
             return block;
         }

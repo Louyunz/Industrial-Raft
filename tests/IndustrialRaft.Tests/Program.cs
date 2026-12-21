@@ -34,6 +34,8 @@ namespace IndustrialRaft.Tests
             Run("Conveyor_LaneSpacingAndBackpressure", TestConveyorLaneSpacingAndBackpressure);
             Run("Conveyor_OutletHandoffAndManualInsert", TestConveyorOutletHandoffAndManualInsert);
             Run("Conveyor_CompactSerializationRoundTrip", TestConveyorCompactSerializationRoundTrip);
+            Run("Conveyor_PathShortestVsStraightFirst", TestConveyorPathShortestVsStraightFirst);
+            Run("Conveyor_PathElevationRampAndArcEval", TestConveyorPathElevationRampAndArcEval);
             Run("Splitter_UnfilteredRoundRobinAndOverflow", TestSplitterUnfilteredRoundRobinAndOverflow);
             Run("Splitter_SideFilterStrictRouting", TestSplitterSideFilterStrictRouting);
             Run("Splitter_DualSameFilterAlternation", TestSplitterDualSameFilterAlternation);
@@ -338,40 +340,41 @@ namespace IndustrialRaft.Tests
 
         private static void TestConveyorLaneSpacingAndBackpressure()
         {
-            ConveyorLane lane = new ConveyorLane();
-            AssertTrue(lane.TryInsertAtRear(101, 0f), "inserts first item at rear");
-            AssertFalse(lane.CanAcceptAtRear(), "blocks rear insert before first moves past MinItemSpacing");
+            ConveyorLane lane = new ConveyorLane(10.0f);
+            AssertTrue(lane.MaxSlots == 20, "10m belt holds 20 items at 0.50m spacing");
+            AssertTrue(lane.TryInsertAtStart(101, 0f), "inserts first item at start");
+            AssertFalse(lane.CanAcceptAtStart(), "blocks start insert before first moves past 0.50m");
 
-            lane.Advance(0.40f);
-            AssertTrue(lane.CanAcceptAtRear(), "accepts second item after spacing cleared");
-            AssertTrue(lane.TryInsertAtRear(102, 0f), "inserts second item");
+            lane.Advance(0.55f);
+            AssertTrue(lane.CanAcceptAtStart(), "accepts second item after 0.50m spacing cleared");
+            AssertTrue(lane.TryInsertAtStart(102, 0f), "inserts second item");
 
-            lane.Advance(0.40f);
-            AssertTrue(lane.TryInsertAtRear(103, 0f), "inserts third item");
-            AssertTrue(lane.IsFull, "lane full at 3 items");
+            lane.Advance(0.55f);
+            AssertTrue(lane.TryInsertAtStart(103, 0f), "inserts third item");
 
-            // Push all items hard against blocked outlet and verify zero overlap
-            lane.Advance(2.0f);
-            AssertNear(lane.GetItem(0).Progress, 1.0f, 0.001f, "frontmost clamped at 1.0");
-            AssertNear(lane.GetItem(1).Progress, 1.0f - ConveyorLane.MinItemSpacing, 0.002f, "second backs up cleanly");
-            AssertNear(lane.GetItem(2).Progress, 1.0f - 2f * ConveyorLane.MinItemSpacing, 0.002f, "third backs up cleanly");
+            // Push all items hard against blocked end and verify exact 0.50m backpressure spacing
+            lane.Advance(20.0f);
+            AssertNear(lane.GetItem(0).DistanceMeters, 10.0f, 0.005f, "frontmost clamped at 10.0m");
+            AssertNear(lane.GetItem(1).DistanceMeters, 9.50f, 0.005f, "second backs up at 9.50m");
+            AssertNear(lane.GetItem(2).DistanceMeters, 9.00f, 0.005f, "third backs up at 9.00m");
         }
 
         private static void TestConveyorOutletHandoffAndManualInsert()
         {
-            ConveyorLane lane = new ConveyorLane();
-            AssertTrue(lane.TryInsertManual(201), "manual insert 1");
-            AssertTrue(lane.PeekReadyAtOutlet() == 0, "not ready before reaching outlet");
+            ConveyorLane lane = new ConveyorLane(2.0f);
+            AssertTrue(lane.MaxSlots == 4, "2m belt holds 4 items");
+            AssertTrue(lane.TryInsertAtDistance(201, 0.60f), "manual insert at 0.60m");
+            AssertTrue(lane.PeekReadyAtEnd() == 0, "not ready before reaching end");
 
-            lane.Advance(0.80f);
-            AssertTrue(lane.PeekReadyAtOutlet() == 201, "peeks 201 at outlet");
+            lane.Advance(1.50f);
+            AssertTrue(lane.PeekReadyAtEnd() == 201, "peeks 201 at end");
             int taken;
-            AssertTrue(lane.TryConsumeAtOutlet(out taken) && taken == 201, "consumes 201 at outlet");
+            AssertTrue(lane.TryConsumeAtEnd(out taken) && taken == 201, "consumes 201 at end");
             AssertTrue(lane.IsEmpty, "empty after outlet handoff");
 
-            AssertTrue(lane.TryInsertAtRear(301, 0.90f), "inserts near front");
-            AssertTrue(lane.TryInsertAtRear(302, 0.05f), "inserts near rear");
-            AssertTrue(lane.TryInsertManual(303), "manual insert finds middle gap");
+            AssertTrue(lane.TryInsertAtStart(301, 1.80f), "inserts near end");
+            AssertTrue(lane.TryInsertAtStart(302, 0.10f), "inserts near start");
+            AssertTrue(lane.TryInsertAtDistance(303, 0.95f), "manual insert finds middle gap");
             AssertTrue(lane.Count == 3, "holds 3 items");
             System.Collections.Generic.List<int> refunded = new System.Collections.Generic.List<int>();
             AssertTrue(lane.TakeAll(refunded) == 3 && refunded.Count == 3, "refunds all 3 items on destroy");
@@ -380,18 +383,59 @@ namespace IndustrialRaft.Tests
 
         private static void TestConveyorCompactSerializationRoundTrip()
         {
-            ConveyorLane a = new ConveyorLane();
-            a.TryInsertAtRear(29013, 0.82f);
-            a.TryInsertAtRear(14, 0.41f);
+            ConveyorLane a = new ConveyorLane(6.0f);
+            a.TryInsertAtStart(29013, 4.82f);
+            a.TryInsertAtStart(14, 1.41f);
             string encoded = a.SerializeCompact();
 
-            ConveyorLane b = new ConveyorLane();
+            ConveyorLane b = new ConveyorLane(6.0f);
             b.DeserializeCompact(encoded);
             AssertTrue(b.Count == 2, "restored 2 items");
             AssertTrue(b.GetItem(0).ItemIndex == 29013, "front item index preserved");
-            AssertNear(b.GetItem(0).Progress, 0.82f, 0.002f, "front progress preserved");
+            AssertNear(b.GetItem(0).DistanceMeters, 4.82f, 0.005f, "front distance preserved");
             AssertTrue(b.GetItem(1).ItemIndex == 14, "rear item index preserved");
-            AssertNear(b.GetItem(1).Progress, 0.41f, 0.002f, "rear progress preserved");
+            AssertNear(b.GetItem(1).DistanceMeters, 1.41f, 0.005f, "rear distance preserved");
+        }
+
+        private static void TestConveyorPathShortestVsStraightFirst()
+        {
+            Vec3f p0 = new Vec3f(0f, 0.65f, 0f);
+            Vec3f d0 = new Vec3f(1f, 0f, 0f);
+            Vec3f p1 = new Vec3f(4f, 0.65f, 4f);
+            Vec3f d1 = new Vec3f(0f, 0f, 1f);
+
+            ConveyorPathResult shortest = ConveyorPathMath.BuildPath(p0, d0, p1, d1, ConveyorRouteMode.ShortestPath);
+            ConveyorPathResult straight = ConveyorPathMath.BuildPath(p0, d0, p1, d1, ConveyorRouteMode.StraightFirst);
+
+            AssertTrue(shortest.Samples.Count >= 10, "shortest has enough samples");
+            AssertTrue(straight.Samples.Count >= 10, "straight has enough samples");
+            AssertTrue(shortest.TotalLength < straight.TotalLength, "ShortestPath is strictly shorter than orthogonal StraightFirst");
+            AssertTrue(straight.TotalLength <= ConveyorPathMath.MaxSingleItemLengthMeters, "L-route fits within 10m single item limit");
+
+            Vec3f endPos, endTan;
+            straight.EvaluateAtDistance(straight.TotalLength, out endPos, out endTan);
+            AssertNear(endPos.X, p1.X, 0.02f, "endPos.X matches target");
+            AssertNear(endPos.Z, p1.Z, 0.02f, "endPos.Z matches target");
+        }
+
+        private static void TestConveyorPathElevationRampAndArcEval()
+        {
+            // 模拟粉碎机出口 (0.65m) -> 电弧炉高位进料口 (1.78m)
+            Vec3f p0 = new Vec3f(0f, 0.65f, 0f);
+            Vec3f d0 = new Vec3f(1f, 0f, 0f);
+            Vec3f p1 = new Vec3f(5f, 1.78f, 0f);
+            Vec3f d1 = new Vec3f(1f, 0f, 0f);
+
+            ConveyorPathResult path = ConveyorPathMath.BuildPath(p0, d0, p1, d1, ConveyorRouteMode.StraightFirst);
+            AssertTrue(path.TotalLength > 5.0f && path.TotalLength < 6.0f, "elevated straight ramp length reasonable");
+
+            Vec3f startEval, midEval, endEval, tan;
+            path.EvaluateAtDistance(0f, out startEval, out tan);
+            path.EvaluateAtDistance(path.TotalLength * 0.5f, out midEval, out tan);
+            path.EvaluateAtDistance(path.TotalLength, out endEval, out tan);
+            AssertNear(startEval.Y, 0.65f, 0.01f, "starts level at 0.65m");
+            AssertNear(midEval.Y, (0.65f + 1.78f) * 0.5f, 0.08f, "smooth midpoint elevation");
+            AssertNear(endEval.Y, 1.78f, 0.01f, "arrives level at 1.78m");
         }
 
         private static void TestSplitterUnfilteredRoundRobinAndOverflow()

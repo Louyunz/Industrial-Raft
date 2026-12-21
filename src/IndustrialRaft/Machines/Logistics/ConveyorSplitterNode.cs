@@ -15,38 +15,23 @@ namespace IndustrialRaft.Machines
         RightFilter = 2
     }
 
-    /// <summary>
-    /// 分拣分流器分区射线代理（左过滤箱 / 右过滤箱 / 主体），零弹窗纯实景交互。
-    /// </summary>
     public sealed class SplitterInteractZone : MonoBehaviour, IRaycastable
     {
         public ConveyorSplitterNode ownerNode;
         public SplitterZoneMode zoneMode = SplitterZoneMode.Main;
 
-        public void OnRayEnter()
-        {
-            if (ownerNode != null) ownerNode.HandleZoneRayEnter(zoneMode);
-        }
-
-        public void OnIsRayed()
-        {
-            if (ownerNode != null) ownerNode.HandleZoneIsRayed(zoneMode);
-        }
-
-        public void OnRayExit()
-        {
-            if (ownerNode != null) ownerNode.HandleZoneRayExit(zoneMode);
-        }
+        public void OnRayEnter() { if (ownerNode != null) ownerNode.HandleZoneRayEnter(zoneMode); }
+        public void OnIsRayed() { if (ownerNode != null) ownerNode.HandleZoneIsRayed(zoneMode); }
+        public void OnRayExit() { if (ownerNode != null) ownerNode.HandleZoneRayExit(zoneMode); }
     }
 
     /// <summary>
-    /// 自动化三向智能分拣分流器（1×1 甲板 1.50m 网格，承载面高 0.65m）：
-    /// 1. 后方 (-Z) 进料，前方 (+Z) 直通出料、左侧 (-X) 与右侧 (+X) 侧向分拣/分流出料；
-    /// 2. 未设置过滤时对所有已连通出口执行轮询（Round-Robin）均衡分流；
-    /// 3. 对准左/右青色过滤箱：手持目标物品按 E 即刻设为该侧专属过滤物品（空手按 E 清除过滤），上方实时悬浮显示 3D 过滤图标；
-    /// 4. 命中过滤的副产物（如沙子/黏土/爆炸粉末）严格分流至对应侧口，绝不污染直通主产线，内置机械气动拨板实时摆动动画。
+    /// 自动化三向智能分拣分流器（1×1 甲板 1.50m 网格，承载面高 0.65m，底部悬空 12cm 允许电线无碰撞穿行）：
+    /// 1. 通过 4 个标准 AutomationPortNode（后进 + 前/左/右三出）与连续点对点传送带直接相连；
+    /// 2. 未设置过滤时对所有已连出传送带轮询均衡分流；
+    /// 3. 对准左/右侧青色过滤箱手持任意物品按 E 设为专属过滤物品（空手按 E 清除），上方实时旋转显示 3D 过滤图标。
     /// </summary>
-    public sealed class ConveyorSplitterNode : MonoBehaviour, IRaycastable, IStatefulMachine, IConveyorSegment
+    public sealed class ConveyorSplitterNode : MonoBehaviour, IRaycastable, IStatefulMachine
     {
         public const string TypeId = "SPLIT";
 
@@ -69,27 +54,21 @@ namespace IndustrialRaft.Machines
         private bool _isPaused;
         private int _speedTier = 1;
 
-        // 当前在分拣室内流转的单件物料
         private int _carriedItemIndex;
-        private float _carriedProgress; // 0.0 (后进料口) -> 0.5 (分拣中心) -> 1.0 (目标出口)
+        private float _carriedProgress;
         private SplitterOutputChannel _activeChannel = SplitterOutputChannel.Straight;
 
         private float _currentGateAngle;
         private float _targetGateAngle;
-        private float _pullCooldown;
-
-        private IConveyorSegment _outStraight;
-        private IConveyorSegment _outLeft;
-        private IConveyorSegment _outRight;
-        private ConveyorDockEndpoint _rearDock;
-        private ConveyorDockEndpoint _straightDock;
-        private ConveyorDockEndpoint _leftDock;
-        private ConveyorDockEndpoint _rightDock;
 
         private AutomationPortNode _inputPort;
         private AutomationPortNode _straightOutPort;
         private AutomationPortNode _leftOutPort;
         private AutomationPortNode _rightOutPort;
+
+        private ConveyorBeltSpan _straightOutSpan;
+        private ConveyorBeltSpan _leftOutSpan;
+        private ConveyorBeltSpan _rightOutSpan;
 
         private Material _statusLedMat;
         private Material _leftLedMat;
@@ -100,7 +79,6 @@ namespace IndustrialRaft.Machines
 
         public string MachineTypeId { get { return TypeId; } }
         public Transform MachineTransform { get { return transform; } }
-        public Transform SegmentTransform { get { return transform; } }
         public bool IsPlaced { get { return _isPlaced; } }
         public bool IsPaused { get { return _isPaused; } }
         public int LeftFilterItemIndex { get { return _router.LeftFilterItemIndex; } }
@@ -162,15 +140,8 @@ namespace IndustrialRaft.Machines
             if (rightLedRenderer != null && _rightLedMat == null) _rightLedMat = rightLedRenderer.material;
         }
 
-        public void OnBlockPlacedInterface()
-        {
-            ActivateSplitter();
-        }
-
-        public void OnBlockPlaced()
-        {
-            ActivateSplitter();
-        }
+        public void OnBlockPlacedInterface() { ActivateSplitter(); }
+        public void OnBlockPlaced() { ActivateSplitter(); }
 
         private void ActivateSplitter()
         {
@@ -205,11 +176,16 @@ namespace IndustrialRaft.Machines
                 tryPush: delegate(int itemIdx, int maxCount)
                 {
                     if (!RaftGameFacade.IsHost || !_isPlaced || _isPaused || maxCount <= 0 || _carriedItemIndex != 0) return 0;
-                    AcceptIncomingItemHost(itemIdx);
+                    _carriedItemIndex = itemIdx;
+                    _carriedProgress = 0.02f;
+                    _activeChannel = SplitterOutputChannel.Straight;
+                    SyncCarriedItemVisual();
+                    IndustrialNetworkSync.BroadcastMachineState(this);
                     return 1;
                 });
 
-            IItemPortHandler dummyOutHandler = new DelegateItemPortHandler();
+            // 三个出口由分拣器主动推送给相连的 ConveyorBeltSpan，不让外部乱抽
+            IItemPortHandler passiveOut = new DelegateItemPortHandler();
 
             if (ports != null)
             {
@@ -217,36 +193,22 @@ namespace IndustrialRaft.Machines
                 {
                     AutomationPortNode p = ports[i];
                     if (p == null) continue;
-                    if (p.portTag == "split_in")
-                    {
-                        _inputPort = p;
-                        p.BindAndActivate(this, inHandler);
-                    }
-                    else if (p.portTag == "split_straight")
-                    {
-                        _straightOutPort = p;
-                        p.BindAndActivate(this, dummyOutHandler);
-                    }
-                    else if (p.portTag == "split_left")
-                    {
-                        _leftOutPort = p;
-                        p.BindAndActivate(this, dummyOutHandler);
-                    }
-                    else if (p.portTag == "split_right")
-                    {
-                        _rightOutPort = p;
-                        p.BindAndActivate(this, dummyOutHandler);
-                    }
+                    if (p.portTag == "split_in") { _inputPort = p; p.BindAndActivate(this, inHandler); }
+                    else if (p.portTag == "split_straight") { _straightOutPort = p; p.BindAndActivate(this, passiveOut); }
+                    else if (p.portTag == "split_left") { _leftOutPort = p; p.BindAndActivate(this, passiveOut); }
+                    else if (p.portTag == "split_right") { _rightOutPort = p; p.BindAndActivate(this, passiveOut); }
                 }
             }
         }
 
-        internal void ClearDockedPortsInternal()
+        internal void RefreshConnectedSpans()
         {
-            if (_inputPort != null) LogisticsManager.DisconnectPort(_inputPort);
-            if (_straightOutPort != null) LogisticsManager.DisconnectPort(_straightOutPort);
-            if (_leftOutPort != null) LogisticsManager.DisconnectPort(_leftOutPort);
-            if (_rightOutPort != null) LogisticsManager.DisconnectPort(_rightOutPort);
+            _straightOutSpan = (_straightOutPort != null && _straightOutPort.ConnectedPort != null)
+                ? (_straightOutPort.ConnectedPort.OwnerMachine as ConveyorBeltSpan) : null;
+            _leftOutSpan = (_leftOutPort != null && _leftOutPort.ConnectedPort != null)
+                ? (_leftOutPort.ConnectedPort.OwnerMachine as ConveyorBeltSpan) : null;
+            _rightOutSpan = (_rightOutPort != null && _rightOutPort.ConnectedPort != null)
+                ? (_rightOutPort.ConnectedPort.OwnerMachine as ConveyorBeltSpan) : null;
         }
 
         private void OnDestroy()
@@ -260,85 +222,12 @@ namespace IndustrialRaft.Machines
                     if (it != null) localPlayer.Inventory.AddItem(it.UniqueName, 1);
                 }
             }
-
-            ClearDockedPortsInternal();
             if (_inputPort != null) _inputPort.Deactivate();
             if (_straightOutPort != null) _straightOutPort.Deactivate();
             if (_leftOutPort != null) _leftOutPort.Deactivate();
             if (_rightOutPort != null) _rightOutPort.Deactivate();
             MachineStateRegistry.Unregister(this);
             ConveyorNetworkManager.UnregisterSplitter(this);
-        }
-
-        public Vector3 GetRaftLocalPos()
-        {
-            return RaftGameFacade.WorldToRaftLocal(transform.position);
-        }
-
-        public Vector3 GetRaftLocalForward()
-        {
-            Transform pivot = RaftGameFacade.RaftLockedPivot;
-            Vector3 f = pivot != null ? pivot.InverseTransformDirection(transform.forward) : transform.forward;
-            f.y = 0f;
-            if (f.sqrMagnitude < 0.0001f) return Vector3.forward;
-            if (Mathf.Abs(f.x) >= Mathf.Abs(f.z)) return f.x >= 0f ? Vector3.right : Vector3.left;
-            return f.z >= 0f ? Vector3.forward : Vector3.back;
-        }
-
-        public bool CanAcceptFromWorldDir(Vector3 incomingFlowWorldDir)
-        {
-            if (!_isPlaced) return false;
-            Vector3 myFwd = transform.forward;
-            myFwd.y = 0f;
-            Vector3 inDir = incomingFlowWorldDir;
-            inDir.y = 0f;
-            if (myFwd.sqrMagnitude < 0.001f || inDir.sqrMagnitude < 0.001f) return false;
-            // 分拣器仅从后方进料（来流方向与本机正前方同向）
-            return Vector3.Dot(myFwd.normalized, inDir.normalized) > 0.65f;
-        }
-
-        public bool TryPushFromUpstream(int itemIndex, Vector3 incomingFlowWorldDir)
-        {
-            if (!_isPlaced || _isPaused || itemIndex == 0 || _carriedItemIndex != 0)
-            {
-                return false;
-            }
-            if (!CanAcceptFromWorldDir(incomingFlowWorldDir))
-            {
-                return false;
-            }
-            AcceptIncomingItemHost(itemIndex);
-            return true;
-        }
-
-        private void AcceptIncomingItemHost(int itemIndex)
-        {
-            _carriedItemIndex = itemIndex;
-            _carriedProgress = 0.02f;
-            _activeChannel = SplitterOutputChannel.Straight;
-            SyncCarriedItemVisual();
-            if (RaftGameFacade.IsHost)
-            {
-                IndustrialNetworkSync.BroadcastMachineState(this);
-            }
-        }
-
-        internal void ApplyTopology(
-            IConveyorSegment outStraight,
-            IConveyorSegment outLeft,
-            IConveyorSegment outRight,
-            ConveyorDockEndpoint rearDock,
-            ConveyorDockEndpoint straightDock,
-            ConveyorDockEndpoint leftDock,
-            ConveyorDockEndpoint rightDock)
-        {
-            _outStraight = outStraight;
-            _outLeft = outLeft;
-            _outRight = outRight;
-            _rearDock = rearDock;
-            _straightDock = straightDock;
-            _leftDock = leftDock;
-            _rightDock = rightDock;
         }
 
         public void StepSimulation(float dt, bool isHostAuthority)
@@ -351,18 +240,12 @@ namespace IndustrialRaft.Machines
                 if (_feedbackTimer <= 0f) _feedbackMessage = null;
             }
 
-            // 缓慢旋转侧方悬浮 3D 过滤图标，提升工业可读性
             float spin = 42f * dt;
             if (leftFilterPreviewSlot != null && leftFilterPreviewSlot.gameObject.activeSelf)
-            {
                 leftFilterPreviewSlot.transform.Rotate(Vector3.up, spin, Space.Self);
-            }
             if (rightFilterPreviewSlot != null && rightFilterPreviewSlot.gameObject.activeSelf)
-            {
                 rightFilterPreviewSlot.transform.Rotate(Vector3.up, -spin, Space.Self);
-            }
 
-            // 平滑驱动机械气动拨板偏转
             if (diverterPivot != null)
             {
                 _currentGateAngle = Mathf.Lerp(_currentGateAngle, _targetGateAngle, Mathf.Clamp01(dt * 12f));
@@ -371,23 +254,21 @@ namespace IndustrialRaft.Machines
 
             if (_isPaused) return;
 
-            float speed = _speedTier >= 2 ? ConveyorBeltNode.Speed2xMetersPerSec : ConveyorBeltNode.Speed1xMetersPerSec;
+            float speed = _speedTier >= 2 ? ConveyorBeltSpan.Speed2xMetersPerSec : ConveyorBeltSpan.Speed1xMetersPerSec;
             float dProg = (speed / 1.40f) * dt;
 
             if (_carriedItemIndex != 0)
             {
-                // 前半程（0 -> 0.48）进到中心分拣工位
                 if (_carriedProgress < 0.48f)
                 {
                     _carriedProgress = Mathf.Min(0.48f, _carriedProgress + dProg);
                 }
 
-                // 到达分拣中心时由房主裁定出口通道并摆动气动拨板
                 if (_carriedProgress >= 0.48f && _carriedProgress < 0.50f && isHostAuthority)
                 {
-                    bool sReady = IsChannelConnectedAndAccepting(_outStraight, _straightDock, transform.forward, _carriedItemIndex);
-                    bool lReady = IsChannelConnectedAndAccepting(_outLeft, _leftDock, -transform.right, _carriedItemIndex);
-                    bool rReady = IsChannelConnectedAndAccepting(_outRight, _rightDock, transform.right, _carriedItemIndex);
+                    bool sReady = _straightOutSpan != null && _straightOutSpan.CanAcceptAtStart;
+                    bool lReady = _leftOutSpan != null && _leftOutSpan.CanAcceptAtStart;
+                    bool rReady = _rightOutSpan != null && _rightOutSpan.CanAcceptAtStart;
 
                     SplitterOutputChannel chosen = _router.ChooseOutput(_carriedItemIndex, sReady, lReady, rReady);
                     if (chosen != SplitterOutputChannel.None)
@@ -405,34 +286,25 @@ namespace IndustrialRaft.Machines
 
                     if (_carriedProgress >= 0.98f && isHostAuthority)
                     {
-                        if (TryDeliverToChannel(_activeChannel, _carriedItemIndex))
+                        ConveyorBeltSpan targetSpan = null;
+                        if (_activeChannel == SplitterOutputChannel.Straight) targetSpan = _straightOutSpan;
+                        else if (_activeChannel == SplitterOutputChannel.Left) targetSpan = _leftOutSpan;
+                        else if (_activeChannel == SplitterOutputChannel.Right) targetSpan = _rightOutSpan;
+
+                        if (targetSpan != null && targetSpan.TryPushItemAtStart(_carriedItemIndex))
                         {
                             _carriedItemIndex = 0;
                             _carriedProgress = 0f;
                             _targetGateAngle = 0f;
                             IndustrialNetworkSync.BroadcastMachineState(this);
+                            IndustrialNetworkSync.BroadcastConveyorSpanState(targetSpan);
                         }
                     }
                 }
             }
-            else if (isHostAuthority)
+            else
             {
                 _targetGateAngle = 0f;
-                if (_pullCooldown > 0f) _pullCooldown -= dt;
-                if (_rearDock.IsValid && _pullCooldown <= 0f)
-                {
-                    int pulledItem;
-                    int pulledCount;
-                    if (_rearDock.TryPull(0, out pulledItem, out pulledCount) && pulledItem != 0)
-                    {
-                        AcceptIncomingItemHost(pulledItem);
-                        _pullCooldown = _speedTier >= 2 ? 0.28f : 0.55f;
-                    }
-                    else
-                    {
-                        _pullCooldown = 0.22f;
-                    }
-                }
             }
 
             SyncCarriedItemVisual();
@@ -443,68 +315,6 @@ namespace IndustrialRaft.Machines
             if (ch == SplitterOutputChannel.Left) _targetGateAngle = 42f;
             else if (ch == SplitterOutputChannel.Right) _targetGateAngle = -42f;
             else _targetGateAngle = 0f;
-        }
-
-        private bool IsChannelConnectedAndAccepting(
-            IConveyorSegment seg,
-            ConveyorDockEndpoint dock,
-            Vector3 flowWorldDir,
-            int itemIndex)
-        {
-            if (seg != null && seg.IsPlaced && !seg.IsPaused)
-            {
-                ConveyorBeltNode b = seg as ConveyorBeltNode;
-                if (b != null)
-                {
-                    return b.CanAcceptFromWorldDir(flowWorldDir) && b.HasRearInputSpace;
-                }
-                ConveyorSplitterNode sp = seg as ConveyorSplitterNode;
-                if (sp != null)
-                {
-                    return sp.CanAcceptFromWorldDir(flowWorldDir) && sp._carriedItemIndex == 0;
-                }
-            }
-            if (dock.IsValid)
-            {
-                return dock.CanAccept(itemIndex);
-            }
-            return false;
-        }
-
-        private bool TryDeliverToChannel(SplitterOutputChannel ch, int itemIndex)
-        {
-            IConveyorSegment seg = null;
-            ConveyorDockEndpoint dock = default(ConveyorDockEndpoint);
-            Vector3 flowDir = transform.forward;
-
-            if (ch == SplitterOutputChannel.Straight)
-            {
-                seg = _outStraight;
-                dock = _straightDock;
-                flowDir = transform.forward;
-            }
-            else if (ch == SplitterOutputChannel.Left)
-            {
-                seg = _outLeft;
-                dock = _leftDock;
-                flowDir = -transform.right;
-            }
-            else if (ch == SplitterOutputChannel.Right)
-            {
-                seg = _outRight;
-                dock = _rightDock;
-                flowDir = transform.right;
-            }
-
-            if (seg != null && seg.IsPlaced && !seg.IsPaused)
-            {
-                return seg.TryPushFromUpstream(itemIndex, flowDir);
-            }
-            if (dock.IsValid && dock.CanAccept(itemIndex))
-            {
-                return dock.TryPush(itemIndex, 1) > 0;
-            }
-            return false;
         }
 
         private void SyncCarriedItemVisual()
@@ -522,23 +332,17 @@ namespace IndustrialRaft.Machines
             if (_carriedProgress <= 0.50f)
             {
                 float k = _carriedProgress / 0.50f;
-                pos = new Vector3(0f, y, Mathf.Lerp(-0.70f, 0f, k));
+                pos = new Vector3(0f, y, Mathf.Lerp(-0.74f, 0f, k));
             }
             else
             {
                 float k = (_carriedProgress - 0.50f) / 0.50f;
                 if (_activeChannel == SplitterOutputChannel.Left)
-                {
-                    pos = new Vector3(Mathf.Lerp(0f, -0.70f, k), y, 0f);
-                }
+                    pos = new Vector3(Mathf.Lerp(0f, -0.74f, k), y, 0f);
                 else if (_activeChannel == SplitterOutputChannel.Right)
-                {
-                    pos = new Vector3(Mathf.Lerp(0f, 0.70f, k), y, 0f);
-                }
+                    pos = new Vector3(Mathf.Lerp(0f, 0.74f, k), y, 0f);
                 else
-                {
-                    pos = new Vector3(0f, y, Mathf.Lerp(0f, 0.70f, k));
-                }
+                    pos = new Vector3(0f, y, Mathf.Lerp(0f, 0.74f, k));
             }
 
             itemVisualSlot.transform.localPosition = pos;
@@ -572,13 +376,9 @@ namespace IndustrialRaft.Machines
         {
             ResolveVisualSlotsIfNeeded();
             if (leftFilterPreviewSlot != null)
-            {
                 IndustrialItemVisuals.ApplyItemToSlot(leftFilterPreviewSlot, _router.LeftFilterItemIndex, 0f);
-            }
             if (rightFilterPreviewSlot != null)
-            {
                 IndustrialItemVisuals.ApplyItemToSlot(rightFilterPreviewSlot, _router.RightFilterItemIndex, 0f);
-            }
         }
 
         private static void ApplyLed(Material mat, Color c, float em)
@@ -592,9 +392,6 @@ namespace IndustrialRaft.Machines
             }
         }
 
-        // =========================================================================
-        // IStatefulMachine
-        // =========================================================================
         public void WriteState(Dictionary<string, string> data)
         {
             data["p"] = StateCodec.FormatBool(_isPaused);
@@ -648,19 +445,25 @@ namespace IndustrialRaft.Machines
             if (command == "set_left_filter")
             {
                 int idx = StateCodec.GetInt(args, "item", 0);
+                bool hadFilter = _router.LeftFilterItemIndex != 0;
                 _router.LeftFilterItemIndex = idx;
                 RefreshLedVisuals();
                 RefreshFilterPreviewSlots();
-                feedback = idx != 0 ? ("左出口过滤已设为：" + GetItemDisplayName(idx)) : "已清除左出口过滤（恢复均衡分流）";
+                feedback = idx != 0
+                    ? ("左出口筛选已设为：" + GetItemDisplayName(idx))
+                    : (hadFilter ? "已取消左出口筛选（恢复均衡分流）" : "左出口当前未设置筛选（均衡分流）");
                 return true;
             }
             if (command == "set_right_filter")
             {
                 int idx = StateCodec.GetInt(args, "item", 0);
+                bool hadFilter = _router.RightFilterItemIndex != 0;
                 _router.RightFilterItemIndex = idx;
                 RefreshLedVisuals();
                 RefreshFilterPreviewSlots();
-                feedback = idx != 0 ? ("右出口过滤已设为：" + GetItemDisplayName(idx)) : "已清除右出口过滤（恢复均衡分流）";
+                feedback = idx != 0
+                    ? ("右出口筛选已设为：" + GetItemDisplayName(idx))
+                    : (hadFilter ? "已取消右出口筛选（恢复均衡分流）" : "右出口当前未设置筛选（均衡分流）");
                 return true;
             }
             if (command == "take_carried")
@@ -692,23 +495,15 @@ namespace IndustrialRaft.Machines
             Item_Base item = ItemManager.GetItemByIndex(itemIndex);
             if (item == null) return "#" + itemIndex;
             if (item.settings_Inventory != null && !string.IsNullOrEmpty(item.settings_Inventory.DisplayName))
-            {
                 return item.settings_Inventory.DisplayName;
-            }
             return item.UniqueName;
         }
 
-        // =========================================================================
-        // IRaycastable & Zone Handlers
-        // =========================================================================
         public void OnRayEnter() { HandleZoneRayEnter(SplitterZoneMode.Main); }
         public void OnIsRayed() { HandleZoneIsRayed(SplitterZoneMode.Main); }
         public void OnRayExit() { HandleZoneRayExit(SplitterZoneMode.Main); }
 
-        public void HandleZoneRayEnter(SplitterZoneMode mode)
-        {
-            _isHovered = true;
-        }
+        public void HandleZoneRayEnter(SplitterZoneMode mode) { _isHovered = true; }
 
         public void HandleZoneIsRayed(SplitterZoneMode mode)
         {
@@ -716,10 +511,10 @@ namespace IndustrialRaft.Machines
             Network_Player localPlayer = RaftGameFacade.LocalPlayer;
             if (localPlayer == null) return;
 
-            Item_Base inHand = (localPlayer.PlayerItemManager != null && localPlayer.PlayerItemManager.useItemController != null)
-                ? localPlayer.PlayerItemManager.useItemController.GetCurrentItemInHand()
-                : null;
-            if (inHand != null && inHand.UniqueName == PluginInfo.ItemNameCableConnector) return;
+            // 读取快捷栏当前选中格（兼容所有不可手持的矿粉、精矿浆、电解晶、沙子、黏土、金属锭等产物！）
+            Item_Base selectedItem = RaftGameFacade.GetSelectedHotbarItem(localPlayer);
+            if (selectedItem != null && (selectedItem.UniqueName == PluginInfo.ItemNameCableConnector || selectedItem.UniqueName == PluginInfo.ItemNameConveyorBelt))
+                return;
 
             string prompt;
             if (!string.IsNullOrEmpty(_feedbackMessage))
@@ -729,22 +524,36 @@ namespace IndustrialRaft.Machines
             else if (mode == SplitterZoneMode.LeftFilter)
             {
                 string cur = _router.LeftFilterItemIndex != 0 ? GetItemDisplayName(_router.LeftFilterItemIndex) : "未设定(均衡)";
-                prompt = inHand != null
-                    ? string.Format("[左出口过滤：{0}] 按 E 设为手中物品 ({1}) / 按 R 启停", cur, GetItemDisplayName(inHand.UniqueIndex))
-                    : string.Format("[左出口过滤：{0}] 空手按 E 清除过滤 / 手持物品按 E 设定", cur);
+                if (selectedItem != null)
+                {
+                    prompt = string.Format("[左出口筛选：{0}] 按 E 设为 {1} / 按 R 启停", cur, GetItemDisplayName(selectedItem.UniqueIndex));
+                }
+                else
+                {
+                    prompt = _router.LeftFilterItemIndex != 0
+                        ? string.Format("[左出口筛选：{0}] 空手按 E 取消筛选 / 按 R 启停", cur)
+                        : string.Format("[左出口筛选：{0}] 手持物品按 E 设置筛选 / 按 R 启停", cur);
+                }
             }
             else if (mode == SplitterZoneMode.RightFilter)
             {
                 string cur = _router.RightFilterItemIndex != 0 ? GetItemDisplayName(_router.RightFilterItemIndex) : "未设定(均衡)";
-                prompt = inHand != null
-                    ? string.Format("[右出口过滤：{0}] 按 E 设为手中物品 ({1}) / 按 R 启停", cur, GetItemDisplayName(inHand.UniqueIndex))
-                    : string.Format("[右出口过滤：{0}] 空手按 E 清除过滤 / 手持物品按 E 设定", cur);
+                if (selectedItem != null)
+                {
+                    prompt = string.Format("[右出口筛选：{0}] 按 E 设为 {1} / 按 R 启停", cur, GetItemDisplayName(selectedItem.UniqueIndex));
+                }
+                else
+                {
+                    prompt = _router.RightFilterItemIndex != 0
+                        ? string.Format("[右出口筛选：{0}] 空手按 E 取消筛选 / 按 R 启停", cur)
+                        : string.Format("[右出口筛选：{0}] 手持物品按 E 设置筛选 / 按 R 启停", cur);
+                }
             }
             else
             {
                 prompt = GetStatusLabel() + (_carriedItemIndex != 0
-                    ? " - 按 E 取回物料 / 瞄准两侧青箱设过滤 / 按 R 启停"
-                    : " - 瞄准两侧青箱按 E 设过滤 / 按 R 启停 / 扳手切速");
+                    ? " - 按 E 取回物料 / 瞄准两侧过滤箱手持物品按 E 设置筛选（空手取消） / 按 R 启停"
+                    : " - 瞄准左/右侧过滤箱手持物品按 E 设置筛选（空手按 E 取消） / 按 R 启停");
             }
 
             RaftGameFacade.ShowInteractPrompt(prompt, localPlayer);
@@ -761,9 +570,9 @@ namespace IndustrialRaft.Machines
             {
                 if (mode == SplitterZoneMode.LeftFilter || mode == SplitterZoneMode.RightFilter)
                 {
-                    int targetItem = inHand != null ? inHand.UniqueIndex : 0;
+                    int targetItemIndex = selectedItem != null ? selectedItem.UniqueIndex : 0;
                     Dictionary<string, string> args = new Dictionary<string, string>();
-                    args["item"] = StateCodec.FormatInt(targetItem);
+                    args["item"] = StateCodec.FormatInt(targetItemIndex);
                     string cmd = (mode == SplitterZoneMode.LeftFilter) ? "set_left_filter" : "set_right_filter";
                     string fb;
                     IndustrialNetworkSync.RequestMachineCommand(this, cmd, args, out fb);

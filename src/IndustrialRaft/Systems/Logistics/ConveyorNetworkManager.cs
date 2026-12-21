@@ -8,149 +8,190 @@ using UnityEngine;
 
 namespace IndustrialRaft.Systems.Logistics
 {
-    public enum ConveyorBeltShape
-    {
-        Straight = 0,
-        TurnLeft = 1,
-        TurnRight = 2
-    }
-
     /// <summary>
-    /// 统一传送带/分拣器段接口，供 ConveyorNetworkManager 构建网格拓扑与流转物品。
-    /// </summary>
-    public interface IConveyorSegment
-    {
-        Transform SegmentTransform { get; }
-        bool IsPlaced { get; }
-        bool IsPaused { get; }
-        Vector3 GetRaftLocalPos();
-        Vector3 GetRaftLocalForward();
-        bool CanAcceptFromWorldDir(Vector3 incomingFlowWorldDir);
-        bool TryPushFromUpstream(int itemIndex, Vector3 incomingFlowWorldDir);
-        void StepSimulation(float dt, bool isHostAuthority);
-    }
-
-    public struct ConveyorDockEndpoint
-    {
-        public AutomationPortNode MachinePort;
-        public Storage_Small VanillaStorage;
-        public VanillaStoragePortAdapter StorageAdapter;
-        public Vector3 TargetWorldPos;
-        public string DisplayName;
-
-        public bool IsValid
-        {
-            get { return MachinePort != null || (VanillaStorage != null && StorageAdapter != null); }
-        }
-
-        public bool CanAccept(int itemIndex)
-        {
-            if (MachinePort != null) return MachinePort.CanAccept(itemIndex);
-            if (StorageAdapter != null) return StorageAdapter.CanAccept(itemIndex);
-            return false;
-        }
-
-        public int TryPush(int itemIndex, int maxCount)
-        {
-            if (MachinePort != null) return MachinePort.TryPush(itemIndex, maxCount);
-            if (StorageAdapter != null) return StorageAdapter.TryPush(itemIndex, maxCount);
-            return 0;
-        }
-
-        public int PeekAvailable(int filterItemIndex)
-        {
-            if (MachinePort != null) return MachinePort.PeekAvailableItem(filterItemIndex);
-            if (StorageAdapter != null) return StorageAdapter.PeekAvailableItem(filterItemIndex);
-            return 0;
-        }
-
-        public bool TryPull(int filterItemIndex, out int itemIndex, out int count)
-        {
-            itemIndex = 0;
-            count = 0;
-            if (MachinePort != null) return MachinePort.TryPull(filterItemIndex, out itemIndex, out count);
-            if (StorageAdapter != null) return StorageAdapter.TryPull(filterItemIndex, out itemIndex, out count);
-            return false;
-        }
-    }
-
-    /// <summary>
-    /// 自动化传送带与分拣物流网络总控（与 PowerGridManager 对称）：
-    /// 1. 在木筏 lockedPivot 坐标系下自动扫描 1.50m 网格邻接，驱动直线/左转/右转动态变形；
-    /// 2. 自动对接全部工业机器 AutomationPortNode（含电弧炉高位 1.78m 进料口自动搭桥）与原版储物箱 Storage_Small；
-    /// 3. 统一驱动全局共享皮带 UV 滚动材质与房主权威物料流转 Tick。
+    /// 连续点对点自动化传送带与分拣器网络总控：
+    /// 1. 统一管理所有连续传送带段（ConveyorBeltSpan）与智能分拣分流器（ConveyorSplitterNode）；
+    /// 2. 动态解析起终点锚点至工业机器 AutomationPortNode、原版 Storage_Small 储物箱或下一段接力传送带；
+    /// 3. 提供与 PowerGridPersistence / IndustrialNetworkSync 互通的快照序列化、精确同步与房主权威 Tick。
     /// </summary>
     public static class ConveyorNetworkManager
     {
-        private const float GridStep = 1.50f;
-        private const float TopologyRefreshInterval = 0.85f;
+        private const float BindingRefreshInterval = 0.75f;
         private const float StorageScanInterval = 2.0f;
 
-        private static readonly List<ConveyorBeltNode> Belts = new List<ConveyorBeltNode>();
+        private static readonly List<ConveyorBeltSpan> Spans = new List<ConveyorBeltSpan>();
         private static readonly List<ConveyorSplitterNode> Splitters = new List<ConveyorSplitterNode>();
-        private static readonly List<IConveyorSegment> AllSegments = new List<IConveyorSegment>();
         private static readonly List<Storage_Small> CachedStorages = new List<Storage_Small>();
 
-        private static bool _topologyDirty;
-        private static float _topologyTimer;
+        private static bool _bindingsDirty;
+        private static float _bindingTimer;
         private static float _storageScanTimer;
 
-        // 3 档共享皮带履带材质（0=静止, 1=标准 1x, 2=高速 2x），实现零逐块实例化与零每帧 GC
+        // 3 档共享人字纹工业橡胶皮带材质（0=静止, 1=1x标准, 2=2x高速）
         private static Material[] _sharedTrackMaterials;
         private static float _scrollPhase1x;
         private static float _scrollPhase2x;
 
-        public static void RegisterBelt(ConveyorBeltNode belt)
+        public static List<ConveyorBeltSpan> GetSpansSnapshot()
         {
-            if (belt == null) return;
-            if (!Belts.Contains(belt)) Belts.Add(belt);
-            if (!AllSegments.Contains(belt)) AllSegments.Add(belt);
-            MarkTopologyDirty();
+            PruneNulls();
+            return new List<ConveyorBeltSpan>(Spans);
         }
 
-        public static void UnregisterBelt(ConveyorBeltNode belt)
+        public static ConveyorBeltSpan FindSpanById(string spanId)
         {
-            if (belt == null) return;
-            Belts.Remove(belt);
-            AllSegments.Remove(belt);
-            MarkTopologyDirty();
+            if (string.IsNullOrEmpty(spanId)) return null;
+            PruneNulls();
+            for (int i = 0; i < Spans.Count; i++)
+            {
+                if (string.Equals(Spans[i].SpanId, spanId, StringComparison.Ordinal))
+                {
+                    return Spans[i];
+                }
+            }
+            return null;
         }
 
         public static void RegisterSplitter(ConveyorSplitterNode splitter)
         {
             if (splitter == null) return;
             if (!Splitters.Contains(splitter)) Splitters.Add(splitter);
-            if (!AllSegments.Contains(splitter)) AllSegments.Add(splitter);
-            MarkTopologyDirty();
+            MarkBindingsDirty();
         }
 
         public static void UnregisterSplitter(ConveyorSplitterNode splitter)
         {
             if (splitter == null) return;
             Splitters.Remove(splitter);
-            AllSegments.Remove(splitter);
-            MarkTopologyDirty();
+            MarkBindingsDirty();
         }
 
-        public static void MarkTopologyDirty()
+        public static void MarkBindingsDirty()
         {
-            _topologyDirty = true;
+            _bindingsDirty = true;
         }
 
         public static void ClearAll()
         {
-            Belts.Clear();
+            for (int i = 0; i < Spans.Count; i++)
+            {
+                if (Spans[i] != null && Spans[i].gameObject != null)
+                {
+                    UnityEngine.Object.Destroy(Spans[i].gameObject);
+                }
+            }
+            Spans.Clear();
             Splitters.Clear();
-            AllSegments.Clear();
             CachedStorages.Clear();
-            _topologyDirty = false;
-            _topologyTimer = 0f;
+            _bindingsDirty = false;
+            _bindingTimer = 0f;
             _storageScanTimer = 0f;
         }
 
-        /// <summary>
-        /// 获取指定运行档位的共享人字纹工业橡胶传送带材质（0=暂停, 1=1x标准, 2=2x高速）。
-        /// </summary>
+        public static bool TryCreateSpan(
+            string explicitSpanId,
+            ConveyorAnchorSpec startSpec,
+            ConveyorAnchorSpec endSpec,
+            ConveyorRouteMode routeMode,
+            out ConveyorBeltSpan created,
+            out string message)
+        {
+            created = null;
+            message = string.Empty;
+
+            if (!startSpec.IsValid || !endSpec.IsValid)
+            {
+                message = "铺设失败：起点或终点无效";
+                return false;
+            }
+
+            if (Vector3.Distance(startSpec.RaftLocalPos, endSpec.RaftLocalPos) < ConveyorPathMath.MinBeltLengthMeters)
+            {
+                message = "铺设失败：起点与终点距离过近";
+                return false;
+            }
+
+            ConveyorPathResult testPath = ConveyorPathMath.BuildPath(
+                new Vec3f(startSpec.RaftLocalPos.x, startSpec.RaftLocalPos.y, startSpec.RaftLocalPos.z),
+                new Vec3f(startSpec.RaftLocalDir.x, startSpec.RaftLocalDir.y, startSpec.RaftLocalDir.z),
+                new Vec3f(endSpec.RaftLocalPos.x, endSpec.RaftLocalPos.y, endSpec.RaftLocalPos.z),
+                new Vec3f(endSpec.RaftLocalDir.x, endSpec.RaftLocalDir.y, endSpec.RaftLocalDir.z),
+                routeMode,
+                0.22f);
+
+            if (testPath.TotalLength > ConveyorPathMath.MaxSingleItemLengthMeters + 0.05f)
+            {
+                message = string.Format("超出单根传送带长度上限（{0:0.1}m > {1:0.0}m），请分段接力或切换最短路径",
+                    testPath.TotalLength, ConveyorPathMath.MaxSingleItemLengthMeters);
+                return false;
+            }
+
+            // 避免重复创建同 ID 或完全重合的传送带
+            if (!string.IsNullOrEmpty(explicitSpanId))
+            {
+                ConveyorBeltSpan existing = FindSpanById(explicitSpanId);
+                if (existing != null)
+                {
+                    created = existing;
+                    return true;
+                }
+            }
+
+            Transform pivot = RaftGameFacade.RaftLockedPivot;
+            if (pivot == null)
+            {
+                message = "铺设失败：木筏坐标系尚未就绪";
+                return false;
+            }
+
+            created = ConveyorBeltSpan.Create(pivot, explicitSpanId, startSpec, endSpec, routeMode);
+            Spans.Add(created);
+            RefreshStorageCache();
+            RebuildAllBindings();
+
+            string modeName = routeMode == ConveyorRouteMode.StraightFirst ? "优先直线" : "最短路径";
+            message = string.Format("已铺设连续传送带 ({0:0.1}m | {1})", created.TotalLengthMeters, modeName);
+            return true;
+        }
+
+        public static bool RemoveSpan(string spanId, List<int> outRefundedItems)
+        {
+            ConveyorBeltSpan span = FindSpanById(spanId);
+            if (span == null) return false;
+            if (outRefundedItems != null)
+            {
+                span.DrainAllItemsForRefund(outRefundedItems);
+            }
+            Spans.Remove(span);
+            UnityEngine.Object.Destroy(span.gameObject);
+            RebuildAllBindings();
+            return true;
+        }
+
+        public static void PruneSpansNotIn(HashSet<string> validSpanIds)
+        {
+            bool removedAny = false;
+            for (int i = Spans.Count - 1; i >= 0; i--)
+            {
+                ConveyorBeltSpan sp = Spans[i];
+                if (sp == null)
+                {
+                    Spans.RemoveAt(i);
+                    continue;
+                }
+                if (validSpanIds == null || !validSpanIds.Contains(sp.SpanId))
+                {
+                    Spans.RemoveAt(i);
+                    UnityEngine.Object.Destroy(sp.gameObject);
+                    removedAny = true;
+                }
+            }
+            if (removedAny)
+            {
+                MarkBindingsDirty();
+            }
+        }
+
         public static Material GetSharedTrackMaterial(int speedTier)
         {
             EnsureSharedTrackMaterials();
@@ -207,24 +248,20 @@ namespace IndustrialRaft.Systems.Logistics
                     float u = (float)x / size;
                     float du = Mathf.Abs(u - 0.5f);
 
-                    // 2 个循环的人字形防滑筋，尖端指向 +V（前进方向）
                     float phase = (v * 2.0f + du * 1.40f) % 1.0f;
                     float rib = SmoothStep(0.70f, 0.80f, phase) * (1.0f - SmoothStep(0.88f, 0.96f, phase));
 
-                    // 橡胶细颗粒噪点
                     float grain = (((x * 37 + y * 17) ^ (x * 13 - y * 29)) & 31) / 31.0f;
                     float baseLuma = 0.11f + (grain - 0.5f) * 0.025f;
 
                     Color col = new Color(baseLuma, baseLuma + 0.008f, baseLuma + 0.015f, 1f);
                     float h = 0.42f + (grain - 0.5f) * 0.06f;
 
-                    // 凸起人字防滑条
                     if (rib > 0.01f)
                     {
                         col = Color.Lerp(col, new Color(0.22f, 0.24f, 0.26f, 1f), rib * 0.85f);
                         h += rib * 0.42f;
 
-                        // 中央工业黄方向箭头标识（让流向一目了然）
                         if (du < 0.22f)
                         {
                             float centerFade = 1.0f - SmoothStep(0.15f, 0.22f, du);
@@ -232,7 +269,6 @@ namespace IndustrialRaft.Systems.Logistics
                         }
                     }
 
-                    // 两侧钢丝磨损护边条
                     if (du > 0.44f)
                     {
                         float edgeT = SmoothStep(0.44f, 0.48f, du);
@@ -248,7 +284,6 @@ namespace IndustrialRaft.Systems.Logistics
             albedoTex.SetPixels(cols);
             albedoTex.Apply(true, false);
 
-            // 生成 DX11 DXT5nm 兼容法线贴图（与 ProceduralAssetFactory 一致）
             bumpTex = new Texture2D(size, size, TextureFormat.RGBA32, true, true);
             bumpTex.wrapMode = TextureWrapMode.Repeat;
             bumpTex.filterMode = FilterMode.Bilinear;
@@ -264,10 +299,7 @@ namespace IndustrialRaft.Systems.Logistics
                     float dx = (height[y * size + xp] - height[y * size + xm]) * 2.2f;
                     float dy = (height[yp * size + x] - height[ym * size + x]) * 2.2f;
                     Vector3 n = new Vector3(-dx, -dy, 1.0f).normalized;
-                    float nr = n.x * 0.5f + 0.5f;
-                    float ng = n.y * 0.5f + 0.5f;
-                    // Unity DX11 DXT5nm layout: G -> G, R -> A
-                    nCols[y * size + x] = new Color(1f, ng, 1f, nr);
+                    nCols[y * size + x] = new Color(1f, n.y * 0.5f + 0.5f, 1f, n.x * 0.5f + 0.5f);
                 }
             }
             bumpTex.SetPixels(nCols);
@@ -287,82 +319,82 @@ namespace IndustrialRaft.Systems.Logistics
                 return;
             }
 
-            PruneNullSegments();
-            if (AllSegments.Count == 0)
+            PruneNulls();
+            if (Spans.Count == 0 && Splitters.Count == 0)
             {
                 return;
             }
 
             float dt = Mathf.Min(Time.deltaTime, 0.10f);
 
-            // 1. 推进共享皮带材质 UV 滚动（UV 中 V=1 对应 0.50m 物理长度）
+            // 1. 驱动全局共享橡胶传送带 UV 滚动（V=1 对应 0.50m）
             if (_sharedTrackMaterials != null && _sharedTrackMaterials.Length == 3)
             {
-                _scrollPhase1x = (_scrollPhase1x + (ConveyorBeltNode.Speed1xMetersPerSec / 0.50f) * dt) % 1000f;
-                _scrollPhase2x = (_scrollPhase2x + (ConveyorBeltNode.Speed2xMetersPerSec / 0.50f) * dt) % 1000f;
+                _scrollPhase1x = (_scrollPhase1x + (ConveyorBeltSpan.Speed1xMetersPerSec / 0.50f) * dt) % 1000f;
+                _scrollPhase2x = (_scrollPhase2x + (ConveyorBeltSpan.Speed2xMetersPerSec / 0.50f) * dt) % 1000f;
                 if (_sharedTrackMaterials[1] != null)
                 {
-                    Vector2 off1 = new Vector2(0f, -_scrollPhase1x);
-                    _sharedTrackMaterials[1].mainTextureOffset = off1;
-                    if (_sharedTrackMaterials[1].HasProperty("_BumpMap"))
-                    {
-                        _sharedTrackMaterials[1].SetTextureOffset("_BumpMap", off1);
-                    }
+                    Vector2 o1 = new Vector2(0f, -_scrollPhase1x);
+                    _sharedTrackMaterials[1].mainTextureOffset = o1;
+                    if (_sharedTrackMaterials[1].HasProperty("_BumpMap")) _sharedTrackMaterials[1].SetTextureOffset("_BumpMap", o1);
                 }
                 if (_sharedTrackMaterials[2] != null)
                 {
-                    Vector2 off2 = new Vector2(0f, -_scrollPhase2x);
-                    _sharedTrackMaterials[2].mainTextureOffset = off2;
-                    if (_sharedTrackMaterials[2].HasProperty("_BumpMap"))
-                    {
-                        _sharedTrackMaterials[2].SetTextureOffset("_BumpMap", off2);
-                    }
+                    Vector2 o2 = new Vector2(0f, -_scrollPhase2x);
+                    _sharedTrackMaterials[2].mainTextureOffset = o2;
+                    if (_sharedTrackMaterials[2].HasProperty("_BumpMap")) _sharedTrackMaterials[2].SetTextureOffset("_BumpMap", o2);
                 }
             }
 
-            // 2. 定期或按脏标记重建网格拓扑与机器/箱子端口对接
+            // 2. 定期或按脏标记重新解析起终点锚点与端口绑定
             _storageScanTimer += dt;
-            _topologyTimer += dt;
-            if (_topologyDirty || _topologyTimer >= TopologyRefreshInterval)
+            _bindingTimer += dt;
+            if (_bindingsDirty || _bindingTimer >= BindingRefreshInterval)
             {
-                _topologyDirty = false;
-                _topologyTimer = 0f;
+                _bindingsDirty = false;
+                _bindingTimer = 0f;
                 if (_storageScanTimer >= StorageScanInterval || CachedStorages.Count == 0)
                 {
                     _storageScanTimer = 0f;
                     RefreshStorageCache();
                 }
-                RebuildTopology();
+                RebuildAllBindings();
             }
 
-            // 3. 推进所有传送带与分拣器的物料仿真（房主权威执行交接，客机执行平滑视觉推进）
+            // 3. 推进所有连续传送带与分拣器仿真
             bool isHost = RaftGameFacade.IsHost;
-            for (int i = 0; i < AllSegments.Count; i++)
+            for (int i = 0; i < Spans.Count; i++)
             {
-                IConveyorSegment seg = AllSegments[i];
-                if (seg != null && seg.IsPlaced)
+                ConveyorBeltSpan sp = Spans[i];
+                if (sp != null)
                 {
-                    seg.StepSimulation(dt, isHost);
+                    bool changed = sp.StepSimulation(dt, isHost);
+                    if (changed && isHost)
+                    {
+                        IndustrialNetworkSync.BroadcastConveyorSpanState(sp);
+                    }
+                }
+            }
+
+            for (int i = 0; i < Splitters.Count; i++)
+            {
+                ConveyorSplitterNode node = Splitters[i];
+                if (node != null && node.IsPlaced)
+                {
+                    node.StepSimulation(dt, isHost);
                 }
             }
         }
 
-        private static void PruneNullSegments()
+        private static void PruneNulls()
         {
-            for (int i = Belts.Count - 1; i >= 0; i--)
+            for (int i = Spans.Count - 1; i >= 0; i--)
             {
-                if (Belts[i] == null) Belts.RemoveAt(i);
+                if (Spans[i] == null) Spans.RemoveAt(i);
             }
             for (int i = Splitters.Count - 1; i >= 0; i--)
             {
                 if (Splitters[i] == null) Splitters.RemoveAt(i);
-            }
-            for (int i = AllSegments.Count - 1; i >= 0; i--)
-            {
-                if (AllSegments[i] == null || AllSegments[i].SegmentTransform == null)
-                {
-                    AllSegments.RemoveAt(i);
-                }
             }
         }
 
@@ -375,348 +407,176 @@ namespace IndustrialRaft.Systems.Logistics
             {
                 Storage_Small st = all[i];
                 if (st == null || !st.gameObject.activeInHierarchy) continue;
-                Block blk = st.GetComponentInParent<Block>();
-                if (blk != null && !blk.isActiveAndEnabled) continue;
                 CachedStorages.Add(st);
             }
         }
 
-        private static void RebuildTopology()
+        public static void RebuildAllBindings()
         {
             List<AutomationPortNode> allPorts = LogisticsManager.GetPortsSnapshot();
 
-            // 清理现有传送带机器端口连接，随后按最新布局重新建立
-            for (int i = 0; i < Belts.Count; i++)
+            for (int i = 0; i < Spans.Count; i++)
             {
-                Belts[i].ClearDockedPortsInternal();
-            }
-            for (int i = 0; i < Splitters.Count; i++)
-            {
-                Splitters[i].ClearDockedPortsInternal();
+                if (Spans[i] != null) Spans[i].ClearBindingsInternal();
             }
 
-            // 1. 重建普通传送带拓扑：检测上下游带、自动变形为直行/左转/右转、自动对接机器与原版储物箱
-            for (int i = 0; i < Belts.Count; i++)
+            for (int i = 0; i < Spans.Count; i++)
             {
-                ConveyorBeltNode belt = Belts[i];
-                if (belt == null || !belt.IsPlaced) continue;
+                ConveyorBeltSpan span = Spans[i];
+                if (span == null) continue;
 
-                Vector3 myPos = belt.GetRaftLocalPos();
-                Vector3 fwd = belt.GetRaftLocalForward();
-                Vector3 right = new Vector3(fwd.z, 0f, -fwd.x); // Unity 左手系 Cross(Up, Fwd) = Right
+                AutomationPortNode srcPort = null;
+                Storage_Small srcStorage = null;
+                string srcLabel = "甲板起点";
 
-                IConveyorSegment downstream = FindNeighborSegment(belt, myPos + fwd * GridStep, fwd, true);
-                bool hasRearIn = HasUpstreamFeedingFrom(belt, myPos - fwd * GridStep, fwd);
-                bool hasLeftIn = HasUpstreamFeedingFrom(belt, myPos - right * GridStep, right);
-                bool hasRightIn = HasUpstreamFeedingFrom(belt, myPos + right * GridStep, -right);
-
-                ConveyorBeltShape shape = ConveyorBeltShape.Straight;
-                if (!hasRearIn && hasLeftIn && !hasRightIn)
+                if (span.StartSpec.Kind == ConveyorAnchorKind.MachinePort)
                 {
-                    shape = ConveyorBeltShape.TurnLeft;
+                    srcPort = ResolveMachinePort(span.StartSpec, true, allPorts);
+                    srcLabel = srcPort != null ? ResolvePortOwnerDisplayName(srcPort.OwnerMachine) : "设备出口";
                 }
-                else if (!hasRearIn && !hasLeftIn && hasRightIn)
+                else if (span.StartSpec.Kind == ConveyorAnchorKind.VanillaStorage)
                 {
-                    shape = ConveyorBeltShape.TurnRight;
+                    srcStorage = ResolveStorage(span.StartSpec);
+                    srcLabel = "储物箱";
                 }
 
-                // 自动对接外部机器端口或原版储物箱（仅当该侧没有其他传送带/分拣器时）
-                ConveyorDockEndpoint rearDock = default(ConveyorDockEndpoint);
-                if (shape == ConveyorBeltShape.Straight && !hasRearIn)
+                AutomationPortNode dstPort = null;
+                Storage_Small dstStorage = null;
+                ConveyorBeltSpan downstreamSpan = null;
+                string dstLabel = "甲板终点";
+
+                if (span.EndSpec.Kind == ConveyorAnchorKind.MachinePort)
                 {
-                    Vector3 rearMouthWorld = belt.transform.TransformPoint(new Vector3(0f, IndustrialItemVisuals.StandardConveyorSurfaceY, -0.75f));
-                    rearDock = FindDockEndpoint(belt, rearMouthWorld, -belt.transform.forward, true, allPorts);
-                    if (rearDock.MachinePort != null && belt.InputPort != null)
-                    {
-                        LogisticsManager.ConnectPorts(rearDock.MachinePort, belt.InputPort);
-                    }
+                    dstPort = ResolveMachinePort(span.EndSpec, false, allPorts);
+                    dstLabel = dstPort != null ? ResolvePortOwnerDisplayName(dstPort.OwnerMachine) : "设备入口";
+                }
+                else if (span.EndSpec.Kind == ConveyorAnchorKind.VanillaStorage)
+                {
+                    dstStorage = ResolveStorage(span.EndSpec);
+                    dstLabel = "储物箱";
+                }
+                else if (span.EndSpec.Kind == ConveyorAnchorKind.DeckPoint)
+                {
+                    downstreamSpan = FindChainedDownstreamSpan(span);
+                    if (downstreamSpan != null) dstLabel = "接力传送带";
                 }
 
-                ConveyorDockEndpoint frontDock = default(ConveyorDockEndpoint);
-                if (downstream == null)
-                {
-                    Vector3 frontMouthWorld = belt.transform.TransformPoint(new Vector3(0f, IndustrialItemVisuals.StandardConveyorSurfaceY, 0.75f));
-                    frontDock = FindDockEndpoint(belt, frontMouthWorld, belt.transform.forward, false, allPorts);
-                    if (frontDock.MachinePort != null && belt.OutputPort != null)
-                    {
-                        LogisticsManager.ConnectPorts(belt.OutputPort, frontDock.MachinePort);
-                    }
-                }
-
-                belt.ApplyTopology(shape, downstream, rearDock, frontDock);
+                span.ApplyResolvedBindings(srcPort, srcStorage, srcLabel, dstPort, dstStorage, downstreamSpan, dstLabel);
             }
 
-            // 2. 重建分拣分流器拓扑：后方进料 + 前/左/右三向出料（均可接传送带、机器端口或原版箱子）
+            // 刷新分拣器与连续传送带的直连关系
             for (int i = 0; i < Splitters.Count; i++)
             {
                 ConveyorSplitterNode sp = Splitters[i];
-                if (sp == null || !sp.IsPlaced) continue;
-
-                Vector3 myPos = sp.GetRaftLocalPos();
-                Vector3 fwd = sp.GetRaftLocalForward();
-                Vector3 right = new Vector3(fwd.z, 0f, -fwd.x);
-
-                bool hasRearIn = HasUpstreamFeedingFrom(sp, myPos - fwd * GridStep, fwd);
-                IConveyorSegment outStraight = FindNeighborSegment(sp, myPos + fwd * GridStep, fwd, true);
-                IConveyorSegment outLeft = FindNeighborSegment(sp, myPos - right * GridStep, -right, true);
-                IConveyorSegment outRight = FindNeighborSegment(sp, myPos + right * GridStep, right, true);
-
-                ConveyorDockEndpoint rearDock = default(ConveyorDockEndpoint);
-                if (!hasRearIn)
+                if (sp != null && sp.IsPlaced)
                 {
-                    Vector3 rearWorld = sp.transform.TransformPoint(new Vector3(0f, IndustrialItemVisuals.StandardConveyorSurfaceY, -0.75f));
-                    rearDock = FindDockEndpoint(sp, rearWorld, -sp.transform.forward, true, allPorts);
-                    if (rearDock.MachinePort != null && sp.InputPort != null)
-                    {
-                        LogisticsManager.ConnectPorts(rearDock.MachinePort, sp.InputPort);
-                    }
+                    sp.RefreshConnectedSpans();
                 }
-
-                ConveyorDockEndpoint straightDock = default(ConveyorDockEndpoint);
-                if (outStraight == null)
-                {
-                    Vector3 fwWorld = sp.transform.TransformPoint(new Vector3(0f, IndustrialItemVisuals.StandardConveyorSurfaceY, 0.75f));
-                    straightDock = FindDockEndpoint(sp, fwWorld, sp.transform.forward, false, allPorts);
-                    if (straightDock.MachinePort != null && sp.StraightOutPort != null)
-                    {
-                        LogisticsManager.ConnectPorts(sp.StraightOutPort, straightDock.MachinePort);
-                    }
-                }
-
-                ConveyorDockEndpoint leftDock = default(ConveyorDockEndpoint);
-                if (outLeft == null)
-                {
-                    Vector3 lwWorld = sp.transform.TransformPoint(new Vector3(-0.75f, IndustrialItemVisuals.StandardConveyorSurfaceY, 0f));
-                    leftDock = FindDockEndpoint(sp, lwWorld, -sp.transform.right, false, allPorts);
-                    if (leftDock.MachinePort != null && sp.LeftOutPort != null)
-                    {
-                        LogisticsManager.ConnectPorts(sp.LeftOutPort, leftDock.MachinePort);
-                    }
-                }
-
-                ConveyorDockEndpoint rightDock = default(ConveyorDockEndpoint);
-                if (outRight == null)
-                {
-                    Vector3 rwWorld = sp.transform.TransformPoint(new Vector3(0.75f, IndustrialItemVisuals.StandardConveyorSurfaceY, 0f));
-                    rightDock = FindDockEndpoint(sp, rwWorld, sp.transform.right, false, allPorts);
-                    if (rightDock.MachinePort != null && sp.RightOutPort != null)
-                    {
-                        LogisticsManager.ConnectPorts(sp.RightOutPort, rightDock.MachinePort);
-                    }
-                }
-
-                sp.ApplyTopology(outStraight, outLeft, outRight, rearDock, straightDock, leftDock, rightDock);
             }
         }
 
-        private static IConveyorSegment FindNeighborSegment(
-            IConveyorSegment self,
-            Vector3 expectedLocalPos,
-            Vector3 flowLocalDir,
-            bool requireCanAccept)
+        private static ConveyorBeltSpan FindChainedDownstreamSpan(ConveyorBeltSpan upstream)
         {
-            Transform pivot = RaftGameFacade.RaftLockedPivot;
-            Vector3 flowWorld = pivot != null
-                ? pivot.TransformDirection(flowLocalDir).normalized
-                : flowLocalDir.normalized;
-
-            IConveyorSegment best = null;
-            float bestDistSq = 0.52f * 0.52f;
-
-            for (int i = 0; i < AllSegments.Count; i++)
+            Vector3 endPos = upstream.EndRaftLocalPos;
+            ConveyorBeltSpan best = null;
+            float bestDistSq = 0.45f * 0.45f;
+            for (int i = 0; i < Spans.Count; i++)
             {
-                IConveyorSegment cand = AllSegments[i];
-                if (cand == null || cand == self || !cand.IsPlaced) continue;
-                Vector3 cPos = cand.GetRaftLocalPos();
-                if (Mathf.Abs(cPos.y - expectedLocalPos.y) > 0.45f) continue;
-
-                float dx = cPos.x - expectedLocalPos.x;
-                float dz = cPos.z - expectedLocalPos.z;
-                float dsq = dx * dx + dz * dz;
-                if (dsq > bestDistSq) continue;
-
-                if (requireCanAccept && !cand.CanAcceptFromWorldDir(flowWorld))
+                ConveyorBeltSpan cand = Spans[i];
+                if (cand == null || cand == upstream) continue;
+                float dsq = (cand.StartRaftLocalPos - endPos).sqrMagnitude;
+                if (dsq < bestDistSq)
                 {
-                    continue;
+                    bestDistSq = dsq;
+                    best = cand;
                 }
-
-                bestDistSq = dsq;
-                best = cand;
             }
             return best;
         }
 
-        private static bool HasUpstreamFeedingFrom(
-            IConveyorSegment receiver,
-            Vector3 upstreamExpectedLocalPos,
-            Vector3 requiredFlowLocalDir)
+        private static AutomationPortNode ResolveMachinePort(ConveyorAnchorSpec spec, bool wantOutput, List<AutomationPortNode> allPorts)
         {
-            for (int i = 0; i < AllSegments.Count; i++)
+            if (allPorts == null) return null;
+
+            AutomationPortNode best = null;
+            float bestDistSq = 0.75f * 0.75f;
+
+            for (int i = 0; i < allPorts.Count; i++)
             {
-                IConveyorSegment cand = AllSegments[i];
-                if (cand == null || cand == receiver || !cand.IsPlaced) continue;
-                Vector3 cPos = cand.GetRaftLocalPos();
-                if (Mathf.Abs(cPos.y - upstreamExpectedLocalPos.y) > 0.45f) continue;
+                AutomationPortNode port = allPorts[i];
+                if (port == null || !port.IsActive || port.OwnerMachine == null) continue;
+                if (port.OwnerMachine is ConveyorBeltSpan) continue;
+                if (wantOutput && !port.ProvidesOutput) continue;
+                if (!wantOutput && !port.AcceptsInput) continue;
 
-                float dx = cPos.x - upstreamExpectedLocalPos.x;
-                float dz = cPos.z - upstreamExpectedLocalPos.z;
-                if (dx * dx + dz * dz > 0.52f * 0.52f) continue;
-
-                // 普通传送带仅从其正前方 (+fwd) 吐料；分拣器可从前/左/右三向吐料
-                ConveyorBeltNode upBelt = cand as ConveyorBeltNode;
-                if (upBelt != null)
+                // 优先按 Block.ObjectIndex + portTag 精准命中
+                if (spec.BlockObjectIndex != 0u)
                 {
-                    if (Vector3.Dot(upBelt.GetRaftLocalForward(), requiredFlowLocalDir) > 0.72f)
+                    uint ownerObjIdx = MachineStateRegistry.GetBlockObjectIndex(port.OwnerMachine.transform);
+                    if (ownerObjIdx == spec.BlockObjectIndex
+                        && (string.IsNullOrEmpty(spec.PortTag) || string.Equals(port.portTag, spec.PortTag, StringComparison.OrdinalIgnoreCase)))
                     {
-                        return true;
+                        return port;
                     }
-                    continue;
                 }
 
-                ConveyorSplitterNode upSp = cand as ConveyorSplitterNode;
-                if (upSp != null)
+                // 坐标兜底匹配
+                Vector3 pLocal = RaftGameFacade.WorldToRaftLocal(port.WorldPosition);
+                float dsq = (pLocal - spec.RaftLocalPos).sqrMagnitude;
+                if (dsq < bestDistSq)
                 {
-                    Vector3 spFwd = upSp.GetRaftLocalForward();
-                    // 分拣器的后方是入口，其余三个方向（前/左/右）均可向邻格吐料
-                    if (Vector3.Dot(spFwd, requiredFlowLocalDir) > -0.65f)
+                    if (!string.IsNullOrEmpty(spec.PortTag) && !string.Equals(port.portTag, spec.PortTag, StringComparison.OrdinalIgnoreCase))
                     {
-                        return true;
+                        continue;
                     }
+                    bestDistSq = dsq;
+                    best = port;
                 }
             }
-            return false;
+
+            return best;
         }
 
-        /// <summary>
-        /// 从传送带/分拣器的某个开放端口沿 outwardWorldDir 查找最近的工业机器 AutomationPortNode 或原版储物箱 Storage_Small。
-        /// 支持跨越 0.15m~1.35m 间隙以及电弧炉 Y=1.78m 高位进料口（自动升坡搭桥）。
-        /// </summary>
-        private static ConveyorDockEndpoint FindDockEndpoint(
-            Component ownerSelf,
-            Vector3 mouthWorldPos,
-            Vector3 outwardWorldDir,
-            bool wantSourceOutput,
-            List<AutomationPortNode> allPorts)
+        private static Storage_Small ResolveStorage(ConveyorAnchorSpec spec)
         {
-            Vector3 dir = outwardWorldDir;
-            dir.y = 0f;
-            if (dir.sqrMagnitude < 0.001f)
-            {
-                return default(ConveyorDockEndpoint);
-            }
-            dir.Normalize();
-
-            // 1. 优先匹配工业机器标准化 AutomationPortNode（跳过传送带/分拣器自身挂载的端口）
-            AutomationPortNode bestPort = null;
-            float bestScore = float.MaxValue;
-
-            if (allPorts != null)
-            {
-                for (int i = 0; i < allPorts.Count; i++)
-                {
-                    AutomationPortNode port = allPorts[i];
-                    if (port == null || !port.IsActive || port.medium != AutomationTransportMedium.SolidBelt) continue;
-                    if (port.OwnerMachine == null || port.OwnerMachine == ownerSelf) continue;
-                    if (port.OwnerMachine is IConveyorSegment) continue;
-                    if (wantSourceOutput && !port.ProvidesOutput) continue;
-                    if (!wantSourceOutput && !port.AcceptsInput) continue;
-
-                    // 机器端口外法线应与我方端口外法线大致相对（面向彼此）
-                    Vector3 pDir = port.WorldOutwardDirection;
-                    pDir.y = 0f;
-                    if (pDir.sqrMagnitude > 0.01f)
-                    {
-                        pDir.Normalize();
-                        if (Vector3.Dot(dir, pDir) > -0.45f)
-                        {
-                            continue;
-                        }
-                    }
-
-                    Vector3 delta = port.WorldPosition - mouthWorldPos;
-                    float dy = Mathf.Abs(delta.y);
-                    float maxDy = wantSourceOutput ? 1.15f : 1.50f; // 允许电弧炉 1.78m 高位进料口（ΔY=1.13m）
-                    if (dy > maxDy) continue;
-
-                    Vector3 horiz = new Vector3(delta.x, 0f, delta.z);
-                    float forwardDist = Vector3.Dot(horiz, dir);
-                    if (forwardDist < -0.45f || forwardDist > 1.45f) continue;
-
-                    float lateralDist = (horiz - dir * forwardDist).magnitude;
-                    if (lateralDist > 0.92f) continue;
-
-                    float score = Mathf.Abs(forwardDist) + lateralDist * 1.4f + dy * 0.55f;
-                    if (score < bestScore)
-                    {
-                        bestScore = score;
-                        bestPort = port;
-                    }
-                }
-            }
-
-            if (bestPort != null)
-            {
-                ConveyorDockEndpoint ep = new ConveyorDockEndpoint();
-                ep.MachinePort = bestPort;
-                ep.TargetWorldPos = bestPort.WorldPosition;
-                ep.DisplayName = ResolvePortOwnerDisplayName(bestPort.OwnerMachine);
-                return ep;
-            }
-
-            // 2. 若未匹配到机器端口，匹配紧邻的原版储物箱 Storage_Small
-            Storage_Small bestStorage = null;
-            float bestStorageScore = float.MaxValue;
-            Vector3 bestStorageTargetPos = Vector3.zero;
+            Storage_Small best = null;
+            float bestDistSq = 1.10f * 1.10f;
 
             for (int i = 0; i < CachedStorages.Count; i++)
             {
                 Storage_Small st = CachedStorages[i];
                 if (st == null || !st.gameObject.activeInHierarchy) continue;
 
-                Vector3 stPos = st.transform.position + Vector3.up * 0.45f;
-                Vector3 delta = stPos - mouthWorldPos;
-                float dy = Mathf.Abs(delta.y);
-                if (dy > 0.95f) continue;
-
-                Vector3 horiz = new Vector3(delta.x, 0f, delta.z);
-                float forwardDist = Vector3.Dot(horiz, dir);
-                if (forwardDist < 0.05f || forwardDist > 1.45f) continue;
-
-                float lateralDist = (horiz - dir * forwardDist).magnitude;
-                if (lateralDist > 0.78f) continue;
-
-                float score = forwardDist + lateralDist * 1.6f + dy * 0.8f;
-                if (score < bestStorageScore)
+                if (spec.BlockObjectIndex != 0u)
                 {
-                    bestStorageScore = score;
-                    bestStorage = st;
-                    bestStorageTargetPos = st.transform.position + Vector3.up * 0.42f;
+                    uint objIdx = MachineStateRegistry.GetBlockObjectIndex(st.transform);
+                    if (objIdx == spec.BlockObjectIndex)
+                    {
+                        return st;
+                    }
+                }
+
+                Vector3 stLocal = RaftGameFacade.WorldToRaftLocal(st.transform.position);
+                float dx = stLocal.x - spec.RaftLocalPos.x;
+                float dz = stLocal.z - spec.RaftLocalPos.z;
+                float dy = stLocal.y - spec.RaftLocalPos.y;
+                float dsq = dx * dx + dz * dz + dy * dy * 0.4f;
+                if (dsq < bestDistSq)
+                {
+                    bestDistSq = dsq;
+                    best = st;
                 }
             }
-
-            if (bestStorage != null)
-            {
-                VanillaStoragePortAdapter adapter = VanillaStoragePortAdapter.FromStorage(bestStorage);
-                if (adapter != null)
-                {
-                    ConveyorDockEndpoint ep = new ConveyorDockEndpoint();
-                    ep.VanillaStorage = bestStorage;
-                    ep.StorageAdapter = adapter;
-                    ep.TargetWorldPos = bestStorageTargetPos;
-                    ep.DisplayName = "储物箱";
-                    return ep;
-                }
-            }
-
-            return default(ConveyorDockEndpoint);
+            return best;
         }
 
-        private static string ResolvePortOwnerDisplayName(Component owner)
+        public static string ResolvePortOwnerDisplayName(Component owner)
         {
             if (owner == null) return "工业设备";
             IndustrialProcessorNode proc = owner as IndustrialProcessorNode;
             if (proc != null && !string.IsNullOrEmpty(proc.displayName)) return proc.displayName;
             if (owner is PrototypeGeneratorAnimator) return "工业原型电机";
+            if (owner is ConveyorSplitterNode) return "智能分拣分流器";
             return owner.gameObject != null ? owner.gameObject.name : "工业设备";
         }
     }

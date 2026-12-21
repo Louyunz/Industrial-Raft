@@ -6,18 +6,18 @@ using System.Text;
 namespace IndustrialRaft.Systems.Logistics
 {
     /// <summary>
-    /// 传送带单格上的单个物料状态（零 Unity 依赖，可用于纯逻辑单测）。
-    /// Progress: 0.0 = 入口端（后方），1.0 = 出口端（前方）。
+    /// 连续传送带上的单个物料状态（零 Unity 依赖，可用于纯逻辑单测）。
+    /// DistanceMeters: 0.0 = 起点端口，LengthMeters = 终点端口。
     /// </summary>
     public struct ConveyorBeltItem
     {
         public int ItemIndex;
-        public float Progress;
+        public float DistanceMeters;
 
-        public ConveyorBeltItem(int itemIndex, float progress)
+        public ConveyorBeltItem(int itemIndex, float distanceMeters)
         {
             ItemIndex = itemIndex;
-            Progress = progress;
+            DistanceMeters = distanceMeters;
         }
     }
 
@@ -30,18 +30,34 @@ namespace IndustrialRaft.Systems.Logistics
     }
 
     /// <summary>
-    /// 零 Unity 依赖的单节自动化传送带连续车道模拟器：
-    /// 1. 维护最多 MaxSlots 件物料（按 Progress 降序排列，索引 0 为最前端）；
-    /// 2. 严格维持 MinItemSpacing 间距与出口背压堆积（前方堵塞时后续物料自动紧贴排队不穿模）；
-    /// 3. 提供与 IStatefulMachine 兼容的紧凑无区域性序列化格式。
+    /// 零 Unity 依赖的可变长度连续传送带车道模拟器（支持 0.5m ~ 10.0m 任意长度连续带）：
+    /// 1. 按物理米数推进物料，严格维持 MinItemSpacingMeters (0.50m) 最小间距与自然背压排队；
+    /// 2. 最多可按带长自动容纳 Math.Max(1, Floor(length / 0.50m)) 件物料（10m 传送带可同时运载 20 件！）；
+    /// 3. 提供与 IStatefulMachine / 存档快照兼容的紧凑无区域性序列化格式。
     /// </summary>
     public sealed class ConveyorLane
     {
-        public const int MaxSlots = 3;
-        public const float MinItemSpacing = 0.3333f;
-        public const float ExitThreshold = 0.985f;
+        public const float MinItemSpacingMeters = 0.50f;
+        public const float ExitThresholdMarginMeters = 0.03f;
 
-        private readonly List<ConveyorBeltItem> _items = new List<ConveyorBeltItem>(MaxSlots);
+        private readonly List<ConveyorBeltItem> _items = new List<ConveyorBeltItem>(24);
+        private float _lengthMeters = 1.50f;
+        private int _maxSlots = 3;
+
+        public ConveyorLane(float lengthMeters = 1.50f)
+        {
+            SetLength(lengthMeters);
+        }
+
+        public float LengthMeters
+        {
+            get { return _lengthMeters; }
+        }
+
+        public int MaxSlots
+        {
+            get { return _maxSlots; }
+        }
 
         public int Count
         {
@@ -55,7 +71,13 @@ namespace IndustrialRaft.Systems.Logistics
 
         public bool IsFull
         {
-            get { return _items.Count >= MaxSlots; }
+            get { return _items.Count >= _maxSlots; }
+        }
+
+        public void SetLength(float lengthMeters)
+        {
+            _lengthMeters = lengthMeters < 0.35f ? 0.35f : lengthMeters;
+            _maxSlots = Math.Max(1, (int)Math.Floor(_lengthMeters / MinItemSpacingMeters + 0.001f));
         }
 
         public ConveyorBeltItem GetItem(int index)
@@ -68,9 +90,9 @@ namespace IndustrialRaft.Systems.Logistics
             _items.Clear();
         }
 
-        public bool CanAcceptAtRear()
+        public bool CanAcceptAtStart()
         {
-            if (_items.Count >= MaxSlots)
+            if (_items.Count >= _maxSlots)
             {
                 return false;
             }
@@ -79,80 +101,69 @@ namespace IndustrialRaft.Systems.Logistics
                 return true;
             }
             ConveyorBeltItem rearmost = _items[_items.Count - 1];
-            return rearmost.Progress >= MinItemSpacing - 0.001f;
+            return rearmost.DistanceMeters >= MinItemSpacingMeters - 0.005f;
         }
 
-        public bool TryInsertAtRear(int itemIndex, float initialProgress = 0f)
+        public bool TryInsertAtStart(int itemIndex, float initialDistanceMeters = 0f)
         {
-            if (itemIndex == 0 || !CanAcceptAtRear())
+            if (itemIndex == 0 || !CanAcceptAtStart())
             {
                 return false;
             }
-            float p = initialProgress;
-            if (p < 0f) p = 0f;
-            if (p > 1f) p = 1f;
+            float d = initialDistanceMeters;
+            if (d < 0f) d = 0f;
+            if (d > _lengthMeters) d = _lengthMeters;
             if (_items.Count > 0)
             {
-                float maxAllowed = _items[_items.Count - 1].Progress - MinItemSpacing;
-                if (p > maxAllowed)
-                {
-                    p = maxAllowed;
-                }
-                if (p < 0f)
-                {
-                    p = 0f;
-                }
+                float maxAllowed = _items[_items.Count - 1].DistanceMeters - MinItemSpacingMeters;
+                if (d > maxAllowed) d = maxAllowed;
+                if (d < 0f) d = 0f;
             }
-            _items.Add(new ConveyorBeltItem(itemIndex, p));
+            _items.Add(new ConveyorBeltItem(itemIndex, d));
             return true;
         }
 
-        /// <summary>
-        /// 供玩家手动按 E 将手中物品放到传送带上：优先放在中后部空档，不与其他物料重叠。
-        /// </summary>
-        public bool TryInsertManual(int itemIndex)
+        public bool TryInsertAtDistance(int itemIndex, float targetDistMeters)
         {
-            if (itemIndex == 0 || _items.Count >= MaxSlots)
+            if (itemIndex == 0 || _items.Count >= _maxSlots)
             {
                 return false;
             }
+            float d = targetDistMeters;
+            if (d < 0f) d = 0f;
+            if (d > _lengthMeters) d = _lengthMeters;
+
             if (_items.Count == 0)
             {
-                _items.Add(new ConveyorBeltItem(itemIndex, 0.25f));
-                return true;
-            }
-            if (CanAcceptAtRear())
-            {
-                _items.Add(new ConveyorBeltItem(itemIndex, 0f));
+                _items.Add(new ConveyorBeltItem(itemIndex, d));
                 return true;
             }
 
-            // 尝试在相邻空隙中插入（从后往前找足够宽的空档）
-            for (int i = _items.Count - 1; i >= 1; i--)
+            // 检查是否可安全插入目标位置（与前后物料保持 MinItemSpacingMeters）
+            int insertIdx = _items.Count;
+            for (int i = 0; i < _items.Count; i++)
             {
-                float gap = _items[i - 1].Progress - _items[i].Progress;
-                if (gap >= MinItemSpacing * 2f - 0.002f)
+                if (d >= _items[i].DistanceMeters)
                 {
-                    float mid = (_items[i - 1].Progress + _items[i].Progress) * 0.5f;
-                    _items.Insert(i, new ConveyorBeltItem(itemIndex, mid));
-                    return true;
+                    insertIdx = i;
+                    break;
                 }
             }
 
-            // 尝试插在最前端前方空位
-            if (1.0f - _items[0].Progress >= MinItemSpacing)
+            bool clearAhead = (insertIdx == 0) || (_items[insertIdx - 1].DistanceMeters - d >= MinItemSpacingMeters - 0.01f);
+            bool clearBehind = (insertIdx == _items.Count) || (d - _items[insertIdx].DistanceMeters >= MinItemSpacingMeters - 0.01f);
+            if (clearAhead && clearBehind)
             {
-                float frontPos = Math.Min(0.95f, _items[0].Progress + MinItemSpacing);
-                _items.Insert(0, new ConveyorBeltItem(itemIndex, frontPos));
+                _items.Insert(insertIdx, new ConveyorBeltItem(itemIndex, d));
                 return true;
             }
 
-            return false;
+            return TryInsertAtStart(itemIndex, 0f);
         }
 
-        public bool Advance(float deltaProgress)
+        public bool Advance(float deltaMeters)
         {
-            if (_items.Count == 0 || deltaProgress <= 0f)
+            if (_items.Count == 0 || deltaMeters <= 0f)
             {
                 return false;
             }
@@ -162,19 +173,16 @@ namespace IndustrialRaft.Systems.Logistics
             {
                 ConveyorBeltItem cur = _items[i];
                 float limit = (i == 0)
-                    ? 1.0f
-                    : (_items[i - 1].Progress - MinItemSpacing);
+                    ? _lengthMeters
+                    : (_items[i - 1].DistanceMeters - MinItemSpacingMeters);
                 if (limit < 0f) limit = 0f;
-                if (limit > 1.0f) limit = 1.0f;
+                if (limit > _lengthMeters) limit = _lengthMeters;
 
-                float next = cur.Progress + deltaProgress;
-                if (next > limit)
+                float next = cur.DistanceMeters + deltaMeters;
+                if (next > limit) next = limit;
+                if (next > cur.DistanceMeters + 0.0001f)
                 {
-                    next = limit;
-                }
-                if (next > cur.Progress + 0.00001f)
-                {
-                    cur.Progress = next;
+                    cur.DistanceMeters = next;
                     _items[i] = cur;
                     movedAny = true;
                 }
@@ -182,19 +190,18 @@ namespace IndustrialRaft.Systems.Logistics
             return movedAny;
         }
 
-        public int PeekReadyAtOutlet()
+        public int PeekReadyAtEnd()
         {
-            if (_items.Count == 0)
-            {
-                return 0;
-            }
-            return _items[0].Progress >= ExitThreshold ? _items[0].ItemIndex : 0;
+            if (_items.Count == 0) return 0;
+            return _items[0].DistanceMeters >= (_lengthMeters - ExitThresholdMarginMeters)
+                ? _items[0].ItemIndex
+                : 0;
         }
 
-        public bool TryConsumeAtOutlet(out int itemIndex)
+        public bool TryConsumeAtEnd(out int itemIndex)
         {
             itemIndex = 0;
-            if (_items.Count == 0 || _items[0].Progress < ExitThreshold)
+            if (_items.Count == 0 || _items[0].DistanceMeters < (_lengthMeters - ExitThresholdMarginMeters))
             {
                 return false;
             }
@@ -206,10 +213,7 @@ namespace IndustrialRaft.Systems.Logistics
         public bool TryTakeFrontmost(out int itemIndex)
         {
             itemIndex = 0;
-            if (_items.Count == 0)
-            {
-                return false;
-            }
+            if (_items.Count == 0) return false;
             itemIndex = _items[0].ItemIndex;
             _items.RemoveAt(0);
             return true;
@@ -234,17 +238,14 @@ namespace IndustrialRaft.Systems.Logistics
 
         public string SerializeCompact()
         {
-            if (_items.Count == 0)
-            {
-                return string.Empty;
-            }
-            StringBuilder sb = new StringBuilder(32);
+            if (_items.Count == 0) return string.Empty;
+            StringBuilder sb = new StringBuilder(_items.Count * 12);
             for (int i = 0; i < _items.Count; i++)
             {
                 if (i > 0) sb.Append(',');
                 sb.Append(_items[i].ItemIndex.ToString(CultureInfo.InvariantCulture));
                 sb.Append(':');
-                sb.Append(_items[i].Progress.ToString("0.###", CultureInfo.InvariantCulture));
+                sb.Append(_items[i].DistanceMeters.ToString("0.###", CultureInfo.InvariantCulture));
             }
             return sb.ToString();
         }
@@ -252,13 +253,10 @@ namespace IndustrialRaft.Systems.Logistics
         public void DeserializeCompact(string raw)
         {
             _items.Clear();
-            if (string.IsNullOrEmpty(raw))
-            {
-                return;
-            }
+            if (string.IsNullOrEmpty(raw)) return;
 
             string[] tokens = raw.Split(',');
-            for (int i = 0; i < tokens.Length && _items.Count < MaxSlots; i++)
+            for (int i = 0; i < tokens.Length && _items.Count < _maxSlots; i++)
             {
                 string tok = tokens[i];
                 if (string.IsNullOrEmpty(tok)) continue;
@@ -266,24 +264,23 @@ namespace IndustrialRaft.Systems.Logistics
                 if (colon <= 0 || colon >= tok.Length - 1) continue;
 
                 int itemIdx;
-                float prog;
+                float dist;
                 if (int.TryParse(tok.Substring(0, colon), NumberStyles.Integer, CultureInfo.InvariantCulture, out itemIdx)
-                    && float.TryParse(tok.Substring(colon + 1), NumberStyles.Float, CultureInfo.InvariantCulture, out prog)
+                    && float.TryParse(tok.Substring(colon + 1), NumberStyles.Float, CultureInfo.InvariantCulture, out dist)
                     && itemIdx != 0)
                 {
-                    if (prog < 0f) prog = 0f;
-                    if (prog > 1f) prog = 1f;
-                    _items.Add(new ConveyorBeltItem(itemIdx, prog));
+                    if (dist < 0f) dist = 0f;
+                    if (dist > _lengthMeters) dist = _lengthMeters;
+                    _items.Add(new ConveyorBeltItem(itemIdx, dist));
                 }
             }
 
-            // 保持按 Progress 降序排列
-            _items.Sort(CompareByProgressDesc);
+            _items.Sort(CompareByDistDesc);
         }
 
-        private static int CompareByProgressDesc(ConveyorBeltItem a, ConveyorBeltItem b)
+        private static int CompareByDistDesc(ConveyorBeltItem a, ConveyorBeltItem b)
         {
-            return b.Progress.CompareTo(a.Progress);
+            return b.DistanceMeters.CompareTo(a.DistanceMeters);
         }
     }
 
@@ -312,10 +309,7 @@ namespace IndustrialRaft.Systems.Logistics
             bool leftReady,
             bool rightReady)
         {
-            if (itemIndex == 0)
-            {
-                return SplitterOutputChannel.None;
-            }
+            if (itemIndex == 0) return SplitterOutputChannel.None;
 
             bool matchLeft = LeftFilterItemIndex != 0 && LeftFilterItemIndex == itemIndex;
             bool matchRight = RightFilterItemIndex != 0 && RightFilterItemIndex == itemIndex;
@@ -335,17 +329,9 @@ namespace IndustrialRaft.Systems.Logistics
                 return SplitterOutputChannel.None;
             }
 
-            if (matchLeft)
-            {
-                return leftReady ? SplitterOutputChannel.Left : SplitterOutputChannel.None;
-            }
+            if (matchLeft) return leftReady ? SplitterOutputChannel.Left : SplitterOutputChannel.None;
+            if (matchRight) return rightReady ? SplitterOutputChannel.Right : SplitterOutputChannel.None;
 
-            if (matchRight)
-            {
-                return rightReady ? SplitterOutputChannel.Right : SplitterOutputChannel.None;
-            }
-
-            // 未命中侧口过滤：仅允许发往直通口（始终允许）或未设置过滤的侧口
             bool allowStraight = straightReady;
             bool allowLeft = leftReady && LeftFilterItemIndex == 0;
             bool allowRight = rightReady && RightFilterItemIndex == 0;

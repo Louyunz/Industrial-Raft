@@ -30,4 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 升级 `scripts/build.ps1` 为自动扫描模式，自动收集并内嵌 `assets/models/`（排除 `common_parts/`）下的全部 `.obj`、烘焙 PBR `.png` 贴图与 `*_instruments.txt` 清单，并补充引用 `UnityEngine.IMGUIModule.dll` 与 `UnityEngine.TextRenderingModule.dll`。
 - 新增**自动化传送带（`IR_Placeable_ConveyorBelt`，ID `29029`）与智能分拣分流器（`IR_Placeable_ConveyorSplitter`，ID `29030`）**全套代码与 Blender 5.3 Cycles 4 通道 PBR 烘焙建模：
   - **模块化 3D 资产**：为传送带构建 4 套共享 `1024×1024` PBR 图集的高精度废土工业模型（直线 `conveyor_belt_straight.obj`、90° 左弯 `conveyor_belt_turn_left.obj`、90° 右弯 `conveyor_belt_turn_right.obj` 与标准化防尘对接罩 `conveyor_belt_dock.obj`），为分拣分流器构建带装甲玻璃观察顶窗、气动摆动拨板与双侧过滤指示箱的 `conveyor_splitter.obj`，并离线导出 Cycles 3D 物品图标。
-  - **自动化物流网络（`ConveyorNetworkManager` + `ConveyorLaneSimulator`）**：支持 1.50m 木筏网格自动变形（直线/左弯/右弯）、3 槽位连续 3D 物料传输与自然背压排队、零逐块分配共享 UV 滚动人字纹橡胶皮带、全系加工机/原型电机 `AutomationPortNode` 自动对接（自动生成平接滑槽或电弧炉 `1.78m` 高位爬坡桥）及原版 `Storage_Small` 储物箱自动装卸；分拣器支持均衡轮询分流与零污染侧口过滤分拣（悬浮 3D 过滤图标预览），完整接入本地持久化、房主权威联机同步、工业扳手切速、`F8` 调试面板与纯逻辑单元测试。
+  - **连续点对点样条物流网络（`ConveyorToolBehaviour` + `ConveyorPathMath` + `ConveyorSplineMeshBuilder` + `ConveyorBeltSpan` + `ConveyorNetworkManager`）**：
+    - 选定起点（机器出料口/分拣器出口/原版储物箱/传送带末端/自由甲板）与终点，在两点间实时预览并生成连续 3D 工业传送带（含开档式 H 型甲板支撑架、自动平接电弧炉 `1.78m` 高位进料口与共享人字纹 UV 滚动皮带）；按 `R` 可在**优先直线连接（正交直线+圆角）**与**优先最短路径（紧凑 C1 样条）**间实时切换，单件传送带物品支持最长 `10.0m`（最多同时运载 20 件物料，支持多段自由接力）。
+    - **与电线完全零碰撞**：连续传送带不生成地面 `Block` 碰撞体与 `AdvancedCollision` 重叠盒，H 型支撑脚中心留空且分拣器底部碰撞体抬高至 `14cm` 以上，电线与传送带可完全自由放置于同一位置。
+    - **机器内部平滑出料转移（`StagingConveyorAnimator`）**：全部 4 台矿物加工机连接传送带后，产出物会先在机器内部 9 滚筒台上持续向传送带出口平滑滚动，抵达接口口沿瞬间零瞬移无缝滑入外部传送带；完整接入本地存档（`CONVEYOR|...`）、房主权威联机同步、工业扳手切速/拆带与纯逻辑单元测试。

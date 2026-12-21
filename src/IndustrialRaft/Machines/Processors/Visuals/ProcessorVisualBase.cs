@@ -33,6 +33,11 @@ namespace IndustrialRaft.Machines
             get { return false; }
         }
 
+        public bool IsStagingFrontAtPortal
+        {
+            get { return StagingAnimator.IsFrontItemAtPortal; }
+        }
+
         public void EnsureMaterialsCached()
         {
             if (_materialsCached)
@@ -78,6 +83,7 @@ namespace IndustrialRaft.Machines
 
         public virtual void OnConveyorOutputSlide(int itemIndex)
         {
+            StagingAnimator.NotifyFrontItemHandedOff();
         }
 
         public virtual void OnStateApplied()

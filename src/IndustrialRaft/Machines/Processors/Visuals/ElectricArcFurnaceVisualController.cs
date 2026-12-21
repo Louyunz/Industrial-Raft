@@ -98,8 +98,10 @@ namespace IndustrialRaft.Machines
 
         public override void OnConveyorOutputSlide(int itemIndex)
         {
-            _slidingOutputItemIndex = itemIndex;
-            _conveyorSlideTimer = ConveyorSlideDuration;
+            base.OnConveyorOutputSlide(itemIndex);
+            // 现由 StagingAnimator 直接把金属锭沿 9 滚筒平顺送抵传送带接口，无需额外重影滑块
+            _slidingOutputItemIndex = 0;
+            _conveyorSlideTimer = 0f;
         }
 
         public override void OnMachineDestroyed()
@@ -148,7 +150,16 @@ namespace IndustrialRaft.Machines
 
             UpdateLidAndElectrodes(dt, active && !isPouring, bladeOffsetY);
             UpdateInputAndCastVisuals(node, isPouring, showBillet, billetOffsetX, billetScaleX, billetScaleY, billetHeat);
-            StagingAnimator.Update(stagingSlotRenderers, node.OutputItemIndex, node.OutputCount, dt, _recentCutHeat);
+            int dispItem = (node.OutputCount > 0 && node.OutputItemIndex != 0) ? node.OutputItemIndex : node.ByproductItemIndex;
+            int dispCount = (node.OutputCount > 0 && node.OutputItemIndex != 0) ? node.OutputCount : node.ByproductCount;
+            StagingAnimator.Update(
+                stagingSlotRenderers,
+                dispItem,
+                dispCount,
+                dt,
+                _recentCutHeat,
+                node.HasConnectedOutputConveyor,
+                node.AutoOutletLocalPosition);
             UpdateConveyorSlideVisuals();
             UpdateSmokeAndSparks(dt, active, isPouring, impendingExplosion);
         }
