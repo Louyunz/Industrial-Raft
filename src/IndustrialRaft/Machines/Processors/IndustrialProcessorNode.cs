@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using IndustrialRaft.Compat;
 using IndustrialRaft.Core;
 using IndustrialRaft.Systems;
+using IndustrialRaft.Systems.Logistics;
 using IndustrialRaft.Utils;
 using UnityEngine;
 
@@ -82,52 +84,40 @@ namespace IndustrialRaft.Machines
         // 通用工业仪表与开关联动动画器（支持所有模块化控制台部件）
         public IndustrialInstrumentAnimator instrumentAnimator;
 
-        /// <summary>
-        /// 自动化物流预留状态：当外部传送带/分拣器吸附到右侧出料口时由物流节点置为 true。
-        /// </summary>
-        public bool HasConnectedOutputConveyor;
+        // 可组合自动化物流端口（挂载在 Prefab 子物体上，由 Transform 定义物理坐标与法线）
+        private AutomationPortNode _inputPort;
+        private AutomationPortNode _outputPort;
+        private bool _preferByproductAutoExtract;
+
+        public AutomationPortNode InputPort
+        {
+            get { return _inputPort; }
+        }
+
+        public AutomationPortNode OutputPort
+        {
+            get { return _outputPort; }
+        }
 
         /// <summary>
-        /// 标准化自动化接口本地坐标（统一传送带内宽 0.64m / 净高 0.52m / 基准面 Y=0.65m）。
+        /// 当外部传送带/分拣器吸附到出料端口时自动返回 true。
+        /// </summary>
+        public bool HasConnectedOutputConveyor
+        {
+            get { return _outputPort != null && _outputPort.IsConnected; }
+        }
+
+        /// <summary>
+        /// 标准化自动化接口本地坐标（直接读取子物体 AutomationPortNode，零硬编码）。
         /// </summary>
         public Vector3 AutoInletLocalPosition
         {
-            get
-            {
-                if (machineKind == ProcessorMachineKind.OreWasher)
-                {
-                    return new Vector3(-2.10f, IndustrialItemVisuals.StandardConveyorSurfaceY, 0.20f);
-                }
-                if (machineKind == ProcessorMachineKind.ChemicalElectrolyzer)
-                {
-                    return new Vector3(-2.10f, IndustrialItemVisuals.StandardConveyorSurfaceY, 0.18f);
-                }
-                if (machineKind == ProcessorMachineKind.OreCrusher)
-                {
-                    return new Vector3(-1.98f, IndustrialItemVisuals.StandardConveyorSurfaceY, -0.08f);
-                }
-                return new Vector3(-1.94f, 1.78f, -0.30f);
-            }
+            get { return _inputPort != null ? _inputPort.LocalPosition : Vector3.zero; }
         }
 
         public Vector3 AutoOutletLocalPosition
         {
-            get
-            {
-                if (machineKind == ProcessorMachineKind.OreWasher)
-                {
-                    return new Vector3(2.10f, IndustrialItemVisuals.StandardConveyorSurfaceY, 1.05f);
-                }
-                if (machineKind == ProcessorMachineKind.ChemicalElectrolyzer)
-                {
-                    return new Vector3(2.10f, IndustrialItemVisuals.StandardConveyorSurfaceY, 1.08f);
-                }
-                if (machineKind == ProcessorMachineKind.OreCrusher)
-                {
-                    return new Vector3(1.98f, IndustrialItemVisuals.StandardConveyorSurfaceY, -0.16f);
-                }
-                return new Vector3(1.94f, IndustrialItemVisuals.StandardConveyorSurfaceY, 0.88f);
-            }
+            get { return _outputPort != null ? _outputPort.LocalPosition : Vector3.zero; }
         }
 
         /// <summary>
@@ -566,6 +556,7 @@ namespace IndustrialRaft.Machines
             EnsureInteractTriggerLayer();
             PowerGridManager.RegisterProcessor(this);
             MachineStateRegistry.Register(this);
+            BindAutomationPorts();
             ApplyVisuals(0f);
 
             if (IndustrialRaftPlugin.Log != null)
@@ -579,6 +570,7 @@ namespace IndustrialRaft.Machines
         private void OnDestroy()
         {
             ClearFurnaceParticles();
+            UnbindAutomationPorts();
             if (_isPlaced)
             {
                 if (!_exploded)
@@ -992,12 +984,69 @@ namespace IndustrialRaft.Machines
 
 
         // =========================================================================
-        // 自动化物流预留接口（供后续传送带/漏斗/分拣器调用）
+        // 可组合自动化物流端口绑定（房主权威 + 零物品硬编码 + 支持主/副产物交替提取）
         // =========================================================================
 
-        public bool TryInsertFromAutomation(int itemIndex, int count)
+        private void BindAutomationPorts()
         {
-            if (!_isPlaced || itemIndex == 0 || count <= 0)
+            AutomationPortNode[] ports = GetComponentsInChildren<AutomationPortNode>(true);
+            if (ports == null || ports.Length == 0)
+            {
+                return;
+            }
+
+            IItemPortHandler inputHandler = new DelegateItemPortHandler(
+                CanAcceptAutomationInput,
+                TryPushAutomationInput,
+                null,
+                null);
+            IItemPortHandler outputHandler = new DelegateItemPortHandler(
+                null,
+                null,
+                PeekAutomationOutput,
+                TryPullAutomationOutput);
+
+            for (int i = 0; i < ports.Length; i++)
+            {
+                AutomationPortNode port = ports[i];
+                if (port == null)
+                {
+                    continue;
+                }
+                if (port.AcceptsInput && _inputPort == null)
+                {
+                    _inputPort = port;
+                    port.BindAndActivate(this, inputHandler);
+                }
+                else if (port.ProvidesOutput && _outputPort == null)
+                {
+                    _outputPort = port;
+                    port.BindAndActivate(this, outputHandler);
+                }
+            }
+        }
+
+        private void UnbindAutomationPorts()
+        {
+            if (_inputPort != null)
+            {
+                _inputPort.Deactivate();
+                _inputPort = null;
+            }
+            if (_outputPort != null)
+            {
+                _outputPort.Deactivate();
+                _outputPort = null;
+            }
+        }
+
+        private bool CanAcceptAutomationInput(int itemIndex)
+        {
+            if (!_isPlaced || itemIndex == 0)
+            {
+                return false;
+            }
+            if (TotalQueuedInputCount >= MaxInputQueue)
             {
                 return false;
             }
@@ -1011,27 +1060,35 @@ namespace IndustrialRaft.Machines
             {
                 return false;
             }
-            int space = MaxInputQueue - TotalQueuedInputCount;
-            if (space <= 0)
-            {
-                return false;
-            }
-            int add = Mathf.Min(space, count);
-            _inputItemIndex = itemIndex;
-            _inputCount += add;
-            PowerGridManager.RecalculatePowerGrid(0f);
             return true;
         }
 
-        public bool TryExtractForAutomation(out int itemIndex, out int count)
+        private int TryPushAutomationInput(int itemIndex, int maxCount)
         {
-            itemIndex = 0;
-            count = 0;
-            if (!_isPlaced || _outputCount <= 0 || _outputItemIndex == 0)
+            if (!RaftGameFacade.IsHost || maxCount <= 0 || !CanAcceptAutomationInput(itemIndex))
+            {
+                return 0;
+            }
+            int space = MaxInputQueue - TotalQueuedInputCount;
+            if (space <= 0)
+            {
+                return 0;
+            }
+            int add = Mathf.Min(space, maxCount);
+            _inputItemIndex = itemIndex;
+            _inputCount += add;
+            PowerGridManager.RecalculatePowerGrid(0f);
+            IndustrialNetworkSync.BroadcastMachineState(this);
+            return add;
+        }
+
+        private bool CanExtractFromOutputStage()
+        {
+            if (!_isPlaced)
             {
                 return false;
             }
-            // 电弧炉或洗矿机若正在顺序出料动画中，等待出料完毕后再滑出到传送带
+            // 电弧炉、洗矿机、电解槽若正在顺序出料动画中，等待出料完毕后再滑出到传送带
             if (machineKind == ProcessorMachineKind.ElectricArcFurnace && _castStage != FurnaceCastStage.Idle)
             {
                 return false;
@@ -1044,19 +1101,113 @@ namespace IndustrialRaft.Machines
             {
                 return false;
             }
-            itemIndex = _outputItemIndex;
-            count = 1;
-            _outputCount--;
-            if (_outputCount <= 0)
+            return true;
+        }
+
+        private int PeekAutomationOutput(int filterItemIndex)
+        {
+            if (!CanExtractFromOutputStage())
             {
-                _outputCount = 0;
-                _outputItemIndex = 0;
+                return 0;
             }
+            bool hasMain = _outputCount > 0 && _outputItemIndex != 0;
+            bool hasByproduct = _byproductCount > 0 && _byproductItemIndex != 0;
+            if (!hasMain && !hasByproduct)
+            {
+                return 0;
+            }
+
+            if (filterItemIndex != 0)
+            {
+                if (hasMain && _outputItemIndex == filterItemIndex)
+                {
+                    return _outputItemIndex;
+                }
+                if (hasByproduct && _byproductItemIndex == filterItemIndex)
+                {
+                    return _byproductItemIndex;
+                }
+                return 0;
+            }
+
+            if (hasMain && hasByproduct)
+            {
+                return _preferByproductAutoExtract ? _byproductItemIndex : _outputItemIndex;
+            }
+            return hasMain ? _outputItemIndex : _byproductItemIndex;
+        }
+
+        private bool TryPullAutomationOutput(int filterItemIndex, out int itemIndex, out int count)
+        {
+            itemIndex = 0;
+            count = 0;
+            if (!RaftGameFacade.IsHost || !CanExtractFromOutputStage())
+            {
+                return false;
+            }
+
+            bool hasMain = _outputCount > 0 && _outputItemIndex != 0;
+            bool hasByproduct = _byproductCount > 0 && _byproductItemIndex != 0;
+            if (!hasMain && !hasByproduct)
+            {
+                return false;
+            }
+
+            bool pullByproduct;
+            if (filterItemIndex != 0)
+            {
+                if (hasMain && _outputItemIndex == filterItemIndex)
+                {
+                    pullByproduct = false;
+                }
+                else if (hasByproduct && _byproductItemIndex == filterItemIndex)
+                {
+                    pullByproduct = true;
+                }
+                else
+                {
+                    return false;
+                }
+            }
+            else if (hasMain && hasByproduct)
+            {
+                pullByproduct = _preferByproductAutoExtract;
+                _preferByproductAutoExtract = !_preferByproductAutoExtract;
+            }
+            else
+            {
+                pullByproduct = hasByproduct;
+            }
+
+            if (pullByproduct)
+            {
+                itemIndex = _byproductItemIndex;
+                count = 1;
+                _byproductCount--;
+                if (_byproductCount <= 0)
+                {
+                    _byproductCount = 0;
+                    _byproductItemIndex = 0;
+                }
+            }
+            else
+            {
+                itemIndex = _outputItemIndex;
+                count = 1;
+                _outputCount--;
+                if (_outputCount <= 0)
+                {
+                    _outputCount = 0;
+                    _outputItemIndex = 0;
+                }
+            }
+
             if (machineKind == ProcessorMachineKind.ElectricArcFurnace && HasConnectedOutputConveyor)
             {
                 TriggerConveyorOutputSlide(itemIndex);
             }
             PowerGridManager.RecalculatePowerGrid(0f);
+            IndustrialNetworkSync.BroadcastMachineState(this);
             return true;
         }
 

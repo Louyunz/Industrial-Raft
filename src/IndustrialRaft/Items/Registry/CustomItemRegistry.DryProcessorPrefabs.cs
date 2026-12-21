@@ -4,6 +4,7 @@ using IndustrialRaft.Compat;
 using IndustrialRaft.Core;
 using IndustrialRaft.Machines;
 using IndustrialRaft.Systems;
+using IndustrialRaft.Systems.Logistics;
 using IndustrialRaft.Utils;
 using UnityEngine;
 
@@ -349,6 +350,23 @@ namespace IndustrialRaft.Items
             node.crusherChamberOreRenderers = chamberOreSlots;
             node.crusherStagingSlotRenderers = stagingSlots;
             node.crusherDustPS = dustPS;
+
+            AutomationPortNode.AttachTo(
+                rootObj.transform,
+                "AutoPort_MainIn",
+                "main_in",
+                AutomationPortDirection.Input,
+                AutomationTransportMedium.SolidBelt,
+                new Vector3(-1.98f, IndustrialItemVisuals.StandardConveyorSurfaceY, -0.08f),
+                Vector3.left);
+            AutomationPortNode.AttachTo(
+                rootObj.transform,
+                "AutoPort_MainOut",
+                "main_out",
+                AutomationPortDirection.Output,
+                AutomationTransportMedium.SolidBelt,
+                new Vector3(1.98f, IndustrialItemVisuals.StandardConveyorSurfaceY, -0.16f),
+                Vector3.right);
 
             IndustrialInstrumentAnimator instAnim = rootObj.AddComponent<IndustrialInstrumentAnimator>();
             instAnim.BindFromManifestResource(
@@ -812,6 +830,23 @@ namespace IndustrialRaft.Items
             node.furnaceStagingSlotRenderers = stagingSlots;
             node.furnaceSlidingSlotRenderer = slidingSlot;
             node.furnaceChimneySmokePS = chimneySmokePS;
+
+            AutomationPortNode.AttachTo(
+                rootObj.transform,
+                "AutoPort_MainIn",
+                "main_in",
+                AutomationPortDirection.Input,
+                AutomationTransportMedium.SolidBelt,
+                new Vector3(-1.94f, 1.78f, -0.30f),
+                Vector3.left);
+            AutomationPortNode.AttachTo(
+                rootObj.transform,
+                "AutoPort_MainOut",
+                "main_out",
+                AutomationPortDirection.Output,
+                AutomationTransportMedium.SolidBelt,
+                new Vector3(1.94f, IndustrialItemVisuals.StandardConveyorSurfaceY, 0.88f),
+                Vector3.right);
 
             IndustrialInstrumentAnimator instAnim = rootObj.AddComponent<IndustrialInstrumentAnimator>();
             instAnim.BindFromManifestResource(

@@ -4,6 +4,7 @@ using IndustrialRaft.Compat;
 using IndustrialRaft.Core;
 using IndustrialRaft.Machines;
 using IndustrialRaft.Systems;
+using IndustrialRaft.Systems.Logistics;
 using IndustrialRaft.Utils;
 using UnityEngine;
 
@@ -1044,6 +1045,15 @@ namespace IndustrialRaft.Items
             animator.rotorTransform = rotorPivot.transform;
             animator.pistonTransform = pistonPivot.transform;
             animator.indicatorRenderer = ledObj.GetComponent<Renderer>();
+
+            AutomationPortNode.AttachTo(
+                rootObj.transform,
+                "AutoPort_FuelIn",
+                "fuel_in",
+                AutomationPortDirection.Input,
+                AutomationTransportMedium.SolidBelt,
+                new Vector3(0f, IndustrialItemVisuals.StandardConveyorSurfaceY, -0.58f),
+                Vector3.back);
 
             RaycastInteractable raycast = rootObj.GetComponent<RaycastInteractable>();
             if (raycast == null)

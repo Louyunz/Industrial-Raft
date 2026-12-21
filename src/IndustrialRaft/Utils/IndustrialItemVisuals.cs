@@ -13,7 +13,8 @@ namespace IndustrialRaft.Utils
         Ore = 3,
         Dust = 4,
         Slurry = 5,
-        Crystal = 6
+        Crystal = 6,
+        GenericCrate = 7
     }
 
     /// <summary>
@@ -55,6 +56,12 @@ namespace IndustrialRaft.Utils
             if (MeshCache.TryGetValue(kind, out cached) && cached != null)
             {
                 return cached;
+            }
+            if (kind == IndustrialVisualMeshKind.GenericCrate)
+            {
+                Mesh crate = BuildGenericCrateMesh(0.36f, 0.24f, 0.36f);
+                MeshCache[kind] = crate;
+                return crate;
             }
             string res = GetResourceName(kind);
             if (string.IsNullOrEmpty(res))
@@ -212,10 +219,94 @@ namespace IndustrialRaft.Utils
                 metallic = 0.84f;
                 smoothness = 0.86f;
             }
-            else
+            else if (uname == "Stone")
             {
                 meshKind = IndustrialVisualMeshKind.Ore;
+                baseColor = new Color(0.56f, 0.56f, 0.54f, 1f);
+                metallic = 0.10f;
+                smoothness = 0.18f;
             }
+            else if (uname == "Clay")
+            {
+                meshKind = IndustrialVisualMeshKind.Ore;
+                baseColor = new Color(0.68f, 0.56f, 0.44f, 1f);
+                metallic = 0.06f;
+                smoothness = 0.22f;
+            }
+            else
+            {
+                // Tier-2 通用工业托盘/货箱回退：任何原版或未来新增物品均可零代码直接上带渲染
+                meshKind = IndustrialVisualMeshKind.GenericCrate;
+                baseColor = new Color(0.76f, 0.72f, 0.64f, 1f);
+                metallic = 0.18f;
+                smoothness = 0.32f;
+            }
+        }
+
+        private static Mesh BuildGenericCrateMesh(float width, float height, float depth)
+        {
+            float hx = width * 0.5f;
+            float hz = depth * 0.5f;
+            float y0 = 0f;
+            float y1 = height;
+
+            Vector3[] verts = new Vector3[]
+            {
+                // Front (+Z)
+                new Vector3(-hx, y0, hz), new Vector3(hx, y0, hz), new Vector3(hx, y1, hz), new Vector3(-hx, y1, hz),
+                // Back (-Z)
+                new Vector3(hx, y0, -hz), new Vector3(-hx, y0, -hz), new Vector3(-hx, y1, -hz), new Vector3(hx, y1, -hz),
+                // Left (-X)
+                new Vector3(-hx, y0, -hz), new Vector3(-hx, y0, hz), new Vector3(-hx, y1, hz), new Vector3(-hx, y1, -hz),
+                // Right (+X)
+                new Vector3(hx, y0, hz), new Vector3(hx, y0, -hz), new Vector3(hx, y1, -hz), new Vector3(hx, y1, hz),
+                // Top (+Y)
+                new Vector3(-hx, y1, hz), new Vector3(hx, y1, hz), new Vector3(hx, y1, -hz), new Vector3(-hx, y1, -hz),
+                // Bottom (-Y)
+                new Vector3(-hx, y0, -hz), new Vector3(hx, y0, -hz), new Vector3(hx, y0, hz), new Vector3(-hx, y0, hz)
+            };
+
+            Vector3[] normals = new Vector3[]
+            {
+                Vector3.forward, Vector3.forward, Vector3.forward, Vector3.forward,
+                Vector3.back, Vector3.back, Vector3.back, Vector3.back,
+                Vector3.left, Vector3.left, Vector3.left, Vector3.left,
+                Vector3.right, Vector3.right, Vector3.right, Vector3.right,
+                Vector3.up, Vector3.up, Vector3.up, Vector3.up,
+                Vector3.down, Vector3.down, Vector3.down, Vector3.down
+            };
+
+            Vector2[] uvs = new Vector2[24];
+            for (int f = 0; f < 6; f++)
+            {
+                int b = f * 4;
+                uvs[b + 0] = new Vector2(0f, 0f);
+                uvs[b + 1] = new Vector2(1f, 0f);
+                uvs[b + 2] = new Vector2(1f, 1f);
+                uvs[b + 3] = new Vector2(0f, 1f);
+            }
+
+            int[] tris = new int[36];
+            for (int f = 0; f < 6; f++)
+            {
+                int v = f * 4;
+                int t = f * 6;
+                tris[t + 0] = v + 0;
+                tris[t + 1] = v + 2;
+                tris[t + 2] = v + 1;
+                tris[t + 3] = v + 0;
+                tris[t + 4] = v + 3;
+                tris[t + 5] = v + 2;
+            }
+
+            Mesh mesh = new Mesh();
+            mesh.name = "IR_GenericItemCrate";
+            mesh.vertices = verts;
+            mesh.normals = normals;
+            mesh.uv = uvs;
+            mesh.triangles = tris;
+            mesh.RecalculateBounds();
+            return mesh;
         }
 
         /// <summary>
@@ -284,6 +375,32 @@ namespace IndustrialRaft.Utils
             Material mat = slotRenderer.material;
             if (mat != null)
             {
+                if (kind == IndustrialVisualMeshKind.GenericCrate)
+                {
+                    Item_Base item = ItemManager.GetItemByIndex(itemIndex);
+                    Sprite sp = (item != null && item.settings_Inventory != null) ? item.settings_Inventory.Sprite : null;
+                    if (sp != null && sp.texture != null && sp.texture.width > 0 && sp.texture.height > 0)
+                    {
+                        Rect r = sp.textureRect;
+                        mat.mainTexture = sp.texture;
+                        mat.mainTextureScale = new Vector2(r.width / sp.texture.width, r.height / sp.texture.height);
+                        mat.mainTextureOffset = new Vector2(r.x / sp.texture.width, r.y / sp.texture.height);
+                        baseCol = Color.white;
+                    }
+                    else
+                    {
+                        mat.mainTexture = null;
+                        mat.mainTextureScale = Vector2.one;
+                        mat.mainTextureOffset = Vector2.zero;
+                    }
+                }
+                else
+                {
+                    mat.mainTexture = null;
+                    mat.mainTextureScale = Vector2.one;
+                    mat.mainTextureOffset = Vector2.zero;
+                }
+
                 Color hotCol = new Color(1.0f, 0.46f, 0.08f, 1f);
                 Color finalBase = heatGlow01 > 0.01f
                     ? Color.Lerp(baseCol, hotCol, heatGlow01 * 0.85f)

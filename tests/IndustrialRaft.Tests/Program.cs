@@ -1,5 +1,6 @@
 using System;
 using IndustrialRaft.Systems;
+using IndustrialRaft.Systems.Logistics;
 
 namespace IndustrialRaft.Tests
 {
@@ -24,6 +25,9 @@ namespace IndustrialRaft.Tests
             Run("Topology_VerticalCrossFloorNeighbors", TestVerticalCrossFloorNeighbors);
             Run("Topology_WallCornerCableVsGenerator", TestWallCornerCableVsGenerator);
             Run("Topology_RejectsDiagonalAndFarNodes", TestRejectsDiagonalAndFarNodes);
+            Run("Logistics_BufferInputCapacityAndFilter", TestLogisticsBufferInputCapacityAndFilter);
+            Run("Logistics_BufferAlternatingMainAndByproductPull", TestLogisticsBufferAlternatingMainAndByproductPull);
+            Run("Logistics_BufferExtractGateAndItemFilter", TestLogisticsBufferExtractGateAndItemFilter);
 
             Console.WriteLine(string.Format("=== Results: {0} passed, {1} failed ===", _passed, _failed));
             return _failed == 0 ? 0 : 1;
@@ -210,6 +214,71 @@ namespace IndustrialRaft.Tests
         {
             AssertFalse(PowerTopologyMath.AreRaftNeighbors(1.5f, 0f, 1.5f, false), "diagonal tile");
             AssertFalse(PowerTopologyMath.AreRaftNeighbors(3.0f, 0f, 0f, false), "two tiles apart");
+        }
+
+        private static void TestLogisticsBufferInputCapacityAndFilter()
+        {
+            int changes = 0;
+            MachineItemBuffer buf = new MachineItemBuffer(
+                maxInputCapacity: 5,
+                maxOutputCapacity: 10,
+                maxByproductCapacity: 5,
+                inputFilter: delegate(int idx) { return idx == 101 || idx == 102; },
+                canExtractGate: null,
+                onChanged: delegate { changes++; });
+
+            IItemPortHandler input = buf.CreateInputHandler();
+            AssertFalse(input.CanAccept(999), "rejects unfiltered item");
+            AssertTrue(input.CanAccept(101), "accepts allowed item");
+            AssertTrue(input.TryPush(101, 3) == 3, "pushes 3 items");
+            AssertFalse(input.CanAccept(102), "rejects different item while non-empty");
+            AssertTrue(input.TryPush(101, 5) == 2, "clamps partial push to remaining capacity");
+            AssertFalse(input.CanAccept(101), "rejects when full");
+            AssertTrue(changes == 2, "fires onChanged twice");
+        }
+
+        private static void TestLogisticsBufferAlternatingMainAndByproductPull()
+        {
+            MachineItemBuffer buf = new MachineItemBuffer(10, 10, 10);
+            AssertTrue(buf.TryAddOutput(201, 2) == 2, "adds main output");
+            AssertTrue(buf.TryAddByproduct(301, 2) == 2, "adds byproduct");
+
+            IItemPortHandler output = buf.CreateOutputHandler();
+            int firstItem, count;
+            AssertTrue(output.TryPull(0, out firstItem, out count) && firstItem == 201 && count == 1, "pulls main first");
+            int secondItem;
+            AssertTrue(output.TryPull(0, out secondItem, out count) && secondItem == 301 && count == 1, "alternates to byproduct");
+            int thirdItem;
+            AssertTrue(output.TryPull(0, out thirdItem, out count) && thirdItem == 201 && count == 1, "alternates back to main");
+            int fourthItem;
+            AssertTrue(output.TryPull(0, out fourthItem, out count) && fourthItem == 301 && count == 1, "drains remaining byproduct");
+            AssertTrue(output.PeekAvailableItem(0) == 0, "empty after draining both");
+        }
+
+        private static void TestLogisticsBufferExtractGateAndItemFilter()
+        {
+            bool gateOpen = false;
+            MachineItemBuffer buf = new MachineItemBuffer(
+                10,
+                10,
+                10,
+                null,
+                delegate { return gateOpen; },
+                null);
+            buf.TryAddOutput(201, 3);
+            buf.TryAddByproduct(301, 2);
+
+            IItemPortHandler output = buf.CreateOutputHandler();
+            int item, count;
+            AssertTrue(output.PeekAvailableItem(0) == 0, "blocked when gate closed");
+            AssertFalse(output.TryPull(0, out item, out count), "cannot pull when gate closed");
+
+            gateOpen = true;
+            AssertTrue(output.PeekAvailableItem(301) == 301, "peeks filtered byproduct");
+            AssertTrue(output.TryPull(301, out item, out count) && item == 301 && count == 1, "pulls first filtered byproduct");
+            AssertTrue(output.TryPull(301, out item, out count) && item == 301 && count == 1, "pulls second filtered byproduct");
+            AssertTrue(output.PeekAvailableItem(301) == 0, "filtered byproduct drained");
+            AssertTrue(output.PeekAvailableItem(0) == 201, "main output still available");
         }
     }
 }

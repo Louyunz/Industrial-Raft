@@ -1,6 +1,8 @@
 using System.Collections.Generic;
+using IndustrialRaft.Compat;
 using IndustrialRaft.Core;
 using IndustrialRaft.Systems;
+using IndustrialRaft.Systems.Logistics;
 using UnityEngine;
 
 namespace IndustrialRaft.Machines
@@ -43,6 +45,12 @@ namespace IndustrialRaft.Machines
         private float _assignedOutputW;
         private float _gridLoadRatio;
         private bool _gridTripped;
+        private AutomationPortNode _fuelPort;
+
+        public AutomationPortNode FuelPort
+        {
+            get { return _fuelPort; }
+        }
 
         private static readonly float[] GearMultipliers = new float[] { 0f, 1f, 2f, 3f };
 
@@ -142,6 +150,7 @@ namespace IndustrialRaft.Machines
             EnsureInteractTriggerLayer();
             PowerGridManager.RegisterGenerator(this);
             MachineStateRegistry.Register(this);
+            BindAutomationPorts();
             ApplyAnimatorState();
             UpdateIndicatorVisual(0f);
 
@@ -315,8 +324,105 @@ namespace IndustrialRaft.Machines
 
         private void OnDestroy()
         {
+            UnbindAutomationPorts();
             MachineStateRegistry.Unregister(this);
             PowerGridManager.UnregisterGenerator(this);
+        }
+
+        private void BindAutomationPorts()
+        {
+            AutomationPortNode[] ports = GetComponentsInChildren<AutomationPortNode>(true);
+            if (ports == null || ports.Length == 0)
+            {
+                return;
+            }
+
+            IItemPortHandler fuelHandler = new DelegateItemPortHandler(
+                CanAcceptAutomationFuel,
+                TryPushAutomationFuel,
+                null,
+                null);
+
+            for (int i = 0; i < ports.Length; i++)
+            {
+                AutomationPortNode port = ports[i];
+                if (port != null && port.AcceptsInput && _fuelPort == null)
+                {
+                    _fuelPort = port;
+                    port.BindAndActivate(this, fuelHandler);
+                    break;
+                }
+            }
+        }
+
+        private void UnbindAutomationPorts()
+        {
+            if (_fuelPort != null)
+            {
+                _fuelPort.Deactivate();
+                _fuelPort = null;
+            }
+        }
+
+        private static float GetFuelSecondsForItem(int itemIndex)
+        {
+            if (itemIndex == 0)
+            {
+                return 0f;
+            }
+            Item_Base item = ItemManager.GetItemByIndex(itemIndex);
+            if (item == null)
+            {
+                return 0f;
+            }
+            if (item.UniqueName == "BioFuel")
+            {
+                return 90f;
+            }
+            if (item.UniqueName == "Plank")
+            {
+                return 30f;
+            }
+            return 0f;
+        }
+
+        private bool CanAcceptAutomationFuel(int itemIndex)
+        {
+            if (!_isPlaced || _fuelSeconds >= maxFuelSeconds - 0.5f)
+            {
+                return false;
+            }
+            return GetFuelSecondsForItem(itemIndex) > 0f;
+        }
+
+        private int TryPushAutomationFuel(int itemIndex, int maxCount)
+        {
+            if (!RaftGameFacade.IsHost || maxCount <= 0 || !CanAcceptAutomationFuel(itemIndex))
+            {
+                return 0;
+            }
+            float perItemSeconds = GetFuelSecondsForItem(itemIndex);
+            if (perItemSeconds <= 0f)
+            {
+                return 0;
+            }
+
+            int consumed = 0;
+            float projectedFuel = _fuelSeconds;
+            while (consumed < maxCount && projectedFuel < maxFuelSeconds - 0.5f)
+            {
+                projectedFuel = Mathf.Min(maxFuelSeconds, projectedFuel + perItemSeconds);
+                consumed++;
+            }
+
+            if (consumed <= 0)
+            {
+                return 0;
+            }
+
+            AddFuelAuthoritative(consumed * perItemSeconds);
+            IndustrialNetworkSync.BroadcastMachineState(this);
+            return consumed;
         }
 
         public string GetStatusLabel()

@@ -31,14 +31,15 @@
 | `Systems/PowerGridPersistence.cs` | 世界级快照引擎（`VERSION=2` 通用格式，兼容 `VERSION=1`）：统一服务磁盘 Sidecar 存档持久化与联机全量快照序列化/应用 |
 | `Systems/IndustrialNetworkSync.cs` | 房主权威联机同步层：指令转发、单机增量状态广播、3 秒周期全量快照收敛、末端接线与跳闸复位同步 |
 | `Systems/Power/*` | **工业电网子模块**：含端点/连线模型 `PowerEndpoint.cs`、零 Unity 依赖纯数值求解器与拓扑几何判定 `PowerBalanceSolver.cs`（已纳入 `tests/` 单元测试）、电网注册/接线门面 `PowerGridManager.cs`、邻接图与 BFS 拓扑 `PowerGridManager.Topology.cs`、子网能量结算与跳闸 `PowerGridManager.Evaluation.cs`、功率换算基准 `PowerRatings.cs` 及 3D 电缆视觉 `PowerWireVisual.cs` |
+| `Systems/Logistics/*` | **组合式自动化物流底座**：物理端口子物体 `AutomationPortNode.cs`（由 `Transform` 定义端口坐标与外法线，消除按 `machineKind` 硬编码）、统一能力接口 `AutomationPortTypes.cs`（`IItemPortHandler` / `DelegateItemPortHandler`）、零 Unity 依赖纯 C# 通用缓冲仓 `MachineItemBuffer.cs`（支持主/副产物交替提取与过滤，已纳入 `tests/` 单测）、原版储物箱适配器 `VanillaStoragePortAdapter.cs` 及全局端口注册/吸附管理器 `LogisticsManager.cs` |
 | `Systems/OreProcessingRecipes.cs` | 现实世界矿物倍增配方表（粉碎 1→2 矿粉 + 伴生沙子、电弧炉免木板高速冶炼与砂烧玻璃） |
 | `Machines/DeckCableNode.cs` | 贴面甲板/墙面电缆节点：动态 6 向管段拉伸（支持电器全长贴合臂）、直通/弯头/接线盒形态切换与电网状态指示灯 |
-| `Machines/PrototypeGeneratorAnimator.cs` | 工业原型电机（实现 `IStatefulMachine`）：燃料管理、1x/2x/3x 挡位、按电网负载动态调耗油与动画 |
+| `Machines/PrototypeGeneratorAnimator.cs` | 工业原型电机（实现 `IStatefulMachine`，组合挂载 `fuel_in` `AutomationPortNode`）：燃料管理、1x/2x/3x 挡位、按电网负载动态调耗油与动画、房主权威自动化供料 |
 | `Machines/BatteryBankNode.cs` | 工业储电模块（实现 `IStatefulMachine`）：Wh 容量、三档模式（自动/仅充电/仅放电）、涓流自放电与 5 段电量灯条（专注电网储能，不再直接为电动工具充电） |
 | `Machines/IndustrialLampNode.cs` | 航海工业电灯（实现 `IStatefulMachine`）：15W 负载、开关控制、兼容 `RaftAAALighting` 阴影代理的点光源与视觉同步 |
 | `Machines/ElectricEngineNode.cs` | 重型电动推进引擎（实现 `IStatefulMachine`）：3×3 中央大明轮、180W 负载、250 地基承重（冗余 300 半速）、前进/倒船换向与明轮/操纵杆动画 |
 | `Machines/ToolChargingStationNode.cs` | 工具充电站（实现 `IStatefulMachine`，TypeId `CHRG`）：额定 `60W` 磁感应充电台（充满自动 `0W` 待机），按 `E` 放入/取回电动工具、实时 3D 展示槽内工具与 5 段进度灯条，拆毁自动返还工具 |
-| `Machines/Processors/*` | 通用工业加工机子模块（核心 `IndustrialProcessorNode.cs`、交互/持久化 `*.Interaction.cs`、通用视觉 `*.Visuals.cs`、4 台机器独立视觉 `*.Crusher/Washer/Electrolyzer/FurnaceVisuals.cs`、`FurnaceInteractZone.cs`、`FurnaceExplosionVfx.cs`），覆盖 `CRSH` `80W`、`WASH` `100W`、`ELEC` `180W` 与 `EFRC` `140W` |
+| `Machines/Processors/*` | 通用工业加工机子模块（核心 `IndustrialProcessorNode.cs`、交互/持久化 `*.Interaction.cs`、通用视觉 `*.Visuals.cs`、4 台机器独立视觉 `*.Crusher/Washer/Electrolyzer/FurnaceVisuals.cs`、`FurnaceInteractZone.cs`、`FurnaceExplosionVfx.cs`），全系已挂载 `main_in` / `main_out` `AutomationPortNode` 并支持房主权威输入与主/副产物交替输出，覆盖 `CRSH` `80W`、`WASH` `100W`、`ELEC` `180W` 与 `EFRC` `140W` |
 | `Machines/IControllableMachine.cs` | **模块化控制面板契约**：定义 `MachineTelemetry` 遥测快照与 `IControllableMachine` 接口（拉闸、急停、档位切换、启停与实时功率/负载读取） |
 | `Machines/IndustrialInstrumentAnimator.cs` | **通用仪表联动动画与自动绑定器**：读取 `*_instruments.txt` 自动创建指针/拉闸/旋钮/按钮枢轴与沿外法线定向延伸的 `RaycastInteractable` 碰撞体，运行时通过 `ResolveRuntimeRigs()` 在克隆实例上回绑并按 `MachineTelemetry` 驱动实时动画 |
 | `Machines/InstrumentInteractNode.cs` | **控制件射线交互代理**：自动挂载于仪表/开关子碰撞体上，处理准星实时查表与按 `E` 触发拉闸、急停、切档、启停操作 |

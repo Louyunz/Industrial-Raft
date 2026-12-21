@@ -102,6 +102,7 @@ namespace IndustrialRaft.Core
             PowerGridPersistence.ClearPendingRestore();
             IndustrialNetworkSync.ResetSession();
             MachineStateRegistry.Clear();
+            Systems.Logistics.LogisticsManager.ClearAll();
             PowerGridManager.ClearAll();
         }
 
