@@ -6,6 +6,7 @@ using System.Reflection;
 using IndustrialRaft.Compat;
 using IndustrialRaft.Core;
 using IndustrialRaft.Systems;
+using IndustrialRaft.Utils;
 using UnityEngine;
 
 namespace IndustrialRaft.Machines
@@ -21,11 +22,13 @@ namespace IndustrialRaft.Machines
         public const float RatedPowerW = 40f;
         public const string ControlManifestResource = "IndustrialRaft.Assets.radar_terminal_instruments.txt";
 
-        private const int ScopeSize = 256;
-        private const int AuxW = 192;
-        private const int AuxH = 224;
+        private const int ScopeSize = 384;
+        private const int AuxW = 288;
+        private const int AuxH = 336;
 
         private static readonly List<RadarTerminalNode> ActiveTerminals = new List<RadarTerminalNode>();
+        private static readonly Dictionary<string, Texture2D> KeycapLegendCache =
+            new Dictionary<string, Texture2D>(StringComparer.OrdinalIgnoreCase);
         private static readonly float[] StandardRanges = new float[] { 250f, 500f, 1500f, 3000f };
         private static readonly float[] TerrainRanges = new float[] { 150f, 300f, 500f };
 
@@ -87,6 +90,7 @@ namespace IndustrialRaft.Machines
         private PhasedArrayRadarNode _linkedRadar;
         private bool _weaponsArmed;
         private float _armGuardAngleDeg;
+        private float _armToggleAngleDeg = -32f;
         private readonly float[] _dialAngleDeg = new float[4];
         private Vector3 _trackballEuler;
         private Vector3 _trackballTargetEuler;
@@ -129,7 +133,7 @@ namespace IndustrialRaft.Machines
         [NonSerialized]
         private Dictionary<string, ControlRigRuntime> _controlRigs;
 
-        private bool _isHovered;
+        private RadarTerminalAudio _audio;
 
         public static List<RadarTerminalNode> GetActiveTerminalsSnapshot()
         {
@@ -246,6 +250,7 @@ namespace IndustrialRaft.Machines
 
             EnsureInteractLayers();
             EnsureLinkedRadar();
+            EnsureAudioController();
 
             if (!ActiveTerminals.Contains(this))
             {
@@ -259,6 +264,7 @@ namespace IndustrialRaft.Machines
             RedrawLeftNavTexture();
             RedrawRightFireTexture();
             UpdateVisuals(0f);
+            SyncArmedAudio(true);
 
             if (IndustrialRaftPlugin.Log != null)
             {
@@ -294,6 +300,37 @@ namespace IndustrialRaft.Machines
                 RedrawLeftNavTexture();
                 RedrawRightFireTexture();
                 UpdateVisuals(0f);
+                SyncArmedAudio(false);
+            }
+        }
+
+        private void EnsureAudioController()
+        {
+            if (_audio == null)
+            {
+                _audio = GetComponent<RadarTerminalAudio>();
+                if (_audio == null)
+                {
+                    _audio = gameObject.AddComponent<RadarTerminalAudio>();
+                }
+            }
+        }
+
+        private void PlayControlAudio(string ctrlId, bool accepted)
+        {
+            EnsureAudioController();
+            if (_audio != null)
+            {
+                _audio.PlayControlClick(ctrlId, accepted, IsRunning);
+            }
+        }
+
+        private void SyncArmedAudio(bool immediateOnLoad)
+        {
+            EnsureAudioController();
+            if (_audio != null)
+            {
+                _audio.SyncArmedState(_weaponsArmed, IsRunning, immediateOnLoad);
             }
         }
 
@@ -420,7 +457,10 @@ namespace IndustrialRaft.Machines
                 ControlManifestEntry e = entries[i];
                 Transform pivot = visualRoot.Find("CtrlPivot_" + e.ControlId);
                 if (pivot == null) continue;
-                Renderer rend = pivot.GetComponentInChildren<Renderer>(true);
+                Transform lensTf = pivot.Find(e.PartName);
+                Renderer rend = lensTf != null
+                    ? lensTf.GetComponent<Renderer>()
+                    : pivot.GetComponentInChildren<Renderer>(true);
                 ControlRigRuntime rig = new ControlRigRuntime();
                 rig.ControlId = e.ControlId;
                 rig.Pivot = pivot;
@@ -429,7 +469,18 @@ namespace IndustrialRaft.Machines
                 rig.LocalAxis = e.LocalAxis;
                 rig.Rend = rend;
                 rig.Mat = rend != null ? rend.material : null;
+                TryBindDeskButtonLegend(rig);
                 _controlRigs[e.ControlId] = rig;
+            }
+        }
+
+        private static void TryBindDeskButtonLegend(ControlRigRuntime rig)
+        {
+            if (rig == null || rig.Mat == null) return;
+            Texture2D tex = BuildKeycapLegendTexture(rig.ControlId);
+            if (tex != null)
+            {
+                BindScreenTexture(rig.Mat, tex);
             }
         }
 
@@ -458,6 +509,7 @@ namespace IndustrialRaft.Machines
                 RedrawLeftNavTexture();
                 RedrawRightFireTexture();
                 UpdateVisuals(0f);
+                SyncArmedAudio(false);
             }
         }
 
@@ -469,7 +521,10 @@ namespace IndustrialRaft.Machines
                 _switchOn = !_switchOn;
                 if (!_switchOn) _weaponsArmed = false;
                 PowerGridManager.RecalculatePowerGrid(0f);
-                feedback = _switchOn ? "相控阵雷达终端已开机" : "相控阵雷达终端已关机";
+                SyncArmedAudio(false);
+                feedback = _switchOn
+                    ? LocalizationStore.Get("term.cmd.power_on", "相控阵雷达终端已开机")
+                    : LocalizationStore.Get("term.cmd.power_off", "相控阵雷达终端已关机");
                 return true;
             }
             if (command == "toggle_arm")
@@ -477,11 +532,15 @@ namespace IndustrialRaft.Machines
                 if (!IsRunning)
                 {
                     _weaponsArmed = false;
-                    feedback = "终端未运行，无法解除武器保险";
+                    SyncArmedAudio(false);
+                    feedback = LocalizationStore.Get("term.cmd.arm_offline", "终端未运行，无法解除武器保险");
                     return true;
                 }
                 _weaponsArmed = !_weaponsArmed;
-                feedback = _weaponsArmed ? "武器保险护罩已掀开：阳离子炮火控已解除保险 (ARMED)！" : "武器保险护罩已盖下：火控已上锁 (SAFE)";
+                SyncArmedAudio(false);
+                feedback = _weaponsArmed
+                    ? LocalizationStore.Get("term.cmd.arm_on", "武器保险护罩已掀开：阳离子炮火控已解除保险！")
+                    : LocalizationStore.Get("term.cmd.arm_off", "武器保险护罩已盖下：火控已上锁");
                 return true;
             }
             return false;
@@ -495,27 +554,32 @@ namespace IndustrialRaft.Machines
         {
             if (_isGridTripped)
             {
-                return "相控阵雷达终端 [⚡ 电网跳闸] | 请前往发电机/储电模块/甲板电缆合闸（左侧绿键可开关本机）";
+                return LocalizationStore.Get("term.status.tripped",
+                    "相控阵雷达终端 [⚡ 电网跳闸] | 请前往发电机/储电模块/甲板电缆合闸（左侧绿键可开关本机）");
             }
             if (!_switchOn)
             {
-                return "相控阵雷达终端 [已关机] | 对准左侧绿色电源键按 E 开机";
+                return LocalizationStore.Get("term.status.off",
+                    "相控阵雷达终端 [已关机] | 对准左侧绿色电源键按 E 开机");
             }
             if (!_isPowered)
             {
-                return string.Format("相控阵雷达终端 [电力不足 需 {0:0}W]", RatedPowerW);
+                return LocalizationStore.Format("term.status.no_power",
+                    "相控阵雷达终端 [电力不足 需 {0:0}W]", RatedPowerW);
             }
 
             EnsureLinkedRadar();
             if (_linkedRadar == null)
             {
-                return "相控阵雷达终端 [在线 40W | 未检测到雷达] | 请在甲板建造【相控阵雷达】并通电";
+                return LocalizationStore.Get("term.status.no_radar",
+                    "相控阵雷达终端 [在线 40W | 未检测到雷达] | 请在甲板建造【相控阵雷达】并通电");
             }
             if (!_linkedRadar.IsRunning)
             {
-                return "相控阵雷达终端 [在线 40W | 雷达离线] | 按主屏右下橙键远程开启雷达";
+                return LocalizationStore.Get("term.status.radar_offline",
+                    "相控阵雷达终端 [在线 40W | 雷达离线] | 按主屏右下橙键远程开启雷达");
             }
-            return string.Format(
+            return LocalizationStore.Format("term.status.online",
                 "CIC 战术雷达终端 [频率 #{0} | 岛屿 {1} | 生物 {2}] | 请直接瞄准按钮/旋钮/雷达屏按 E 操控",
                 _linkedRadar.GetFrequencyString(), _linkedRadar.IslandContacts.Count, _linkedRadar.BioContacts.Count);
         }
@@ -641,8 +705,11 @@ namespace IndustrialRaft.Machines
             // 3. 物理控件机械动画 + 背光状态灯
             if (_controlRigs == null) return;
 
-            float targetArmDeg = _weaponsArmed ? -105f : 0f;
+            // Unity 左手系绕 LocalAxis=(-1,0,0) 正角旋转：前端 (+Z) 向上抬起并向后 (-Z) 翻开，露出下方金属拨杆！
+            float targetArmDeg = _weaponsArmed ? 98f : 0f;
             _armGuardAngleDeg = dt > 0f ? Mathf.MoveTowards(_armGuardAngleDeg, targetArmDeg, 380f * dt) : targetArmDeg;
+            float targetToggleDeg = _weaponsArmed ? 24f : -32f;
+            _armToggleAngleDeg = dt > 0f ? Mathf.MoveTowards(_armToggleAngleDeg, targetToggleDeg, 420f * dt) : targetToggleDeg;
 
             int[] freq = _linkedRadar != null ? _linkedRadar.GetFrequencyCopy() : new int[4];
             for (int d = 0; d < 4; d++)
@@ -667,6 +734,10 @@ namespace IndustrialRaft.Machines
                 {
                     rig.Pivot.localRotation = rig.BaseLocalRot * Quaternion.AngleAxis(_armGuardAngleDeg, rig.LocalAxis);
                 }
+                else if (rig.ControlId == "ArmToggleLever")
+                {
+                    rig.Pivot.localRotation = rig.BaseLocalRot * Quaternion.AngleAxis(_armToggleAngleDeg, rig.LocalAxis);
+                }
                 else if (rig.ControlId.StartsWith("FreqDial_"))
                 {
                     int d = rig.ControlId[rig.ControlId.Length - 1] - '0';
@@ -690,7 +761,7 @@ namespace IndustrialRaft.Machines
         {
             if (rig.Mat == null) return;
             string id = rig.ControlId;
-            if (id == "Trackball" || id == "ArmGuard") return;
+            if (id == "Trackball" || id == "ArmGuard" || id == "ArmToggleLever") return;
 
             if (!IsRunning && id != "TermPower")
             {
@@ -809,25 +880,19 @@ namespace IndustrialRaft.Machines
         }
 
         // =========================================================================
-        // 机身底座兜底 IRaycastable（当准星瞄准控制台外壳而非具体按钮时提示操作方式）
+        // 机身底座 IRaycastable：不在玩家 2D UI 层弹出额外文字，所有状态直接呈现在 3D 终端屏上
         // =========================================================================
 
         public void OnIsRayed()
         {
-            if (!_isPlaced || CanvasHelper.ActiveMenu != MenuType.None) return;
-            _isHovered = true;
-            RaftGameFacade.ShowToast(GetStatusLabel(), 2);
         }
 
-        public void OnRayEnter() { _isHovered = true; }
+        public void OnRayEnter()
+        {
+        }
 
         public void OnRayExit()
         {
-            if (_isHovered)
-            {
-                _isHovered = false;
-                RaftGameFacade.HideHud();
-            }
         }
     }
 }

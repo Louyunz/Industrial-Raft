@@ -124,6 +124,14 @@ function Collect-RuntimeAssets {
         'cation_fire.wav'        = 'cation_fire.wav'
         'cation_impact_tear.wav' = 'cation_impact_tear.wav'
         'cation_explosion.wav'   = 'cation_explosion.wav'
+        'terminal_btn_click.wav'   = 'terminal_btn_click.wav'
+        'terminal_dial_click.wav'  = 'terminal_dial_click.wav'
+        'terminal_fire_btn.wav'    = 'terminal_fire_btn.wav'
+        'terminal_btn_denied.wav'  = 'terminal_btn_denied.wav'
+        'terminal_guard_open.wav'  = 'terminal_guard_open.wav'
+        'terminal_guard_close.wav' = 'terminal_guard_close.wav'
+        'terminal_arm_alarm.wav'   = 'terminal_arm_alarm.wav'
+        'terminal_arm_loop.wav'    = 'terminal_arm_loop.wav'
     }
     foreach ($kv in $audioMap.GetEnumerator()) {
         $wavPath = Join-Path $audioGenDir $kv.Key
@@ -133,6 +141,26 @@ function Collect-RuntimeAssets {
                 TargetName   = $kv.Value
                 ResourceName = "IndustrialRaft.Assets.$($kv.Value)"
                 Category     = 'audio'
+            })
+        }
+    }
+
+    $locRoot = Join-Path $repoRoot 'assets\localization'
+    if (Test-Path -LiteralPath $locRoot) {
+        $locFiles = Get-ChildItem -LiteralPath $locRoot -File | Where-Object {
+            $_.Extension -ieq '.txt' -or $_.Extension -ieq '.bin'
+        } | Sort-Object FullName
+        foreach ($lf in $locFiles) {
+            if ($seenNames.ContainsKey($lf.Name)) {
+                continue
+            }
+            $seenNames[$lf.Name] = $true
+
+            $result.Add([PSCustomObject]@{
+                SourcePath   = $lf.FullName
+                TargetName   = $lf.Name
+                ResourceName = "IndustrialRaft.Assets.$($lf.Name)"
+                Category     = 'localization'
             })
         }
     }

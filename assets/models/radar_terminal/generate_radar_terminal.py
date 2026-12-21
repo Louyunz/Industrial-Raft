@@ -283,6 +283,65 @@ def create_uv_screen_quad(name, w, h, xform, mat, dynamic_objs):
     return obj
 
 
+def create_uv_desk_lens(name, w, h, thickness, xform, mat, dynamic_objs):
+    """Create a crisp 3D backlit keycap diffuser lens in desk local space (facing +Z = desk_up).
+    Top face gets exact 0..1 UVs (u: left->right, v: bottom->top for the operator) so Unity can
+    draw razor-sharp backlit military legends (PWR, PRESET, FIRE, SALVO, etc.) without mirroring.
+    Thin bevelled side walls map to the luminous border UV (0.04, 0.04) for realistic 3D depth.
+    """
+    bm = bmesh.new()
+    hw, hh = w * 0.5, h * 0.5
+    tw, th = w * 0.46, h * 0.46
+    z0 = -thickness * 0.5
+    z1 = thickness * 0.5
+
+    # Bottom ring (slightly wider) and top ring (tapered chamfer)
+    b0 = bm.verts.new((-hw, -hh, z0))
+    b1 = bm.verts.new((hw, -hh, z0))
+    b2 = bm.verts.new((hw, hh, z0))
+    b3 = bm.verts.new((-hw, hh, z0))
+
+    t0 = bm.verts.new((-tw, -th, z1))
+    t1 = bm.verts.new((tw, -th, z1))
+    t2 = bm.verts.new((tw, th, z1))
+    t3 = bm.verts.new((-tw, th, z1))
+
+    # Top face: operator left (-X) -> u=0, right (+X) -> u=1, bottom (-Y) -> v=0, top (+Y) -> v=1
+    f_top = bm.faces.new((t0, t1, t2, t3))
+    f_sides = [
+        bm.faces.new((b0, b1, t1, t0)),
+        bm.faces.new((b1, b2, t2, t1)),
+        bm.faces.new((b2, b3, t3, t2)),
+        bm.faces.new((b3, b0, t0, t3)),
+    ]
+
+    uv_layer = bm.loops.layers.uv.new("UVMap")
+    top_uvs = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]
+    for loop, uv in zip(f_top.loops, top_uvs):
+        loop[uv_layer].uv = uv
+    for fs in f_sides:
+        for loop in fs.loops:
+            loop[uv_layer].uv = (0.04, 0.04)
+
+    bmesh.ops.transform(bm, matrix=xform, verts=bm.verts)
+    bm.normal_update()
+
+    expected_up = (xform.to_3x3() @ Vector((0.0, 0.0, 1.0))).normalized()
+    if f_top.normal.dot(expected_up) < 0.0:
+        bmesh.ops.reverse_faces(bm, faces=bm.faces)
+        bm.normal_update()
+
+    mesh = bpy.data.meshes.new(name + "_Mesh")
+    bm.to_mesh(mesh)
+    bm.free()
+
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.collection.objects.link(obj)
+    obj.data.materials.append(mat)
+    dynamic_objs.append(obj)
+    return obj
+
+
 def build_base_and_rack_cabinets(
     mat_iron, mat_steel, mat_white, mat_blue, mat_rubber, mat_hazard, mat_rack_led, bake_objs, dynamic_objs
 ):
@@ -343,13 +402,14 @@ def build_base_and_rack_cabinets(
 def build_ergonomic_control_desk(
     mat_iron, mat_steel, mat_white, mat_blue, mat_rubber, mat_hazard, mat_ivory,
     mat_btn_cyan, mat_btn_amber, mat_btn_green, mat_btn_red, mat_arm_cover,
+    mat_ctrl_dark, mat_ctrl_steel,
     bake_objs, dynamic_objs, control_manifest
 ):
     """
-    Build cantilevered military CIC operator desk with individually named physical controls!
-    Operator LEFT  (Blender bx < 0 -> Unity ux > 0): Power/E-Stop + 4 Knurled Frequency Dials + Story Preset Key
-    Operator CENTER(Blender bx ~ 0 -> Unity ux ~ 0): Mechanical Keyboard + Ivory Trackball + Prev/Clear/Next Target Keys
-    Operator RIGHT (Blender bx > 0 -> Unity ux < 0): Hinged Red Weapon Safety Guard + FIRE + SALVO + Cannon Select Key
+    Build cantilevered military CIC operator desk with individually named MIL-SPEC physical controls!
+    Operator LEFT  (Blender bx < 0 -> Unity ux > 0): Shrouded Power Key + 4 Knurled Frequency Dials + Preset Key
+    Operator CENTER(Blender bx ~ 0 -> Unity ux ~ 0): Ruggedized Keyboard + Ivory Trackball + Prev/Clear/Next Keys
+    Operator RIGHT (Blender bx > 0 -> Unity ux < 0): Hinged Red Safety Flip-Guard & Bat Toggle + GUN + FIRE + SALVO
     """
     bm_iron = bmesh.new()
     bm_steel = bmesh.new()
@@ -376,9 +436,12 @@ def build_ergonomic_control_desk(
         m = desk_origin @ Matrix.Translation(loc) @ Euler(rot, 'XYZ').to_matrix().to_4x4() @ Matrix.Diagonal((*size, 1.0))
         bmesh.ops.create_cube(bm, size=1.0, matrix=m)
 
-    def dcyl(bm, loc, r1, r2, depth, segs=14):
-        m = desk_origin @ Matrix.Translation(loc)
+    def dcyl(bm, loc, r1, r2, depth, segs=14, rot=(0.0, 0.0, 0.0)):
+        m = desk_origin @ Matrix.Translation(loc) @ Euler(rot, 'XYZ').to_matrix().to_4x4()
         bmesh.ops.create_cone(bm, cap_ends=True, cap_tris=False, segments=segs, radius1=r1, radius2=r2, depth=depth, matrix=m)
+
+    def dbolt(bm, loc, r=0.0055, h=0.005):
+        dcyl(bm, loc, r, r * 0.92, h, segs=6)
 
     def reg_ctrl(ctrl_id, part_name, local_pivot, axis_world, col_size_xyz):
         pw = desk_origin @ Vector(local_pivot)
@@ -390,13 +453,74 @@ def build_ergonomic_control_desk(
             "size": col_size_xyz,
         })
 
-    def make_desk_button(ctrl_id, part_name, loc, size, mat, col_size):
-        bm = bmesh.new()
-        dbox(bm, loc, size)
-        obj = create_part_mesh(part_name, bm, mat, bevel_width=0.003)
-        dynamic_objs.append(obj)
+    def make_desk_button(ctrl_id, part_name, loc, size, mat, col_size, guard_style="bezel", base_z=0.025):
+        """Build a 3-layer MIL-SPEC backlit pushbutton:
+        1. Static baked machined bezel collar / protective shroud on panel surface
+        2. Moving sculpted dark-anodized cap body (CtrlBody_<part_name>)
+        3. Moving UV-mapped illuminated diffuser lens inset into cap top (<part_name>)
+        """
+        lx, ly, lz = loc
+        bw, bh, bd = size
+
+        # 1. Static machined bezel collar / protective guard walls around button well
+        collar_t = 0.008
+        collar_h = 0.012
+        collar_z = base_z + collar_h * 0.5
+        # Recessed dark inner floor well
+        dbox(bm_iron, (lx, ly, base_z + 0.002), (bw + 0.012, bh + 0.012, 0.004))
+        # 4-sided raised steel collar frame surrounding the moving plunger
+        dbox(bm_steel, (lx, ly + bh * 0.5 + collar_t * 0.5 + 0.002, collar_z), (bw + collar_t * 2.0 + 0.004, collar_t, collar_h))
+        dbox(bm_steel, (lx, ly - bh * 0.5 - collar_t * 0.5 - 0.002, collar_z), (bw + collar_t * 2.0 + 0.004, collar_t, collar_h))
+        dbox(bm_steel, (lx - bw * 0.5 - collar_t * 0.5 - 0.002, ly, collar_z), (collar_t, bh + 0.004, collar_h))
+        dbox(bm_steel, (lx + bw * 0.5 + collar_t * 0.5 + 0.002, ly, collar_z), (collar_t, bh + 0.004, collar_h))
+
+        if guard_style == "shroud":
+            # Raised 3-sided protective shroud lip (front open slightly lower for thumb) to prevent accidental shutoff
+            sh_h = 0.022
+            sh_z = base_z + sh_h * 0.5
+            dbox(bm_iron, (lx, ly + bh * 0.5 + 0.008, sh_z), (bw + 0.022, 0.007, sh_h))
+            dbox(bm_iron, (lx - bw * 0.5 - 0.008, ly, sh_z), (0.007, bh + 0.016, sh_h))
+            dbox(bm_iron, (lx + bw * 0.5 + 0.008, ly, sh_z), (0.007, bh + 0.016, sh_h))
+        elif guard_style == "launch":
+            # Heavy MIL-SPEC side guard rails flanking tactical FIRE / SALVO keys + corner bolts
+            rail_h = 0.026
+            rail_z = base_z + rail_h * 0.5
+            for sx in (-1.0, 1.0):
+                rx = lx + sx * (bw * 0.5 + 0.009)
+                dbox(bm_steel, (rx, ly, rail_z), (0.009, bh + 0.020, rail_h))
+                dbox(bm_iron, (rx, ly, base_z + rail_h + 0.002), (0.010, bh + 0.016, 0.004))
+            dbox(bm_iron, (lx, ly + bh * 0.5 + 0.009, base_z + 0.009), (bw + 0.024, 0.008, 0.018))
+            dbox(bm_iron, (lx, ly - bh * 0.5 - 0.009, base_z + 0.008), (bw + 0.024, 0.008, 0.016))
+
+        # 2. Moving sculpted dark-metal/polymer switch cap body (presses down with lens)
+        bm_body = bmesh.new()
+        cap_bottom = lz - bd * 0.5
+        cap_top = lz + bd * 0.5
+        # Lower plunger skirt seated inside collar well
+        dbox(bm_body, (lx, ly, cap_bottom + bd * 0.34), (bw * 0.98, bh * 0.98, bd * 0.68))
+        # Upper stepped cap body framing the inset illuminated lens
+        rim_z = cap_top - bd * 0.24
+        dbox(bm_body, (lx, ly, rim_z), (bw * 0.92, bh * 0.92, bd * 0.48))
+        # Raised chamfered dark lip framing all 4 edges of the lens window
+        lip_t = max(0.005, min(bw, bh) * 0.10)
+        lip_h = 0.0055
+        lip_z = cap_top - lip_h * 0.35
+        dbox(bm_body, (lx, ly + bh * 0.45 - lip_t * 0.5, lip_z), (bw * 0.90, lip_t, lip_h))
+        dbox(bm_body, (lx, ly - bh * 0.45 + lip_t * 0.5, lip_z), (bw * 0.90, lip_t, lip_h))
+        dbox(bm_body, (lx - bw * 0.45 + lip_t * 0.5, ly, lip_z), (lip_t, bh * 0.90 - lip_t * 1.6, lip_h))
+        dbox(bm_body, (lx + bw * 0.45 - lip_t * 0.5, ly, lip_z), (lip_t, bh * 0.90 - lip_t * 1.6, lip_h))
+        body_obj = create_part_mesh("CtrlBody_" + part_name, bm_body, mat_ctrl_dark, bevel_width=0.0018, bevel_segments=1)
+        dynamic_objs.append(body_obj)
+
+        # 3. Moving UV-mapped backlit diffuser lens neatly inset inside the dark rim
+        lens_w = bw * 0.88 - lip_t * 1.9
+        lens_h = bh * 0.88 - lip_t * 1.9
+        lens_z = cap_top + 0.0018
+        lens_xform = desk_origin @ Matrix.Translation((lx, ly, lens_z))
+        lens_obj = create_uv_desk_lens(part_name, lens_w, lens_h, 0.0045, lens_xform, mat, dynamic_objs)
+
         reg_ctrl(ctrl_id, part_name, loc, -desk_up, col_size)
-        return obj
+        return lens_obj
 
     # Desk top deck baseplate
     dbox(bm_iron, (0.0, 0.0, -0.025), (1.94, 0.52, 0.05))
@@ -408,31 +532,59 @@ def build_ergonomic_control_desk(
     # =========================================================================
     fq_x = -0.68
     dbox(bm_blue, (fq_x, 0.00, 0.014), (0.46, 0.36, 0.022))
+    # Machined corner fasteners & horizontal divider bar on left panel
+    for sx in (-0.21, 0.21):
+        for sy in (-0.16, 0.16):
+            dbolt(bm_steel, (fq_x + sx, sy, 0.027), r=0.006, h=0.005)
+    dbox(bm_iron, (fq_x, -0.026, 0.026), (0.42, 0.008, 0.005))
 
     # 4 Knurled Frequency Rotary Dials (Left-to-Right: Digit 0, 1, 2, 3)
     for d in range(4):
         dx = -0.84 + d * 0.105
-        # Dial socket collar on desk
-        dcyl(bm_iron, (dx, 0.04, 0.028), 0.038, 0.036, 0.014, segs=14)
-        # Movable rotating knurled knob + ivory indicator tick
-        bm_dial = bmesh.new()
-        dcyl(bm_dial, (dx, 0.04, 0.048), 0.033, 0.029, 0.036, segs=12)
-        dbox(bm_dial, (dx, 0.052, 0.068), (0.009, 0.026, 0.008))
+        dy = 0.055
+        # Static machined escutcheon collar + 10 radial detent index studs (0..9)
+        dcyl(bm_iron, (dx, dy, 0.028), 0.044, 0.041, 0.009, segs=20)
+        dcyl(bm_steel, (dx, dy, 0.034), 0.036, 0.034, 0.007, segs=18)
+        for tick in range(10):
+            ang = math.radians(tick * 36.0)
+            tx = dx + math.sin(ang) * 0.040
+            ty = dy + math.cos(ang) * 0.040
+            tick_r = 0.0032 if tick == 0 else 0.0022
+            dcyl(bm_steel, (tx, ty, 0.0335), tick_r, tick_r * 0.85, 0.004, segs=6)
+
+        # Moving knurled metallic rotary body (rotates together with illuminated pointer!)
+        bm_knob_body = bmesh.new()
+        dcyl(bm_knob_body, (dx, dy, 0.045), 0.032, 0.028, 0.022, segs=24)
+        dcyl(bm_knob_body, (dx, dy, 0.059), 0.026, 0.023, 0.010, segs=24)
+        # 12 physical vertical knurling flutes around grip skirt
+        for fl in range(12):
+            ang = (2.0 * math.pi * fl) / 12.0
+            fx = dx + math.sin(ang) * 0.0295
+            fy = dy + math.cos(ang) * 0.0295
+            dbox(bm_knob_body, (fx, fy, 0.047), (0.0048, 0.0055, 0.020), rot=(0.0, 0.0, -ang))
+        # Tapered finger-grip ridge across top of dial
+        dbox(bm_knob_body, (dx, dy, 0.065), (0.013, 0.042, 0.008))
         part_name = f"Ctrl_FreqDial_{d}"
-        dynamic_objs.append(create_part_mesh(part_name, bm_dial, mat_btn_cyan, bevel_width=0.002))
-        reg_ctrl(f"FreqDial_{d}", part_name, (dx, 0.04, 0.048), desk_up, (0.095, 0.10, 0.11))
+        dynamic_objs.append(create_part_mesh("CtrlBody_" + part_name, bm_knob_body, mat_ctrl_dark, bevel_width=0.0012, bevel_segments=1))
+
+        # Moving illuminated cyan pointer index bar + center cap jewel (tinted by UpdateControlBacklight)
+        bm_dial_led = bmesh.new()
+        dbox(bm_dial_led, (dx, dy + 0.010, 0.0705), (0.0055, 0.022, 0.0045))
+        dcyl(bm_dial_led, (dx, dy, 0.0695), 0.0055, 0.005, 0.004, segs=12)
+        dynamic_objs.append(create_part_mesh(part_name, bm_dial_led, mat_btn_cyan, bevel_width=0.0008, bevel_segments=1))
+        reg_ctrl(f"FreqDial_{d}", part_name, (dx, dy, 0.050), desk_up, (0.095, 0.10, 0.11))
 
     # Story Frequency Quick-Tune Preset Button (below dials, right side of left panel)
     make_desk_button(
         "FreqPreset", "Ctrl_FreqPresetBtn",
-        loc=(-0.56, -0.095, 0.036), size=(0.17, 0.072, 0.026),
-        mat=mat_btn_cyan, col_size=(0.18, 0.10, 0.10),
+        loc=(-0.565, -0.096, 0.037), size=(0.155, 0.066, 0.022),
+        mat=mat_btn_cyan, col_size=(0.18, 0.10, 0.10), guard_style="bezel", base_z=0.025,
     )
-    # Terminal Main Power Toggle Button (below dials, left side of left panel)
+    # Terminal Main Power Toggle Button (below dials, left side of left panel, shrouded guard!)
     make_desk_button(
         "TermPower", "Ctrl_TermPowerBtn",
-        loc=(-0.80, -0.095, 0.036), size=(0.15, 0.072, 0.026),
-        mat=mat_btn_green, col_size=(0.17, 0.10, 0.10),
+        loc=(-0.795, -0.096, 0.037), size=(0.145, 0.066, 0.022),
+        mat=mat_btn_green, col_size=(0.17, 0.10, 0.10), guard_style="shroud", base_z=0.025,
     )
 
     # =========================================================================
@@ -440,92 +592,152 @@ def build_ergonomic_control_desk(
     #    Ruggedized Keyboard (Left-Center) + Ivory Trackball & Target Keys (Right-Center)
     # =========================================================================
     kb_x = -0.18
-    dbox(bm_iron, (kb_x, -0.01, 0.012), (0.42, 0.24, 0.020))
+    dbox(bm_iron, (kb_x, -0.01, 0.013), (0.43, 0.255, 0.022))
+    dbox(bm_steel, (kb_x, -0.01, 0.023), (0.405, 0.225, 0.005))
+    for sx in (-0.195, 0.195):
+        for sy in (-0.110, 0.105):
+            dbolt(bm_steel, (kb_x + sx, sy, 0.026), r=0.0045, h=0.004)
     for row in range(4):
-        ky = -0.08 + row * 0.046
+        ky = -0.075 + row * 0.044
         for col in range(9):
             kx = kb_x - 0.16 + col * 0.040
-            dbox(bm_rub, (kx, ky, 0.028), (0.028, 0.030, 0.014))
-    dbox(bm_rub, (kb_x, -0.118, 0.028), (0.16, 0.026, 0.014))
+            dbox(bm_rub, (kx, ky, 0.030), (0.028, 0.029, 0.013))
+    dbox(bm_rub, (kb_x, -0.114, 0.030), (0.16, 0.025, 0.013))
 
     # Precision Naval Trackball & Target Lock Controls (bx = +0.20)
     tb_x = 0.20
-    dbox(bm_iron, (tb_x, 0.00, 0.014), (0.28, 0.32, 0.024))
-    dcyl(bm_steel, (tb_x, 0.035, 0.032), 0.074, 0.070, 0.018, segs=18)
+    dbox(bm_iron, (tb_x, 0.00, 0.014), (0.30, 0.34, 0.024))
+    for sx in (-0.132, 0.132):
+        for sy in (-0.152, 0.152):
+            dbolt(bm_steel, (tb_x + sx, sy, 0.028), r=0.005, h=0.005)
+    # Machined circular retaining bezel with 4 clamping bolts around trackball
+    dcyl(bm_iron, (tb_x, 0.045, 0.030), 0.084, 0.080, 0.014, segs=24)
+    dcyl(bm_steel, (tb_x, 0.045, 0.038), 0.074, 0.068, 0.014, segs=24)
+    for ang_deg in (45.0, 135.0, 225.0, 315.0):
+        ang = math.radians(ang_deg)
+        dbolt(bm_steel, (tb_x + math.cos(ang) * 0.077, 0.045 + math.sin(ang) * 0.077, 0.038), r=0.0045, h=0.005)
 
     bm_tb = bmesh.new()
     bmesh.ops.create_uvsphere(
-        bm_tb, u_segments=16, v_segments=10, radius=0.052,
-        matrix=desk_origin @ Matrix.Translation((tb_x, 0.035, 0.058)),
+        bm_tb, u_segments=24, v_segments=16, radius=0.052,
+        matrix=desk_origin @ Matrix.Translation((tb_x, 0.045, 0.060)),
     )
     dynamic_objs.append(create_part_mesh("Ctrl_Trackball", bm_tb, mat_ivory, smooth=True))
-    reg_ctrl("Trackball", "Ctrl_Trackball", (tb_x, 0.035, 0.058), desk_up, (0.14, 0.12, 0.14))
+    reg_ctrl("Trackball", "Ctrl_Trackball", (tb_x, 0.045, 0.060), desk_up, (0.14, 0.12, 0.14))
 
-    # 3 Physical Target Selection Buttons directly below Trackball: PREV / CLEAR / NEXT
+    # 3 Physical MIL-SPEC Target Selection Buttons directly below Trackball: PREV (<) / CLR / NEXT (>)
     make_desk_button(
         "TargetPrev", "Ctrl_TargetPrevBtn",
-        loc=(tb_x - 0.085, -0.095, 0.036), size=(0.068, 0.062, 0.026),
-        mat=mat_btn_cyan, col_size=(0.085, 0.10, 0.095),
+        loc=(tb_x - 0.088, -0.095, 0.038), size=(0.066, 0.058, 0.022),
+        mat=mat_btn_cyan, col_size=(0.085, 0.10, 0.095), guard_style="bezel", base_z=0.026,
     )
     make_desk_button(
         "TargetClear", "Ctrl_TargetClearBtn",
-        loc=(tb_x, -0.095, 0.036), size=(0.068, 0.062, 0.026),
-        mat=mat_btn_amber, col_size=(0.085, 0.10, 0.095),
+        loc=(tb_x, -0.095, 0.038), size=(0.066, 0.058, 0.022),
+        mat=mat_btn_amber, col_size=(0.085, 0.10, 0.095), guard_style="bezel", base_z=0.026,
     )
     make_desk_button(
         "TargetNext", "Ctrl_TargetNextBtn",
-        loc=(tb_x + 0.085, -0.095, 0.036), size=(0.068, 0.062, 0.026),
-        mat=mat_btn_cyan, col_size=(0.085, 0.10, 0.095),
+        loc=(tb_x + 0.088, -0.095, 0.038), size=(0.066, 0.058, 0.022),
+        mat=mat_btn_cyan, col_size=(0.085, 0.10, 0.095), guard_style="bezel", base_z=0.026,
     )
 
     # =========================================================================
     # 3. OPERATOR RIGHT FIRE-CONTROL LAUNCH PANEL (Blender bx in [+0.42 .. +0.92]):
-    #    Hinged Red Safety Cover (SAFE/ARM) + FIRE + SALVO + Cannon Select Key
+    #    Hinged Red Safety Flip-Guard (SAFE/ARM) + Bat Toggle + GUN + FIRE + SALVO
     # =========================================================================
     fc_x = 0.67
-    dbox(bm_iron, (fc_x, 0.00, 0.016), (0.48, 0.38, 0.026))
-    dbox(bm_haz, (fc_x, -0.165, 0.030), (0.46, 0.044, 0.008))
-    dbox(bm_haz, (fc_x, 0.165, 0.030), (0.46, 0.044, 0.008))
+    dbox(bm_iron, (fc_x, 0.00, 0.016), (0.49, 0.38, 0.026))
+    # Framed hazard warning trim strips at front & rear edges
+    dbox(bm_haz, (fc_x, -0.168, 0.030), (0.46, 0.036, 0.007))
+    dbox(bm_haz, (fc_x, 0.168, 0.030), (0.46, 0.036, 0.007))
+    # Machined vertical steel divider rib separating ARM/GUN bay from FIRE/SALVO bay + 4 corner bolts
+    dbox(bm_steel, (fc_x - 0.018, 0.00, 0.032), (0.010, 0.285, 0.009))
+    for sx in (-0.228, 0.228):
+        for sy in (-0.172, 0.172):
+            dbolt(bm_steel, (fc_x + sx, sy, 0.033), r=0.006, h=0.005)
 
-    # Armed inner switch base (visible when red flip-guard opens!)
+    # Armed inner toggle switch base (revealed when red flip-guard opens UPWARD/BACKWARD!)
     arm_x = fc_x - 0.125
-    arm_y = 0.035
-    dbox(bm_steel, (arm_x, arm_y, 0.036), (0.092, 0.125, 0.018))
-    dcyl(bm_steel, (arm_x, arm_y, 0.052), 0.014, 0.012, 0.030, segs=10)
+    arm_y = 0.028
+    hinge_y = arm_y + 0.058
+    hinge_z = 0.044
 
-    # Hinged Red Protective Missile-Style Safety Flip Cover (hinged at rear edge arm_y + 0.062!)
+    # Brushed steel escutcheon mounting plate + 4 corner micro-bolts
+    dbox(bm_steel, (arm_x, arm_y, 0.034), (0.096, 0.124, 0.012))
+    for sx in (-0.038, 0.038):
+        for sy in (-0.050, 0.044):
+            dbolt(bm_iron, (arm_x + sx, arm_y + sy, 0.041), r=0.004, h=0.004)
+    # Recessed switch socket & hex locking nut + threaded bushing
+    dcyl(bm_iron, (arm_x, arm_y - 0.004, 0.042), 0.024, 0.022, 0.006, segs=16)
+    dcyl(bm_steel, (arm_x, arm_y - 0.004, 0.047), 0.017, 0.017, 0.007, segs=6)
+    dcyl(bm_iron, (arm_x, arm_y - 0.004, 0.053), 0.010, 0.009, 0.007, segs=12)
+    # Static rear hinge clevis mounting ears flanking the hinge barrel
+    for sx in (-0.042, 0.042):
+        dbox(bm_steel, (arm_x + sx, hinge_y, hinge_z - 0.002), (0.014, 0.022, 0.022))
+
+    # Moving chrome bat-handle toggle lever (pivots from SAFE down to ARMED up in sync with cover!)
+    bm_lever = bmesh.new()
+    dcyl(bm_lever, (arm_x, arm_y - 0.004, 0.052), 0.0075, 0.0075, 0.008, segs=12)
+    dcyl(bm_lever, (arm_x, arm_y - 0.004, 0.066), 0.0042, 0.0072, 0.026, segs=12)
+    bmesh.ops.create_uvsphere(
+        bm_lever, u_segments=12, v_segments=8, radius=0.0075,
+        matrix=desk_origin @ Matrix.Translation((arm_x, arm_y - 0.004, 0.079)),
+    )
+    dynamic_objs.append(create_part_mesh("Ctrl_ArmToggleLever", bm_lever, mat_ctrl_steel, smooth=True))
+    reg_ctrl("ArmToggleLever", "Ctrl_ArmToggleLever", (arm_x, arm_y - 0.004, 0.052), desk_right, (0.06, 0.06, 0.06))
+
+    # Moving metal hinge barrel & side hinge straps on the flip-cover (CtrlBody_Ctrl_ArmGuardCover)
+    bm_cov_metal = bmesh.new()
+    dcyl(bm_cov_metal, (arm_x, hinge_y, hinge_z), 0.008, 0.008, 0.074, segs=14, rot=(0.0, math.pi * 0.5, 0.0))
+    for sx in (-0.032, 0.032):
+        dbox(bm_cov_metal, (arm_x + sx, hinge_y - 0.012, hinge_z + 0.006), (0.009, 0.024, 0.012))
+    dynamic_objs.append(create_part_mesh("CtrlBody_Ctrl_ArmGuardCover", bm_cov_metal, mat_ctrl_steel, bevel_width=0.001, bevel_segments=1))
+
+    # Hinged Red Protective Aviation/Missile Safety Flip-Cover (hinged at rear edge hinge_y!)
+    # Sculpted hollow hood with tapered nose, structural ribs, and curved front finger-lift lip
     bm_cov = bmesh.new()
-    # Hollow hood walls (top + 2 sides + front lip) so opening it looks super authentic
-    dbox(bm_cov, (arm_x, arm_y, 0.082), (0.106, 0.136, 0.014))
-    dbox(bm_cov, (arm_x - 0.047, arm_y, 0.058), (0.012, 0.136, 0.044))
-    dbox(bm_cov, (arm_x + 0.047, arm_y, 0.058), (0.012, 0.136, 0.044))
-    dbox(bm_cov, (arm_x, arm_y - 0.062, 0.058), (0.106, 0.012, 0.044))
-    dynamic_objs.append(create_part_mesh("Ctrl_ArmGuardCover", bm_cov, mat_arm_cover, bevel_width=0.002))
-    # Pivot is at the rear hinge! Rotating around desk_right flips cover cleanly upward/backward!
-    reg_ctrl("ArmGuard", "Ctrl_ArmGuardCover", (arm_x, arm_y + 0.064, 0.042), desk_right, (0.15, 0.14, 0.18))
+    # Main top roof + stepped crown spine
+    dbox(bm_cov, (arm_x, arm_y + 0.002, 0.088), (0.088, 0.114, 0.009))
+    dbox(bm_cov, (arm_x, arm_y + 0.004, 0.094), (0.066, 0.096, 0.006))
+    # 3 transverse tactile grip ribs along top of hood
+    for ry in (-0.026, 0.004, 0.034):
+        dbox(bm_cov, (arm_x, arm_y + ry, 0.0985), (0.056, 0.008, 0.004))
+    # Left & right protective side walls
+    dbox(bm_cov, (arm_x - 0.044, arm_y + 0.002, 0.066), (0.010, 0.114, 0.042))
+    dbox(bm_cov, (arm_x + 0.044, arm_y + 0.002, 0.066), (0.010, 0.114, 0.042))
+    # External side stiffening ribs
+    dbox(bm_cov, (arm_x - 0.050, arm_y + 0.002, 0.064), (0.004, 0.086, 0.012))
+    dbox(bm_cov, (arm_x + 0.050, arm_y + 0.002, 0.064), (0.004, 0.086, 0.012))
+    # Angled front nose skirt + outward finger-lift lip tab
+    dbox(bm_cov, (arm_x, arm_y - 0.054, 0.067), (0.088, 0.010, 0.040))
+    dbox(bm_cov, (arm_x, arm_y - 0.063, 0.049), (0.068, 0.014, 0.007), rot=(math.radians(-18.0), 0.0, 0.0))
+    dynamic_objs.append(create_part_mesh("Ctrl_ArmGuardCover", bm_cov, mat_arm_cover, bevel_width=0.0018, bevel_segments=1))
+    # Pivot is at the rear hinge! In Unity (+98 deg around (-1,0,0)), front flips cleanly UPWARD & BACKWARD!
+    reg_ctrl("ArmGuard", "Ctrl_ArmGuardCover", (arm_x, hinge_y, hinge_z), desk_right, (0.15, 0.16, 0.18))
 
     # Cannon Selector Key (below Arm Guard: Cycle ALL / Cannon #1 / #2...)
     make_desk_button(
         "CannonSelect", "Ctrl_CannonSelectBtn",
-        loc=(arm_x, -0.092, 0.036), size=(0.13, 0.068, 0.026),
-        mat=mat_btn_amber, col_size=(0.15, 0.10, 0.10),
+        loc=(arm_x, -0.096, 0.039), size=(0.122, 0.062, 0.022),
+        mat=mat_btn_amber, col_size=(0.15, 0.10, 0.10), guard_style="bezel", base_z=0.029,
     )
 
-    # Illuminated FIRE Single Strike Button (Upper-Right of launch bay)
+    # Illuminated FIRE Single Strike Button (Upper-Right of launch bay, flanked by steel launch guard rails)
     make_desk_button(
         "FireSingle", "Ctrl_FireSingleBtn",
-        loc=(fc_x + 0.105, 0.055, 0.040), size=(0.165, 0.095, 0.032),
-        mat=mat_btn_amber, col_size=(0.185, 0.12, 0.125),
+        loc=(fc_x + 0.112, 0.054, 0.042), size=(0.142, 0.080, 0.026),
+        mat=mat_btn_amber, col_size=(0.185, 0.12, 0.125), guard_style="launch", base_z=0.029,
     )
-    # Illuminated FULL SALVO Button (Lower-Right of launch bay)
+    # Illuminated FULL SALVO Button (Lower-Right of launch bay, flanked by steel launch guard rails)
     make_desk_button(
         "FireSalvo", "Ctrl_FireSalvoBtn",
-        loc=(fc_x + 0.105, -0.068, 0.040), size=(0.165, 0.095, 0.032),
-        mat=mat_btn_red, col_size=(0.185, 0.12, 0.125),
+        loc=(fc_x + 0.112, -0.066, 0.044), size=(0.142, 0.080, 0.030),
+        mat=mat_btn_red, col_size=(0.185, 0.12, 0.125), guard_style="launch", base_z=0.029,
     )
 
-    bake_objs.append(create_part_mesh("Desk_ChassisIron", bm_iron, mat_iron, bevel_width=0.008))
-    bake_objs.append(create_part_mesh("Desk_PanelSteel", bm_steel, mat_steel, bevel_width=0.004))
+    bake_objs.append(create_part_mesh("Desk_ChassisIron", bm_iron, mat_iron, bevel_width=0.006, bevel_segments=1))
+    bake_objs.append(create_part_mesh("Desk_PanelSteel", bm_steel, mat_steel, bevel_width=0.0025, bevel_segments=1))
     bake_objs.append(create_part_mesh("Desk_CheeksWhite", bm_white, mat_white, bevel_width=0.008))
     bake_objs.append(create_part_mesh("Desk_AccentBlue", bm_blue, mat_blue, bevel_width=0.005))
     bake_objs.append(create_part_mesh("Desk_BolsterRubber", bm_rub, mat_rubber, bevel_width=0.004))
@@ -535,7 +747,7 @@ def build_ergonomic_control_desk(
 def build_triple_monitor_hood_and_screens(
     mat_iron, mat_steel, mat_white, mat_blue,
     mat_main_screen, mat_left_screen, mat_right_screen, mat_status_led,
-    mat_btn_cyan, mat_btn_amber,
+    mat_btn_cyan, mat_btn_amber, mat_ctrl_dark,
     bake_objs, dynamic_objs, control_manifest
 ):
     """
@@ -584,9 +796,18 @@ def build_triple_monitor_hood_and_screens(
             bmesh.ops.create_cube(bm, size=1.0, matrix=m)
 
         def add_bezel_btn(ctrl_id, part_name, loc, size, mat, col_size):
+            lx, ly, lz = loc
+            sw, sd, sh = size
+            # Recessed static steel bezel socket around the MFD soft-key
+            mbox(bm_steel, (lx, ly + sd * 0.30, lz), (sw + 0.010, sd * 0.55, sh + 0.010))
+            # Moving dark tactile military key body
+            bm_body = bmesh.new()
+            mbox(bm_body, (lx, ly + 0.002, lz), (sw, sd * 0.88, sh))
+            dynamic_objs.append(create_part_mesh("CtrlBody_" + part_name, bm_body, mat_ctrl_dark, bevel_width=0.0015, bevel_segments=1))
+            # Moving illuminated LED bar/lens inset on front face of the bezel key
             bm_k = bmesh.new()
-            mbox(bm_k, loc, size)
-            dynamic_objs.append(create_part_mesh(part_name, bm_k, mat, bevel_width=0.002))
+            mbox(bm_k, (lx, ly - sd * 0.42, lz), (sw * 0.70, sd * 0.28, sh * 0.58))
+            dynamic_objs.append(create_part_mesh(part_name, bm_k, mat, bevel_width=0.001, bevel_segments=1))
             pw = m_xform @ Vector(loc)
             control_manifest.append({
                 "id": ctrl_id, "part": part_name,
@@ -892,7 +1113,10 @@ def write_controls_manifest(out_path, manifest):
 
 def render_preview(cam_loc, target_loc, out_path, res=(1120, 780)):
     scene = bpy.context.scene
-    scene.render.engine = 'BLENDER_EEVEE'
+    try:
+        scene.render.engine = 'BLENDER_EEVEE_NEXT'
+    except Exception:
+        scene.render.engine = 'BLENDER_EEVEE'
     scene.render.resolution_x = res[0]
     scene.render.resolution_y = res[1]
     scene.render.resolution_percentage = 100
@@ -977,7 +1201,9 @@ def build_radar_terminal():
     mat_btn_amber = make_simple_mat("Mat_CtrlBtnAmber", (0.86, 0.52, 0.14), metallic=0.24, roughness=0.34, emission=(0.82, 0.44, 0.10), emission_strength=1.6)
     mat_btn_green = make_simple_mat("Mat_CtrlBtnGreen", (0.16, 0.72, 0.42), metallic=0.22, roughness=0.34, emission=(0.14, 0.68, 0.36), emission_strength=1.6)
     mat_btn_red = make_simple_mat("Mat_CtrlBtnRed", (0.90, 0.20, 0.14), metallic=0.22, roughness=0.34, emission=(0.92, 0.18, 0.10), emission_strength=2.0)
-    mat_arm_cover = make_simple_mat("Mat_ArmGuardRed", (0.84, 0.14, 0.12), metallic=0.18, roughness=0.30)
+    mat_arm_cover = make_simple_mat("Mat_ArmGuardRed", (0.82, 0.12, 0.10), metallic=0.14, roughness=0.24)
+    mat_ctrl_dark = make_simple_mat("Mat_CtrlDarkMetal", (0.11, 0.125, 0.15), metallic=0.58, roughness=0.40)
+    mat_ctrl_steel = make_simple_mat("Mat_CtrlSteel", (0.58, 0.62, 0.68), metallic=0.88, roughness=0.26)
     mat_red = make_simple_mat("Mat_RedTerminal", (0.86, 0.18, 0.16), metallic=0.35, roughness=0.48)
     mat_blue_term = make_simple_mat("Mat_BlueTerminal", (0.16, 0.46, 0.90), metallic=0.35, roughness=0.48)
 
@@ -1018,13 +1244,14 @@ def build_radar_terminal():
     build_ergonomic_control_desk(
         mat_iron, mat_steel, mat_white, mat_blue, mat_rubber, mat_hazard, mat_ivory,
         mat_btn_cyan, mat_btn_amber, mat_btn_green, mat_btn_red, mat_arm_cover,
+        mat_ctrl_dark, mat_ctrl_steel,
         bake_objs, dynamic_objs, control_manifest
     )
 
     build_triple_monitor_hood_and_screens(
         mat_iron, mat_steel, mat_white, mat_blue,
         mat_main_screen, mat_left_screen, mat_right_screen, mat_status_led,
-        mat_btn_cyan, mat_btn_amber,
+        mat_btn_cyan, mat_btn_amber, mat_ctrl_dark,
         bake_objs, dynamic_objs, control_manifest
     )
 
@@ -1070,6 +1297,28 @@ def build_radar_terminal():
     render_preview((2.4, -3.2, 2.00), (0.0, 0.0, 1.08), os.path.join(OUT_DIR, "preview_hero.png"))
     render_preview((0.0, -2.35, 1.58), (0.0, 0.0, 1.24), os.path.join(OUT_DIR, "preview_operator.png"))
     print("[RadarTerminal] Rendered upgraded preview_hero.png and preview_operator.png")
+
+    # Render an in-memory verification closeup with ArmGuard flipped OPEN (+98 deg in Unity = -98 deg around Blender +X)
+    # (Done strictly AFTER saving .blend and .obj so exported assets remain cleanly in closed default pose!)
+    arm_entry = next((e for e in control_manifest if e["id"] == "ArmGuard"), None)
+    lev_entry = next((e for e in control_manifest if e["id"] == "ArmToggleLever"), None)
+    if arm_entry is not None:
+        up = arm_entry["pivot"]
+        bp = Vector((-up[0], -up[2], up[1]))
+        rot_open = Matrix.Translation(bp) @ Matrix.Rotation(math.radians(-98.0), 4, 'X') @ Matrix.Translation(-bp)
+        for oname in ("Ctrl_ArmGuardCover", "CtrlBody_Ctrl_ArmGuardCover"):
+            obj = bpy.data.objects.get(oname)
+            if obj is not None:
+                obj.matrix_world = rot_open @ obj.matrix_world
+    if lev_entry is not None:
+        up = lev_entry["pivot"]
+        bp = Vector((-up[0], -up[2], up[1]))
+        rot_lev = Matrix.Translation(bp) @ Matrix.Rotation(math.radians(-24.0), 4, 'X') @ Matrix.Translation(-bp)
+        obj = bpy.data.objects.get("Ctrl_ArmToggleLever")
+        if obj is not None:
+            obj.matrix_world = rot_lev @ obj.matrix_world
+    render_preview((0.52, -1.35, 1.55), (0.58, -0.22, 1.12), os.path.join(OUT_DIR, "preview_desk_armed.png"), res=(960, 680))
+    print("[RadarTerminal] Rendered armed-open verification preview_desk_armed.png")
 
 
 if __name__ == "__main__":

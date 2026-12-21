@@ -12,10 +12,6 @@ namespace IndustrialRaft.Machines
         public string controlId;
         public RadarTerminalNode ownerTerminal;
 
-        private bool _isHovered;
-        private string _feedbackMessage;
-        private float _feedbackTimer;
-
         private RadarTerminalNode ResolveOwner()
         {
             if (ownerTerminal != null)
@@ -24,18 +20,6 @@ namespace IndustrialRaft.Machines
             }
             ownerTerminal = GetComponentInParent<RadarTerminalNode>();
             return ownerTerminal;
-        }
-
-        private void Update()
-        {
-            if (_feedbackTimer > 0f)
-            {
-                _feedbackTimer -= Time.deltaTime;
-                if (_feedbackTimer <= 0f)
-                {
-                    _feedbackMessage = null;
-                }
-            }
         }
 
         public void OnIsRayed()
@@ -51,42 +35,25 @@ namespace IndustrialRaft.Machines
                 return;
             }
 
-            _isHovered = true;
-
             if (MyInput.GetButtonDown("Interact"))
             {
                 bool shiftHeld = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
-                string fb;
                 if (controlId == "PpiScreen")
                 {
-                    fb = HandlePpiScreenRaycastClick(owner, shiftHeld);
+                    HandlePpiScreenRaycastClick(owner, shiftHeld);
                 }
                 else if (controlId == "LeftScreen")
                 {
-                    fb = HandleAuxScreenRaycastClick(owner, true, shiftHeld);
+                    HandleAuxScreenRaycastClick(owner, true, shiftHeld);
                 }
                 else if (controlId == "RightScreen")
                 {
-                    fb = HandleAuxScreenRaycastClick(owner, false, shiftHeld);
+                    HandleAuxScreenRaycastClick(owner, false, shiftHeld);
                 }
                 else
                 {
-                    fb = owner.HandleControlInteract(controlId, shiftHeld);
+                    owner.HandleControlInteract(controlId, shiftHeld);
                 }
-
-                if (!string.IsNullOrEmpty(fb))
-                {
-                    _feedbackMessage = fb;
-                    _feedbackTimer = 1.9f;
-                }
-            }
-
-            string prompt = !string.IsNullOrEmpty(_feedbackMessage)
-                ? _feedbackMessage
-                : owner.GetControlPrompt(controlId);
-            if (!string.IsNullOrEmpty(prompt))
-            {
-                RaftGameFacade.ShowToast(prompt, 2);
             }
         }
 
@@ -134,16 +101,10 @@ namespace IndustrialRaft.Machines
 
         public void OnRayEnter()
         {
-            _isHovered = true;
         }
 
         public void OnRayExit()
         {
-            if (_isHovered)
-            {
-                _isHovered = false;
-                RaftGameFacade.HideHud();
-            }
         }
     }
 }

@@ -405,7 +405,9 @@ namespace IndustrialRaft.Items
             Material matBtnAmber = ProceduralAssetFactory.CreateSolidMaterial("IR_Terminal_BtnAmber", new Color(0.86f, 0.52f, 0.14f, 1f), 0.22f, 0.66f, new Color(0.42f, 0.24f, 0.06f, 1f));
             Material matBtnGreen = ProceduralAssetFactory.CreateSolidMaterial("IR_Terminal_BtnGreen", new Color(0.18f, 0.82f, 0.44f, 1f), 0.20f, 0.66f, new Color(0.12f, 0.64f, 0.32f, 1f));
             Material matBtnRed = ProceduralAssetFactory.CreateSolidMaterial("IR_Terminal_BtnRed", new Color(0.90f, 0.20f, 0.14f, 1f), 0.20f, 0.66f, new Color(0.42f, 0.08f, 0.06f, 1f));
-            Material matArmCover = ProceduralAssetFactory.CreateSolidMaterial("IR_Terminal_ArmGuard", new Color(0.86f, 0.14f, 0.12f, 1f), 0.16f, 0.72f, Color.black);
+            Material matArmCover = ProceduralAssetFactory.CreateSolidMaterial("IR_Terminal_ArmGuard", new Color(0.84f, 0.12f, 0.10f, 1f), 0.14f, 0.78f, Color.black);
+            Material matCtrlDark = ProceduralAssetFactory.CreateSolidMaterial("IR_Terminal_CtrlDarkMetal", new Color(0.11f, 0.125f, 0.15f, 1f), 0.58f, 0.58f, Color.black);
+            Material matCtrlSteel = ProceduralAssetFactory.CreateSolidMaterial("IR_Terminal_CtrlSteel", new Color(0.60f, 0.64f, 0.70f, 1f), 0.88f, 0.76f, Color.black);
             Material matRed = ProceduralAssetFactory.CreateSolidMaterial("IR_Terminal_TermRed", new Color(0.86f, 0.18f, 0.16f, 1f), 0.35f, 0.56f, Color.black);
             Material matBlue = ProceduralAssetFactory.CreateSolidMaterial("IR_Terminal_TermBlue", new Color(0.16f, 0.46f, 0.90f, 1f), 0.35f, 0.56f, Color.black);
 
@@ -422,6 +424,8 @@ namespace IndustrialRaft.Items
             matMap["Mat_CtrlBtnGreen"] = matBtnGreen;
             matMap["Mat_CtrlBtnRed"] = matBtnRed;
             matMap["Mat_ArmGuardRed"] = matArmCover;
+            matMap["Mat_CtrlDarkMetal"] = matCtrlDark;
+            matMap["Mat_CtrlSteel"] = matCtrlSteel;
             matMap["Mat_RedTerminal"] = matRed;
             matMap["Mat_BlueTerminal"] = matBlue;
 
@@ -542,16 +546,31 @@ namespace IndustrialRaft.Items
                     partRend.transform.localRotation = Quaternion.identity;
                 }
 
+                // 若该控件拥有独立的深色金属键帽壳体 / 旋钮滚花主体 / 护罩金属铰链，一并挂载至同一运动枢轴
+                Renderer bodyRend;
+                if (parts.TryGetValue("CtrlBody_" + entry.PartName, out bodyRend) && bodyRend != null)
+                {
+                    bodyRend.transform.SetParent(pivotObj.transform, false);
+                    bodyRend.transform.localPosition = -entry.LocalPivot;
+                    bodyRend.transform.localRotation = Quaternion.identity;
+                }
+
+                // 内部保险拨杆仅随武器保险护罩联动动画，不生成独立碰撞体以免遮挡 ArmGuard 交互
+                if (entry.ControlId == "ArmToggleLever")
+                {
+                    continue;
+                }
+
                 // 独立射线交互盒（外推微凸，确保先于任何实体盒命中准星）
                 GameObject ctrlHitObj = new GameObject("CtrlInteract_" + entry.ControlId);
                 ctrlHitObj.transform.SetParent(rootObj.transform, false);
                 Vector3 hitOffset = entry.LocalPivot.y < 1.20f
                     ? new Vector3(0f, 0.028f, 0.012f)
                     : (-entry.LocalAxis * 0.036f);
-                // 武器保险护罩枢轴在后铰链，交互盒居中偏前覆盖整个护罩盖体
+                // 武器保险护罩枢轴在后铰链，交互盒覆盖护罩闭合与向上掀开后的整个操控空间
                 if (entry.ControlId == "ArmGuard")
                 {
-                    hitOffset = new Vector3(0f, 0.042f, 0.068f);
+                    hitOffset = new Vector3(0f, 0.052f, 0.048f);
                 }
                 ctrlHitObj.transform.localPosition = entry.LocalPivot + hitOffset;
                 ctrlHitObj.transform.localRotation = Quaternion.identity;

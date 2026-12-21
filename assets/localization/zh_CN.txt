@@ -1,0 +1,397 @@
+# Industrial Raft 简体中文语言表 (UTF-8)
+# 格式: key=value （支持 \n 换行转义；以 # 开头的行为注释）
+
+# =========================================================================
+# 1. 雷达终端 3D 控制台实体键帽图例 (keycap.*)
+# =========================================================================
+keycap.TermPower=电源
+keycap.FreqPreset=频段
+keycap.TargetPrev=<
+keycap.TargetClear=清除
+keycap.TargetNext=>
+keycap.CannonSelect=选炮
+keycap.FireSingle=单射
+keycap.FireSalvo=齐射
+
+# =========================================================================
+# 2. 雷达终端三联 MFD 屏幕显示文案 (mfd.*)
+# =========================================================================
+
+# 主 PPI 战术雷达屏
+mfd.ppi.top_mode_range={0} {1:0}米
+mfd.ppi.no_radar=无雷达
+mfd.ppi.heading=航向 {0:000}°
+mfd.ppi.offline=离线
+mfd.ppi.no_radar_link=未连接雷达
+mfd.ppi.radar_offline=雷达已离线
+
+# 主 PPI 左右边框软键标签
+mfd.softkey.all=综合
+mfd.softkey.isl=岛屿
+mfd.softkey.bio=生物
+mfd.softkey.ter=地形
+mfd.softkey.rng=量程
+mfd.softkey.scn=重扫
+mfd.softkey.rdr=雷达
+mfd.softkey.pwr=电源
+
+# 左副屏 1/3: 导航与频段
+mfd.left.nav.header=1/3 导航 / 频段
+mfd.left.nav.freq_locked=频段: 锁定 {0}
+mfd.left.nav.freq_scanning=频段: 扫描搜寻中
+mfd.left.nav.radar_none=雷达: 未连接
+mfd.left.nav.radar_on=雷达 {0}/{1}: 在线 160W
+mfd.left.nav.radar_off=雷达 {0}/{1}: 离线
+mfd.left.nav.islands_hdr=周边岛屿目标:
+mfd.left.nav.tag_freq=频
+mfd.left.nav.tag_story=剧
+mfd.left.nav.tag_island=岛
+mfd.left.nav.row_dist={0:0}米 {1:000}°
+mfd.left.nav.no_contacts=无岛屿回波信号
+mfd.left.nav.link_offline=雷达数据链离线
+mfd.btn.preset=剧情频段
+mfd.btn.rescan=刷新扫描
+
+# 左副屏 2/3: 全船电网监控
+mfd.left.grid.header=2/3 全船电网监控
+mfd.left.grid.gen=发电: {0:0}W
+mfd.left.grid.use=负载: {0:0}W
+mfd.left.grid.tripped=!! 电网过载跳闸 !!
+mfd.left.grid.load=负载率: {0:0}%
+mfd.left.grid.bat=储能({0}): {1:0}%
+mfd.left.grid.bat_chg=充电 +{0:0}W
+mfd.left.grid.bat_dis=放电 -{0:0}W
+mfd.left.grid.bat_idle=待机 0W
+mfd.left.grid.gens=发电机: {0}/{1} 运行
+mfd.left.grid.min_fuel=最低燃料: {0:0}%
+mfd.left.grid.lights=甲板照明: {0}/{1} 开启
+mfd.left.cmd_status=指令: {0}
+mfd.btn.rst_grid=电网合闸
+mfd.btn.lights=全船照明
+
+# 左副屏 3/3: 推进与工业产线
+mfd.left.ship.header=3/3 推进与工业产线
+mfd.left.ship.hdg=航向: {0:000}°
+mfd.left.ship.spd=航速: {0:0.0}节
+mfd.left.ship.prop=电动推进: {0}/{1} 运行
+mfd.left.ship.no_eng=未部署电推引擎
+mfd.left.ship.all_stop=全舰停机待命
+mfd.left.ship.fwd=驱动: 正车前进
+mfd.left.ship.rev=驱动: 倒车后退
+mfd.left.ship.sw_on=电源接通: {0}/{1}
+mfd.left.ship.fac=工业产线: {0}/{1} 运行
+mfd.left.ship.out_ready=待取成品: {0} 台
+mfd.left.ship.sts=状态: {0}
+mfd.btn.eng_toggle=引擎启停
+mfd.btn.eng_dir=前进倒车
+
+# 右副屏 1/3: 阳离子炮综合火控
+mfd.right.fire.header=1/3 阳离子炮火控
+mfd.right.fire.armed=!! 武器保险已解除 !!
+mfd.right.fire.safe=保险锁定 - 掀开护罩
+mfd.right.fire.tgt_locked=锁定 [{0}/{1}] {2}
+mfd.right.fire.tgt_dist=距离:{0:0}米  方位:{1:000}°
+mfd.right.fire.tgt_lost=目标信号丢失
+mfd.right.fire.coord_locked=已标记定点打击坐标
+mfd.right.fire.coord_ready=火控就绪 等待开火
+mfd.right.fire.no_tgt=尚未锁定火控目标
+mfd.right.fire.bio_cnt=周边生物回波: {0}
+mfd.right.fire.guns_sel=舰炮 ({0}) 指定:#{1}
+mfd.right.fire.guns_auto=舰炮 ({0}) 自动分配
+mfd.right.gun_rdy=就绪
+mfd.right.gun_off=关闭
+mfd.right.no_cannon=未部署舰载阳离子炮
+mfd.right.sts=状态: {0}
+mfd.btn.sel_gun=选择炮塔
+mfd.btn.clr_lock=清除锁定
+
+# 右副屏 2/3: 生物威胁表
+mfd.right.bio.header=2/3 生物威胁 [{0}]
+mfd.bio_filter.all=全部
+mfd.bio_filter.hostile=敌对
+mfd.bio_filter.boss=首领
+mfd.right.bio.offline=雷达数据链离线
+mfd.right.bio.contacts=目标数: {0} 
+mfd.right.bio.none=无符合条件的生物
+mfd.right.bio.dist_brg={0:0}米 {1:000}°
+mfd.bio_tag.boss=首
+mfd.bio_tag.hostile=敌
+mfd.bio_tag.bird=空
+mfd.bio_tag.wildlife=野
+mfd.btn.filter=威胁过滤
+mfd.btn.lock_top=锁定首威
+
+# 右副屏 3/3: 炮塔战备电源
+mfd.right.guns.header=3/3 炮塔战备电源
+mfd.right.guns.summary=就绪:{0}/{1}  功耗:{2:0}W
+mfd.right.guns.row=阳离子炮 #{0}  {1}
+mfd.right.guns.trp=跳闸
+mfd.right.guns.off=关机
+mfd.right.guns.nop=缺电
+mfd.btn.gun_pwr=单炮电源
+mfd.btn.all_pwr=全舰战备
+
+# 屏幕短状态提示
+mfd.sts.ready=待命就绪
+mfd.sts.armed=保险解除
+mfd.sts.safe=保险锁定
+mfd.sts.cleared=锁定清除
+mfd.sts.locked=目标锁定
+mfd.sts.marked=坐标标记
+mfd.sts.gun_on=单炮开机
+mfd.sts.gun_off=单炮关机
+mfd.sts.all_gun_on=全舰开机
+mfd.sts.all_gun_off=全舰关机
+mfd.sts.safe_lock=保险拦截
+mfd.sts.no_link=链路离线
+mfd.sts.no_target=未锁目标
+mfd.sts.no_guns=无炮可用
+mfd.sts.salvo=全舰齐射
+mfd.sts.fire=单炮开火
+mfd.sts.charging=电容充能中
+mfd.sts.ok=系统正常
+mfd.sts.scanned=扫描完成
+mfd.sts.reset_ok=合闸成功
+mfd.sts.no_trip=电网正常
+mfd.sts.lights_on=照明全开
+mfd.sts.lights_off=照明全关
+mfd.sts.eng_start=引擎启动
+mfd.sts.eng_stop=引擎停机
+mfd.sts.dir_fwd=正车前进
+mfd.sts.dir_rev=倒车后退
+
+# =========================================================================
+# 3. 雷达终端控件准星提示与交互反馈 (ctrl.*)
+# =========================================================================
+ctrl.common.open=开启
+ctrl.common.close=关闭
+ctrl.common.power_on=开机
+ctrl.common.power_off=关机
+ctrl.common.online_40w=在线 40W
+ctrl.common.no_power_40w=缺电
+ctrl.common.no_radar=未检测到相控阵雷达
+ctrl.common.current_page=当前页
+
+ctrl.mode.combined=综合战术
+ctrl.mode.island=岛屿导航
+ctrl.mode.bio=生物追踪
+ctrl.mode.terrain=地形测绘
+
+ctrl.bio_filter.all=全部生物
+ctrl.bio_filter.hostile=仅敌对与 Boss
+ctrl.bio_filter.boss=仅 Boss
+
+ctrl.prompt.term_power_tripped=[终端主电源键]  电网过载跳闸 | 按 E {0}终端（请至发电机/电缆合闸）
+ctrl.prompt.term_power_on=[终端主电源键] 状态: {0} | 按 E 关闭终端
+ctrl.prompt.term_power_off=[终端主电源键] 状态: 已关机 | 按 E 开启终端
+ctrl.prompt.freq_dial_no_radar=[频率旋钮 #{0}] 未检测到相控阵雷达
+ctrl.prompt.freq_dial=[频率旋钮 #{0}] 当前位: {1} (总频 #{2}) | 按 E +1 / Shift+E -1
+ctrl.prompt.freq_preset_no_radar=[剧情频段快捷调谐键] 未检测到相控阵雷达
+ctrl.prompt.freq_preset_locked=已锁定 {0}
+ctrl.prompt.freq_preset_cur=当前 #{0}
+ctrl.prompt.freq_preset=[剧情频段快捷调谐键] {0} | 按 E 切换下一已解锁剧情频率
+ctrl.prompt.mode_no_radar=[MFD 模式键: {0}] 未检测到雷达
+ctrl.prompt.mode_active=[MFD 模式键: {0}] 当前已激活
+ctrl.prompt.mode_switch=[MFD 模式键: {0}] 按 E 切换至此模式
+ctrl.prompt.range_cycle=[MFD 量程键] 当前量程: {0:0}m | 按 E 切换量程
+ctrl.prompt.rescan_terrain=[MFD 地形重扫键] 按 E 清空并重新扫描周边地形高程
+ctrl.prompt.next_radar=[MFD 雷达切换键] 当前链入: #{0}/{1} | 按 E 切换至下一座相控阵雷达
+ctrl.prompt.remote_pwr_no_radar=[MFD 远程雷达电源键] 未检测到相控阵雷达
+ctrl.prompt.remote_pwr_tripped=[MFD 远程雷达电源键]  雷达电网跳闸 | 按 E 远程{0}（请至发电机/电缆合闸）
+ctrl.prompt.remote_pwr_off=已关机
+ctrl.prompt.remote_pwr_online=在线 160W
+ctrl.prompt.remote_pwr_nopwr=缺电(160W)
+ctrl.prompt.remote_pwr=[MFD 远程雷达电源键] 雷达状态: {0} | 按 E 远程{1}
+ctrl.prompt.trackball=[军用轨迹球] {0} | 按 E 锁定最近敌对/生物目标
+ctrl.prompt.target_prev=[上一生物目标键] {0} | 按 E 切换上一目标
+ctrl.prompt.target_clear=[清除锁定键] {0} | 按 E 清除当前火控锁定
+ctrl.prompt.target_next=[下一生物目标键] {0} | 按 E 切换下一目标
+ctrl.prompt.arm_guard_armed=[红色武器保险护罩] 已掀开 (火控解除保险！) | 按 E 盖下护罩上锁
+ctrl.prompt.arm_guard_safe=[红色武器保险护罩] 已锁定 (安全) | 按 E 掀开护罩解除阳离子炮发射保险
+ctrl.prompt.cannon_sel_auto=自动分配就绪炮塔
+ctrl.prompt.cannon_sel_one=指定阳离子炮 #{0} ({1})
+ctrl.prompt.cannon_sel=[炮塔选择键] 当前: {0} (共 {1} 门) | 按 E 轮换
+ctrl.prompt.fire_single_armed=[单炮发射键] 目标: {0} | 按 E 下达单炮阳离子打击！
+ctrl.prompt.fire_single_safe=[单炮发射键] 武器保险未解除！请先按左侧红色武器保险护罩掀开保险
+ctrl.prompt.fire_salvo_armed=[全舰齐射键] 目标: {0} | 按 E 全舰阳离子炮齐射！
+ctrl.prompt.fire_salvo_safe=[全舰齐射键] 武器保险未解除！请先按左侧红色武器保险护罩掀开保险
+ctrl.prompt.ppi_offline=[主 PPI 战术雷达屏] 数据链离线（请确保终端 40W 与雷达 160W 均已通电开机）
+ctrl.prompt.ppi_online=[主 PPI 战术雷达屏] {0} {1:0}m | 按 E 锁定准星处生物或标记轰炸坐标
+
+ctrl.prompt.left_page_nav=[左屏页键: 导航与频率] {0}
+ctrl.prompt.left_page_nav_hint=按 E 切换至此页
+ctrl.prompt.left_page_grid=[左屏页键: 全船电网监控] {0}
+ctrl.prompt.left_page_grid_hint=按 E 查看全船发电/储能/跳闸并远程合闸与控灯
+ctrl.prompt.left_page_ship=[左屏页键: 推进与工业产线] {0}
+ctrl.prompt.left_page_ship_hint=按 E 远程启停/换向全船电推并查看工业产线
+ctrl.prompt.left_act_a_nav=[左屏功能键 A: 剧情调频] 按 E 切换下一已解锁剧情频率
+ctrl.prompt.left_act_a_grid=[左屏功能键 A: 全船合闸复位] 按 E 一键复位全木筏所有跳闸电网
+ctrl.prompt.left_act_a_ship=[左屏功能键 A: 全舰电推启停] 按 E 远程统一启动/停止所有重型电动推进引擎
+ctrl.prompt.left_act_b_nav=[左屏功能键 B: 立即重扫] 按 E 强制刷新雷达岛屿与生物扫描
+ctrl.prompt.left_act_b_grid=[左屏功能键 B: 全船照明总控] 按 E 一键统一开关全木筏工业电灯
+ctrl.prompt.left_act_b_ship=[左屏功能键 B: 全舰电推换向] 按 E 远程切换全船重型电推前进/倒船
+ctrl.prompt.left_scr_nav=[左副屏: 导航与频率] 按 E 切至下一页 (全船电网监控)
+ctrl.prompt.left_scr_grid=[左副屏: 全船电网总控] 按 E 切至下一页 (推进与工业产线)
+ctrl.prompt.left_scr_ship=[左副屏: 推进与工业产线] 按 E 切回导航页
+
+ctrl.prompt.right_page_fire=[右屏页键: 综合火控] {0}
+ctrl.prompt.right_page_fire_hint=按 E 切换至阳离子炮综合火控页
+ctrl.prompt.right_page_bio=[右屏页键: 生物威胁表] {0}
+ctrl.prompt.right_page_bio_hint=按 E 查看 500m 分类生物威胁列表并直点锁定
+ctrl.prompt.right_page_guns=[右屏页键: 炮塔战备电源] {0}
+ctrl.prompt.right_page_guns_hint=按 E 逐门监控并远程开关阳离子炮电源
+ctrl.prompt.right_act_a_fire=[右屏功能键 A: 炮塔选择] 按 E 轮换自动分配 / 指定单门阳离子炮
+ctrl.prompt.right_act_a_bio=[右屏功能键 A: 生物威胁过滤] 当前: {0} | 按 E 切换 (全部/敌对+Boss/仅Boss)
+ctrl.prompt.right_act_a_guns=[右屏功能键 A: 选中炮塔电源] 按 E 远程开关当前选中阳离子炮电源（自动模式时开关全舰）
+ctrl.prompt.right_act_b_fire=[右屏功能键 B: 清除锁定] 按 E 清除当前生物锁定或轰炸坐标
+ctrl.prompt.right_act_b_bio=[右屏功能键 B: 锁定最高威胁] 按 E 按当前过滤一键锁定最高威胁生物
+ctrl.prompt.right_act_b_guns=[右屏功能键 B: 全舰炮塔战备] 按 E 一键开启/关闭全舰所有阳离子炮（省电/备战）
+ctrl.prompt.right_scr_bio=[右副屏: 500m 生物威胁表] 直接瞄准屏幕某一行生物按 E 立即锁定！
+ctrl.prompt.right_scr_guns=[右副屏: 阳离子炮电源舱] 对准某门炮按 E 选中 / Shift+E 远程开关该炮电源
+ctrl.prompt.right_scr_fire=[右副屏: 综合火控] 对准某门炮按 E 选中该炮 / 点顶部切至生物列表
+
+# 控件交互反馈
+ctrl.fb.term_on=相控阵雷达终端已开机
+ctrl.fb.term_off=相控阵雷达终端已关机
+ctrl.fb.term_tripped=终端电网过载跳闸：请前往发电机、储电模块或甲板电缆处合闸复位
+ctrl.fb.term_off_hint=终端已关机：请先按左侧绿色电源键开机
+ctrl.fb.term_nopwr=终端供电不足（需 40W）
+ctrl.fb.no_radar_deployed=木筏上尚未部署任何相控阵雷达
+ctrl.fb.radar_switched=已切换至相控阵雷达 #{0}/{1}
+ctrl.fb.remote_radar_toggled=已切换远程雷达电源
+ctrl.fb.terrain_range=地形测绘量程已切换至 {0:0}m
+ctrl.fb.radar_range=雷达扫描量程已切换至 {0:0}m
+ctrl.fb.terrain_rescan=已启动周边地形高程重新测绘
+ctrl.fb.lock_cleared=已清除当前火控锁定与标记坐标
+ctrl.fb.no_cannon_deployed=木筏上尚未部署舰载阳离子炮
+ctrl.fb.cannon_auto=炮塔分配：自动选择就绪阳离子炮
+ctrl.fb.cannon_select=炮塔分配：指定阳离子炮 #{0}
+ctrl.fb.left_nav=左屏已切换至: 导航与频率
+ctrl.fb.left_grid=左屏已切换至: 全船电网总控
+ctrl.fb.left_ship=左屏已切换至: 推进与工业产线
+ctrl.fb.radar_offline_scan=相控阵雷达离线，无法扫描
+ctrl.fb.radar_rescanned=已强制刷新相控阵雷达岛屿与生物目标扫描
+ctrl.fb.right_fire=右屏已切换至: 综合火控总览
+ctrl.fb.right_bio=右屏已切换至: 500m 生物威胁表
+ctrl.fb.right_guns=右屏已切换至: 阳离子炮电源战备
+ctrl.fb.bio_filter_changed=生物目标过滤已切换为: {0}
+ctrl.fb.datalink_offline=数据链离线：请先确保终端 (40W) 与相控阵雷达 (160W) 均在线运行
+ctrl.fb.ppi_bio_locked=PPI 屏直点锁定生物: {0}（距离 {1:0}m，HP {2:0}/{3:0}）
+ctrl.fb.coord_label=坐标 {0:0}m (高{1:0.0}m)
+ctrl.fb.ppi_coord_marked=PPI 屏已标记定点炮击坐标: {0}
+ctrl.fb.freq_tuned=频率已调谐至 #{0}
+ctrl.fb.no_story_freq=笔记本中暂无已解锁的剧情频段
+ctrl.fb.story_freq_tuned=已调谐至剧情频段: {0} (#{1}{2}{3}{4})
+ctrl.fb.mode_switched=雷达显示模式已切换为: {0}
+ctrl.fb.term_offline_click=终端离线，请先按左侧绿色电源键开机
+ctrl.fb.link_offline_short=雷达数据链离线
+ctrl.fb.no_filtered_bio=当前过滤条件下 500m 内无生物目标
+ctrl.fb.cannon_pwr_switched=电源已切换
+ctrl.fb.cannon_remote_fb=阳离子炮 #{0}: {1}
+ctrl.fb.cannon_selected_hint=已选中阳离子炮 #{0} ({1}) | 按左下单炮电源键或 Shift+E 开关该炮电源
+ctrl.fb.cannon_fire_assign=火控指定阳离子炮 #{0} ({1})
+ctrl.fb.breaker_reset_ok=舰桥远程合闸：已复位 {0} 处过载跳闸配电节点！
+ctrl.fb.breaker_no_trip=全船配电节点状态正常，无跳闸节点。
+ctrl.fb.no_lamps=木筏上尚未部署航海工业电灯
+ctrl.fb.lights_on=舰桥照明总控：已点亮全船 {0} 盏工业电灯
+ctrl.fb.lights_off=舰桥照明总控：已关闭全船 {0} 盏工业电灯
+ctrl.fb.no_engines=木筏上尚未部署重型电动推进引擎
+ctrl.fb.engines_start=舰桥推进总控：已远程启动 {0} 台重型电动推进引擎！
+ctrl.fb.engines_stop=舰桥推进总控：已远程停机 {0} 台重型电动推进引擎
+ctrl.fb.engines_fwd=舰桥推进总控：全舰 {0} 台电推已切换至【正车前进】
+ctrl.fb.engines_rev=舰桥推进总控：全舰 {0} 台电推已切换至【倒车后退】
+ctrl.fb.cannon_invalid=所选阳离子炮失效
+ctrl.fb.cannon_remote_ctrl=远程控制阳离子炮 #{0}: {1}
+ctrl.fb.all_cannons_on=武器战备：已远程开启全舰 {0} 门阳离子炮进入充能状态！
+ctrl.fb.all_cannons_off=武器节能：已远程关闭全舰 {0} 门阳离子炮（释放电网负载）
+ctrl.fb.datalink_offline_bio=数据链离线，无法扫描生物目标
+ctrl.fb.datalink_offline_cycle=数据链离线，无法切换目标
+ctrl.fb.no_bio_matching=500m 内未探测到符合【{0}】条件的存活生物
+ctrl.fb.bio_locked=火控锁定 [{0}/{1}]: {2}（{3:0}m | 方位 {4:0}° | HP {5:0}/{6:0}）
+ctrl.fb.fire_safe_blocked=开火被保险拦截！请先按左侧【红色武器保险护罩】掀开保险！
+ctrl.fb.fire_no_link=火控离线：终端 (40W) 与相控阵雷达 (160W) 均需在线运行！
+ctrl.fb.fire_no_target=开火取消：请先按目标切换键、轨迹球或直点主 PPI 屏锁定目标！
+ctrl.fb.fire_no_cannons=木筏上尚未部署舰载阳离子炮！
+ctrl.fb.fire_executed=已下达打击指令：{0} 门舰载阳离子炮进入发射序列！（{1}）
+ctrl.fb.fire_charging=当前没有充能就绪的阳离子炮（请检查供电与电容）
+ctrl.target.bio=生物: {0}
+ctrl.target.none=未锁定目标
+
+# =========================================================================
+# 4. 雷达终端主体状态栏与主机指令反馈 (term.*)
+# =========================================================================
+term.cmd.power_on=相控阵雷达终端已开机
+term.cmd.power_off=相控阵雷达终端已关机
+term.cmd.arm_offline=终端未运行，无法解除武器保险
+term.cmd.arm_on=武器保险护罩已掀开：阳离子炮火控已解除保险！
+term.cmd.arm_off=武器保险护罩已盖下：火控已上锁
+term.status.tripped=相控阵雷达终端 [⚡ 电网跳闸] | 请前往发电机/储电模块/甲板电缆合闸（左侧绿键可开关本机）
+term.status.off=相控阵雷达终端 [已关机] | 对准左侧绿色电源键按 E 开机
+term.status.no_power=相控阵雷达终端 [电力不足 需 {0:0}W]
+term.status.no_radar=终端在线 40W | 未连接相控阵雷达
+term.status.radar_offline=终端在线 40W | 雷达数据链离线
+term.status.online=CIC 雷达终端在线 | 频率 #{0} | 岛屿 {1} | 生物 {2}
+
+# =========================================================================
+# 5. 自定义物品与建筑名称与说明 (item.*)
+# =========================================================================
+item.wrench.name=工业扳手
+item.wrench.desc=工业化基础工具。左键切换工业机器转速与启停，右键拆除设备上的电缆连接头。
+item.generator.name=工业原型电机
+item.generator.desc=需要燃料驱动的工业发电机原型。放置后默认静止，按 E 添加木板或生物燃料启动，紧邻甲板电缆可自动并网供电。
+item.power_cable.name=甲板电缆
+item.power_cable.desc=固定在木筏甲板上的工业电缆建筑。相邻铺设会自动拼接成电网并自动接入紧邻的发电机，带实时通电指示灯。
+item.cable_connector.name=电缆连接头
+item.cable_connector.desc=末端双极接线头。手持后左键依次点击甲板电缆接线盒和附近的电池充电座即可接入供电，右键取消或拆除。
+item.battery_bank.name=工业储电模块
+item.battery_bank.desc=容量 3600Wh 的电网储能电池组。发电盈余时自动蓄电、发电不足时自动放电补足；储存电量会随时间少量自放电。紧邻甲板电缆自动并网，按 E 切换工作模式。
+item.industrial_lamp.name=航海工业电灯
+item.industrial_lamp.desc=废土航海风鹅颈搪瓷铁笼立灯（额定 15W）。紧邻甲板电缆自动并网，也可使用电缆连接头接入底座红/蓝接线柱；按 E 开关照明。
+item.electric_engine.name=重型电动推进引擎
+item.electric_engine.desc=3x3 甲板中央大明轮电动船用引擎（额定 180W，承重 250 地基）。接入电网后按 E 启停，按 R 或扳手左键切换前进/倒船，可与原版引擎叠加推力。
+item.electric_knife.name=电动高频刀
+item.electric_knife.desc=高效率电动近战与劈砍工具（高伤害、快攻速、广攻击距离，可砍断任务藤蔓）。使用时消耗电量，耗尽不损毁，可放入工具充电站或按 R 消耗背包电池充电。
+item.electric_bow.name=电磁复合弓
+item.electric_bow.desc=高效率电动助推复合弓（2.6 倍蓄力速度、1.45 倍高初速弹道）。使用时消耗电量与箭矢，耗尽不损毁，可放入工具充电站或按 R 用电池充电。
+item.electric_axe.name=电动链锯斧
+item.electric_axe.desc=高效率电动伐木与拆解斧（4.4 倍速拆除建筑、双倍砍树效率）。使用时消耗电量，耗尽不损毁，可放入工具充电站或按 R 用电池充电。
+item.electric_shovel.name=电动震动铲
+item.electric_shovel.desc=高效率电动挖掘铲（3 倍速挖土堆、双倍挖宝进度、更长作业距离）。使用时消耗电量，耗尽不损毁，可放入工具充电站或按 R 用电池充电。
+item.tool_charging_station.name=工具充电站
+item.tool_charging_station.desc=电动工具专用磁感应充电台（充电功率 60W，充满自动 0W 待机）。紧邻甲板电缆自动并网，也可使用电缆连接头接入正面红/蓝接线柱；手持电动工具按 E 放入或取回。
+item.metal_dust.name=金属矿粉
+item.metal_dust.desc=原金属矿经工业粉碎机研磨而成的精细金属矿粉。放入工业电弧炉即可高效冶炼为金属锭（1 份原矿 → 2 份矿粉 → 2 块金属锭）。
+item.copper_dust.name=铜矿粉
+item.copper_dust.desc=原铜矿经工业粉碎机研磨而成的精细铜矿粉。放入工业电弧炉即可高效冶炼为铜锭（1 份原矿 → 2 份矿粉 → 2 块铜锭）。
+item.titanium_dust.name=钛矿粉
+item.titanium_dust.desc=原钛矿经工业粉碎机研磨而成的精细钛矿粉。放入工业电弧炉即可高效冶炼为钛锭（1 份原矿 → 2 份矿粉 → 2 块钛锭）。
+item.ore_crusher.name=工业粉碎机
+item.ore_crusher.desc=双辊工业破碎机（工作负载 80W，空闲 0W 待机）。可将金属/铜/钛原矿粉碎为双倍矿粉（25% 伴生沙子），也可将石头粉碎为沙子或从废料回收金属矿粉。按 E 投料（Shift+E 批量），按 R 取回产物。
+item.electric_arc_furnace.name=工业电弧炉
+item.electric_arc_furnace.desc=三相石墨电极高温电弧冶炼炉（工作负载 140W，空闲 0W 待机）。无需木板燃料，可高速冶炼精矿、矿粉或原矿为金属锭，并可快速将沙子烧制成玻璃。按 E 投料（Shift+E 批量），按 R 取回产物。
+item.purified_metal_dust.name=湿法金属精矿浆
+item.purified_metal_dust.desc=金属矿粉经海水湿式磁选后的含水精矿浆（含水分与氯盐），需送入工业化学电解槽电积提纯为电解纯铁晶。
+item.purified_copper_dust.name=湿法铜精矿浆
+item.purified_copper_dust.desc=铜矿粉经海水泡沫浮选后的含水精矿浆（含水分与浮选盐分），需送入工业化学电解槽电解精炼为阴极电解铜晶。
+item.purified_titanium_dust.name=湿法钛精矿浆
+item.purified_titanium_dust.desc=钛矿粉经海水重磁选后的含水精矿浆（含水分与氯盐），需送入工业化学电解槽经克罗尔氯化还原为海绵钛晶块。
+item.ore_washer.name=工业洗矿磁选机
+item.ore_washer.desc=3×3 湿法调浆与永磁筒式磁选机组（工作负载 100W，空闲 0W 待机）。将 2 份矿粉经调浆、湿式磁选与脱水刮板洗选为 3 份湿法精矿浆（附带黏土/沙子/金属矿粉副产物，供化学电解槽提纯至 4 倍产出），也可将 2 份沙子水洗淘出 1 份黏土。对准右侧投料口按 E 投料（Shift+E 批量），对准左侧出料区按 E 领取成品。
+item.electrolytic_metal_crystal.name=电解纯铁晶
+item.electrolytic_metal_crystal.desc=湿法金属精矿浆经氯盐电积析出的干燥高纯电解铁晶。投入工业电弧炉极速真空重熔即可铸成金属锭（1 原矿 → 2 矿粉 → 3 湿法精矿浆 → 4 电解晶 → 4 金属锭）。
+item.electrolytic_copper_crystal.name=阴极电解铜晶
+item.electrolytic_copper_crystal.desc=湿法铜精矿浆经湿法电解精炼在阴极沉积的干燥 99.99% 电解铜晶。投入工业电弧炉极速重熔即可铸成铜锭（1 原矿 → 4 铜锭）。
+item.sponge_titanium_crystal.name=海绵钛晶块
+item.sponge_titanium_crystal.desc=湿法钛精矿浆经克罗尔氯化与电化学还原制得的干燥多孔海绵钛晶块。投入工业电弧炉真空电弧重熔即可铸成钛锭（1 原矿 → 4 钛锭）。
+item.chemical_electrolyzer.name=工业化学电解槽
+item.chemical_electrolyzer.desc=3×3 高功率直流电化学精炼与氯碱电解机组（工作负载 180W，空闲 0W 待机）。将 3 份湿法精矿浆经酸浸溶料、阴极电积、桁车吊运与液压剥片精炼为 4 份电解晶/海绵钛（实现 4 倍矿石产出并伴生爆炸粉末/金属矿粉），也可将 4 份沙子配合卤水电解制取爆炸粉末。对准右侧酸浸投料口按 E 投料（Shift+E 批量），对准左侧出料区按 E 领取成品。
+item.phased_array_radar.name=相控阵雷达
+item.phased_array_radar.desc=4×4 甲板宽、3 层高的舰载四面有源相控阵雷达塔（额定 160W）。兼容原版天线与 4 位剧情频率调谐体系，可追踪周边岛屿、测绘周边地形并实时锁定 500m 内生物目标。需搭配独立部署的【相控阵雷达终端】进行操作与阳离子炮火控引导。按 E 开关雷达电源。
+item.cation_cannon.name=舰载阳离子炮
+item.cation_cannon.desc=4×6 甲板、2 层高的重型舰载高能阳离子炮塔（充能 320W / 满能待机 20W）。需配合相控阵雷达与独立【相控阵雷达终端】进行火控锁定与开火指令，射程 500m，对主目标造成 500 点高额直接伤害并对落点 12m 内敌对/野生生物造成 220 点等离子溅射伤害。按 E 开关机。
+item.radar_terminal.name=相控阵雷达终端
+item.radar_terminal.desc=军用舰桥/CIC 三联屏实体按钮操控终端与阳离子炮火控台（约 2×1 甲板、1 层高，额定 40W，无弹窗纯实景交互）。三块屏幕实时渲染 PPI 扫描屏、4 位剧情频率导航屏与阳离子炮火控屏；直接瞄准台面 22 组实体按钮、4 位频率旋钮、轨迹球、红色武器保险护罩或主雷达屏按 E 即可完成全部雷达与火控操控！
+item.conveyor_belt.name=自动化传送带
+item.conveyor_belt.desc=连续点对点工业传送带（单件可连接最长 10m）。手持左键依次点击起点（机器出料口/储物箱/传送带末端/甲板）与终点即可自动生成连续传送带；按 R 切换【优先直线连接 / 优先最短路径】，右键取消或拆除回收；与甲板电线零碰撞可自由共位铺设。
+item.conveyor_splitter.name=智能分拣分流器
+item.conveyor_splitter.desc=1×1 工业三向分拣与均衡分流枢纽（后进，前/左/右三出，底部留空允许甲板电缆无碰撞穿行）。使用连续传送带接入其后方与三向出口；默认轮询均衡分流，对准左/右侧青色过滤箱手持任意物品按 E 即可设定该侧专属分拣过滤（空手按 E 清除）。
