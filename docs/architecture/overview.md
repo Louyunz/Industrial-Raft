@@ -2,6 +2,8 @@
 
 面向《Raft》的 BepInEx + Harmony 工业化 Mod（当前版本 `0.5.0`，插件 GUID `com.industrialraft.core`）。
 
+> **快速上手**：如果你要新增一台建筑/机器，请直接阅读 [新增建筑 / 机器接入速查表](adding-new-machines.md)（涵盖最小改动清单、分步接入、Prefab Helpers、Compat API 与避坑指南）。
+
 ## 1. 运行时与构建模型
 
 - **双模兼容构建**：提供 SDK 风格 `src/IndustrialRaft/IndustrialRaft.csproj`（供 IDE 导航与重构），同时保留 `scripts/build.ps1` 直接调用 .NET Framework `csc.exe` 递归编译 `src/IndustrialRaft/**/*.cs`，输出轻量插件目录 `build/IndustrialRaft/`（`IndustrialRaft.dll` 约 `476 KB` + `Assets/`）并默认增量部署到 `Raft\BepInEx\plugins\IndustrialRaft\`。
@@ -185,6 +187,8 @@ flowchart TD
   - `LINK_ADD` / `LINK_DEL` / `BREAKER_RESET`（客机 ↔ 房主）：末端连接头插拔与过载跳闸复位，由房主权威执行后触发全量快照广播。
 
 ### 6.4 新增机器接入规范（Standard Checklist）
+
+> 完整分步示例、Compat 兼容层速查表与避坑指南见 [adding-new-machines.md](adding-new-machines.md)。
 
 后续新增任何工业机器（如电炉、粉碎机、自动分拣机、变压器等），只需按以下 5 步接入，**无需修改 `PowerGridPersistence`、`IndustrialNetworkSync`、`scripts/build.ps1` 或任何网络/存档 Patch**：
 
