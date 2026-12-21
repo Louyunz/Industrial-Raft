@@ -495,7 +495,7 @@ namespace IndustrialRaft.Machines
         {
             if (_isGridTripped)
             {
-                return "相控阵雷达终端 [电网跳闸] | 对准绿色主电源键按 E 合闸复位";
+                return "相控阵雷达终端 [⚡ 电网跳闸] | 请前往发电机/储电模块/甲板电缆合闸（左侧绿键可开关本机）";
             }
             if (!_switchOn)
             {

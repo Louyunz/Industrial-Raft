@@ -226,9 +226,17 @@ namespace IndustrialRaft.Items
                 PowerGridNetworkState state = PowerGridManager.GetNetworkState(batEp);
                 if (state != null)
                 {
-                    string msg;
-                    IndustrialNetworkSync.RequestBreakerReset(batEp, out msg);
-                    ShowToast(batEp.GetDisplayName() + " | " + msg);
+                    if (state.IsTripped)
+                    {
+                        ShowToast(string.Format("{0} | ⚡ 电网过载跳闸（耗电 {1:0}W > 发电 {2:0}W，请前往发电机/储电模块/甲板电缆合闸）",
+                            batEp.GetDisplayName(), state.DemandW, state.GenerationW));
+                    }
+                    else
+                    {
+                        int pct = state.GenerationW > 0f ? Mathf.RoundToInt(Mathf.Clamp01(state.LoadRatio) * 100f) : 0;
+                        ShowToast(string.Format("{0} | 电网正常：发电 {1:0}W | 耗电 {2:0}W ({3}%)",
+                            batEp.GetDisplayName(), state.GenerationW, state.ConsumedW, pct));
+                    }
                 }
                 else
                 {
@@ -256,96 +264,41 @@ namespace IndustrialRaft.Items
 
             if (nearestKind == 5 && nearestLamp != null)
             {
-                PowerEndpoint lampEp = PowerEndpoint.FromIndustrialLamp(nearestLamp);
-                PowerGridNetworkState state = PowerGridManager.GetNetworkState(lampEp);
-                if (state != null && state.IsTripped)
-                {
-                    string msg;
-                    IndustrialNetworkSync.RequestBreakerReset(lampEp, out msg);
-                    ShowToast(msg);
-                }
-                else
-                {
-                    string fb;
-                    IndustrialNetworkSync.RequestMachineCommand(nearestLamp, "toggle", null, out fb);
-                    ShowToast(!string.IsNullOrEmpty(fb) ? fb : nearestLamp.GetStatusLabel());
-                }
+                string fb;
+                IndustrialNetworkSync.RequestMachineCommand(nearestLamp, "toggle", null, out fb);
+                ShowToast(!string.IsNullOrEmpty(fb) ? fb : nearestLamp.GetStatusLabel());
                 return;
             }
 
             if (nearestKind == 6 && nearestEngine != null)
             {
-                PowerEndpoint engineEp = PowerEndpoint.FromElectricEngine(nearestEngine);
-                PowerGridNetworkState state = PowerGridManager.GetNetworkState(engineEp);
-                if (state != null && state.IsTripped)
-                {
-                    string msg;
-                    IndustrialNetworkSync.RequestBreakerReset(engineEp, out msg);
-                    ShowToast(msg);
-                }
-                else
-                {
-                    string fb;
-                    IndustrialNetworkSync.RequestMachineCommand(nearestEngine, "reverse", null, out fb);
-                    ShowToast(!string.IsNullOrEmpty(fb) ? fb : nearestEngine.GetStatusLabel());
-                }
+                string fb;
+                IndustrialNetworkSync.RequestMachineCommand(nearestEngine, "reverse", null, out fb);
+                ShowToast(!string.IsNullOrEmpty(fb) ? fb : nearestEngine.GetStatusLabel());
                 return;
             }
 
             if (nearestKind == 7 && nearestRadar != null)
             {
-                PowerEndpoint radarEp = PowerEndpoint.FromPhasedArrayRadar(nearestRadar);
-                PowerGridNetworkState state = PowerGridManager.GetNetworkState(radarEp);
-                if (state != null && state.IsTripped)
-                {
-                    string msg;
-                    IndustrialNetworkSync.RequestBreakerReset(radarEp, out msg);
-                    ShowToast(msg);
-                }
-                else
-                {
-                    string fb;
-                    IndustrialNetworkSync.RequestMachineCommand(nearestRadar, "toggle", null, out fb);
-                    ShowToast(!string.IsNullOrEmpty(fb) ? fb : nearestRadar.GetStatusLabel());
-                }
+                string fb;
+                IndustrialNetworkSync.RequestMachineCommand(nearestRadar, "toggle", null, out fb);
+                ShowToast(!string.IsNullOrEmpty(fb) ? fb : nearestRadar.GetStatusLabel());
                 return;
             }
 
             if (nearestKind == 8 && nearestCannon != null)
             {
-                PowerEndpoint cannonEp = PowerEndpoint.FromCationCannon(nearestCannon);
-                PowerGridNetworkState state = PowerGridManager.GetNetworkState(cannonEp);
-                if (state != null && state.IsTripped)
-                {
-                    string msg;
-                    IndustrialNetworkSync.RequestBreakerReset(cannonEp, out msg);
-                    ShowToast(msg);
-                }
-                else
-                {
-                    string fb;
-                    IndustrialNetworkSync.RequestMachineCommand(nearestCannon, "toggle", null, out fb);
-                    ShowToast(!string.IsNullOrEmpty(fb) ? fb : nearestCannon.GetStatusLabel());
-                }
+                string fb;
+                IndustrialNetworkSync.RequestMachineCommand(nearestCannon, "toggle", null, out fb);
+                ShowToast(!string.IsNullOrEmpty(fb) ? fb : nearestCannon.GetStatusLabel());
                 return;
             }
 
             if (nearestKind == 9 && nearestTerminal != null)
             {
-                PowerEndpoint termEp = PowerEndpoint.FromRadarTerminal(nearestTerminal);
-                PowerGridNetworkState state = PowerGridManager.GetNetworkState(termEp);
-                if (state != null && state.IsTripped)
-                {
-                    string msg;
-                    IndustrialNetworkSync.RequestBreakerReset(termEp, out msg);
-                    ShowToast(msg);
-                }
-                else
-                {
-                    string fb;
-                    IndustrialNetworkSync.RequestMachineCommand(nearestTerminal, "toggle", null, out fb);
-                    ShowToast(!string.IsNullOrEmpty(fb) ? fb : nearestTerminal.GetStatusLabel());
-                }
+                string fb;
+                IndustrialNetworkSync.RequestMachineCommand(nearestTerminal, "toggle", null, out fb);
+                ShowToast(!string.IsNullOrEmpty(fb) ? fb : nearestTerminal.GetStatusLabel());
                 return;
             }
 

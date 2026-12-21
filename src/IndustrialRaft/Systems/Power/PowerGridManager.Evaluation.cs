@@ -649,7 +649,7 @@ namespace IndustrialRaft.Systems
         private static void NotifyCircuitBreakerTripped(PowerGridNetworkState state)
         {
             string msg = string.Format(
-                "⚡ 电路过载跳闸！耗电 {0:0}W > 发电 {1:0}W（请减少运行机器或增加发电，对准电缆按 E 合闸）",
+                "⚡ 电路过载跳闸！耗电 {0:0}W > 发电 {1:0}W（请关闭部分用电器或增加发电，并前往发电机/储电模块/甲板电缆处合闸）",
                 state.DemandW, state.GenerationW);
 
             if (IndustrialRaftPlugin.Log != null)

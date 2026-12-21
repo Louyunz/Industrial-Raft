@@ -206,11 +206,6 @@ namespace IndustrialRaft.Machines
         public string ToggleBreaker()
         {
             string fb;
-            if (_isGridTripped)
-            {
-                IndustrialNetworkSync.RequestBreakerReset(PowerEndpoint.FromProcessor(this), out fb);
-                return string.IsNullOrEmpty(fb) ? "已尝试合闸复位电网" : fb;
-            }
             IndustrialNetworkSync.RequestMachineCommand(this, "breaker", null, out fb);
             return fb;
         }
@@ -283,14 +278,7 @@ namespace IndustrialRaft.Machines
 
             if (MyInput.GetButtonDown("Interact"))
             {
-                if (_isGridTripped)
-                {
-                    string fb;
-                    IndustrialNetworkSync.RequestBreakerReset(PowerEndpoint.FromProcessor(this), out fb);
-                    _feedbackMessage = fb;
-                    _feedbackTimer = 2.0f;
-                }
-                else if (canInsertHeld)
+                if (canInsertHeld)
                 {
                     bool batch = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
                     int want = batch ? Mathf.Min(5, held.Amount) : 1;
@@ -364,14 +352,13 @@ namespace IndustrialRaft.Machines
                 zoneTitle = displayName + " · 取料区";
             }
 
-            if (_isGridTripped)
-            {
-                return string.Format("{0} [⚡ 电网过载跳闸] | 按 E 合闸复位", zoneTitle);
-            }
-
             string statePart;
             float modePowerW = ratedPowerW * ModePowerMultiplier;
-            if (_eStopEngaged)
+            if (_isGridTripped)
+            {
+                statePart = "⚡ 电网过载跳闸（请至发电机/电缆合闸）";
+            }
+            else if (_eStopEngaged)
             {
                 statePart = "⛔ 急停锁死（请在控制台复位）";
             }

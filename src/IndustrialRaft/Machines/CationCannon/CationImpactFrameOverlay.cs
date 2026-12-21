@@ -652,6 +652,46 @@ namespace IndustrialRaft.Machines
             hook._hasCapturedFrame = false;
         }
 
+        private static Vector3 ResolveDebugExplosionTargetPos(Camera cam)
+        {
+            Vector3 flatFwd = cam.transform.forward;
+            flatFwd.y = 0f;
+            if (flatFwd.sqrMagnitude < 0.001f)
+            {
+                flatFwd = Vector3.forward;
+            }
+            flatFwd.Normalize();
+
+            RaycastHit hit;
+            if (Physics.Raycast(cam.transform.position, cam.transform.forward, out hit, 180f, ~0, QueryTriggerInteraction.Ignore)
+                && hit.distance >= 22f)
+            {
+                return hit.point;
+            }
+
+            // 开阔海面默认在前方 82m 海平面处引爆，可完整框住 152m 高的 EVA 巨型十字光柱全貌
+            Vector3 seaPos = cam.transform.position + flatFwd * 82f;
+            seaPos.y = 0f;
+            return seaPos;
+        }
+
+        public static void DebugTriggerCrossExplosionOnly()
+        {
+            Camera cam = Camera.main;
+            if (cam == null)
+            {
+                return;
+            }
+
+            Vector3 targetPos = ResolveDebugExplosionTargetPos(cam);
+            GameObject expObj = new GameObject("IR_DebugEvaCrossExplosionOnly");
+            CationEvaCrossExplosion exp = expObj.AddComponent<CationEvaCrossExplosion>();
+            exp.Initialize(targetPos);
+
+            PlayExplosionSfx(1.0f);
+            TriggerCameraShake(0.88f, 0.90f, 14f);
+        }
+
         public static void DebugTriggerImpactAndCrossExplosion()
         {
             Camera cam = Camera.main;
@@ -660,18 +700,8 @@ namespace IndustrialRaft.Machines
                 return;
             }
 
-            Vector3 targetPos = cam.transform.position + cam.transform.forward * 45f;
-            RaycastHit hit;
-            if (Physics.Raycast(cam.transform.position, cam.transform.forward, out hit, 120f, ~0, QueryTriggerInteraction.Ignore))
-            {
-                targetPos = hit.point;
-            }
-            else
-            {
-                targetPos.y = Mathf.Max(0f, cam.transform.position.y - 2f);
-            }
-
-            Vector3 vp = cam.WorldToViewportPoint(targetPos);
+            Vector3 targetPos = ResolveDebugExplosionTargetPos(cam);
+            Vector3 vp = cam.WorldToViewportPoint(targetPos + Vector3.up * 24f);
             Vector2 uv = new Vector2(Mathf.Clamp01(vp.x), Mathf.Clamp01(vp.y));
 
             Trigger(uv, ConfiguredDuration, targetPos, true, true);

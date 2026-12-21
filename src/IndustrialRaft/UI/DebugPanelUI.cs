@@ -752,6 +752,11 @@ namespace IndustrialRaft.UI
                 Close();
                 CationImpactFrameOverlay.DebugTriggerImpactAndCrossExplosion();
             }
+            if (GUILayout.Button("单独测试 EVA十字爆炸", _dangerButtonStyle, GUILayout.Height(30f)))
+            {
+                Close();
+                CationImpactFrameOverlay.DebugTriggerCrossExplosionOnly();
+            }
             GUILayout.EndHorizontal();
 
             GUILayout.Space(4f);

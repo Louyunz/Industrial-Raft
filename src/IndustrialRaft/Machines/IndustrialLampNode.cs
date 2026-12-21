@@ -338,7 +338,7 @@ namespace IndustrialRaft.Machines
             }
             else if (_isGridTripped)
             {
-                prompt = GetStatusLabel() + " - 按 E 合闸复位";
+                prompt = GetStatusLabel() + (_switchOn ? " - 按 E 关灯（请至发电机/电缆合闸）" : " - 按 E 开灯（请至发电机/电缆合闸）");
             }
             else
             {
@@ -349,20 +349,10 @@ namespace IndustrialRaft.Machines
 
             if (MyInput.GetButtonDown("Interact"))
             {
-                if (_isGridTripped)
-                {
-                    string resetMsg;
-                    IndustrialNetworkSync.RequestBreakerReset(PowerEndpoint.FromIndustrialLamp(this), out resetMsg);
-                    _feedbackMessage = resetMsg;
-                    _feedbackTimer = 2.4f;
-                }
-                else
-                {
-                    string fb;
-                    IndustrialNetworkSync.RequestMachineCommand(this, "toggle", null, out fb);
-                    _feedbackMessage = !string.IsNullOrEmpty(fb) ? fb : (_switchOn ? "已请求关闭电灯" : "已请求开启电灯");
-                    _feedbackTimer = 1.6f;
-                }
+                string fb;
+                IndustrialNetworkSync.RequestMachineCommand(this, "toggle", null, out fb);
+                _feedbackMessage = !string.IsNullOrEmpty(fb) ? fb : (_switchOn ? "已请求关闭电灯" : "已请求开启电灯");
+                _feedbackTimer = 1.6f;
             }
         }
 

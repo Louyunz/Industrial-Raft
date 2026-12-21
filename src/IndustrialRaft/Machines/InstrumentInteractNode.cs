@@ -128,7 +128,9 @@ namespace IndustrialRaft.Machines
                 case IndustrialInstrumentAnimator.InstrumentKind.KnifeBreaker:
                     if (t.IsTripped)
                     {
-                        return string.Format("{0} · 主电源闸 [⚡ 过载跳闸] | 按 E 合闸复位", title);
+                        return t.IsBreakerClosed
+                            ? string.Format("{0} · 主电源闸 [⚡ 电网跳闸 | 本机已合闸] | 按 E 断开本机电源（电网合闸请至发电机/电缆）", title)
+                            : string.Format("{0} · 主电源闸 [⚡ 电网跳闸 | 本机已断开] | 按 E 合上本机闸（电网合闸请至发电机/电缆）", title);
                     }
                     return t.IsBreakerClosed
                         ? string.Format("{0} · 主电源闸 [已合闸] | 按 E 断开电源", title)

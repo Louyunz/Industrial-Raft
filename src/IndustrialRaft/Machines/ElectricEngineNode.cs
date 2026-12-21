@@ -233,7 +233,9 @@ namespace IndustrialRaft.Machines
             string dirStr = _forward ? "正向（沿箭头）" : "倒船（逆箭头）";
             if (_isGridTripped)
             {
-                return "重型电动推进引擎 [电网过载跳闸] | 按 E 合闸复位";
+                return string.Format("重型电动推进引擎 [⚡ 电网过载跳闸 | {0}] | 按 E {1}（请至发电机/电缆合闸）",
+                    _switchOn ? "开关已开" : "已停机",
+                    _switchOn ? "停机" : "启动");
             }
             if (!_switchOn)
             {
@@ -475,20 +477,10 @@ namespace IndustrialRaft.Machines
 
             if (MyInput.GetButtonDown("Interact"))
             {
-                if (_isGridTripped)
-                {
-                    string msg;
-                    IndustrialNetworkSync.RequestBreakerReset(PowerEndpoint.FromElectricEngine(this), out msg);
-                    _feedbackMessage = msg;
-                    _feedbackTimer = 2.0f;
-                }
-                else
-                {
-                    string fb;
-                    IndustrialNetworkSync.RequestMachineCommand(this, "toggle", null, out fb);
-                    _feedbackMessage = !string.IsNullOrEmpty(fb) ? fb : (_switchOn ? "重型电动引擎已启动" : "重型电动引擎已停机");
-                    _feedbackTimer = 1.6f;
-                }
+                string fb;
+                IndustrialNetworkSync.RequestMachineCommand(this, "toggle", null, out fb);
+                _feedbackMessage = !string.IsNullOrEmpty(fb) ? fb : (_switchOn ? "重型电动引擎已启动" : "重型电动引擎已停机");
+                _feedbackTimer = 1.6f;
             }
             else if (Input.GetKeyDown(KeyCode.R))
             {

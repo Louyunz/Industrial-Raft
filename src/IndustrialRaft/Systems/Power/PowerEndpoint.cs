@@ -107,6 +107,20 @@ namespace IndustrialRaft.Systems
             }
         }
 
+        /// <summary>
+        /// 仅电源/配电节点（发电机、储电模块、甲板电缆）承担电网过载跳闸后的合闸复位任务，
+        /// 所有用电器均不承担合闸任务。
+        /// </summary>
+        public bool CanResetBreaker
+        {
+            get
+            {
+                return Kind == PowerEndpointKind.PrototypeGenerator
+                    || Kind == PowerEndpointKind.DeckCable
+                    || Kind == PowerEndpointKind.BatteryBank;
+            }
+        }
+
         public bool HasDualLeads
         {
             get

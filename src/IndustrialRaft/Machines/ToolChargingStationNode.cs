@@ -568,7 +568,9 @@ namespace IndustrialRaft.Machines
             }
             else if (_isGridTripped)
             {
-                prompt = "工具充电站 | ⚡ 电网过载跳闸 - 按 E 合闸复位";
+                prompt = heldTool != null && ElectricToolSystem.NeedsCharge(heldTool)
+                    ? "工具充电站 | ⚡ 电网过载跳闸（请至发电机/电缆合闸） - 按 E 放入工具"
+                    : "工具充电站 | ⚡ 电网过载跳闸（请前往发电机/储电模块/甲板电缆合闸）";
             }
             else if (heldTool != null)
             {
@@ -610,13 +612,6 @@ namespace IndustrialRaft.Machines
                     }
                     _feedbackMessage = !string.IsNullOrEmpty(fb) ? fb : "已取回工具";
                     _feedbackTimer = 2.0f;
-                }
-                else if (_isGridTripped)
-                {
-                    string fb;
-                    IndustrialNetworkSync.RequestBreakerReset(PowerEndpoint.FromToolChargingStation(this), out fb);
-                    _feedbackMessage = fb;
-                    _feedbackTimer = 2.2f;
                 }
                 else if (heldTool != null && ElectricToolSystem.NeedsCharge(heldTool))
                 {

@@ -363,7 +363,9 @@ namespace IndustrialRaft.Machines
         {
             if (_isGridTripped)
             {
-                return "舰载阳离子炮 [电网过载跳闸] | 按 E 合闸复位";
+                return string.Format("舰载阳离子炮 [⚡ 电网过载跳闸 | {0}] | 按 E {1}（请至发电机/电缆合闸）",
+                    _switchOn ? "已开机" : "已关机",
+                    _switchOn ? "关机" : "开机");
             }
             if (!_switchOn)
             {
@@ -1539,20 +1541,10 @@ namespace IndustrialRaft.Machines
 
             if (MyInput.GetButtonDown("Interact"))
             {
-                if (_isGridTripped)
-                {
-                    string msg;
-                    IndustrialNetworkSync.RequestBreakerReset(PowerEndpoint.FromCationCannon(this), out msg);
-                    _feedbackMessage = msg;
-                    _feedbackTimer = 2.0f;
-                }
-                else
-                {
-                    string fb;
-                    IndustrialNetworkSync.RequestMachineCommand(this, "toggle", null, out fb);
-                    _feedbackMessage = !string.IsNullOrEmpty(fb) ? fb : (_switchOn ? "舰载阳离子炮已开机" : "舰载阳离子炮已关机");
-                    _feedbackTimer = 1.6f;
-                }
+                string fb;
+                IndustrialNetworkSync.RequestMachineCommand(this, "toggle", null, out fb);
+                _feedbackMessage = !string.IsNullOrEmpty(fb) ? fb : (_switchOn ? "舰载阳离子炮已开机" : "舰载阳离子炮已关机");
+                _feedbackTimer = 1.6f;
             }
 
             string text = !string.IsNullOrEmpty(_feedbackMessage) ? _feedbackMessage : GetStatusLabel();

@@ -18,7 +18,11 @@ namespace IndustrialRaft.Machines
             switch (ctrlId)
             {
                 case "TermPower":
-                    if (_isGridTripped) return "[终端主电源键] 电网过载跳闸 | 按 E 合闸复位";
+                    if (_isGridTripped)
+                    {
+                        return string.Format("[终端主电源键] ⚡ 电网过载跳闸 | 按 E {0}终端（请至发电机/电缆合闸）",
+                            _switchOn ? "关闭" : "开启");
+                    }
                     return _switchOn
                         ? string.Format("[终端主电源键] 状态: {0} | 按 E 关闭终端", _isPowered ? "在线 40W" : "缺电(需40W)")
                         : "[终端主电源键] 状态: 已关机 | 按 E 开启终端";
@@ -70,7 +74,11 @@ namespace IndustrialRaft.Machines
                 case "RemoteRadarPower":
                 {
                     if (_linkedRadar == null) return "[MFD 远程雷达电源键] 未检测到相控阵雷达";
-                    if (_linkedRadar.IsGridTripped) return "[MFD 远程雷达电源键] 雷达电网跳闸 | 按 E 远程合闸复位";
+                    if (_linkedRadar.IsGridTripped)
+                    {
+                        return string.Format("[MFD 远程雷达电源键] ⚡ 雷达电网跳闸 | 按 E 远程{0}（请至发电机/电缆合闸）",
+                            _linkedRadar.IsSwitchOn ? "关机" : "开机");
+                    }
                     string st = !_linkedRadar.IsSwitchOn ? "已关机" : (_linkedRadar.IsPowered ? "在线 160W" : "缺电(160W)");
                     return string.Format("[MFD 远程雷达电源键] 雷达状态: {0} | 按 E 远程{1}", st, _linkedRadar.IsSwitchOn ? "关机" : "开机");
                 }
@@ -181,12 +189,6 @@ namespace IndustrialRaft.Machines
 
             if (ctrlId == "TermPower")
             {
-                if (_isGridTripped)
-                {
-                    string msg;
-                    IndustrialNetworkSync.RequestBreakerReset(PowerEndpoint.FromRadarTerminal(this), out msg);
-                    return msg;
-                }
                 string fb;
                 IndustrialNetworkSync.RequestMachineCommand(this, "toggle", null, out fb);
                 RedrawAllScreensNow();
@@ -196,7 +198,7 @@ namespace IndustrialRaft.Machines
             if (!IsRunning)
             {
                 return _isGridTripped
-                    ? "终端电网过载跳闸：请先按左侧绿色电源键合闸复位"
+                    ? "终端电网过载跳闸：请前往发电机、储电模块或甲板电缆处合闸复位"
                     : (!_switchOn ? "终端已关机：请先按左侧绿色电源键开机" : "终端供电不足（需 40W）");
             }
 
@@ -223,13 +225,6 @@ namespace IndustrialRaft.Machines
             if (ctrlId == "RemoteRadarPower")
             {
                 if (_linkedRadar == null) return "未检测到相控阵雷达";
-                if (_linkedRadar.IsGridTripped)
-                {
-                    string msg;
-                    IndustrialNetworkSync.RequestBreakerReset(PowerEndpoint.FromPhasedArrayRadar(_linkedRadar), out msg);
-                    RedrawAllScreensNow();
-                    return msg;
-                }
                 string fb;
                 IndustrialNetworkSync.RequestMachineCommand(_linkedRadar, "toggle", null, out fb);
                 RedrawAllScreensNow();
@@ -629,41 +624,51 @@ namespace IndustrialRaft.Machines
                 if (cables[i] != null && cables[i].PowerState == CablePowerState.Tripped)
                 {
                     string msg;
-                    IndustrialNetworkSync.RequestBreakerReset(PowerEndpoint.FromCableNode(cables[i]), out msg);
-                    resetCount++;
+                    if (IndustrialNetworkSync.RequestBreakerReset(PowerEndpoint.FromCableNode(cables[i]), out msg))
+                    {
+                        resetCount++;
+                    }
                 }
             }
-            List<PhasedArrayRadarNode> radars = PowerGridManager.GetPhasedArrayRadarsSnapshot();
-            for (int i = 0; i < radars.Count; i++)
+            List<PrototypeGeneratorAnimator> gens = PowerGridManager.GetGeneratorsSnapshot();
+            for (int i = 0; i < gens.Count; i++)
             {
-                if (radars[i] != null && radars[i].IsGridTripped)
+                if (gens[i] != null)
                 {
-                    string msg;
-                    IndustrialNetworkSync.RequestBreakerReset(PowerEndpoint.FromPhasedArrayRadar(radars[i]), out msg);
-                    resetCount++;
+                    PowerEndpoint ep = PowerEndpoint.FromGenerator(gens[i]);
+                    PowerGridNetworkState st = PowerGridManager.GetNetworkState(ep);
+                    if (st != null && st.IsTripped)
+                    {
+                        string msg;
+                        if (IndustrialNetworkSync.RequestBreakerReset(ep, out msg))
+                        {
+                            resetCount++;
+                        }
+                    }
                 }
             }
-            List<CationCannonNode> cannons = PowerGridManager.GetCationCannonsSnapshot();
-            for (int i = 0; i < cannons.Count; i++)
+            List<BatteryBankNode> banks = PowerGridManager.GetBatteryBanksSnapshot();
+            for (int i = 0; i < banks.Count; i++)
             {
-                if (cannons[i] != null && cannons[i].IsGridTripped)
+                if (banks[i] != null)
                 {
-                    string msg;
-                    IndustrialNetworkSync.RequestBreakerReset(PowerEndpoint.FromCationCannon(cannons[i]), out msg);
-                    resetCount++;
+                    PowerEndpoint ep = PowerEndpoint.FromBatteryBank(banks[i]);
+                    PowerGridNetworkState st = PowerGridManager.GetNetworkState(ep);
+                    if (st != null && st.IsTripped)
+                    {
+                        string msg;
+                        if (IndustrialNetworkSync.RequestBreakerReset(ep, out msg))
+                        {
+                            resetCount++;
+                        }
+                    }
                 }
-            }
-            if (_isGridTripped)
-            {
-                string msg;
-                IndustrialNetworkSync.RequestBreakerReset(PowerEndpoint.FromRadarTerminal(this), out msg);
-                resetCount++;
             }
             SetLeftShortStatus(resetCount > 0 ? "RESET OK" : "NO TRIP");
             RedrawLeftNavTexture();
             return resetCount > 0
-                ? string.Format("舰桥远程合闸：已复位 {0} 处过载跳闸电网！", resetCount)
-                : "全船电网状态正常，无跳闸节点。";
+                ? string.Format("舰桥远程合闸：已复位 {0} 处过载跳闸配电节点！", resetCount)
+                : "全船配电节点状态正常，无跳闸节点。";
         }
 
         private string ExecuteFleetLightsToggle()

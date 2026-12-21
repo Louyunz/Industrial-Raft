@@ -588,7 +588,8 @@ namespace IndustrialRaft.Systems
         }
 
         /// <summary>
-        /// 合闸复位指定端点所在的跳闸电网；若合闸瞬间仍然过载会立即再次跳闸并提示电力缺口。
+        /// 合闸复位指定端点所在的跳闸电网；仅允许电源/配电节点（发电机、储电模块、甲板电缆）执行合闸，
+        /// 用电器不承担合闸任务。若合闸瞬间仍然过载会立即再次跳闸并提示电力缺口。
         /// </summary>
         public static bool TryResetBreaker(PowerEndpoint endpoint, out string message)
         {
@@ -596,6 +597,11 @@ namespace IndustrialRaft.Systems
             if (!endpoint.IsValid)
             {
                 message = "无效的电网节点";
+                return false;
+            }
+            if (!endpoint.CanResetBreaker)
+            {
+                message = "用电器不承担合闸任务，请前往发电机、储电模块或甲板电缆处合闸复位";
                 return false;
             }
 
