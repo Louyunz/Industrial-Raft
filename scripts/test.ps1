@@ -11,6 +11,9 @@ New-Item -ItemType Directory -Force -Path $outDir | Out-Null
 $outExe = Join-Path $outDir 'IndustrialRaft.Tests.exe'
 
 $sources = @(
+    (Join-Path $repoRoot 'src\IndustrialRaft\Utils\MiniJson.cs'),
+    (Join-Path $repoRoot 'src\IndustrialRaft\Systems\Config\GameConfigModels.cs'),
+    (Join-Path $repoRoot 'src\IndustrialRaft\Systems\Config\GameConfigStore.cs'),
     (Join-Path $repoRoot 'src\IndustrialRaft\Systems\Power\PowerBalanceSolver.cs'),
     (Join-Path $repoRoot 'src\IndustrialRaft\Systems\Logistics\AutomationPortTypes.cs'),
     (Join-Path $repoRoot 'src\IndustrialRaft\Systems\Logistics\MachineItemBuffer.cs'),

@@ -11,12 +11,7 @@ namespace IndustrialRaft.Items
 {
     public static partial class CustomItemRegistry
     {
-        private static Item_Base BuildCationCannonItem(
-            List<Item_Base> allItems,
-            Item_Base plank,
-            Item_Base plastic,
-            Item_Base copperIngot,
-            Item_Base glass)
+        private static Item_Base BuildCationCannonItem(List<Item_Base> allItems)
         {
             Item_Base item = ScriptableObject.CreateInstance<Item_Base>();
             item.name = PluginInfo.ItemNameCationCannon;
@@ -25,7 +20,7 @@ namespace IndustrialRaft.Items
             InitDefaultEmptySettings(item);
 
             Sprite icon = ProceduralAssetFactory.LoadItemIcon(PluginInfo.ItemNameCationCannon);
-            item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/CationCannon", 1);
+            item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/CationCannon", ResolveConfiguredStackSize(PluginInfo.ItemNameCationCannon));
             item.settings_Inventory.DisplayName = "舰载阳离子炮";
             item.settings_Inventory.Description = "4×6 甲板、2 层高的重型舰载高能阳离子炮塔（充能 320W / 满能待机 20W）。需配合相控阵雷达终端进行火控锁定与开火指令，射程 500m，对主目标造成 500 点高额直接伤害并对落点 12m 内敌对/野生生物造成 220 点等离子溅射伤害。按 E 开关机。";
 
@@ -51,22 +46,7 @@ namespace IndustrialRaft.Items
                 false,
                 string.Empty);
 
-            Item_Base metalIngot = FindVanillaItem(allItems, "MetalIngot");
-            Item_Base titaniumIngot = FindVanillaItem(allItems, "TitaniumIngot");
-            Item_Base circuitBoard = FindVanillaItem(allItems, "CircuitBoard");
-
-            List<CostMultiple> costs = new List<CostMultiple>();
-            if (metalIngot != null) costs.Add(new CostMultiple(new Item_Base[] { metalIngot }, 20));
-            else if (plank != null) costs.Add(new CostMultiple(new Item_Base[] { plank }, 30));
-            if (titaniumIngot != null) costs.Add(new CostMultiple(new Item_Base[] { titaniumIngot }, 12));
-            if (copperIngot != null) costs.Add(new CostMultiple(new Item_Base[] { copperIngot }, 16));
-            if (circuitBoard != null) costs.Add(new CostMultiple(new Item_Base[] { circuitBoard }, 6));
-            else if (plastic != null) costs.Add(new CostMultiple(new Item_Base[] { plastic }, 16));
-            if (glass != null) costs.Add(new CostMultiple(new Item_Base[] { glass }, 6));
-
-            ItemInstance_Recipe recipe = new ItemInstance_Recipe(CraftingCategory.Resources, true, true, string.Empty, 0);
-            recipe.NewCost = costs.ToArray();
-            item.settings_recipe = recipe;
+            item.settings_recipe = BuildConfiguredRecipe(allItems, PluginInfo.ItemNameCationCannon);
 
             return item;
         }

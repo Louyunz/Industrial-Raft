@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Reflection;
 using IndustrialRaft.Core;
 using IndustrialRaft.Machines;
+using IndustrialRaft.Systems.Config;
 using UnityEngine;
 
 namespace IndustrialRaft.Systems
@@ -16,7 +17,14 @@ namespace IndustrialRaft.Systems
     /// </summary>
     public static partial class PowerGridManager
     {
-        public const float MaxConnectorLength = 5.0f;
+        public static float MaxConnectorLength
+        {
+            get
+            {
+                PowerGridConfig cfg = GameConfigStore.GetPowerGridConfig();
+                return cfg != null ? cfg.MaxConnectorLengthMeters : 0f;
+            }
+        }
         public const float MaxApplianceAutoConnectHorizDist = 1.95f;
 
         private static readonly List<DeckCableNode> CableNodes = new List<DeckCableNode>();

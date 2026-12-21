@@ -12,7 +12,7 @@ namespace IndustrialRaft.Items
 {
     public static partial class CustomItemRegistry
     {
-        private static Item_Base BuildPrototypeGeneratorItem(List<Item_Base> allItems, Item_Base plank, Item_Base plastic)
+        private static Item_Base BuildPrototypeGeneratorItem(List<Item_Base> allItems)
         {
             Item_Base item = ScriptableObject.CreateInstance<Item_Base>();
             item.name = PluginInfo.ItemNamePrototypeGenerator;
@@ -21,7 +21,7 @@ namespace IndustrialRaft.Items
             InitDefaultEmptySettings(item);
 
             Sprite icon = ProceduralAssetFactory.LoadItemIcon(PluginInfo.ItemNamePrototypeGenerator);
-            item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/PrototypeGenerator", 5);
+            item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/PrototypeGenerator", ResolveConfiguredStackSize(PluginInfo.ItemNamePrototypeGenerator));
             item.settings_Inventory.DisplayName = "工业原型电机";
             item.settings_Inventory.Description = "带实时运转动画的测试用工业建筑。放置后自动运转，按 E 启停，用工业扳手左键调速。";
 
@@ -48,14 +48,12 @@ namespace IndustrialRaft.Items
                 false,
                 string.Empty);
 
-            ItemInstance_Recipe recipe = new ItemInstance_Recipe(CraftingCategory.Resources, true, true, string.Empty, 0);
-            recipe.NewCost = BuildSimpleCost(plank, 2, plastic, 2);
-            item.settings_recipe = recipe;
+            item.settings_recipe = BuildConfiguredRecipe(allItems, PluginInfo.ItemNamePrototypeGenerator);
 
             return item;
         }
 
-        private static Item_Base BuildPowerCableItem(List<Item_Base> allItems, Item_Base thatch, Item_Base copperIngot)
+        private static Item_Base BuildPowerCableItem(List<Item_Base> allItems)
         {
             Item_Base item = ScriptableObject.CreateInstance<Item_Base>();
             item.name = PluginInfo.ItemNamePowerCable;
@@ -64,7 +62,7 @@ namespace IndustrialRaft.Items
             InitDefaultEmptySettings(item);
 
             Sprite icon = ProceduralAssetFactory.LoadItemIcon(PluginInfo.ItemNamePowerCable);
-            item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/PowerCable", 20);
+            item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/PowerCable", ResolveConfiguredStackSize(PluginInfo.ItemNamePowerCable));
             item.settings_Inventory.DisplayName = "甲板电缆";
             item.settings_Inventory.Description = "固定在木筏甲板或墙面上的低矮工业电缆。支持水平、垂直跨层与贴墙自动拼接，仅在首尾、分支及连接处显示接线盒。";
 
@@ -110,15 +108,13 @@ namespace IndustrialRaft.Items
                 false,
                 string.Empty);
 
-            ItemInstance_Recipe recipe = new ItemInstance_Recipe(CraftingCategory.Resources, true, true, string.Empty, 0);
-            recipe.NewCost = BuildSimpleCost(thatch, 2, copperIngot, 1);
-            item.settings_recipe = recipe;
+            item.settings_recipe = BuildConfiguredRecipe(allItems, PluginInfo.ItemNamePowerCable);
 
             return item;
         }
 
 
-        private static Item_Base BuildBatteryBankItem(List<Item_Base> allItems, Item_Base plastic, Item_Base copperIngot)
+        private static Item_Base BuildBatteryBankItem(List<Item_Base> allItems)
         {
             Item_Base item = ScriptableObject.CreateInstance<Item_Base>();
             item.name = PluginInfo.ItemNameBatteryBank;
@@ -127,7 +123,7 @@ namespace IndustrialRaft.Items
             InitDefaultEmptySettings(item);
 
             Sprite icon = ProceduralAssetFactory.LoadItemIcon(PluginInfo.ItemNameBatteryBank);
-            item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/BatteryBank", 5);
+            item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/BatteryBank", ResolveConfiguredStackSize(PluginInfo.ItemNameBatteryBank));
             item.settings_Inventory.DisplayName = "工业储电模块";
             item.settings_Inventory.Description = "容量 3600Wh 的电网储能电池组。发电盈余时自动蓄电、发电不足时自动放电补足；储存电量会随时间少量自放电。紧邻甲板电缆自动并网，按 E 切换工作模式。";
 
@@ -153,9 +149,7 @@ namespace IndustrialRaft.Items
                 false,
                 string.Empty);
 
-            ItemInstance_Recipe recipe = new ItemInstance_Recipe(CraftingCategory.Resources, true, true, string.Empty, 0);
-            recipe.NewCost = BuildSimpleCost(plastic, 4, copperIngot, 4);
-            item.settings_recipe = recipe;
+            item.settings_recipe = BuildConfiguredRecipe(allItems, PluginInfo.ItemNameBatteryBank);
 
             return item;
         }
@@ -311,12 +305,7 @@ namespace IndustrialRaft.Items
             return block;
         }
 
-        private static Item_Base BuildIndustrialLampItem(
-            List<Item_Base> allItems,
-            Item_Base plank,
-            Item_Base plastic,
-            Item_Base copperIngot,
-            Item_Base glass)
+        private static Item_Base BuildIndustrialLampItem(List<Item_Base> allItems)
         {
             Item_Base item = ScriptableObject.CreateInstance<Item_Base>();
             item.name = PluginInfo.ItemNameIndustrialLamp;
@@ -325,7 +314,7 @@ namespace IndustrialRaft.Items
             InitDefaultEmptySettings(item);
 
             Sprite icon = ProceduralAssetFactory.LoadItemIcon(PluginInfo.ItemNameIndustrialLamp);
-            item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/IndustrialLamp", 10);
+            item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/IndustrialLamp", ResolveConfiguredStackSize(PluginInfo.ItemNameIndustrialLamp));
             item.settings_Inventory.DisplayName = "航海工业电灯";
             item.settings_Inventory.Description = "废土航海风鹅颈搪瓷铁笼立灯（额定 15W）。紧邻甲板电缆自动并网，也可使用电缆连接头接入底座红/蓝接线柱；按 E 开关照明。";
 
@@ -351,15 +340,7 @@ namespace IndustrialRaft.Items
                 false,
                 string.Empty);
 
-            List<CostMultiple> costs = new List<CostMultiple>();
-            if (plank != null) costs.Add(new CostMultiple(new Item_Base[] { plank }, 2));
-            if (plastic != null) costs.Add(new CostMultiple(new Item_Base[] { plastic }, 1));
-            if (copperIngot != null) costs.Add(new CostMultiple(new Item_Base[] { copperIngot }, 1));
-            if (glass != null) costs.Add(new CostMultiple(new Item_Base[] { glass }, 1));
-
-            ItemInstance_Recipe recipe = new ItemInstance_Recipe(CraftingCategory.Resources, true, true, string.Empty, 0);
-            recipe.NewCost = costs.ToArray();
-            item.settings_recipe = recipe;
+            item.settings_recipe = BuildConfiguredRecipe(allItems, PluginInfo.ItemNameIndustrialLamp);
 
             return item;
         }
@@ -529,11 +510,7 @@ namespace IndustrialRaft.Items
             return block;
         }
 
-        private static Item_Base BuildToolChargingStationItem(
-            List<Item_Base> allItems,
-            Item_Base plank,
-            Item_Base plastic,
-            Item_Base copperIngot)
+        private static Item_Base BuildToolChargingStationItem(List<Item_Base> allItems)
         {
             Item_Base item = ScriptableObject.CreateInstance<Item_Base>();
             item.name = PluginInfo.ItemNameToolChargingStation;
@@ -542,7 +519,7 @@ namespace IndustrialRaft.Items
             InitDefaultEmptySettings(item);
 
             Sprite icon = ProceduralAssetFactory.LoadItemIcon(PluginInfo.ItemNameToolChargingStation);
-            item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/ToolChargingStation", 5);
+            item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/ToolChargingStation", ResolveConfiguredStackSize(PluginInfo.ItemNameToolChargingStation));
             item.settings_Inventory.DisplayName = "工具充电站";
             item.settings_Inventory.Description = "电动工具专用磁感应充电台（充电功率 60W，充满自动 0W 待机）。紧邻甲板电缆自动并网，也可使用电缆连接头接入正面红/蓝接线柱；手持电动工具按 E 放入或取回。";
 
@@ -568,18 +545,7 @@ namespace IndustrialRaft.Items
                 false,
                 string.Empty);
 
-            Item_Base metalIngot = FindVanillaItem(allItems, "MetalIngot");
-            Item_Base circuitBoard = FindVanillaItem(allItems, "CircuitBoard");
-            List<CostMultiple> costs = new List<CostMultiple>();
-            if (metalIngot != null) costs.Add(new CostMultiple(new Item_Base[] { metalIngot }, 2));
-            else if (plank != null) costs.Add(new CostMultiple(new Item_Base[] { plank }, 4));
-            if (plastic != null) costs.Add(new CostMultiple(new Item_Base[] { plastic }, 4));
-            if (copperIngot != null) costs.Add(new CostMultiple(new Item_Base[] { copperIngot }, 2));
-            if (circuitBoard != null) costs.Add(new CostMultiple(new Item_Base[] { circuitBoard }, 1));
-
-            ItemInstance_Recipe recipe = new ItemInstance_Recipe(CraftingCategory.Resources, true, true, string.Empty, 0);
-            recipe.NewCost = costs.ToArray();
-            item.settings_recipe = recipe;
+            item.settings_recipe = BuildConfiguredRecipe(allItems, PluginInfo.ItemNameToolChargingStation);
 
             return item;
         }

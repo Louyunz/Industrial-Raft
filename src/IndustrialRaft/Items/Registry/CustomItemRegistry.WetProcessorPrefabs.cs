@@ -12,12 +12,7 @@ namespace IndustrialRaft.Items
 {
     public static partial class CustomItemRegistry
     {
-        private static Item_Base BuildOreWasherItem(
-            List<Item_Base> allItems,
-            Item_Base plank,
-            Item_Base plastic,
-            Item_Base copperIngot,
-            Item_Base glass)
+        private static Item_Base BuildOreWasherItem(List<Item_Base> allItems)
         {
             Item_Base item = ScriptableObject.CreateInstance<Item_Base>();
             item.name = PluginInfo.ItemNameOreWasher;
@@ -26,7 +21,7 @@ namespace IndustrialRaft.Items
             InitDefaultEmptySettings(item);
 
             Sprite icon = ProceduralAssetFactory.LoadItemIcon(PluginInfo.ItemNameOreWasher);
-            item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/OreWasher", 5);
+            item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/OreWasher", ResolveConfiguredStackSize(PluginInfo.ItemNameOreWasher));
             item.settings_Inventory.DisplayName = "工业洗矿磁选机";
             item.settings_Inventory.Description = "3×3 湿法调浆与永磁筒式磁选机组（工作负载 100W，空闲 0W 待机）。将 2 份矿粉经调浆、湿式磁选与脱水刮板洗选为 3 份湿法精矿浆（附带黏土/沙子/金属矿粉副产物，供化学电解槽提纯至 4 倍产出），也可将 2 份沙子水洗淘出 1 份黏土。对准右侧投料口按 E 投料（Shift+E 批量），对准左侧出料区按 E 领取成品。";
 
@@ -52,19 +47,7 @@ namespace IndustrialRaft.Items
                 false,
                 string.Empty);
 
-            Item_Base metalIngot = FindVanillaItem(allItems, "MetalIngot");
-            Item_Base circuitBoard = FindVanillaItem(allItems, "CircuitBoard");
-            List<CostMultiple> costs = new List<CostMultiple>();
-            if (metalIngot != null) costs.Add(new CostMultiple(new Item_Base[] { metalIngot }, 4));
-            else if (plank != null) costs.Add(new CostMultiple(new Item_Base[] { plank }, 6));
-            if (copperIngot != null) costs.Add(new CostMultiple(new Item_Base[] { copperIngot }, 4));
-            if (plastic != null) costs.Add(new CostMultiple(new Item_Base[] { plastic }, 6));
-            if (circuitBoard != null) costs.Add(new CostMultiple(new Item_Base[] { circuitBoard }, 1));
-            if (glass != null) costs.Add(new CostMultiple(new Item_Base[] { glass }, 2));
-
-            ItemInstance_Recipe recipe = new ItemInstance_Recipe(CraftingCategory.Resources, true, true, string.Empty, 0);
-            recipe.NewCost = costs.ToArray();
-            item.settings_recipe = recipe;
+            item.settings_recipe = BuildConfiguredRecipe(allItems, PluginInfo.ItemNameOreWasher);
 
             return item;
         }
@@ -354,7 +337,6 @@ namespace IndustrialRaft.Items
             node.machineKind = ProcessorMachineKind.OreWasher;
             node.machineTypeId = "WASH";
             node.displayName = "工业洗矿磁选机";
-            node.ratedPowerW = 100f;
 
             OreWasherVisualController vis = rootObj.AddComponent<OreWasherVisualController>();
             if (parts.TryGetValue("Washer_StatusLed", out tmpRend)) vis.statusLedRenderer = tmpRend;
@@ -477,11 +459,7 @@ namespace IndustrialRaft.Items
             return block;
         }
 
-        private static Item_Base BuildChemicalElectrolyzerItem(
-            List<Item_Base> allItems,
-            Item_Base plank,
-            Item_Base copperIngot,
-            Item_Base glass)
+        private static Item_Base BuildChemicalElectrolyzerItem(List<Item_Base> allItems)
         {
             Item_Base item = ScriptableObject.CreateInstance<Item_Base>();
             item.name = PluginInfo.ItemNameChemicalElectrolyzer;
@@ -490,7 +468,7 @@ namespace IndustrialRaft.Items
             InitDefaultEmptySettings(item);
 
             Sprite icon = ProceduralAssetFactory.LoadItemIcon(PluginInfo.ItemNameChemicalElectrolyzer);
-            item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/ChemicalElectrolyzer", 5);
+            item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/ChemicalElectrolyzer", ResolveConfiguredStackSize(PluginInfo.ItemNameChemicalElectrolyzer));
             item.settings_Inventory.DisplayName = "工业化学电解槽";
             item.settings_Inventory.Description = "3×3 高功率直流电化学精炼与氯碱电解机组（工作负载 180W，空闲 0W 待机）。将 3 份湿法精矿浆经酸浸溶料、阴极电积、桁车吊运与液压剥片精炼为 4 份电解晶/海绵钛（实现 4 倍矿石产出并伴生爆炸粉末/金属矿粉），也可将 4 份沙子配合卤水电解制取爆炸粉末。对准右侧酸浸投料口按 E 投料（Shift+E 批量），对准左侧出料区按 E 领取成品。";
 
@@ -516,20 +494,7 @@ namespace IndustrialRaft.Items
                 false,
                 string.Empty);
 
-            Item_Base metalIngot = FindVanillaItem(allItems, "MetalIngot");
-            Item_Base circuitBoard = FindVanillaItem(allItems, "CircuitBoard");
-            Item_Base battery = FindVanillaItem(allItems, "Battery");
-            List<CostMultiple> costs = new List<CostMultiple>();
-            if (metalIngot != null) costs.Add(new CostMultiple(new Item_Base[] { metalIngot }, 6));
-            else if (plank != null) costs.Add(new CostMultiple(new Item_Base[] { plank }, 8));
-            if (copperIngot != null) costs.Add(new CostMultiple(new Item_Base[] { copperIngot }, 6));
-            if (circuitBoard != null) costs.Add(new CostMultiple(new Item_Base[] { circuitBoard }, 2));
-            if (glass != null) costs.Add(new CostMultiple(new Item_Base[] { glass }, 4));
-            if (battery != null) costs.Add(new CostMultiple(new Item_Base[] { battery }, 1));
-
-            ItemInstance_Recipe recipe = new ItemInstance_Recipe(CraftingCategory.Resources, true, true, string.Empty, 0);
-            recipe.NewCost = costs.ToArray();
-            item.settings_recipe = recipe;
+            item.settings_recipe = BuildConfiguredRecipe(allItems, PluginInfo.ItemNameChemicalElectrolyzer);
 
             return item;
         }
@@ -809,7 +774,6 @@ namespace IndustrialRaft.Items
             node.machineKind = ProcessorMachineKind.ChemicalElectrolyzer;
             node.machineTypeId = "ELEC";
             node.displayName = "工业化学电解槽";
-            node.ratedPowerW = 180f;
 
             ChemicalElectrolyzerVisualController vis = rootObj.AddComponent<ChemicalElectrolyzerVisualController>();
             if (parts.TryGetValue("Elec_StatusLed", out tmpRend)) vis.statusLedRenderer = tmpRend;

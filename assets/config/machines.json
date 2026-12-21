@@ -1,0 +1,106 @@
+{
+  "powerGrid": {
+    "wattsPerUsePerMin": 10.0,
+    "highLoadThreshold": 0.85,
+    "maxConnectorLengthMeters": 5.0,
+    "unknownVanillaConsumerFallbackW": 30.0
+  },
+  "prototypeGenerator": {
+    "baseOutputW": 120.0,
+    "gearMultipliers": [0.0, 1.0, 2.0, 3.0],
+    "maxFuelSeconds": 180.0,
+    "fuels": [
+      { "item": "BioFuel", "seconds": 90.0, "label": "生物燃料" },
+      { "item": "Plank", "seconds": 30.0, "label": "木板" }
+    ]
+  },
+  "batteryBank": {
+    "capacityWh": 3600.0,
+    "maxChargeW": 240.0,
+    "maxDischargeW": 360.0,
+    "baseSelfDischargeW": 0.15
+  },
+  "industrialLamp": {
+    "ratedPowerW": 15.0,
+    "litLightIntensity": 2.4
+  },
+  "electricEngine": {
+    "ratedPowerW": 180.0,
+    "motorStrength": 250,
+    "extraMotorStrength": 50,
+    "raftSpeed": 2.5
+  },
+  "toolChargingStation": {
+    "ratedPowerW": 60.0,
+    "chargeRateFractionPerSec": 0.15
+  },
+  "processors": {
+    "operatingModes": [
+      { "id": 0, "label": "节能 0.6x", "speedMultiplier": 0.60, "powerMultiplier": 0.55 },
+      { "id": 1, "label": "标准 1.0x", "speedMultiplier": 1.00, "powerMultiplier": 1.00 },
+      { "id": 2, "label": "超频 1.5x", "speedMultiplier": 1.50, "powerMultiplier": 1.65 }
+    ],
+    "machines": {
+      "OreCrusher": {
+        "ratedPowerW": 80.0,
+        "maxInputQueue": 20,
+        "maxOutputBuffer": 40,
+        "maxByproductBuffer": 20,
+        "feedDurationSeconds": 1.65
+      },
+      "ElectricArcFurnace": {
+        "ratedPowerW": 140.0,
+        "maxInputQueue": 20,
+        "maxOutputBuffer": 40,
+        "maxByproductBuffer": 20
+      },
+      "OreWasher": {
+        "ratedPowerW": 100.0,
+        "maxInputQueue": 20,
+        "maxOutputBuffer": 40,
+        "maxByproductBuffer": 20
+      },
+      "ChemicalElectrolyzer": {
+        "ratedPowerW": 180.0,
+        "maxInputQueue": 20,
+        "maxOutputBuffer": 40,
+        "maxByproductBuffer": 20
+      }
+    }
+  },
+  "phasedArrayRadar": {
+    "ratedPowerW": 160.0,
+    "bioScanRadiusMeters": 500.0,
+    "defaultDisplayRangeMeters": 500.0,
+    "defaultTerrainScanRadiusMeters": 300.0
+  },
+  "radarTerminal": {
+    "ratedPowerW": 40.0,
+    "standardRangesMeters": [250.0, 500.0, 1500.0, 3000.0],
+    "terrainRangesMeters": [150.0, 300.0, 500.0]
+  },
+  "cationCannon": {
+    "chargingPowerW": 320.0,
+    "standbyPowerW": 20.0,
+    "chargeDurationSeconds": 10.0,
+    "maxRangeMeters": 500.0,
+    "directDamage": 500.0,
+    "splashDamage": 220.0,
+    "splashRadiusMeters": 12.0
+  },
+  "logistics": {
+    "conveyorBelt": {
+      "speed1xMetersPerSec": 0.65,
+      "speed2xMetersPerSec": 1.30,
+      "maxSingleItemLengthMeters": 10.0,
+      "minBeltLengthMeters": 0.45,
+      "minItemSpacingMeters": 0.50
+    },
+    "storageHopper": {
+      "transitDuration1xSec": 0.55,
+      "transitDuration2xSec": 0.28,
+      "postTransferCooldown1xSec": 0.08,
+      "postTransferCooldown2xSec": 0.04
+    }
+  }
+}

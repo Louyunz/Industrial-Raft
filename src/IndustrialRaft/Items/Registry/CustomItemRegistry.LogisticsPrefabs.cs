@@ -14,11 +14,7 @@ namespace IndustrialRaft.Items
         /// 连续点对点自动化传送带手持铺设物品（单件最多连接 10m，按 R 切换【优先直线连接 / 优先最短路径】）。
         /// 与电缆完全零碰撞，可自由跨过或叠加铺设在甲板电缆上方。
         /// </summary>
-        private static Item_Base BuildConveyorBeltItem(
-            List<Item_Base> allItems,
-            Item_Base plank,
-            Item_Base plastic,
-            Item_Base copperIngot)
+        private static Item_Base BuildConveyorBeltItem(List<Item_Base> allItems)
         {
             Item_Base item = ScriptableObject.CreateInstance<Item_Base>();
             item.name = PluginInfo.ItemNameConveyorBelt;
@@ -27,7 +23,7 @@ namespace IndustrialRaft.Items
             InitDefaultEmptySettings(item);
 
             Sprite icon = ProceduralAssetFactory.LoadItemIcon(PluginInfo.ItemNameConveyorBelt);
-            item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/ConveyorBelt", 20);
+            item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/ConveyorBelt", ResolveConfiguredStackSize(PluginInfo.ItemNameConveyorBelt));
             item.settings_Inventory.DisplayName = "自动化传送带";
             item.settings_Inventory.Description = "连续点对点工业传送带（单件可连接最长 10m）。手持左键依次点击起点（机器出料口/储物箱/传送带末端/甲板）与终点即可自动生成连续传送带；按 R 切换【优先直线连接 / 优先最短路径】，右键取消或拆除回收；与甲板电线零碰撞可自由共位铺设。";
 
@@ -44,18 +40,7 @@ namespace IndustrialRaft.Items
                 false,
                 string.Empty);
 
-            Item_Base scrap = FindVanillaItem(allItems, "Scrap");
-            Item_Base metalIngot = FindVanillaItem(allItems, "MetalIngot");
-            List<CostMultiple> costs = new List<CostMultiple>();
-            if (scrap != null) costs.Add(new CostMultiple(new Item_Base[] { scrap }, 2));
-            else if (metalIngot != null) costs.Add(new CostMultiple(new Item_Base[] { metalIngot }, 1));
-            if (plastic != null) costs.Add(new CostMultiple(new Item_Base[] { plastic }, 2));
-            if (plank != null) costs.Add(new CostMultiple(new Item_Base[] { plank }, 1));
-            if (copperIngot != null) costs.Add(new CostMultiple(new Item_Base[] { copperIngot }, 1));
-
-            ItemInstance_Recipe recipe = new ItemInstance_Recipe(CraftingCategory.Resources, true, true, string.Empty, 0);
-            recipe.NewCost = costs.ToArray();
-            item.settings_recipe = recipe;
+            item.settings_recipe = BuildConfiguredRecipe(allItems, PluginInfo.ItemNameConveyorBelt);
 
             return item;
         }
@@ -132,12 +117,7 @@ namespace IndustrialRaft.Items
             }
         }
 
-        private static Item_Base BuildConveyorSplitterItem(
-            List<Item_Base> allItems,
-            Item_Base plank,
-            Item_Base plastic,
-            Item_Base copperIngot,
-            Item_Base glass)
+        private static Item_Base BuildConveyorSplitterItem(List<Item_Base> allItems)
         {
             Item_Base item = ScriptableObject.CreateInstance<Item_Base>();
             item.name = PluginInfo.ItemNameConveyorSplitter;
@@ -146,7 +126,7 @@ namespace IndustrialRaft.Items
             InitDefaultEmptySettings(item);
 
             Sprite icon = ProceduralAssetFactory.LoadItemIcon(PluginInfo.ItemNameConveyorSplitter);
-            item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/ConveyorSplitter", 10);
+            item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/ConveyorSplitter", ResolveConfiguredStackSize(PluginInfo.ItemNameConveyorSplitter));
             item.settings_Inventory.DisplayName = "智能分拣分流器";
             item.settings_Inventory.Description = "1×1 工业三向分拣与均衡分流枢纽（后进，前/左/右三出，底部留空允许甲板电缆无碰撞穿行）。使用连续传送带接入其后方与三向出口；默认轮询均衡分流，对准左/右侧青色过滤箱手持任意物品按 E 即可设定该侧专属分拣过滤（空手按 E 清除）。";
 
@@ -172,19 +152,7 @@ namespace IndustrialRaft.Items
                 false,
                 string.Empty);
 
-            Item_Base metalIngot = FindVanillaItem(allItems, "MetalIngot");
-            Item_Base circuitBoard = FindVanillaItem(allItems, "CircuitBoard");
-            List<CostMultiple> costs = new List<CostMultiple>();
-            if (metalIngot != null) costs.Add(new CostMultiple(new Item_Base[] { metalIngot }, 2));
-            else if (plank != null) costs.Add(new CostMultiple(new Item_Base[] { plank }, 4));
-            if (copperIngot != null) costs.Add(new CostMultiple(new Item_Base[] { copperIngot }, 2));
-            if (plastic != null) costs.Add(new CostMultiple(new Item_Base[] { plastic }, 2));
-            if (circuitBoard != null) costs.Add(new CostMultiple(new Item_Base[] { circuitBoard }, 1));
-            if (glass != null) costs.Add(new CostMultiple(new Item_Base[] { glass }, 1));
-
-            ItemInstance_Recipe recipe = new ItemInstance_Recipe(CraftingCategory.Resources, true, true, string.Empty, 0);
-            recipe.NewCost = costs.ToArray();
-            item.settings_recipe = recipe;
+            item.settings_recipe = BuildConfiguredRecipe(allItems, PluginInfo.ItemNameConveyorSplitter);
 
             return item;
         }
@@ -369,11 +337,7 @@ namespace IndustrialRaft.Items
         /// 箱侧工业自动化漏斗（仅可吸附安装在任意原版小/中/大储物箱的四个侧面）：
         /// 支持【提取模式】与【放入模式】双向切换、单物品过滤、传送带无缝接入、相邻机器直连以及玩家手动快捷存取。
         /// </summary>
-        private static Item_Base BuildStorageHopperItem(
-            List<Item_Base> allItems,
-            Item_Base plank,
-            Item_Base plastic,
-            Item_Base copperIngot)
+        private static Item_Base BuildStorageHopperItem(List<Item_Base> allItems)
         {
             Item_Base item = ScriptableObject.CreateInstance<Item_Base>();
             item.name = PluginInfo.ItemNameStorageHopper;
@@ -382,7 +346,7 @@ namespace IndustrialRaft.Items
             InitDefaultEmptySettings(item);
 
             Sprite icon = ProceduralAssetFactory.LoadItemIcon(PluginInfo.ItemNameStorageHopper);
-            item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/StorageHopper", 10);
+            item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/StorageHopper", ResolveConfiguredStackSize(PluginInfo.ItemNameStorageHopper));
             item.settings_Inventory.DisplayName = "工业漏斗";
             item.settings_Inventory.Description = "安装在原版小/中/大储物箱侧面的自动化装卸漏斗（尺寸与标准传送带 1:1 对齐）。对准箱子任意侧面即可吸附放置；接入出料传送带时自动从箱子提取物品，接入进料传送带时自动向箱子放入物品（无需手动切换方向），对准顶部过滤盒手持物品按 E 可设定专属物品筛选。";
 
@@ -410,20 +374,7 @@ namespace IndustrialRaft.Items
                 false,
                 string.Empty);
 
-            Item_Base metalIngot = FindVanillaItem(allItems, "MetalIngot");
-            Item_Base scrap = FindVanillaItem(allItems, "Scrap");
-            Item_Base hinge = FindVanillaItem(allItems, "Hinge");
-            List<CostMultiple> costs = new List<CostMultiple>();
-            if (metalIngot != null) costs.Add(new CostMultiple(new Item_Base[] { metalIngot }, 2));
-            else if (plank != null) costs.Add(new CostMultiple(new Item_Base[] { plank }, 4));
-            if (scrap != null) costs.Add(new CostMultiple(new Item_Base[] { scrap }, 2));
-            if (plastic != null) costs.Add(new CostMultiple(new Item_Base[] { plastic }, 2));
-            if (hinge != null) costs.Add(new CostMultiple(new Item_Base[] { hinge }, 1));
-            else if (copperIngot != null) costs.Add(new CostMultiple(new Item_Base[] { copperIngot }, 1));
-
-            ItemInstance_Recipe recipe = new ItemInstance_Recipe(CraftingCategory.Resources, true, true, string.Empty, 0);
-            recipe.NewCost = costs.ToArray();
-            item.settings_recipe = recipe;
+            item.settings_recipe = BuildConfiguredRecipe(allItems, PluginInfo.ItemNameStorageHopper);
 
             return item;
         }

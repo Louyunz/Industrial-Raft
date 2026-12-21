@@ -165,6 +165,24 @@ function Collect-RuntimeAssets {
         }
     }
 
+    $cfgRoot = Join-Path $repoRoot 'assets\config'
+    if (Test-Path -LiteralPath $cfgRoot) {
+        $cfgFiles = Get-ChildItem -LiteralPath $cfgRoot -Filter '*.json' -File | Sort-Object FullName
+        foreach ($cf in $cfgFiles) {
+            if ($seenNames.ContainsKey($cf.Name)) {
+                continue
+            }
+            $seenNames[$cf.Name] = $true
+
+            $result.Add([PSCustomObject]@{
+                SourcePath   = $cf.FullName
+                TargetName   = $cf.Name
+                ResourceName = "IndustrialRaft.Assets.$($cf.Name)"
+                Category     = 'config'
+            })
+        }
+    }
+
     return $result
 }
 

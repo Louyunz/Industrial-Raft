@@ -106,7 +106,7 @@ namespace IndustrialRaft.Machines
             {
                 return false;
             }
-            if (_owner.TotalQueuedInputCount >= IndustrialProcessorNode.MaxInputQueue)
+            if (_owner.TotalQueuedInputCount >= _owner.MaxInputQueue)
             {
                 return false;
             }
@@ -129,7 +129,7 @@ namespace IndustrialRaft.Machines
             {
                 return 0;
             }
-            int space = IndustrialProcessorNode.MaxInputQueue - _owner.TotalQueuedInputCount;
+            int space = _owner.MaxInputQueue - _owner.TotalQueuedInputCount;
             if (space <= 0)
             {
                 return 0;

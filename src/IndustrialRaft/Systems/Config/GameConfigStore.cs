@@ -1,0 +1,1142 @@
+using System;
+using System.Collections.Generic;
+using IndustrialRaft.Utils;
+
+namespace IndustrialRaft.Systems.Config
+{
+    /// <summary>
+    /// 集中式 JSON 配置读取与严格校验中心（零 Unity 依赖，与游戏数值彻底解耦）：
+    /// - 负责加载 items.json、machines.json、recipes.json；
+    /// - 代码内不包含任何硬编码数值回退：缺失文件、JSON 语法错误、缺失节或字段时一律留空（0 / null / 空集合）
+    ///   并通过 ErrorLogger 输出明确错误日志，绝不静默兜底。
+    /// </summary>
+    public static class GameConfigStore
+    {
+        public const string ItemsConfigResource = "IndustrialRaft.Assets.items.json";
+        public const string MachinesConfigResource = "IndustrialRaft.Assets.machines.json";
+        public const string RecipesConfigResource = "IndustrialRaft.Assets.recipes.json";
+
+        private static readonly object SyncLock = new object();
+        private static readonly HashSet<string> ReportedRuntimeErrors = new HashSet<string>(StringComparer.Ordinal);
+
+        private static Func<string, string> _textProvider;
+        private static Action<string> _errorLogger;
+        private static Action<string> _infoLogger;
+
+        private static bool _loaded;
+        private static ItemsConfigRoot _items = new ItemsConfigRoot();
+        private static MachinesConfigRoot _machines = new MachinesConfigRoot();
+        private static RecipesConfigRoot _recipes = new RecipesConfigRoot();
+
+        public static void ConfigureProviders(
+            Func<string, string> textProvider,
+            Action<string> errorLogger,
+            Action<string> infoLogger)
+        {
+            lock (SyncLock)
+            {
+                _textProvider = textProvider;
+                _errorLogger = errorLogger;
+                _infoLogger = infoLogger;
+            }
+        }
+
+        public static ItemsConfigRoot Items
+        {
+            get
+            {
+                EnsureLoaded();
+                return _items;
+            }
+        }
+
+        public static MachinesConfigRoot Machines
+        {
+            get
+            {
+                EnsureLoaded();
+                return _machines;
+            }
+        }
+
+        public static RecipesConfigRoot Recipes
+        {
+            get
+            {
+                EnsureLoaded();
+                return _recipes;
+            }
+        }
+
+        public static void ReloadAll()
+        {
+            lock (SyncLock)
+            {
+                ReportedRuntimeErrors.Clear();
+                string itemsJson = ReadConfigText(ItemsConfigResource);
+                string machinesJson = ReadConfigText(MachinesConfigResource);
+                string recipesJson = ReadConfigText(RecipesConfigResource);
+                LoadFromRawJsonInternal(itemsJson, machinesJson, recipesJson);
+            }
+        }
+
+        public static void LoadFromRawJson(string itemsJson, string machinesJson, string recipesJson)
+        {
+            lock (SyncLock)
+            {
+                ReportedRuntimeErrors.Clear();
+                LoadFromRawJsonInternal(itemsJson, machinesJson, recipesJson);
+            }
+        }
+
+        public static void ResetForTests()
+        {
+            lock (SyncLock)
+            {
+                ReportedRuntimeErrors.Clear();
+                _loaded = false;
+                _items = new ItemsConfigRoot();
+                _machines = new MachinesConfigRoot();
+                _recipes = new RecipesConfigRoot();
+            }
+        }
+
+        public static void ReportError(string message)
+        {
+            string full = "[IndustrialRaft][Config] " + message;
+            Action<string> logger = _errorLogger;
+            if (logger != null)
+            {
+                logger(full);
+            }
+            else
+            {
+                Console.Error.WriteLine(full);
+            }
+        }
+
+        public static void ReportErrorOnce(string dedupKey, string message)
+        {
+            lock (SyncLock)
+            {
+                if (!ReportedRuntimeErrors.Add(dedupKey))
+                {
+                    return;
+                }
+            }
+            ReportError(message);
+        }
+
+        public static ItemConfigEntry GetItemConfig(string uniqueName)
+        {
+            EnsureLoaded();
+            if (string.IsNullOrEmpty(uniqueName))
+            {
+                return null;
+            }
+            ItemConfigEntry entry;
+            if (_items.Items.TryGetValue(uniqueName, out entry))
+            {
+                return entry;
+            }
+            ReportErrorOnce(
+                "missing_item:" + uniqueName,
+                "items.json 中未找到物品 '" + uniqueName + "' 的配置，合成表与物品参数将留空。");
+            return null;
+        }
+
+        public static ElectricToolRechargeConfig GetElectricToolRechargeConfig()
+        {
+            EnsureLoaded();
+            if (_items.ElectricToolRecharge == null)
+            {
+                ReportErrorOnce(
+                    "missing_section:items.electricToolRecharge",
+                    "items.json 中缺少 'electricToolRecharge' 配置，电动工具充能参数将留空。");
+            }
+            return _items.ElectricToolRecharge;
+        }
+
+        public static PowerGridConfig GetPowerGridConfig()
+        {
+            EnsureLoaded();
+            if (_machines.PowerGrid == null)
+            {
+                ReportErrorOnce(
+                    "missing_section:machines.powerGrid",
+                    "machines.json 中缺少 'powerGrid' 配置，电网全局参数将留空。");
+            }
+            return _machines.PowerGrid;
+        }
+
+        public static PrototypeGeneratorConfig GetPrototypeGeneratorConfig()
+        {
+            EnsureLoaded();
+            if (_machines.PrototypeGenerator == null)
+            {
+                ReportErrorOnce(
+                    "missing_section:machines.prototypeGenerator",
+                    "machines.json 中缺少 'prototypeGenerator' 配置，原型电机参数将留空。");
+            }
+            return _machines.PrototypeGenerator;
+        }
+
+        public static BatteryBankConfig GetBatteryBankConfig()
+        {
+            EnsureLoaded();
+            if (_machines.BatteryBank == null)
+            {
+                ReportErrorOnce(
+                    "missing_section:machines.batteryBank",
+                    "machines.json 中缺少 'batteryBank' 配置，储电模块参数将留空。");
+            }
+            return _machines.BatteryBank;
+        }
+
+        public static IndustrialLampConfig GetIndustrialLampConfig()
+        {
+            EnsureLoaded();
+            if (_machines.IndustrialLamp == null)
+            {
+                ReportErrorOnce(
+                    "missing_section:machines.industrialLamp",
+                    "machines.json 中缺少 'industrialLamp' 配置，工业电灯参数将留空。");
+            }
+            return _machines.IndustrialLamp;
+        }
+
+        public static ElectricEngineConfig GetElectricEngineConfig()
+        {
+            EnsureLoaded();
+            if (_machines.ElectricEngine == null)
+            {
+                ReportErrorOnce(
+                    "missing_section:machines.electricEngine",
+                    "machines.json 中缺少 'electricEngine' 配置，电动推进引擎参数将留空。");
+            }
+            return _machines.ElectricEngine;
+        }
+
+        public static ToolChargingStationConfig GetToolChargingStationConfig()
+        {
+            EnsureLoaded();
+            if (_machines.ToolChargingStation == null)
+            {
+                ReportErrorOnce(
+                    "missing_section:machines.toolChargingStation",
+                    "machines.json 中缺少 'toolChargingStation' 配置，工具充电站参数将留空。");
+            }
+            return _machines.ToolChargingStation;
+        }
+
+        public static ProcessorsConfig GetProcessorsConfig()
+        {
+            EnsureLoaded();
+            if (_machines.Processors == null)
+            {
+                ReportErrorOnce(
+                    "missing_section:machines.processors",
+                    "machines.json 中缺少 'processors' 配置，加工机参数将留空。");
+            }
+            return _machines.Processors;
+        }
+
+        public static ProcessorMachineConfig GetProcessorMachineConfig(string machineKey)
+        {
+            ProcessorsConfig procs = GetProcessorsConfig();
+            if (procs == null || string.IsNullOrEmpty(machineKey))
+            {
+                return null;
+            }
+            ProcessorMachineConfig cfg;
+            if (procs.Machines.TryGetValue(machineKey, out cfg))
+            {
+                return cfg;
+            }
+            ReportErrorOnce(
+                "missing_processor:" + machineKey,
+                "machines.json -> processors.machines 中未找到机器 '" + machineKey + "' 的配置，参数将留空。");
+            return null;
+        }
+
+        public static ProcessorOperatingModeConfig GetProcessorOperatingMode(int modeId)
+        {
+            ProcessorsConfig procs = GetProcessorsConfig();
+            if (procs == null || procs.OperatingModes == null || procs.OperatingModes.Count == 0)
+            {
+                ReportErrorOnce(
+                    "missing_processor_modes",
+                    "machines.json -> processors.operatingModes 为空，加工机工作模式参数将留空。");
+                return null;
+            }
+            for (int i = 0; i < procs.OperatingModes.Count; i++)
+            {
+                if (procs.OperatingModes[i].Id == modeId)
+                {
+                    return procs.OperatingModes[i];
+                }
+            }
+            ReportErrorOnce(
+                "missing_processor_mode:" + modeId,
+                "machines.json -> processors.operatingModes 中未找到 id=" + modeId + " 的工作模式配置，参数将留空。");
+            return null;
+        }
+
+        public static PhasedArrayRadarConfig GetPhasedArrayRadarConfig()
+        {
+            EnsureLoaded();
+            if (_machines.PhasedArrayRadar == null)
+            {
+                ReportErrorOnce(
+                    "missing_section:machines.phasedArrayRadar",
+                    "machines.json 中缺少 'phasedArrayRadar' 配置，相控阵雷达参数将留空。");
+            }
+            return _machines.PhasedArrayRadar;
+        }
+
+        public static RadarTerminalConfig GetRadarTerminalConfig()
+        {
+            EnsureLoaded();
+            if (_machines.RadarTerminal == null)
+            {
+                ReportErrorOnce(
+                    "missing_section:machines.radarTerminal",
+                    "machines.json 中缺少 'radarTerminal' 配置，雷达终端参数将留空。");
+            }
+            return _machines.RadarTerminal;
+        }
+
+        public static CationCannonConfig GetCationCannonConfig()
+        {
+            EnsureLoaded();
+            if (_machines.CationCannon == null)
+            {
+                ReportErrorOnce(
+                    "missing_section:machines.cationCannon",
+                    "machines.json 中缺少 'cationCannon' 配置，舰载阳离子炮参数将留空。");
+            }
+            return _machines.CationCannon;
+        }
+
+        public static ConveyorBeltConfig GetConveyorBeltConfig()
+        {
+            EnsureLoaded();
+            if (_machines.Logistics == null || _machines.Logistics.ConveyorBelt == null)
+            {
+                ReportErrorOnce(
+                    "missing_section:machines.logistics.conveyorBelt",
+                    "machines.json 中缺少 'logistics.conveyorBelt' 配置，传送带参数将留空。");
+                return null;
+            }
+            return _machines.Logistics.ConveyorBelt;
+        }
+
+        public static StorageHopperConfig GetStorageHopperConfig()
+        {
+            EnsureLoaded();
+            if (_machines.Logistics == null || _machines.Logistics.StorageHopper == null)
+            {
+                ReportErrorOnce(
+                    "missing_section:machines.logistics.storageHopper",
+                    "machines.json 中缺少 'logistics.storageHopper' 配置，工业漏斗参数将留空。");
+                return null;
+            }
+            return _machines.Logistics.StorageHopper;
+        }
+
+        private static void EnsureLoaded()
+        {
+            if (_loaded)
+            {
+                return;
+            }
+            ReloadAll();
+        }
+
+        private static string ReadConfigText(string resourceName)
+        {
+            if (_textProvider == null)
+            {
+                ReportError("读取配置 '" + resourceName + "' 失败：尚未初始化配置读取器（TextProvider 为空），对应配置将留空。");
+                return null;
+            }
+            try
+            {
+                string raw = _textProvider(resourceName);
+                if (string.IsNullOrEmpty(raw) || raw.Trim().Length == 0)
+                {
+                    ReportError("无法读取配置文件 '" + resourceName + "'（文件缺失或内容为空），对应配置将留空。");
+                    return null;
+                }
+                return raw;
+            }
+            catch (Exception ex)
+            {
+                ReportError("读取配置文件 '" + resourceName + "' 时发生异常：" + ex.Message + "，对应配置将留空。");
+                return null;
+            }
+        }
+
+        private static void LoadFromRawJsonInternal(string itemsJson, string machinesJson, string recipesJson)
+        {
+            _items = ParseItemsConfig(itemsJson);
+            _machines = ParseMachinesConfig(machinesJson);
+            _recipes = ParseRecipesConfig(recipesJson);
+            _loaded = true;
+
+            if (_infoLogger != null)
+            {
+                _infoLogger(string.Format(
+                    "[IndustrialRaft][Config] Config load finished: items={0} (ok={1}), machinesOk={2}, recipes={3} (ok={4})",
+                    _items.Items.Count,
+                    _items.IsLoaded,
+                    _machines.IsLoaded,
+                    _recipes.Recipes.Count,
+                    _recipes.IsLoaded));
+            }
+        }
+
+        // =========================================================================
+        // 1. items.json 解析
+        // =========================================================================
+        private static ItemsConfigRoot ParseItemsConfig(string rawJson)
+        {
+            ItemsConfigRoot root = new ItemsConfigRoot();
+            Dictionary<string, object> obj = ParseRootObject(rawJson, "items.json");
+            if (obj == null)
+            {
+                return root;
+            }
+
+            Dictionary<string, object> rechargeObj;
+            if (TryGetRequiredObject(obj, "electricToolRecharge", "items.json", out rechargeObj))
+            {
+                ElectricToolRechargeConfig rc = new ElectricToolRechargeConfig();
+                TryGetRequiredFloat(rechargeObj, "fullChargeEnergyWh", "items.json -> electricToolRecharge", out rc.FullChargeEnergyWh);
+                TryGetRequiredString(rechargeObj, "inventoryBatteryItem", "items.json -> electricToolRecharge", out rc.InventoryBatteryItem);
+                TryGetRequiredInt(rechargeObj, "toolChargePerBatteryUse", "items.json -> electricToolRecharge", out rc.ToolChargePerBatteryUse);
+                root.ElectricToolRecharge = rc;
+            }
+
+            Dictionary<string, object> itemsObj;
+            if (TryGetRequiredObject(obj, "items", "items.json", out itemsObj))
+            {
+                foreach (KeyValuePair<string, object> kv in itemsObj)
+                {
+                    string itemName = kv.Key;
+                    string ctx = "items.json -> items." + itemName;
+                    Dictionary<string, object> itemDict = kv.Value as Dictionary<string, object>;
+                    if (itemDict == null)
+                    {
+                        ReportError(ctx + " 必须是 JSON 对象，已忽略该条目。");
+                        continue;
+                    }
+
+                    ItemConfigEntry entry = new ItemConfigEntry();
+                    entry.UniqueName = itemName;
+                    if (!TryGetRequiredInt(itemDict, "stackSize", ctx, out entry.StackSize) || entry.StackSize <= 0)
+                    {
+                        if (entry.StackSize <= 0)
+                        {
+                            ReportError(ctx + ".stackSize 必须大于 0，已留空（0）。");
+                            entry.StackSize = 0;
+                        }
+                    }
+
+                    Dictionary<string, object> craftDict;
+                    if (TryGetRequiredObject(itemDict, "crafting", ctx, out craftDict))
+                    {
+                        entry.Crafting = ParseCraftingConfig(craftDict, ctx + ".crafting");
+                    }
+
+                    object toolRaw;
+                    if (itemDict.TryGetValue("electricTool", out toolRaw) && toolRaw != null)
+                    {
+                        Dictionary<string, object> toolDict = toolRaw as Dictionary<string, object>;
+                        if (toolDict == null)
+                        {
+                            ReportError(ctx + ".electricTool 必须是 JSON 对象，已留空。");
+                        }
+                        else
+                        {
+                            entry.ElectricTool = ParseElectricToolConfig(toolDict, ctx + ".electricTool");
+                        }
+                    }
+
+                    root.Items[itemName] = entry;
+                }
+            }
+
+            root.IsLoaded = true;
+            return root;
+        }
+
+        private static ItemCraftingConfig ParseCraftingConfig(Dictionary<string, object> dict, string ctx)
+        {
+            ItemCraftingConfig cfg = new ItemCraftingConfig();
+            TryGetRequiredBool(dict, "craftable", ctx, out cfg.Craftable);
+            TryGetRequiredString(dict, "category", ctx, out cfg.Category);
+
+            if (cfg.Craftable)
+            {
+                TryGetRequiredBool(dict, "learned", ctx, out cfg.Learned);
+                TryGetRequiredBool(dict, "learnedFromBeginning", ctx, out cfg.LearnedFromBeginning);
+                TryGetRequiredInt(dict, "amountToCraft", ctx, out cfg.AmountToCraft);
+            }
+            else
+            {
+                TryGetOptionalBool(dict, "learned", ctx, out cfg.Learned);
+                TryGetOptionalBool(dict, "learnedFromBeginning", ctx, out cfg.LearnedFromBeginning);
+                TryGetOptionalInt(dict, "amountToCraft", ctx, out cfg.AmountToCraft);
+            }
+
+            TryGetOptionalString(dict, "subCategory", ctx, out cfg.SubCategory);
+            TryGetOptionalInt(dict, "subCategoryOrder", ctx, out cfg.SubCategoryOrder);
+
+            List<object> costsList;
+            if (TryGetRequiredArray(dict, "costs", ctx, out costsList))
+            {
+                for (int i = 0; i < costsList.Count; i++)
+                {
+                    string cCtx = ctx + ".costs[" + i + "]";
+                    Dictionary<string, object> costDict = costsList[i] as Dictionary<string, object>;
+                    if (costDict == null)
+                    {
+                        ReportError(cCtx + " 必须是 JSON 对象，已忽略。");
+                        continue;
+                    }
+                    string matName;
+                    int amount;
+                    if (TryGetRequiredString(costDict, "item", cCtx, out matName)
+                        && TryGetRequiredInt(costDict, "amount", cCtx, out amount))
+                    {
+                        if (amount <= 0)
+                        {
+                            ReportError(cCtx + ".amount 必须大于 0，已忽略。");
+                            continue;
+                        }
+                        CraftingCostConfig cc = new CraftingCostConfig();
+                        cc.ItemName = matName;
+                        cc.Amount = amount;
+                        cfg.Costs.Add(cc);
+                    }
+                }
+            }
+
+            return cfg;
+        }
+
+        private static ElectricToolConfig ParseElectricToolConfig(Dictionary<string, object> dict, string ctx)
+        {
+            ElectricToolConfig cfg = new ElectricToolConfig();
+            TryGetRequiredInt(dict, "maxCharge", ctx, out cfg.MaxCharge);
+            TryGetRequiredFloat(dict, "cooldownMultiplier", ctx, out cfg.CooldownMultiplier);
+
+            int iVal;
+            float fVal;
+            if (TryGetOptionalInt(dict, "meleeDamage", ctx, out iVal))
+            {
+                cfg.HasMeleeDamage = true;
+                cfg.MeleeDamage = iVal;
+            }
+            if (TryGetOptionalFloat(dict, "meleeRange", ctx, out fVal))
+            {
+                cfg.HasMeleeRange = true;
+                cfg.MeleeRange = fVal;
+            }
+            if (TryGetOptionalFloat(dict, "meleeSphereRadius", ctx, out fVal))
+            {
+                cfg.HasMeleeSphereRadius = true;
+                cfg.MeleeSphereRadius = fVal;
+            }
+            if (TryGetOptionalFloat(dict, "chargeSpeedMultiplier", ctx, out fVal))
+            {
+                cfg.HasChargeSpeedMultiplier = true;
+                cfg.ChargeSpeedMultiplier = fVal;
+            }
+            if (TryGetOptionalFloat(dict, "throwForceMultiplier", ctx, out fVal))
+            {
+                cfg.HasThrowForceMultiplier = true;
+                cfg.ThrowForceMultiplier = fVal;
+            }
+            if (TryGetOptionalFloat(dict, "chopBlockTime", ctx, out fVal))
+            {
+                cfg.HasChopBlockTime = true;
+                cfg.ChopBlockTime = fVal;
+            }
+            if (TryGetOptionalFloat(dict, "shovelRange", ctx, out fVal))
+            {
+                cfg.HasShovelRange = true;
+                cfg.ShovelRange = fVal;
+            }
+            if (TryGetOptionalFloat(dict, "channelTimeMultiplier", ctx, out fVal))
+            {
+                cfg.HasChannelTimeMultiplier = true;
+                cfg.ChannelTimeMultiplier = fVal;
+            }
+
+            return cfg;
+        }
+
+        // =========================================================================
+        // 2. machines.json 解析
+        // =========================================================================
+        private static MachinesConfigRoot ParseMachinesConfig(string rawJson)
+        {
+            MachinesConfigRoot root = new MachinesConfigRoot();
+            Dictionary<string, object> obj = ParseRootObject(rawJson, "machines.json");
+            if (obj == null)
+            {
+                return root;
+            }
+
+            Dictionary<string, object> sec;
+
+            if (TryGetRequiredObject(obj, "powerGrid", "machines.json", out sec))
+            {
+                PowerGridConfig c = new PowerGridConfig();
+                TryGetRequiredFloat(sec, "wattsPerUsePerMin", "machines.json -> powerGrid", out c.WattsPerUsePerMin);
+                TryGetRequiredFloat(sec, "highLoadThreshold", "machines.json -> powerGrid", out c.HighLoadThreshold);
+                TryGetRequiredFloat(sec, "maxConnectorLengthMeters", "machines.json -> powerGrid", out c.MaxConnectorLengthMeters);
+                TryGetRequiredFloat(sec, "unknownVanillaConsumerFallbackW", "machines.json -> powerGrid", out c.UnknownVanillaConsumerFallbackW);
+                root.PowerGrid = c;
+            }
+
+            if (TryGetRequiredObject(obj, "prototypeGenerator", "machines.json", out sec))
+            {
+                PrototypeGeneratorConfig c = new PrototypeGeneratorConfig();
+                TryGetRequiredFloat(sec, "baseOutputW", "machines.json -> prototypeGenerator", out c.BaseOutputW);
+                TryGetRequiredFloatArray(sec, "gearMultipliers", "machines.json -> prototypeGenerator", out c.GearMultipliers);
+                TryGetRequiredFloat(sec, "maxFuelSeconds", "machines.json -> prototypeGenerator", out c.MaxFuelSeconds);
+
+                List<object> fuelsArr;
+                if (TryGetRequiredArray(sec, "fuels", "machines.json -> prototypeGenerator", out fuelsArr))
+                {
+                    for (int i = 0; i < fuelsArr.Count; i++)
+                    {
+                        string fCtx = "machines.json -> prototypeGenerator.fuels[" + i + "]";
+                        Dictionary<string, object> fd = fuelsArr[i] as Dictionary<string, object>;
+                        if (fd == null)
+                        {
+                            ReportError(fCtx + " 必须是 JSON 对象，已忽略。");
+                            continue;
+                        }
+                        GeneratorFuelConfig fuel = new GeneratorFuelConfig();
+                        bool okItem = TryGetRequiredString(fd, "item", fCtx, out fuel.ItemName);
+                        bool okSec = TryGetRequiredFloat(fd, "seconds", fCtx, out fuel.Seconds);
+                        TryGetOptionalString(fd, "label", fCtx, out fuel.Label);
+                        if (okItem && okSec && fuel.Seconds > 0f)
+                        {
+                            c.Fuels.Add(fuel);
+                        }
+                        else if (okSec && fuel.Seconds <= 0f)
+                        {
+                            ReportError(fCtx + ".seconds 必须大于 0，已忽略。");
+                        }
+                    }
+                }
+                root.PrototypeGenerator = c;
+            }
+
+            if (TryGetRequiredObject(obj, "batteryBank", "machines.json", out sec))
+            {
+                BatteryBankConfig c = new BatteryBankConfig();
+                TryGetRequiredFloat(sec, "capacityWh", "machines.json -> batteryBank", out c.CapacityWh);
+                TryGetRequiredFloat(sec, "maxChargeW", "machines.json -> batteryBank", out c.MaxChargeW);
+                TryGetRequiredFloat(sec, "maxDischargeW", "machines.json -> batteryBank", out c.MaxDischargeW);
+                TryGetRequiredFloat(sec, "baseSelfDischargeW", "machines.json -> batteryBank", out c.BaseSelfDischargeW);
+                root.BatteryBank = c;
+            }
+
+            if (TryGetRequiredObject(obj, "industrialLamp", "machines.json", out sec))
+            {
+                IndustrialLampConfig c = new IndustrialLampConfig();
+                TryGetRequiredFloat(sec, "ratedPowerW", "machines.json -> industrialLamp", out c.RatedPowerW);
+                TryGetRequiredFloat(sec, "litLightIntensity", "machines.json -> industrialLamp", out c.LitLightIntensity);
+                root.IndustrialLamp = c;
+            }
+
+            if (TryGetRequiredObject(obj, "electricEngine", "machines.json", out sec))
+            {
+                ElectricEngineConfig c = new ElectricEngineConfig();
+                TryGetRequiredFloat(sec, "ratedPowerW", "machines.json -> electricEngine", out c.RatedPowerW);
+                TryGetRequiredInt(sec, "motorStrength", "machines.json -> electricEngine", out c.MotorStrength);
+                TryGetRequiredInt(sec, "extraMotorStrength", "machines.json -> electricEngine", out c.ExtraMotorStrength);
+                TryGetRequiredFloat(sec, "raftSpeed", "machines.json -> electricEngine", out c.RaftSpeed);
+                root.ElectricEngine = c;
+            }
+
+            if (TryGetRequiredObject(obj, "toolChargingStation", "machines.json", out sec))
+            {
+                ToolChargingStationConfig c = new ToolChargingStationConfig();
+                TryGetRequiredFloat(sec, "ratedPowerW", "machines.json -> toolChargingStation", out c.RatedPowerW);
+                TryGetRequiredFloat(sec, "chargeRateFractionPerSec", "machines.json -> toolChargingStation", out c.ChargeRateFractionPerSec);
+                root.ToolChargingStation = c;
+            }
+
+            if (TryGetRequiredObject(obj, "processors", "machines.json", out sec))
+            {
+                ProcessorsConfig procs = new ProcessorsConfig();
+
+                List<object> modesArr;
+                if (TryGetRequiredArray(sec, "operatingModes", "machines.json -> processors", out modesArr))
+                {
+                    for (int i = 0; i < modesArr.Count; i++)
+                    {
+                        string mCtx = "machines.json -> processors.operatingModes[" + i + "]";
+                        Dictionary<string, object> md = modesArr[i] as Dictionary<string, object>;
+                        if (md == null)
+                        {
+                            ReportError(mCtx + " 必须是 JSON 对象，已忽略。");
+                            continue;
+                        }
+                        ProcessorOperatingModeConfig mode = new ProcessorOperatingModeConfig();
+                        bool okId = TryGetRequiredInt(md, "id", mCtx, out mode.Id);
+                        bool okLabel = TryGetRequiredString(md, "label", mCtx, out mode.Label);
+                        bool okSpd = TryGetRequiredFloat(md, "speedMultiplier", mCtx, out mode.SpeedMultiplier);
+                        bool okPwr = TryGetRequiredFloat(md, "powerMultiplier", mCtx, out mode.PowerMultiplier);
+                        if (okId && okLabel && okSpd && okPwr)
+                        {
+                            procs.OperatingModes.Add(mode);
+                        }
+                    }
+                }
+
+                Dictionary<string, object> machMap;
+                if (TryGetRequiredObject(sec, "machines", "machines.json -> processors", out machMap))
+                {
+                    foreach (KeyValuePair<string, object> kv in machMap)
+                    {
+                        string pCtx = "machines.json -> processors.machines." + kv.Key;
+                        Dictionary<string, object> pd = kv.Value as Dictionary<string, object>;
+                        if (pd == null)
+                        {
+                            ReportError(pCtx + " 必须是 JSON 对象，已忽略。");
+                            continue;
+                        }
+                        ProcessorMachineConfig pm = new ProcessorMachineConfig();
+                        pm.MachineKey = kv.Key;
+                        TryGetRequiredFloat(pd, "ratedPowerW", pCtx, out pm.RatedPowerW);
+                        TryGetRequiredInt(pd, "maxInputQueue", pCtx, out pm.MaxInputQueue);
+                        TryGetRequiredInt(pd, "maxOutputBuffer", pCtx, out pm.MaxOutputBuffer);
+                        TryGetRequiredInt(pd, "maxByproductBuffer", pCtx, out pm.MaxByproductBuffer);
+                        TryGetOptionalFloat(pd, "feedDurationSeconds", pCtx, out pm.FeedDurationSeconds);
+                        procs.Machines[kv.Key] = pm;
+                    }
+                }
+
+                root.Processors = procs;
+            }
+
+            if (TryGetRequiredObject(obj, "phasedArrayRadar", "machines.json", out sec))
+            {
+                PhasedArrayRadarConfig c = new PhasedArrayRadarConfig();
+                TryGetRequiredFloat(sec, "ratedPowerW", "machines.json -> phasedArrayRadar", out c.RatedPowerW);
+                TryGetRequiredFloat(sec, "bioScanRadiusMeters", "machines.json -> phasedArrayRadar", out c.BioScanRadiusMeters);
+                TryGetRequiredFloat(sec, "defaultDisplayRangeMeters", "machines.json -> phasedArrayRadar", out c.DefaultDisplayRangeMeters);
+                TryGetRequiredFloat(sec, "defaultTerrainScanRadiusMeters", "machines.json -> phasedArrayRadar", out c.DefaultTerrainScanRadiusMeters);
+                root.PhasedArrayRadar = c;
+            }
+
+            if (TryGetRequiredObject(obj, "radarTerminal", "machines.json", out sec))
+            {
+                RadarTerminalConfig c = new RadarTerminalConfig();
+                TryGetRequiredFloat(sec, "ratedPowerW", "machines.json -> radarTerminal", out c.RatedPowerW);
+                TryGetRequiredFloatArray(sec, "standardRangesMeters", "machines.json -> radarTerminal", out c.StandardRangesMeters);
+                TryGetRequiredFloatArray(sec, "terrainRangesMeters", "machines.json -> radarTerminal", out c.TerrainRangesMeters);
+                root.RadarTerminal = c;
+            }
+
+            if (TryGetRequiredObject(obj, "cationCannon", "machines.json", out sec))
+            {
+                CationCannonConfig c = new CationCannonConfig();
+                TryGetRequiredFloat(sec, "chargingPowerW", "machines.json -> cationCannon", out c.ChargingPowerW);
+                TryGetRequiredFloat(sec, "standbyPowerW", "machines.json -> cationCannon", out c.StandbyPowerW);
+                TryGetRequiredFloat(sec, "chargeDurationSeconds", "machines.json -> cationCannon", out c.ChargeDurationSeconds);
+                TryGetRequiredFloat(sec, "maxRangeMeters", "machines.json -> cationCannon", out c.MaxRangeMeters);
+                TryGetRequiredFloat(sec, "directDamage", "machines.json -> cationCannon", out c.DirectDamage);
+                TryGetRequiredFloat(sec, "splashDamage", "machines.json -> cationCannon", out c.SplashDamage);
+                TryGetRequiredFloat(sec, "splashRadiusMeters", "machines.json -> cationCannon", out c.SplashRadiusMeters);
+                root.CationCannon = c;
+            }
+
+            if (TryGetRequiredObject(obj, "logistics", "machines.json", out sec))
+            {
+                LogisticsConfig lc = new LogisticsConfig();
+                Dictionary<string, object> sub;
+                if (TryGetRequiredObject(sec, "conveyorBelt", "machines.json -> logistics", out sub))
+                {
+                    ConveyorBeltConfig cb = new ConveyorBeltConfig();
+                    TryGetRequiredFloat(sub, "speed1xMetersPerSec", "machines.json -> logistics.conveyorBelt", out cb.Speed1xMetersPerSec);
+                    TryGetRequiredFloat(sub, "speed2xMetersPerSec", "machines.json -> logistics.conveyorBelt", out cb.Speed2xMetersPerSec);
+                    TryGetRequiredFloat(sub, "maxSingleItemLengthMeters", "machines.json -> logistics.conveyorBelt", out cb.MaxSingleItemLengthMeters);
+                    TryGetRequiredFloat(sub, "minBeltLengthMeters", "machines.json -> logistics.conveyorBelt", out cb.MinBeltLengthMeters);
+                    TryGetRequiredFloat(sub, "minItemSpacingMeters", "machines.json -> logistics.conveyorBelt", out cb.MinItemSpacingMeters);
+                    lc.ConveyorBelt = cb;
+                }
+                if (TryGetRequiredObject(sec, "storageHopper", "machines.json -> logistics", out sub))
+                {
+                    StorageHopperConfig sh = new StorageHopperConfig();
+                    TryGetRequiredFloat(sub, "transitDuration1xSec", "machines.json -> logistics.storageHopper", out sh.TransitDuration1xSec);
+                    TryGetRequiredFloat(sub, "transitDuration2xSec", "machines.json -> logistics.storageHopper", out sh.TransitDuration2xSec);
+                    TryGetRequiredFloat(sub, "postTransferCooldown1xSec", "machines.json -> logistics.storageHopper", out sh.PostTransferCooldown1xSec);
+                    TryGetRequiredFloat(sub, "postTransferCooldown2xSec", "machines.json -> logistics.storageHopper", out sh.PostTransferCooldown2xSec);
+                    lc.StorageHopper = sh;
+                }
+                root.Logistics = lc;
+            }
+
+            root.IsLoaded = true;
+            return root;
+        }
+
+        // =========================================================================
+        // 3. recipes.json 解析
+        // =========================================================================
+        private static RecipesConfigRoot ParseRecipesConfig(string rawJson)
+        {
+            RecipesConfigRoot root = new RecipesConfigRoot();
+            Dictionary<string, object> obj = ParseRootObject(rawJson, "recipes.json");
+            if (obj == null)
+            {
+                return root;
+            }
+
+            List<object> list;
+            if (TryGetRequiredArray(obj, "recipes", "recipes.json", out list))
+            {
+                for (int i = 0; i < list.Count; i++)
+                {
+                    string rCtx = "recipes.json -> recipes[" + i + "]";
+                    Dictionary<string, object> rd = list[i] as Dictionary<string, object>;
+                    if (rd == null)
+                    {
+                        ReportError(rCtx + " 必须是 JSON 对象，已忽略。");
+                        continue;
+                    }
+
+                    ProcessingRecipeConfig rec = new ProcessingRecipeConfig();
+                    bool okMachine = TryGetRequiredString(rd, "machine", rCtx, out rec.Machine);
+                    bool okInItem = TryGetRequiredString(rd, "inputItem", rCtx, out rec.InputItem);
+                    bool okInCnt = TryGetRequiredInt(rd, "inputCount", rCtx, out rec.InputCount);
+                    bool okDur = TryGetRequiredFloat(rd, "durationSeconds", rCtx, out rec.DurationSeconds);
+
+                    TryGetOptionalBool(rd, "explodesOnProcess", rCtx, out rec.ExplodesOnProcess);
+                    TryGetOptionalString(rd, "outputItem", rCtx, out rec.OutputItem);
+                    TryGetOptionalInt(rd, "outputCount", rCtx, out rec.OutputCount);
+                    TryGetOptionalString(rd, "byproductItem", rCtx, out rec.ByproductItem);
+                    TryGetOptionalInt(rd, "byproductCount", rCtx, out rec.ByproductCount);
+                    TryGetOptionalFloat(rd, "byproductChance", rCtx, out rec.ByproductChance);
+                    TryGetOptionalString(rd, "label", rCtx, out rec.Label);
+
+                    if (!okMachine || !okInItem || !okInCnt || !okDur)
+                    {
+                        continue;
+                    }
+                    if (rec.InputCount <= 0)
+                    {
+                        ReportError(rCtx + ".inputCount 必须大于 0，已忽略该配方。");
+                        continue;
+                    }
+                    if (rec.DurationSeconds <= 0f)
+                    {
+                        ReportError(rCtx + ".durationSeconds 必须大于 0，已忽略该配方。");
+                        continue;
+                    }
+                    if (!rec.ExplodesOnProcess && (string.IsNullOrEmpty(rec.OutputItem) || rec.OutputCount <= 0))
+                    {
+                        ReportError(rCtx + " 非爆炸配方必须提供有效的 outputItem 与大于 0 的 outputCount，已忽略该配方。");
+                        continue;
+                    }
+
+                    root.Recipes.Add(rec);
+                }
+            }
+
+            root.IsLoaded = true;
+            return root;
+        }
+
+        // =========================================================================
+        // 严格类型提取与报错辅助
+        // =========================================================================
+        private static Dictionary<string, object> ParseRootObject(string rawJson, string fileName)
+        {
+            if (string.IsNullOrEmpty(rawJson) || rawJson.Trim().Length == 0)
+            {
+                return null;
+            }
+            try
+            {
+                object parsed = MiniJson.Parse(rawJson);
+                Dictionary<string, object> dict = parsed as Dictionary<string, object>;
+                if (dict == null)
+                {
+                    ReportError("配置文件 '" + fileName + "' 根节点必须是 JSON 对象，对应配置将留空。");
+                    return null;
+                }
+                return dict;
+            }
+            catch (Exception ex)
+            {
+                ReportError("解析配置文件 '" + fileName + "' 失败：" + ex.Message + "，对应配置将留空。");
+                return null;
+            }
+        }
+
+        private static bool TryGetRequiredObject(Dictionary<string, object> dict, string key, string ctx, out Dictionary<string, object> value)
+        {
+            value = null;
+            object raw;
+            if (!dict.TryGetValue(key, out raw) || raw == null)
+            {
+                ReportError(ctx + " 缺少必需对象字段 '" + key + "'，已留空。");
+                return false;
+            }
+            value = raw as Dictionary<string, object>;
+            if (value == null)
+            {
+                ReportError(ctx + "." + key + " 类型错误（应为 JSON 对象），已留空。");
+                return false;
+            }
+            return true;
+        }
+
+        private static bool TryGetRequiredArray(Dictionary<string, object> dict, string key, string ctx, out List<object> value)
+        {
+            value = null;
+            object raw;
+            if (!dict.TryGetValue(key, out raw) || raw == null)
+            {
+                ReportError(ctx + " 缺少必需数组字段 '" + key + "'，已留空。");
+                return false;
+            }
+            value = raw as List<object>;
+            if (value == null)
+            {
+                ReportError(ctx + "." + key + " 类型错误（应为 JSON 数组），已留空。");
+                return false;
+            }
+            return true;
+        }
+
+        private static bool TryGetRequiredString(Dictionary<string, object> dict, string key, string ctx, out string value)
+        {
+            value = null;
+            object raw;
+            if (!dict.TryGetValue(key, out raw) || raw == null)
+            {
+                ReportError(ctx + " 缺少必需字符串字段 '" + key + "'，已留空。");
+                return false;
+            }
+            string s = raw as string;
+            if (string.IsNullOrEmpty(s))
+            {
+                ReportError(ctx + "." + key + " 必须是非空字符串，已留空。");
+                return false;
+            }
+            value = s;
+            return true;
+        }
+
+        private static bool TryGetOptionalString(Dictionary<string, object> dict, string key, string ctx, out string value)
+        {
+            value = null;
+            object raw;
+            if (!dict.TryGetValue(key, out raw) || raw == null)
+            {
+                return false;
+            }
+            string s = raw as string;
+            if (s == null)
+            {
+                ReportError(ctx + "." + key + " 类型错误（应为字符串或 null），已留空。");
+                return false;
+            }
+            value = s;
+            return true;
+        }
+
+        private static bool TryGetRequiredFloat(Dictionary<string, object> dict, string key, string ctx, out float value)
+        {
+            value = 0f;
+            object raw;
+            if (!dict.TryGetValue(key, out raw) || raw == null)
+            {
+                ReportError(ctx + " 缺少必需数值字段 '" + key + "'，已留空（0）。");
+                return false;
+            }
+            if (!TryConvertFloat(raw, out value))
+            {
+                ReportError(ctx + "." + key + " 类型错误（应为数字），已留空（0）。");
+                return false;
+            }
+            return true;
+        }
+
+        private static bool TryGetOptionalFloat(Dictionary<string, object> dict, string key, string ctx, out float value)
+        {
+            value = 0f;
+            object raw;
+            if (!dict.TryGetValue(key, out raw) || raw == null)
+            {
+                return false;
+            }
+            if (!TryConvertFloat(raw, out value))
+            {
+                ReportError(ctx + "." + key + " 类型错误（应为数字），已留空（0）。");
+                return false;
+            }
+            return true;
+        }
+
+        private static bool TryGetRequiredInt(Dictionary<string, object> dict, string key, string ctx, out int value)
+        {
+            value = 0;
+            object raw;
+            if (!dict.TryGetValue(key, out raw) || raw == null)
+            {
+                ReportError(ctx + " 缺少必需整数字段 '" + key + "'，已留空（0）。");
+                return false;
+            }
+            if (!TryConvertInt(raw, out value))
+            {
+                ReportError(ctx + "." + key + " 类型错误（应为整数），已留空（0）。");
+                return false;
+            }
+            return true;
+        }
+
+        private static bool TryGetOptionalInt(Dictionary<string, object> dict, string key, string ctx, out int value)
+        {
+            value = 0;
+            object raw;
+            if (!dict.TryGetValue(key, out raw) || raw == null)
+            {
+                return false;
+            }
+            if (!TryConvertInt(raw, out value))
+            {
+                ReportError(ctx + "." + key + " 类型错误（应为整数），已留空（0）。");
+                return false;
+            }
+            return true;
+        }
+
+        private static bool TryGetRequiredBool(Dictionary<string, object> dict, string key, string ctx, out bool value)
+        {
+            value = false;
+            object raw;
+            if (!dict.TryGetValue(key, out raw) || raw == null)
+            {
+                ReportError(ctx + " 缺少必需布尔字段 '" + key + "'，已留空（false）。");
+                return false;
+            }
+            if (!(raw is bool))
+            {
+                ReportError(ctx + "." + key + " 类型错误（应为布尔值），已留空（false）。");
+                return false;
+            }
+            value = (bool)raw;
+            return true;
+        }
+
+        private static bool TryGetOptionalBool(Dictionary<string, object> dict, string key, string ctx, out bool value)
+        {
+            value = false;
+            object raw;
+            if (!dict.TryGetValue(key, out raw) || raw == null)
+            {
+                return false;
+            }
+            if (!(raw is bool))
+            {
+                ReportError(ctx + "." + key + " 类型错误（应为布尔值），已留空（false）。");
+                return false;
+            }
+            value = (bool)raw;
+            return true;
+        }
+
+        private static bool TryGetRequiredFloatArray(Dictionary<string, object> dict, string key, string ctx, out float[] value)
+        {
+            value = new float[0];
+            List<object> list;
+            if (!TryGetRequiredArray(dict, key, ctx, out list))
+            {
+                return false;
+            }
+            if (list.Count == 0)
+            {
+                ReportError(ctx + "." + key + " 数组不能为空，已留空。");
+                return false;
+            }
+            float[] arr = new float[list.Count];
+            for (int i = 0; i < list.Count; i++)
+            {
+                float f;
+                if (!TryConvertFloat(list[i], out f))
+                {
+                    ReportError(ctx + "." + key + "[" + i + "] 类型错误（应为数字），该数组已留空。");
+                    return false;
+                }
+                arr[i] = f;
+            }
+            value = arr;
+            return true;
+        }
+
+        private static bool TryConvertFloat(object raw, out float value)
+        {
+            value = 0f;
+            if (raw is long)
+            {
+                value = (float)(long)raw;
+                return true;
+            }
+            if (raw is double)
+            {
+                value = (float)(double)raw;
+                return true;
+            }
+            if (raw is int)
+            {
+                value = (float)(int)raw;
+                return true;
+            }
+            if (raw is float)
+            {
+                value = (float)raw;
+                return true;
+            }
+            return false;
+        }
+
+        private static bool TryConvertInt(object raw, out int value)
+        {
+            value = 0;
+            if (raw is long)
+            {
+                long l = (long)raw;
+                if (l < int.MinValue || l > int.MaxValue) return false;
+                value = (int)l;
+                return true;
+            }
+            if (raw is int)
+            {
+                value = (int)raw;
+                return true;
+            }
+            if (raw is double)
+            {
+                double d = (double)raw;
+                if (Math.Abs(d - Math.Round(d)) < 1e-6 && d >= int.MinValue && d <= int.MaxValue)
+                {
+                    value = (int)Math.Round(d);
+                    return true;
+                }
+            }
+            return false;
+        }
+    }
+}

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using IndustrialRaft.Systems.Config;
 
 namespace IndustrialRaft.Systems.Logistics
 {
@@ -126,8 +127,23 @@ namespace IndustrialRaft.Systems.Logistics
     /// </summary>
     public static class ConveyorPathMath
     {
-        public const float MaxSingleItemLengthMeters = 10.0f;
-        public const float MinBeltLengthMeters = 0.45f;
+        public static float MaxSingleItemLengthMeters
+        {
+            get
+            {
+                ConveyorBeltConfig cfg = GameConfigStore.GetConveyorBeltConfig();
+                return cfg != null ? cfg.MaxSingleItemLengthMeters : 0f;
+            }
+        }
+
+        public static float MinBeltLengthMeters
+        {
+            get
+            {
+                ConveyorBeltConfig cfg = GameConfigStore.GetConveyorBeltConfig();
+                return cfg != null ? cfg.MinBeltLengthMeters : 0f;
+            }
+        }
 
         public static ConveyorPathResult BuildPath(
             Vec3f startPos,

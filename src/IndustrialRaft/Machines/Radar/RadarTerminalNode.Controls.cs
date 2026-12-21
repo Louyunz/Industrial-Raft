@@ -1207,6 +1207,10 @@ namespace IndustrialRaft.Machines
 
         private static float NextInCycle(float[] table, float current, bool reverse)
         {
+            if (table == null || table.Length == 0)
+            {
+                return current;
+            }
             int best = 0;
             float bestDiff = float.MaxValue;
             for (int i = 0; i < table.Length; i++)

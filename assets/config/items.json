@@ -1,0 +1,453 @@
+{
+  "electricToolRecharge": {
+    "fullChargeEnergyWh": 15.0,
+    "inventoryBatteryItem": "Battery",
+    "toolChargePerBatteryUse": 3
+  },
+  "items": {
+    "IR_IndustrialWrench": {
+      "stackSize": 1,
+      "crafting": {
+        "craftable": true,
+        "category": "Tools",
+        "learned": true,
+        "learnedFromBeginning": true,
+        "amountToCraft": 1,
+        "costs": [
+          { "item": "Plank", "amount": 1 },
+          { "item": "Plastic", "amount": 1 }
+        ]
+      }
+    },
+    "IR_Placeable_PrototypeGenerator": {
+      "stackSize": 5,
+      "crafting": {
+        "craftable": true,
+        "category": "Resources",
+        "learned": true,
+        "learnedFromBeginning": true,
+        "amountToCraft": 1,
+        "costs": [
+          { "item": "Plank", "amount": 2 },
+          { "item": "Plastic", "amount": 2 }
+        ]
+      }
+    },
+    "IR_Placeable_PowerCable": {
+      "stackSize": 20,
+      "crafting": {
+        "craftable": true,
+        "category": "Resources",
+        "learned": true,
+        "learnedFromBeginning": true,
+        "amountToCraft": 1,
+        "costs": [
+          { "item": "Thatch", "amount": 2 },
+          { "item": "CopperIngot", "amount": 1 }
+        ]
+      }
+    },
+    "IR_CableConnector": {
+      "stackSize": 20,
+      "crafting": {
+        "craftable": true,
+        "category": "Resources",
+        "learned": true,
+        "learnedFromBeginning": true,
+        "amountToCraft": 1,
+        "costs": [
+          { "item": "Thatch", "amount": 1 },
+          { "item": "CopperIngot", "amount": 1 }
+        ]
+      }
+    },
+    "IR_Placeable_BatteryBank": {
+      "stackSize": 5,
+      "crafting": {
+        "craftable": true,
+        "category": "Resources",
+        "learned": true,
+        "learnedFromBeginning": true,
+        "amountToCraft": 1,
+        "costs": [
+          { "item": "Plastic", "amount": 4 },
+          { "item": "CopperIngot", "amount": 4 }
+        ]
+      }
+    },
+    "IR_Placeable_IndustrialLamp": {
+      "stackSize": 10,
+      "crafting": {
+        "craftable": true,
+        "category": "Resources",
+        "learned": true,
+        "learnedFromBeginning": true,
+        "amountToCraft": 1,
+        "costs": [
+          { "item": "Plank", "amount": 2 },
+          { "item": "Plastic", "amount": 1 },
+          { "item": "CopperIngot", "amount": 1 },
+          { "item": "Glass", "amount": 1 }
+        ]
+      }
+    },
+    "IR_Placeable_ElectricEngine": {
+      "stackSize": 2,
+      "crafting": {
+        "craftable": true,
+        "category": "Resources",
+        "learned": true,
+        "learnedFromBeginning": true,
+        "amountToCraft": 1,
+        "costs": [
+          { "item": "Plank", "amount": 10 },
+          { "item": "Plastic", "amount": 25 },
+          { "item": "CopperIngot", "amount": 20 },
+          { "item": "CircuitBoard", "amount": 5 }
+        ]
+      }
+    },
+    "IR_Tool_ElectricKnife": {
+      "stackSize": 1,
+      "crafting": {
+        "craftable": true,
+        "category": "Tools",
+        "learned": true,
+        "learnedFromBeginning": true,
+        "amountToCraft": 1,
+        "costs": [
+          { "item": "MetalIngot", "amount": 2 },
+          { "item": "Bolt", "amount": 1 },
+          { "item": "CircuitBoard", "amount": 1 },
+          { "item": "Battery", "amount": 1 }
+        ]
+      },
+      "electricTool": {
+        "maxCharge": 120,
+        "cooldownMultiplier": 0.62,
+        "meleeDamage": 18,
+        "meleeRange": 3.8,
+        "meleeSphereRadius": 0.35
+      }
+    },
+    "IR_Tool_ElectricBow": {
+      "stackSize": 1,
+      "crafting": {
+        "craftable": true,
+        "category": "Tools",
+        "learned": true,
+        "learnedFromBeginning": true,
+        "amountToCraft": 1,
+        "costs": [
+          { "item": "MetalIngot", "amount": 2 },
+          { "item": "Bolt", "amount": 2 },
+          { "item": "CircuitBoard", "amount": 1 },
+          { "item": "Battery", "amount": 1 }
+        ]
+      },
+      "electricTool": {
+        "maxCharge": 100,
+        "cooldownMultiplier": 0.65,
+        "chargeSpeedMultiplier": 2.6,
+        "throwForceMultiplier": 1.45
+      }
+    },
+    "IR_Tool_ElectricAxe": {
+      "stackSize": 1,
+      "crafting": {
+        "craftable": true,
+        "category": "Tools",
+        "learned": true,
+        "learnedFromBeginning": true,
+        "amountToCraft": 1,
+        "costs": [
+          { "item": "MetalIngot", "amount": 3 },
+          { "item": "Bolt", "amount": 2 },
+          { "item": "CircuitBoard", "amount": 1 },
+          { "item": "Battery", "amount": 1 }
+        ]
+      },
+      "electricTool": {
+        "maxCharge": 150,
+        "cooldownMultiplier": 0.65,
+        "chopBlockTime": 0.45
+      }
+    },
+    "IR_Tool_ElectricShovel": {
+      "stackSize": 1,
+      "crafting": {
+        "craftable": true,
+        "category": "Tools",
+        "learned": true,
+        "learnedFromBeginning": true,
+        "amountToCraft": 1,
+        "costs": [
+          { "item": "MetalIngot", "amount": 2 },
+          { "item": "Bolt", "amount": 2 },
+          { "item": "CircuitBoard", "amount": 1 },
+          { "item": "Battery", "amount": 1 }
+        ]
+      },
+      "electricTool": {
+        "maxCharge": 120,
+        "cooldownMultiplier": 0.65,
+        "shovelRange": 5.2,
+        "channelTimeMultiplier": 0.35
+      }
+    },
+    "IR_Placeable_ToolChargingStation": {
+      "stackSize": 5,
+      "crafting": {
+        "craftable": true,
+        "category": "Resources",
+        "learned": true,
+        "learnedFromBeginning": true,
+        "amountToCraft": 1,
+        "costs": [
+          { "item": "MetalIngot", "amount": 2 },
+          { "item": "Plastic", "amount": 4 },
+          { "item": "CopperIngot", "amount": 2 },
+          { "item": "CircuitBoard", "amount": 1 }
+        ]
+      }
+    },
+    "IR_Item_MetalDust": {
+      "stackSize": 20,
+      "crafting": {
+        "craftable": false,
+        "category": "Nothing",
+        "costs": []
+      }
+    },
+    "IR_Item_CopperDust": {
+      "stackSize": 20,
+      "crafting": {
+        "craftable": false,
+        "category": "Nothing",
+        "costs": []
+      }
+    },
+    "IR_Item_TitaniumDust": {
+      "stackSize": 20,
+      "crafting": {
+        "craftable": false,
+        "category": "Nothing",
+        "costs": []
+      }
+    },
+    "IR_Placeable_OreCrusher": {
+      "stackSize": 5,
+      "crafting": {
+        "craftable": true,
+        "category": "Resources",
+        "learned": true,
+        "learnedFromBeginning": true,
+        "amountToCraft": 1,
+        "costs": [
+          { "item": "MetalIngot", "amount": 4 },
+          { "item": "CopperIngot", "amount": 2 },
+          { "item": "Bolt", "amount": 4 },
+          { "item": "Scrap", "amount": 6 }
+        ]
+      }
+    },
+    "IR_Placeable_ElectricArcFurnace": {
+      "stackSize": 5,
+      "crafting": {
+        "craftable": true,
+        "category": "Resources",
+        "learned": true,
+        "learnedFromBeginning": true,
+        "amountToCraft": 1,
+        "costs": [
+          { "item": "MetalIngot", "amount": 6 },
+          { "item": "CopperIngot", "amount": 4 },
+          { "item": "CircuitBoard", "amount": 1 },
+          { "item": "Glass", "amount": 2 }
+        ]
+      }
+    },
+    "IR_Item_PurifiedMetalDust": {
+      "stackSize": 20,
+      "crafting": {
+        "craftable": false,
+        "category": "Nothing",
+        "costs": []
+      }
+    },
+    "IR_Item_PurifiedCopperDust": {
+      "stackSize": 20,
+      "crafting": {
+        "craftable": false,
+        "category": "Nothing",
+        "costs": []
+      }
+    },
+    "IR_Item_PurifiedTitaniumDust": {
+      "stackSize": 20,
+      "crafting": {
+        "craftable": false,
+        "category": "Nothing",
+        "costs": []
+      }
+    },
+    "IR_Placeable_OreWasher": {
+      "stackSize": 5,
+      "crafting": {
+        "craftable": true,
+        "category": "Resources",
+        "learned": true,
+        "learnedFromBeginning": true,
+        "amountToCraft": 1,
+        "costs": [
+          { "item": "MetalIngot", "amount": 4 },
+          { "item": "CopperIngot", "amount": 4 },
+          { "item": "Plastic", "amount": 6 },
+          { "item": "CircuitBoard", "amount": 1 },
+          { "item": "Glass", "amount": 2 }
+        ]
+      }
+    },
+    "IR_Item_ElectrolyticMetalCrystal": {
+      "stackSize": 20,
+      "crafting": {
+        "craftable": false,
+        "category": "Nothing",
+        "costs": []
+      }
+    },
+    "IR_Item_ElectrolyticCopperCrystal": {
+      "stackSize": 20,
+      "crafting": {
+        "craftable": false,
+        "category": "Nothing",
+        "costs": []
+      }
+    },
+    "IR_Item_SpongeTitaniumCrystal": {
+      "stackSize": 20,
+      "crafting": {
+        "craftable": false,
+        "category": "Nothing",
+        "costs": []
+      }
+    },
+    "IR_Placeable_ChemicalElectrolyzer": {
+      "stackSize": 5,
+      "crafting": {
+        "craftable": true,
+        "category": "Resources",
+        "learned": true,
+        "learnedFromBeginning": true,
+        "amountToCraft": 1,
+        "costs": [
+          { "item": "MetalIngot", "amount": 6 },
+          { "item": "CopperIngot", "amount": 6 },
+          { "item": "CircuitBoard", "amount": 2 },
+          { "item": "Glass", "amount": 4 },
+          { "item": "Battery", "amount": 1 }
+        ]
+      }
+    },
+    "IR_Placeable_PhasedArrayRadar": {
+      "stackSize": 1,
+      "crafting": {
+        "craftable": true,
+        "category": "Resources",
+        "learned": true,
+        "learnedFromBeginning": true,
+        "amountToCraft": 1,
+        "costs": [
+          { "item": "MetalIngot", "amount": 14 },
+          { "item": "CopperIngot", "amount": 10 },
+          { "item": "CircuitBoard", "amount": 4 },
+          { "item": "TitaniumIngot", "amount": 6 },
+          { "item": "Glass", "amount": 2 }
+        ]
+      }
+    },
+    "IR_Placeable_CationCannon": {
+      "stackSize": 1,
+      "crafting": {
+        "craftable": true,
+        "category": "Resources",
+        "learned": true,
+        "learnedFromBeginning": true,
+        "amountToCraft": 1,
+        "costs": [
+          { "item": "MetalIngot", "amount": 20 },
+          { "item": "TitaniumIngot", "amount": 12 },
+          { "item": "CopperIngot", "amount": 16 },
+          { "item": "CircuitBoard", "amount": 6 },
+          { "item": "Glass", "amount": 6 }
+        ]
+      }
+    },
+    "IR_Placeable_RadarTerminal": {
+      "stackSize": 1,
+      "crafting": {
+        "craftable": true,
+        "category": "Resources",
+        "learned": true,
+        "learnedFromBeginning": true,
+        "amountToCraft": 1,
+        "costs": [
+          { "item": "MetalIngot", "amount": 6 },
+          { "item": "CopperIngot", "amount": 6 },
+          { "item": "CircuitBoard", "amount": 4 },
+          { "item": "Glass", "amount": 4 },
+          { "item": "Plastic", "amount": 6 }
+        ]
+      }
+    },
+    "IR_Placeable_ConveyorBelt": {
+      "stackSize": 20,
+      "crafting": {
+        "craftable": true,
+        "category": "Resources",
+        "learned": true,
+        "learnedFromBeginning": true,
+        "amountToCraft": 1,
+        "costs": [
+          { "item": "Scrap", "amount": 2 },
+          { "item": "Plastic", "amount": 2 },
+          { "item": "Plank", "amount": 1 },
+          { "item": "CopperIngot", "amount": 1 }
+        ]
+      }
+    },
+    "IR_Placeable_ConveyorSplitter": {
+      "stackSize": 10,
+      "crafting": {
+        "craftable": true,
+        "category": "Resources",
+        "learned": true,
+        "learnedFromBeginning": true,
+        "amountToCraft": 1,
+        "costs": [
+          { "item": "MetalIngot", "amount": 2 },
+          { "item": "CopperIngot", "amount": 2 },
+          { "item": "Plastic", "amount": 2 },
+          { "item": "CircuitBoard", "amount": 1 },
+          { "item": "Glass", "amount": 1 }
+        ]
+      }
+    },
+    "IR_Placeable_StorageHopper": {
+      "stackSize": 10,
+      "crafting": {
+        "craftable": true,
+        "category": "Resources",
+        "learned": true,
+        "learnedFromBeginning": true,
+        "amountToCraft": 1,
+        "costs": [
+          { "item": "MetalIngot", "amount": 2 },
+          { "item": "Scrap", "amount": 2 },
+          { "item": "Plastic", "amount": 2 },
+          { "item": "Hinge", "amount": 1 }
+        ]
+      }
+    }
+  }
+}

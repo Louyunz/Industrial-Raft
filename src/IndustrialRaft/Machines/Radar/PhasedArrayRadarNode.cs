@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using IndustrialRaft.Compat;
 using IndustrialRaft.Core;
 using IndustrialRaft.Systems;
+using IndustrialRaft.Systems.Config;
 using IndustrialRaft.UI;
 using UnityEngine;
 
@@ -62,8 +63,25 @@ namespace IndustrialRaft.Machines
     public class PhasedArrayRadarNode : MonoBehaviour, IRaycastable, IStatefulMachine, IWrenchInteractable
     {
         public const string TypeId = "RADAR";
-        public const float RatedPowerW = 160f;
-        public const float BioScanRadius = 500f;
+
+        public static float RatedPowerW
+        {
+            get
+            {
+                PhasedArrayRadarConfig cfg = GameConfigStore.GetPhasedArrayRadarConfig();
+                return cfg != null ? cfg.RatedPowerW : 0f;
+            }
+        }
+
+        public static float BioScanRadius
+        {
+            get
+            {
+                PhasedArrayRadarConfig cfg = GameConfigStore.GetPhasedArrayRadarConfig();
+                return cfg != null ? cfg.BioScanRadiusMeters : 0f;
+            }
+        }
+
         public const int TerrainGridResolution = 48;
 
         // 4x4 甲板 (6.0m x 6.0m)，3 层高 (7.26m)
@@ -103,8 +121,18 @@ namespace IndustrialRaft.Machines
 
         private int[] _frequency = new int[4];
         private RadarDisplayMode _displayMode = RadarDisplayMode.Combined;
-        private float _displayRange = 500f;
-        private float _terrainScanRadius = 300f;
+        private float _displayRange;
+        private float _terrainScanRadius;
+
+        private void Awake()
+        {
+            PhasedArrayRadarConfig cfg = GameConfigStore.GetPhasedArrayRadarConfig();
+            if (cfg != null)
+            {
+                _displayRange = cfg.DefaultDisplayRangeMeters;
+                _terrainScanRadius = cfg.DefaultTerrainScanRadiusMeters;
+            }
+        }
 
         private readonly List<RadarIslandContact> _islandContacts = new List<RadarIslandContact>();
         private readonly List<RadarBioContact> _bioContacts = new List<RadarBioContact>();

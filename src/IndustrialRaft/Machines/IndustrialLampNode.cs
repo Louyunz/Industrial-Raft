@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using IndustrialRaft.Core;
 using IndustrialRaft.Systems;
+using IndustrialRaft.Systems.Config;
 using UnityEngine;
 
 namespace IndustrialRaft.Machines
@@ -15,8 +16,24 @@ namespace IndustrialRaft.Machines
     public class IndustrialLampNode : MonoBehaviour, IRaycastable, IStatefulMachine, IWrenchInteractable
     {
         public const string TypeId = "LAMP";
-        public const float RatedPowerW = 15f;
-        public const float LitLightIntensity = 2.4f;
+
+        public static float RatedPowerW
+        {
+            get
+            {
+                IndustrialLampConfig cfg = GameConfigStore.GetIndustrialLampConfig();
+                return cfg != null ? cfg.RatedPowerW : 0f;
+            }
+        }
+
+        public static float LitLightIntensity
+        {
+            get
+            {
+                IndustrialLampConfig cfg = GameConfigStore.GetIndustrialLampConfig();
+                return cfg != null ? cfg.LitLightIntensity : 0f;
+            }
+        }
 
         public Light pointLight;
         public Renderer bulbRenderer;

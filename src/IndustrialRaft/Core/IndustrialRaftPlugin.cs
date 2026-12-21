@@ -27,6 +27,7 @@ namespace IndustrialRaft.Core
         {
             Instance = this;
             Log = Logger;
+            GameConfigRuntime.EnsureInitialized();
 
             _enableDebugHotkey = Config.Bind(
                 "Debug",

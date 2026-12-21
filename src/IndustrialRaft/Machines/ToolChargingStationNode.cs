@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using IndustrialRaft.Core;
 using IndustrialRaft.Items;
 using IndustrialRaft.Systems;
+using IndustrialRaft.Systems.Config;
 using IndustrialRaft.Utils;
 using UnityEngine;
 
@@ -18,8 +19,24 @@ namespace IndustrialRaft.Machines
     public class ToolChargingStationNode : MonoBehaviour, IRaycastable, IStatefulMachine
     {
         public const string TypeId = "CHRG";
-        public const float RatedPowerW = 60f;
-        public const float ChargeRateFractionPerSec = 0.15f;
+
+        public static float RatedPowerW
+        {
+            get
+            {
+                ToolChargingStationConfig cfg = GameConfigStore.GetToolChargingStationConfig();
+                return cfg != null ? cfg.RatedPowerW : 0f;
+            }
+        }
+
+        public static float ChargeRateFractionPerSec
+        {
+            get
+            {
+                ToolChargingStationConfig cfg = GameConfigStore.GetToolChargingStationConfig();
+                return cfg != null ? cfg.ChargeRateFractionPerSec : 0f;
+            }
+        }
 
         public Renderer statusLedRenderer;
         public Renderer chargePadRenderer;
@@ -211,10 +228,10 @@ namespace IndustrialRaft.Machines
                 }
             }
 
-            if (IsActivelyCharging)
+            if (IsActivelyCharging && ChargeRateFractionPerSec > 0f)
             {
                 bool wasFull = IsDockedToolFull;
-                float rateUsesPerSec = Mathf.Max(1f, (_dockedMaxUses - 1) * ChargeRateFractionPerSec);
+                float rateUsesPerSec = Mathf.Max(0.01f, (_dockedMaxUses - 1) * ChargeRateFractionPerSec);
                 _dockedUsesFloat = Mathf.Min((float)_dockedMaxUses, _dockedUsesFloat + rateUsesPerSec * Time.deltaTime);
 
                 if (!wasFull && IsDockedToolFull)

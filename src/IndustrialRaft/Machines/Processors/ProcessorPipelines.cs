@@ -1,6 +1,7 @@
 using System;
 using IndustrialRaft.Core;
 using IndustrialRaft.Systems;
+using IndustrialRaft.Systems.Config;
 using UnityEngine;
 
 namespace IndustrialRaft.Machines
@@ -87,7 +88,7 @@ namespace IndustrialRaft.Machines
                 {
                     return false;
                 }
-                return _owner.OutputCount + _owner.MoltenCount + recipe.OutputCount <= IndustrialProcessorNode.MaxOutputBuffer;
+                return _owner.OutputCount + _owner.MoltenCount + recipe.OutputCount <= _owner.MaxOutputBuffer;
             }
         }
 
@@ -157,7 +158,14 @@ namespace IndustrialRaft.Machines
     /// </summary>
     public sealed class CrusherProcessorPipeline : IProcessorPipeline
     {
-        public const float FeedDuration = 1.65f;
+        public static float FeedDuration
+        {
+            get
+            {
+                ProcessorMachineConfig cfg = GameConfigStore.GetProcessorMachineConfig("OreCrusher");
+                return cfg != null ? cfg.FeedDurationSeconds : 0f;
+            }
+        }
 
         private readonly IndustrialProcessorNode _owner;
 
@@ -234,7 +242,7 @@ namespace IndustrialRaft.Machines
                     {
                         return false;
                     }
-                    return _owner.OutputCount + inFlightRecipe.OutputCount <= IndustrialProcessorNode.MaxOutputBuffer;
+                    return _owner.OutputCount + inFlightRecipe.OutputCount <= _owner.MaxOutputBuffer;
                 }
 
                 return CanPullFromInputBuffer(0);
@@ -265,7 +273,7 @@ namespace IndustrialRaft.Machines
             {
                 return false;
             }
-            return _owner.OutputCount + reservedOutputCount + nextRecipe.OutputCount <= IndustrialProcessorNode.MaxOutputBuffer;
+            return _owner.OutputCount + reservedOutputCount + nextRecipe.OutputCount <= _owner.MaxOutputBuffer;
         }
 
         private bool TryStartFeedFromBuffer(int reservedOutputCount)
@@ -312,7 +320,11 @@ namespace IndustrialRaft.Machines
 
             if (TransitCount > 0)
             {
-                TransitProgress += workDt / FeedDuration;
+                float feedDur = FeedDuration;
+                if (feedDur > 0.001f)
+                {
+                    TransitProgress += workDt / feedDur;
+                }
                 if (TransitProgress >= 1f)
                 {
                     if (ChamberCount == 0)

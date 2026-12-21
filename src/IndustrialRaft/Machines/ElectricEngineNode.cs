@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using IndustrialRaft.Core;
 using IndustrialRaft.Patches;
 using IndustrialRaft.Systems;
+using IndustrialRaft.Systems.Config;
 using IndustrialRaft.Utils;
 using UnityEngine;
 
@@ -17,10 +18,42 @@ namespace IndustrialRaft.Machines
     public class ElectricEngineNode : MonoBehaviour, IRaycastable, IStatefulMachine, IWrenchInteractable
     {
         public const string TypeId = "EENGINE";
-        public const float RatedPowerW = 180f;
-        public const int BaseMotorStrength = 250;
-        public const int BaseExtraMotorStrength = 50;
-        public const float BaseRaftSpeed = 2.5f;
+
+        public static float RatedPowerW
+        {
+            get
+            {
+                ElectricEngineConfig cfg = GameConfigStore.GetElectricEngineConfig();
+                return cfg != null ? cfg.RatedPowerW : 0f;
+            }
+        }
+
+        public static int BaseMotorStrength
+        {
+            get
+            {
+                ElectricEngineConfig cfg = GameConfigStore.GetElectricEngineConfig();
+                return cfg != null ? cfg.MotorStrength : 0;
+            }
+        }
+
+        public static int BaseExtraMotorStrength
+        {
+            get
+            {
+                ElectricEngineConfig cfg = GameConfigStore.GetElectricEngineConfig();
+                return cfg != null ? cfg.ExtraMotorStrength : 0;
+            }
+        }
+
+        public static float BaseRaftSpeed
+        {
+            get
+            {
+                ElectricEngineConfig cfg = GameConfigStore.GetElectricEngineConfig();
+                return cfg != null ? cfg.RaftSpeed : 0f;
+            }
+        }
         // 放置锚点位于左侧支撑甲板（0,0,0），中央大明轮相对锚点向右偏移 1 格（+1.5m）伸入水池
         public static readonly Vector3 CenterLocalOffset = new Vector3(1.5f, 0f, 0f);
 

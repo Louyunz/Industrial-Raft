@@ -11,12 +11,7 @@ namespace IndustrialRaft.Items
 {
     public static partial class CustomItemRegistry
     {
-        private static Item_Base BuildPhasedArrayRadarItem(
-            List<Item_Base> allItems,
-            Item_Base plank,
-            Item_Base plastic,
-            Item_Base copperIngot,
-            Item_Base glass)
+        private static Item_Base BuildPhasedArrayRadarItem(List<Item_Base> allItems)
         {
             Item_Base item = ScriptableObject.CreateInstance<Item_Base>();
             item.name = PluginInfo.ItemNamePhasedArrayRadar;
@@ -25,7 +20,7 @@ namespace IndustrialRaft.Items
             InitDefaultEmptySettings(item);
 
             Sprite icon = ProceduralAssetFactory.LoadItemIcon(PluginInfo.ItemNamePhasedArrayRadar);
-            item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/PhasedArrayRadar", 1);
+            item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/PhasedArrayRadar", ResolveConfiguredStackSize(PluginInfo.ItemNamePhasedArrayRadar));
             item.settings_Inventory.DisplayName = "相控阵雷达";
             item.settings_Inventory.Description = "4×4 甲板宽、3 层高的舰载四面有源相控阵雷达塔（额定 160W）。兼容原版天线与 4 位剧情频率调谐体系，可追踪周边岛屿、测绘周边地形并实时锁定 500m 内生物目标。需搭配独立部署的【相控阵雷达终端】进行操作与阳离子炮火控引导。按 E 开关雷达电源。";
 
@@ -51,22 +46,7 @@ namespace IndustrialRaft.Items
                 false,
                 string.Empty);
 
-            Item_Base metalIngot = FindVanillaItem(allItems, "MetalIngot");
-            Item_Base circuitBoard = FindVanillaItem(allItems, "CircuitBoard");
-            Item_Base titaniumIngot = FindVanillaItem(allItems, "TitaniumIngot");
-
-            List<CostMultiple> costs = new List<CostMultiple>();
-            if (metalIngot != null) costs.Add(new CostMultiple(new Item_Base[] { metalIngot }, 14));
-            else if (plank != null) costs.Add(new CostMultiple(new Item_Base[] { plank }, 22));
-            if (copperIngot != null) costs.Add(new CostMultiple(new Item_Base[] { copperIngot }, 10));
-            if (circuitBoard != null) costs.Add(new CostMultiple(new Item_Base[] { circuitBoard }, 4));
-            else if (plastic != null) costs.Add(new CostMultiple(new Item_Base[] { plastic }, 12));
-            if (titaniumIngot != null) costs.Add(new CostMultiple(new Item_Base[] { titaniumIngot }, 6));
-            if (glass != null) costs.Add(new CostMultiple(new Item_Base[] { glass }, 2));
-
-            ItemInstance_Recipe recipe = new ItemInstance_Recipe(CraftingCategory.Resources, true, true, string.Empty, 0);
-            recipe.NewCost = costs.ToArray();
-            item.settings_recipe = recipe;
+            item.settings_recipe = BuildConfiguredRecipe(allItems, PluginInfo.ItemNamePhasedArrayRadar);
 
             return item;
         }
@@ -282,12 +262,7 @@ namespace IndustrialRaft.Items
             return block;
         }
 
-        private static Item_Base BuildRadarTerminalItem(
-            List<Item_Base> allItems,
-            Item_Base plank,
-            Item_Base plastic,
-            Item_Base copperIngot,
-            Item_Base glass)
+        private static Item_Base BuildRadarTerminalItem(List<Item_Base> allItems)
         {
             Item_Base item = ScriptableObject.CreateInstance<Item_Base>();
             item.name = PluginInfo.ItemNameRadarTerminal;
@@ -296,7 +271,7 @@ namespace IndustrialRaft.Items
             InitDefaultEmptySettings(item);
 
             Sprite icon = ProceduralAssetFactory.LoadItemIcon(PluginInfo.ItemNameRadarTerminal);
-            item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/RadarTerminal", 1);
+            item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/RadarTerminal", ResolveConfiguredStackSize(PluginInfo.ItemNameRadarTerminal));
             item.settings_Inventory.DisplayName = "相控阵雷达终端";
             item.settings_Inventory.Description = "军用舰桥/CIC 三联屏实体按钮操控终端与阳离子炮火控台（约 2×1 甲板、1 层高，额定 40W，无弹窗纯实景交互）。三块屏幕实时渲染 PPI 扫描屏、4 位剧情频率导航屏与阳离子炮火控屏；直接瞄准台面 22 组实体按钮、4 位频率旋钮、轨迹球、红色武器保险护罩或主雷达屏按 E 即可完成全部雷达与火控操控！";
 
@@ -322,20 +297,7 @@ namespace IndustrialRaft.Items
                 false,
                 string.Empty);
 
-            Item_Base metalIngot = FindVanillaItem(allItems, "MetalIngot");
-            Item_Base circuitBoard = FindVanillaItem(allItems, "CircuitBoard");
-
-            List<CostMultiple> costs = new List<CostMultiple>();
-            if (metalIngot != null) costs.Add(new CostMultiple(new Item_Base[] { metalIngot }, 6));
-            else if (plank != null) costs.Add(new CostMultiple(new Item_Base[] { plank }, 10));
-            if (copperIngot != null) costs.Add(new CostMultiple(new Item_Base[] { copperIngot }, 6));
-            if (circuitBoard != null) costs.Add(new CostMultiple(new Item_Base[] { circuitBoard }, 4));
-            if (glass != null) costs.Add(new CostMultiple(new Item_Base[] { glass }, 4));
-            if (plastic != null) costs.Add(new CostMultiple(new Item_Base[] { plastic }, 6));
-
-            ItemInstance_Recipe recipe = new ItemInstance_Recipe(CraftingCategory.Resources, true, true, string.Empty, 0);
-            recipe.NewCost = costs.ToArray();
-            item.settings_recipe = recipe;
+            item.settings_recipe = BuildConfiguredRecipe(allItems, PluginInfo.ItemNameRadarTerminal);
 
             return item;
         }

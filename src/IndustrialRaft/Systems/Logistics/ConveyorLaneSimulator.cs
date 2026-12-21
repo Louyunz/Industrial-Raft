@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
+using IndustrialRaft.Systems.Config;
 
 namespace IndustrialRaft.Systems.Logistics
 {
@@ -37,7 +38,15 @@ namespace IndustrialRaft.Systems.Logistics
     /// </summary>
     public sealed class ConveyorLane
     {
-        public const float MinItemSpacingMeters = 0.50f;
+        public static float MinItemSpacingMeters
+        {
+            get
+            {
+                ConveyorBeltConfig cfg = GameConfigStore.GetConveyorBeltConfig();
+                return cfg != null ? cfg.MinItemSpacingMeters : 0f;
+            }
+        }
+
         public const float ExitThresholdMarginMeters = 0.03f;
 
         private readonly List<ConveyorBeltItem> _items = new List<ConveyorBeltItem>(24);
@@ -77,7 +86,8 @@ namespace IndustrialRaft.Systems.Logistics
         public void SetLength(float lengthMeters)
         {
             _lengthMeters = lengthMeters < 0.35f ? 0.35f : lengthMeters;
-            _maxSlots = Math.Max(1, (int)Math.Floor(_lengthMeters / MinItemSpacingMeters + 0.001f));
+            float spacing = MinItemSpacingMeters;
+            _maxSlots = spacing > 0.01f ? Math.Max(1, (int)Math.Floor(_lengthMeters / spacing + 0.001f)) : 0;
         }
 
         public ConveyorBeltItem GetItem(int index)

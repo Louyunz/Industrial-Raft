@@ -1,6 +1,7 @@
 using System.Reflection;
 using IndustrialRaft.Compat;
 using IndustrialRaft.Machines;
+using IndustrialRaft.Systems.Config;
 using UnityEngine;
 
 namespace IndustrialRaft.Systems
@@ -12,10 +13,32 @@ namespace IndustrialRaft.Systems
     /// </summary>
     public static class PowerRatings
     {
-        public const float WattsPerUsePerMin = 10f;
+        public static float WattsPerUsePerMin
+        {
+            get
+            {
+                PowerGridConfig cfg = GameConfigStore.GetPowerGridConfig();
+                return cfg != null ? cfg.WattsPerUsePerMin : 0f;
+            }
+        }
 
-        // 工业原型电机基准功率（1x=120W, 2x=240W, 3x=360W）
-        public const float PrototypeGeneratorBaseW = 120f;
+        public static float PrototypeGeneratorBaseW
+        {
+            get
+            {
+                PrototypeGeneratorConfig cfg = GameConfigStore.GetPrototypeGeneratorConfig();
+                return cfg != null ? cfg.BaseOutputW : 0f;
+            }
+        }
+
+        private static float UnknownVanillaConsumerFallbackW
+        {
+            get
+            {
+                PowerGridConfig cfg = GameConfigStore.GetPowerGridConfig();
+                return cfg != null ? cfg.UnknownVanillaConsumerFallbackW : 0f;
+            }
+        }
 
         // 统一委托给 Compat/GameReflection（含启动期自检）
         private static readonly FieldInfo WindChargesPerTickField = GameReflection.WindTurbineChargesPerTick;
@@ -296,7 +319,7 @@ namespace IndustrialRaft.Systems
 
             // 8. 兜底其他未知电池用电器
             machineName = GetBlockDisplayName(bat, "用电器");
-            ratedActiveW = 30f;
+            ratedActiveW = UnknownVanillaConsumerFallbackW;
             isDemandingPower = bat.On;
         }
 

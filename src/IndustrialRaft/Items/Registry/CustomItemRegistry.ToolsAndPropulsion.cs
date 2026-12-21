@@ -11,7 +11,7 @@ namespace IndustrialRaft.Items
 {
     public static partial class CustomItemRegistry
     {
-        private static Item_Base BuildWrenchItem(Item_Base plank, Item_Base plastic)
+        private static Item_Base BuildWrenchItem(List<Item_Base> allItems)
         {
             Item_Base item = ScriptableObject.CreateInstance<Item_Base>();
             item.name = PluginInfo.ItemNameWrench;
@@ -20,7 +20,7 @@ namespace IndustrialRaft.Items
             InitDefaultEmptySettings(item);
 
             Sprite icon = ProceduralAssetFactory.LoadItemIcon(PluginInfo.ItemNameWrench);
-            item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/IndustrialWrench", 1);
+            item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/IndustrialWrench", ResolveConfiguredStackSize(PluginInfo.ItemNameWrench));
             item.settings_Inventory.DisplayName = "工业扳手";
             item.settings_Inventory.Description = "工业化基础工具。手持后对准工业机器左键可切换转速挡位与启停。";
 
@@ -37,15 +37,13 @@ namespace IndustrialRaft.Items
                 false,
                 "ItemHitTrigger");
 
-            ItemInstance_Recipe recipe = new ItemInstance_Recipe(CraftingCategory.Tools, true, true, string.Empty, 0);
-            recipe.NewCost = BuildSimpleCost(plank, 1, plastic, 1);
-            item.settings_recipe = recipe;
+            item.settings_recipe = BuildConfiguredRecipe(allItems, PluginInfo.ItemNameWrench);
 
             return item;
         }
 
 
-        private static Item_Base BuildCableConnectorItem(Item_Base thatch, Item_Base copperIngot)
+        private static Item_Base BuildCableConnectorItem(List<Item_Base> allItems)
         {
             Item_Base item = ScriptableObject.CreateInstance<Item_Base>();
             item.name = PluginInfo.ItemNameCableConnector;
@@ -54,7 +52,7 @@ namespace IndustrialRaft.Items
             InitDefaultEmptySettings(item);
 
             Sprite icon = ProceduralAssetFactory.LoadItemIcon(PluginInfo.ItemNameCableConnector);
-            item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/CableConnector", 20);
+            item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/CableConnector", ResolveConfiguredStackSize(PluginInfo.ItemNameCableConnector));
             item.settings_Inventory.DisplayName = "电缆连接头";
             item.settings_Inventory.Description = "末端双极接线头。手持后左键依次点击甲板电缆接线盒和附近的电池充电座即可接入供电，右键取消或拆除。";
 
@@ -71,19 +69,13 @@ namespace IndustrialRaft.Items
                 false,
                 string.Empty);
 
-            ItemInstance_Recipe recipe = new ItemInstance_Recipe(CraftingCategory.Resources, true, true, string.Empty, 0);
-            recipe.NewCost = BuildSimpleCost(thatch, 1, copperIngot, 1);
-            item.settings_recipe = recipe;
+            item.settings_recipe = BuildConfiguredRecipe(allItems, PluginInfo.ItemNameCableConnector);
 
             return item;
         }
 
 
-        private static Item_Base BuildElectricEngineItem(
-            List<Item_Base> allItems,
-            Item_Base plank,
-            Item_Base plastic,
-            Item_Base copperIngot)
+        private static Item_Base BuildElectricEngineItem(List<Item_Base> allItems)
         {
             Item_Base item = ScriptableObject.CreateInstance<Item_Base>();
             item.name = PluginInfo.ItemNameElectricEngine;
@@ -92,7 +84,7 @@ namespace IndustrialRaft.Items
             InitDefaultEmptySettings(item);
 
             Sprite icon = ProceduralAssetFactory.LoadItemIcon(PluginInfo.ItemNameElectricEngine);
-            item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/ElectricEngine", 2);
+            item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/ElectricEngine", ResolveConfiguredStackSize(PluginInfo.ItemNameElectricEngine));
             item.settings_Inventory.DisplayName = "重型电动推进引擎";
             item.settings_Inventory.Description = "3x3 甲板中央大明轮电动船用引擎（额定 180W，承重 250 地基）。接入电网后按 E 启停，按 R 或扳手左键切换前进/倒船，可与原版引擎叠加推力。";
 
@@ -118,14 +110,7 @@ namespace IndustrialRaft.Items
                 false,
                 string.Empty);
 
-            List<CostMultiple> costs = new List<CostMultiple>();
-            if (plank != null) costs.Add(new CostMultiple(new Item_Base[] { plank }, 12));
-            if (plastic != null) costs.Add(new CostMultiple(new Item_Base[] { plastic }, 8));
-            if (copperIngot != null) costs.Add(new CostMultiple(new Item_Base[] { copperIngot }, 8));
-
-            ItemInstance_Recipe recipe = new ItemInstance_Recipe(CraftingCategory.Resources, true, true, string.Empty, 0);
-            recipe.NewCost = costs.ToArray();
-            item.settings_recipe = recipe;
+            item.settings_recipe = BuildConfiguredRecipe(allItems, PluginInfo.ItemNameElectricEngine);
 
             return item;
         }

@@ -4,6 +4,7 @@ using System.Globalization;
 using IndustrialRaft.Compat;
 using IndustrialRaft.Core;
 using IndustrialRaft.Systems;
+using IndustrialRaft.Systems.Config;
 using IndustrialRaft.Systems.Logistics;
 using IndustrialRaft.Utils;
 using UnityEngine;
@@ -87,8 +88,23 @@ namespace IndustrialRaft.Machines
     /// </summary>
     public sealed class ConveyorBeltSpan : MonoBehaviour, IRaycastable, IWrenchInteractable
     {
-        public const float Speed1xMetersPerSec = 0.65f;
-        public const float Speed2xMetersPerSec = 1.30f;
+        public static float Speed1xMetersPerSec
+        {
+            get
+            {
+                ConveyorBeltConfig cfg = GameConfigStore.GetConveyorBeltConfig();
+                return cfg != null ? cfg.Speed1xMetersPerSec : 0f;
+            }
+        }
+
+        public static float Speed2xMetersPerSec
+        {
+            get
+            {
+                ConveyorBeltConfig cfg = GameConfigStore.GetConveyorBeltConfig();
+                return cfg != null ? cfg.Speed2xMetersPerSec : 0f;
+            }
+        }
 
         private string _spanId;
         private ConveyorAnchorSpec _startSpec;

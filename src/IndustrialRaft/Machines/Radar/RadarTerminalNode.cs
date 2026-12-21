@@ -6,6 +6,7 @@ using System.Reflection;
 using IndustrialRaft.Compat;
 using IndustrialRaft.Core;
 using IndustrialRaft.Systems;
+using IndustrialRaft.Systems.Config;
 using IndustrialRaft.Utils;
 using UnityEngine;
 
@@ -19,7 +20,16 @@ namespace IndustrialRaft.Machines
     public partial class RadarTerminalNode : MonoBehaviour, IRaycastable, IStatefulMachine, IWrenchInteractable
     {
         public const string TypeId = "RTERM";
-        public const float RatedPowerW = 40f;
+
+        public static float RatedPowerW
+        {
+            get
+            {
+                RadarTerminalConfig cfg = GameConfigStore.GetRadarTerminalConfig();
+                return cfg != null ? cfg.RatedPowerW : 0f;
+            }
+        }
+
         public const string ControlManifestResource = "IndustrialRaft.Assets.radar_terminal_instruments.txt";
 
         private const int ScopeSize = 384;
@@ -29,8 +39,24 @@ namespace IndustrialRaft.Machines
         private static readonly List<RadarTerminalNode> ActiveTerminals = new List<RadarTerminalNode>();
         private static readonly Dictionary<string, Texture2D> KeycapLegendCache =
             new Dictionary<string, Texture2D>(StringComparer.OrdinalIgnoreCase);
-        private static readonly float[] StandardRanges = new float[] { 250f, 500f, 1500f, 3000f };
-        private static readonly float[] TerrainRanges = new float[] { 150f, 300f, 500f };
+
+        private static float[] StandardRanges
+        {
+            get
+            {
+                RadarTerminalConfig cfg = GameConfigStore.GetRadarTerminalConfig();
+                return (cfg != null && cfg.StandardRangesMeters != null) ? cfg.StandardRangesMeters : new float[0];
+            }
+        }
+
+        private static float[] TerrainRanges
+        {
+            get
+            {
+                RadarTerminalConfig cfg = GameConfigStore.GetRadarTerminalConfig();
+                return (cfg != null && cfg.TerrainRangesMeters != null) ? cfg.TerrainRangesMeters : new float[0];
+            }
+        }
 
         private enum LeftMfdPage
         {

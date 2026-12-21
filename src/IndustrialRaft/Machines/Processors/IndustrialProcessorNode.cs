@@ -1,5 +1,6 @@
 using IndustrialRaft.Core;
 using IndustrialRaft.Systems;
+using IndustrialRaft.Systems.Config;
 using IndustrialRaft.Systems.Logistics;
 using UnityEngine;
 
@@ -12,14 +13,50 @@ namespace IndustrialRaft.Machines
     /// </summary>
     public partial class IndustrialProcessorNode : MonoBehaviour, IRaycastable, IStatefulMachine, IControllableMachine, IMachineDisplayName
     {
-        public const int MaxInputQueue = 20;
-        public const int MaxOutputBuffer = 40;
-        public const int MaxByproductBuffer = 20;
-
         public ProcessorMachineKind machineKind = ProcessorMachineKind.OreCrusher;
         public string machineTypeId = "CRSH";
         public string displayName = "工业粉碎机";
-        public float ratedPowerW = 80f;
+
+        private ProcessorMachineConfig MachineConfig
+        {
+            get { return GameConfigStore.GetProcessorMachineConfig(machineKind.ToString()); }
+        }
+
+        public float ratedPowerW
+        {
+            get
+            {
+                ProcessorMachineConfig cfg = MachineConfig;
+                return cfg != null ? cfg.RatedPowerW : 0f;
+            }
+        }
+
+        public int MaxInputQueue
+        {
+            get
+            {
+                ProcessorMachineConfig cfg = MachineConfig;
+                return cfg != null ? cfg.MaxInputQueue : 0;
+            }
+        }
+
+        public int MaxOutputBuffer
+        {
+            get
+            {
+                ProcessorMachineConfig cfg = MachineConfig;
+                return cfg != null ? cfg.MaxOutputBuffer : 0;
+            }
+        }
+
+        public int MaxByproductBuffer
+        {
+            get
+            {
+                ProcessorMachineConfig cfg = MachineConfig;
+                return cfg != null ? cfg.MaxByproductBuffer : 0;
+            }
+        }
 
         public GameObject interactTriggerObject;
         public GameObject secondaryInteractTriggerObject;
@@ -149,9 +186,8 @@ namespace IndustrialRaft.Machines
         {
             get
             {
-                if (_operatingMode == 0) return 0.60f;
-                if (_operatingMode == 2) return 1.50f;
-                return 1.00f;
+                ProcessorOperatingModeConfig cfg = GameConfigStore.GetProcessorOperatingMode(_operatingMode);
+                return cfg != null ? cfg.SpeedMultiplier : 0f;
             }
         }
 
@@ -159,9 +195,8 @@ namespace IndustrialRaft.Machines
         {
             get
             {
-                if (_operatingMode == 0) return 0.55f;
-                if (_operatingMode == 2) return 1.65f;
-                return 1.00f;
+                ProcessorOperatingModeConfig cfg = GameConfigStore.GetProcessorOperatingMode(_operatingMode);
+                return cfg != null ? cfg.PowerMultiplier : 0f;
             }
         }
 
@@ -169,9 +204,8 @@ namespace IndustrialRaft.Machines
         {
             get
             {
-                if (_operatingMode == 0) return "节能 0.6x";
-                if (_operatingMode == 2) return "超频 1.5x";
-                return "标准 1.0x";
+                ProcessorOperatingModeConfig cfg = GameConfigStore.GetProcessorOperatingMode(_operatingMode);
+                return cfg != null && !string.IsNullOrEmpty(cfg.Label) ? cfg.Label : string.Empty;
             }
         }
 

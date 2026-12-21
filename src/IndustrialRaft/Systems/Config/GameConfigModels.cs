@@ -1,0 +1,237 @@
+using System.Collections.Generic;
+
+namespace IndustrialRaft.Systems.Config
+{
+    public sealed class CraftingCostConfig
+    {
+        public string ItemName;
+        public int Amount;
+    }
+
+    public sealed class ItemCraftingConfig
+    {
+        public bool Craftable;
+        public string Category;
+        public bool Learned;
+        public bool LearnedFromBeginning;
+        public string SubCategory;
+        public int SubCategoryOrder;
+        public int AmountToCraft;
+        public List<CraftingCostConfig> Costs = new List<CraftingCostConfig>();
+    }
+
+    public sealed class ElectricToolConfig
+    {
+        public int MaxCharge;
+        public float CooldownMultiplier;
+
+        // Knife
+        public bool HasMeleeDamage;
+        public int MeleeDamage;
+        public bool HasMeleeRange;
+        public float MeleeRange;
+        public bool HasMeleeSphereRadius;
+        public float MeleeSphereRadius;
+
+        // Bow
+        public bool HasChargeSpeedMultiplier;
+        public float ChargeSpeedMultiplier;
+        public bool HasThrowForceMultiplier;
+        public float ThrowForceMultiplier;
+
+        // Axe
+        public bool HasChopBlockTime;
+        public float ChopBlockTime;
+
+        // Shovel
+        public bool HasShovelRange;
+        public float ShovelRange;
+        public bool HasChannelTimeMultiplier;
+        public float ChannelTimeMultiplier;
+    }
+
+    public sealed class ElectricToolRechargeConfig
+    {
+        public float FullChargeEnergyWh;
+        public string InventoryBatteryItem;
+        public int ToolChargePerBatteryUse;
+    }
+
+    public sealed class ItemConfigEntry
+    {
+        public string UniqueName;
+        public int StackSize;
+        public ItemCraftingConfig Crafting;
+        public ElectricToolConfig ElectricTool;
+    }
+
+    public sealed class ItemsConfigRoot
+    {
+        public bool IsLoaded;
+        public ElectricToolRechargeConfig ElectricToolRecharge;
+        public Dictionary<string, ItemConfigEntry> Items =
+            new Dictionary<string, ItemConfigEntry>(System.StringComparer.OrdinalIgnoreCase);
+    }
+
+    public sealed class PowerGridConfig
+    {
+        public float WattsPerUsePerMin;
+        public float HighLoadThreshold;
+        public float MaxConnectorLengthMeters;
+        public float UnknownVanillaConsumerFallbackW;
+    }
+
+    public sealed class GeneratorFuelConfig
+    {
+        public string ItemName;
+        public float Seconds;
+        public string Label;
+    }
+
+    public sealed class PrototypeGeneratorConfig
+    {
+        public float BaseOutputW;
+        public float[] GearMultipliers = new float[0];
+        public float MaxFuelSeconds;
+        public List<GeneratorFuelConfig> Fuels = new List<GeneratorFuelConfig>();
+    }
+
+    public sealed class BatteryBankConfig
+    {
+        public float CapacityWh;
+        public float MaxChargeW;
+        public float MaxDischargeW;
+        public float BaseSelfDischargeW;
+    }
+
+    public sealed class IndustrialLampConfig
+    {
+        public float RatedPowerW;
+        public float LitLightIntensity;
+    }
+
+    public sealed class ElectricEngineConfig
+    {
+        public float RatedPowerW;
+        public int MotorStrength;
+        public int ExtraMotorStrength;
+        public float RaftSpeed;
+    }
+
+    public sealed class ToolChargingStationConfig
+    {
+        public float RatedPowerW;
+        public float ChargeRateFractionPerSec;
+    }
+
+    public sealed class ProcessorOperatingModeConfig
+    {
+        public int Id;
+        public string Label;
+        public float SpeedMultiplier;
+        public float PowerMultiplier;
+    }
+
+    public sealed class ProcessorMachineConfig
+    {
+        public string MachineKey;
+        public float RatedPowerW;
+        public int MaxInputQueue;
+        public int MaxOutputBuffer;
+        public int MaxByproductBuffer;
+        public float FeedDurationSeconds;
+    }
+
+    public sealed class ProcessorsConfig
+    {
+        public List<ProcessorOperatingModeConfig> OperatingModes = new List<ProcessorOperatingModeConfig>();
+        public Dictionary<string, ProcessorMachineConfig> Machines =
+            new Dictionary<string, ProcessorMachineConfig>(System.StringComparer.OrdinalIgnoreCase);
+    }
+
+    public sealed class PhasedArrayRadarConfig
+    {
+        public float RatedPowerW;
+        public float BioScanRadiusMeters;
+        public float DefaultDisplayRangeMeters;
+        public float DefaultTerrainScanRadiusMeters;
+    }
+
+    public sealed class RadarTerminalConfig
+    {
+        public float RatedPowerW;
+        public float[] StandardRangesMeters = new float[0];
+        public float[] TerrainRangesMeters = new float[0];
+    }
+
+    public sealed class CationCannonConfig
+    {
+        public float ChargingPowerW;
+        public float StandbyPowerW;
+        public float ChargeDurationSeconds;
+        public float MaxRangeMeters;
+        public float DirectDamage;
+        public float SplashDamage;
+        public float SplashRadiusMeters;
+    }
+
+    public sealed class ConveyorBeltConfig
+    {
+        public float Speed1xMetersPerSec;
+        public float Speed2xMetersPerSec;
+        public float MaxSingleItemLengthMeters;
+        public float MinBeltLengthMeters;
+        public float MinItemSpacingMeters;
+    }
+
+    public sealed class StorageHopperConfig
+    {
+        public float TransitDuration1xSec;
+        public float TransitDuration2xSec;
+        public float PostTransferCooldown1xSec;
+        public float PostTransferCooldown2xSec;
+    }
+
+    public sealed class LogisticsConfig
+    {
+        public ConveyorBeltConfig ConveyorBelt;
+        public StorageHopperConfig StorageHopper;
+    }
+
+    public sealed class MachinesConfigRoot
+    {
+        public bool IsLoaded;
+        public PowerGridConfig PowerGrid;
+        public PrototypeGeneratorConfig PrototypeGenerator;
+        public BatteryBankConfig BatteryBank;
+        public IndustrialLampConfig IndustrialLamp;
+        public ElectricEngineConfig ElectricEngine;
+        public ToolChargingStationConfig ToolChargingStation;
+        public ProcessorsConfig Processors;
+        public PhasedArrayRadarConfig PhasedArrayRadar;
+        public RadarTerminalConfig RadarTerminal;
+        public CationCannonConfig CationCannon;
+        public LogisticsConfig Logistics;
+    }
+
+    public sealed class ProcessingRecipeConfig
+    {
+        public string Machine;
+        public string InputItem;
+        public int InputCount;
+        public string OutputItem;
+        public int OutputCount;
+        public string ByproductItem;
+        public int ByproductCount;
+        public float ByproductChance;
+        public float DurationSeconds;
+        public bool ExplodesOnProcess;
+        public string Label;
+    }
+
+    public sealed class RecipesConfigRoot
+    {
+        public bool IsLoaded;
+        public List<ProcessingRecipeConfig> Recipes = new List<ProcessingRecipeConfig>();
+    }
+}

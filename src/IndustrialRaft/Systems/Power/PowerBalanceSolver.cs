@@ -1,4 +1,5 @@
 using System;
+using IndustrialRaft.Systems.Config;
 
 namespace IndustrialRaft.Systems
 {
@@ -37,7 +38,15 @@ namespace IndustrialRaft.Systems
     public static class PowerBalanceSolver
     {
         public const float EpsilonW = 0.01f;
-        public const float HighLoadThreshold = 0.85f;
+
+        public static float HighLoadThreshold
+        {
+            get
+            {
+                PowerGridConfig cfg = GameConfigStore.GetPowerGridConfig();
+                return cfg != null ? cfg.HighLoadThreshold : 0f;
+            }
+        }
 
         public static PowerBalanceResult Solve(PowerBalanceInput input)
         {
@@ -110,7 +119,8 @@ namespace IndustrialRaft.Systems
                 result.LoadRatio = Clamp01(demandW / totalAvailableSupplyW);
             }
 
-            result.IsHighLoad = result.LoadRatio >= HighLoadThreshold;
+            float threshold = HighLoadThreshold;
+            result.IsHighLoad = threshold > 0f && result.LoadRatio >= threshold;
             return result;
         }
 

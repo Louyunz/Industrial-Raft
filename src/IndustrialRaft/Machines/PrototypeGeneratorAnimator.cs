@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using IndustrialRaft.Compat;
 using IndustrialRaft.Core;
 using IndustrialRaft.Systems;
+using IndustrialRaft.Systems.Config;
 using IndustrialRaft.Systems.Logistics;
 using UnityEngine;
 
@@ -27,7 +28,15 @@ namespace IndustrialRaft.Machines
         public float baseRotorSpeed = 180f;
         public float pistonAmplitude = 0.14f;
         public float pistonFrequency = 4.5f;
-        public float maxFuelSeconds = 180f;
+
+        public float maxFuelSeconds
+        {
+            get
+            {
+                PrototypeGeneratorConfig cfg = GameConfigStore.GetPrototypeGeneratorConfig();
+                return cfg != null ? cfg.MaxFuelSeconds : 0f;
+            }
+        }
 
         private bool _isPlaced;
         private int _speedGear = 1; // 0=暂停, 1=1x, 2=2x, 3=3x
@@ -52,7 +61,14 @@ namespace IndustrialRaft.Machines
             get { return _fuelPort; }
         }
 
-        private static readonly float[] GearMultipliers = new float[] { 0f, 1f, 2f, 3f };
+        private static float[] GearMultipliers
+        {
+            get
+            {
+                PrototypeGeneratorConfig cfg = GameConfigStore.GetPrototypeGeneratorConfig();
+                return (cfg != null && cfg.GearMultipliers != null) ? cfg.GearMultipliers : new float[0];
+            }
+        }
 
         public bool IsPlaced
         {
@@ -81,7 +97,13 @@ namespace IndustrialRaft.Machines
 
         public float SpeedMultiplier
         {
-            get { return IsRunning ? GearMultipliers[_speedGear] : 0f; }
+            get
+            {
+                if (!IsRunning) return 0f;
+                float[] gears = GearMultipliers;
+                if (gears.Length == 0 || _speedGear < 0 || _speedGear >= gears.Length) return 0f;
+                return gears[_speedGear];
+            }
         }
 
         public float RatedOutputW
@@ -215,23 +237,37 @@ namespace IndustrialRaft.Machines
             }
 
             PlayerInventory inv = player.Inventory;
+            PrototypeGeneratorConfig genCfg = GameConfigStore.GetPrototypeGeneratorConfig();
+            if (genCfg == null || genCfg.Fuels == null || genCfg.Fuels.Count == 0)
+            {
+                GameConfigStore.ReportErrorOnce(
+                    "missing_gen_fuels",
+                    "machines.json -> prototypeGenerator.fuels 为空，原型电机无法识别可用燃料。");
+                resultMessage = "发电机燃料配置缺失（请检查日志）";
+                return false;
+            }
+
             float addedSec = 0f;
             string fuelName = null;
-            if (inv.GetItemCount("BioFuel") > 0)
+            for (int i = 0; i < genCfg.Fuels.Count; i++)
             {
-                inv.RemoveItem("BioFuel", 1);
-                addedSec = 90f;
-                fuelName = "生物燃料";
+                GeneratorFuelConfig fuel = genCfg.Fuels[i];
+                if (fuel == null || string.IsNullOrEmpty(fuel.ItemName) || fuel.Seconds <= 0f)
+                {
+                    continue;
+                }
+                if (inv.GetItemCount(fuel.ItemName) > 0)
+                {
+                    inv.RemoveItem(fuel.ItemName, 1);
+                    addedSec = fuel.Seconds;
+                    fuelName = !string.IsNullOrEmpty(fuel.Label) ? fuel.Label : fuel.ItemName;
+                    break;
+                }
             }
-            else if (inv.GetItemCount("Plank") > 0)
+
+            if (addedSec <= 0f)
             {
-                inv.RemoveItem("Plank", 1);
-                addedSec = 30f;
-                fuelName = "木板";
-            }
-            else
-            {
-                resultMessage = "背包缺少可用燃料（需要木板或生物燃料）";
+                resultMessage = "背包缺少可用燃料";
                 return false;
             }
 
@@ -264,7 +300,13 @@ namespace IndustrialRaft.Machines
             {
                 return _speedGear;
             }
-            _speedGear = (_speedGear + 1) % GearMultipliers.Length;
+            float[] gears = GearMultipliers;
+            if (gears.Length == 0)
+            {
+                _speedGear = 0;
+                return _speedGear;
+            }
+            _speedGear = (_speedGear + 1) % gears.Length;
             ApplyAnimatorState();
             UpdateIndicatorVisual(_animTime);
             PowerGridManager.RecalculatePowerGrid();
@@ -274,7 +316,8 @@ namespace IndustrialRaft.Machines
         public void RestoreState(float fuelSeconds, int speedGear)
         {
             _fuelSeconds = Mathf.Clamp(fuelSeconds, 0f, maxFuelSeconds);
-            _speedGear = Mathf.Clamp(speedGear, 0, GearMultipliers.Length - 1);
+            float[] gears = GearMultipliers;
+            _speedGear = gears.Length > 0 ? Mathf.Clamp(speedGear, 0, gears.Length - 1) : 0;
             ApplyAnimatorState();
             UpdateIndicatorVisual(_animTime);
         }
@@ -375,13 +418,20 @@ namespace IndustrialRaft.Machines
             {
                 return 0f;
             }
-            if (item.UniqueName == "BioFuel")
+            PrototypeGeneratorConfig genCfg = GameConfigStore.GetPrototypeGeneratorConfig();
+            if (genCfg == null || genCfg.Fuels == null)
             {
-                return 90f;
+                return 0f;
             }
-            if (item.UniqueName == "Plank")
+            for (int i = 0; i < genCfg.Fuels.Count; i++)
             {
-                return 30f;
+                GeneratorFuelConfig fuel = genCfg.Fuels[i];
+                if (fuel != null
+                    && fuel.Seconds > 0f
+                    && string.Equals(item.UniqueName, fuel.ItemName, System.StringComparison.OrdinalIgnoreCase))
+                {
+                    return fuel.Seconds;
+                }
             }
             return 0f;
         }

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Reflection;
 using IndustrialRaft.Core;
 using IndustrialRaft.Machines;
+using IndustrialRaft.Systems.Config;
 using IndustrialRaft.Utils;
 using UnityEngine;
 
@@ -255,13 +256,42 @@ namespace IndustrialRaft.Items
     /// </summary>
     public static class ElectricToolSystem
     {
-        public const int KnifeMaxCharge = 120;
-        public const int BowMaxCharge = 100;
-        public const int AxeMaxCharge = 150;
-        public const int ShovelMaxCharge = 120;
+        public static float FullChargeEnergyWh
+        {
+            get
+            {
+                ElectricToolRechargeConfig cfg = GameConfigStore.GetElectricToolRechargeConfig();
+                return cfg != null ? cfg.FullChargeEnergyWh : 0f;
+            }
+        }
 
-        // 充满一把电动工具所需工业电网储能（Wh）
-        public const float FullChargeEnergyWh = 15f;
+        private static string GetToolUniqueName(ElectricToolKind kind)
+        {
+            switch (kind)
+            {
+                case ElectricToolKind.Knife: return PluginInfo.ItemNameElectricKnife;
+                case ElectricToolKind.Bow: return PluginInfo.ItemNameElectricBow;
+                case ElectricToolKind.Axe: return PluginInfo.ItemNameElectricAxe;
+                case ElectricToolKind.Shovel: return PluginInfo.ItemNameElectricShovel;
+                default: return null;
+            }
+        }
+
+        private static ElectricToolConfig GetToolConfig(string uniqueName)
+        {
+            ItemConfigEntry itemCfg = GameConfigStore.GetItemConfig(uniqueName);
+            if (itemCfg == null)
+            {
+                return null;
+            }
+            if (itemCfg.ElectricTool == null)
+            {
+                GameConfigStore.ReportErrorOnce(
+                    "missing_electric_tool:" + uniqueName,
+                    "items.json -> items." + uniqueName + " 缺少 electricTool 配置，工具参数将留空。");
+            }
+            return itemCfg.ElectricTool;
+        }
 
         private static readonly FieldInfo AnimEventConnectionsField = IndustrialRaft.Compat.GameReflection.AnimEventCallerConnections;
         private static readonly FieldInfo MeleeDamageField = IndustrialRaft.Compat.GameReflection.MeleeWeaponDamage;
@@ -350,12 +380,19 @@ namespace IndustrialRaft.Items
             string uniqueName,
             string displayName,
             string description,
-            int maxCharge,
             string[] vanillaTemplateNames,
-            float cooldownMultiplier,
-            CostMultiple[] recipeCosts)
+            ItemInstance_Recipe configuredRecipe)
         {
             Item_Base template = FindFirstVanilla(allItems, vanillaTemplateNames);
+            ElectricToolConfig toolCfg = GetToolConfig(uniqueName);
+            int maxCharge = (toolCfg != null && toolCfg.MaxCharge > 0) ? toolCfg.MaxCharge : 1;
+            float cooldownMultiplier = (toolCfg != null && toolCfg.CooldownMultiplier > 0f) ? toolCfg.CooldownMultiplier : 1f;
+            if (toolCfg != null && toolCfg.MaxCharge <= 0)
+            {
+                GameConfigStore.ReportErrorOnce(
+                    "invalid_tool_charge:" + uniqueName,
+                    "items.json -> items." + uniqueName + ".electricTool.maxCharge 缺失或 <= 0，电量上限已留空（1/不可充能）。");
+            }
 
             Item_Base item = ScriptableObject.CreateInstance<Item_Base>();
             item.name = uniqueName;
@@ -371,7 +408,7 @@ namespace IndustrialRaft.Items
             item.settings_buildable = new ItemInstance_Buildable(null, false, false, false);
 
             Sprite icon = ProceduralAssetFactory.LoadItemIcon(uniqueName);
-            item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/" + uniqueName, 1);
+            item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/" + uniqueName, CustomItemRegistry.ResolveConfiguredStackSize(uniqueName));
             item.settings_Inventory.DisplayName = displayName;
             item.settings_Inventory.Description = description;
 
@@ -403,33 +440,8 @@ namespace IndustrialRaft.Items
                     false, false, false, "ItemHitTrigger");
             }
 
-            ItemInstance_Recipe recipe = new ItemInstance_Recipe(CraftingCategory.Tools, true, true, string.Empty, 0);
-            recipe.NewCost = recipeCosts;
-            item.settings_recipe = recipe;
-
+            item.settings_recipe = configuredRecipe;
             return item;
-        }
-
-        public static CostMultiple[] BuildToolRecipe(List<Item_Base> allItems, int metalCount, int boltCount, int circuitCount, int batteryCount)
-        {
-            List<CostMultiple> costs = new List<CostMultiple>();
-            AddCost(costs, FindFirstVanilla(allItems, new[] { "MetalIngot", "CopperIngot", "Scrap" }), metalCount);
-            AddCost(costs, FindFirstVanilla(allItems, new[] { "Bolt", "Hinge", "Nail" }), boltCount);
-            AddCost(costs, FindFirstVanilla(allItems, new[] { "CircuitBoard", "CopperIngot", "Plastic" }), circuitCount);
-            AddCost(costs, FindFirstVanilla(allItems, new[] { "Battery", "Plastic" }), batteryCount);
-            if (costs.Count == 0)
-            {
-                AddCost(costs, FindFirstVanilla(allItems, new[] { "Plank" }), 2);
-            }
-            return costs.ToArray();
-        }
-
-        private static void AddCost(List<CostMultiple> list, Item_Base item, int amount)
-        {
-            if (item != null && amount > 0)
-            {
-                list.Add(new CostMultiple(new Item_Base[] { item }, amount));
-            }
         }
 
         private static Item_Base FindFirstVanilla(List<Item_Base> allItems, string[] names)
@@ -755,6 +767,13 @@ namespace IndustrialRaft.Items
 
         private static void ApplyHighEfficiencyTuning(GameObject clonedObj, ElectricToolKind kind)
         {
+            string uniqueName = GetToolUniqueName(kind);
+            ElectricToolConfig cfg = GetToolConfig(uniqueName);
+            if (cfg == null)
+            {
+                return;
+            }
+
             switch (kind)
             {
                 case ElectricToolKind.Knife:
@@ -762,34 +781,34 @@ namespace IndustrialRaft.Items
                     Machete machete = clonedObj.GetComponent<Machete>();
                     if (machete != null)
                     {
-                        if (MeleeDamageField != null) MeleeDamageField.SetValue(machete, 18);
-                        if (MeleeRangeField != null) MeleeRangeField.SetValue(machete, 3.8f);
-                        if (MeleeSphereRadiusField != null) MeleeSphereRadiusField.SetValue(machete, 0.35f);
+                        if (cfg.HasMeleeDamage && MeleeDamageField != null) MeleeDamageField.SetValue(machete, cfg.MeleeDamage);
+                        if (cfg.HasMeleeRange && MeleeRangeField != null) MeleeRangeField.SetValue(machete, cfg.MeleeRange);
+                        if (cfg.HasMeleeSphereRadius && MeleeSphereRadiusField != null) MeleeSphereRadiusField.SetValue(machete, cfg.MeleeSphereRadius);
                     }
                     break;
                 }
                 case ElectricToolKind.Bow:
                 {
                     ChargeMeter meter = clonedObj.GetComponent<ChargeMeter>();
-                    if (meter != null && ChargeSpeedField != null)
+                    if (cfg.HasChargeSpeedMultiplier && meter != null && ChargeSpeedField != null)
                     {
                         float baseSpeed = (float)ChargeSpeedField.GetValue(meter);
-                        ChargeSpeedField.SetValue(meter, baseSpeed * 2.6f);
+                        ChargeSpeedField.SetValue(meter, baseSpeed * cfg.ChargeSpeedMultiplier);
                     }
                     ThrowableComponent tc = clonedObj.GetComponent<ThrowableComponent>();
-                    if (tc != null && ThrowForceField != null)
+                    if (cfg.HasThrowForceMultiplier && tc != null && ThrowForceField != null)
                     {
                         Vector3 baseForce = (Vector3)ThrowForceField.GetValue(tc);
-                        ThrowForceField.SetValue(tc, baseForce * 1.45f);
+                        ThrowForceField.SetValue(tc, baseForce * cfg.ThrowForceMultiplier);
                     }
                     break;
                 }
                 case ElectricToolKind.Axe:
                 {
                     Axe axe = clonedObj.GetComponent<Axe>();
-                    if (axe != null)
+                    if (cfg.HasChopBlockTime && axe != null)
                     {
-                        axe.chopBlockTime = 0.45f; // 原版 2.0s -> 0.45s（4.4 倍速拆块）
+                        axe.chopBlockTime = cfg.ChopBlockTime;
                     }
                     break;
                 }
@@ -798,11 +817,11 @@ namespace IndustrialRaft.Items
                     Shovel shovel = clonedObj.GetComponent<Shovel>();
                     if (shovel != null)
                     {
-                        if (ShovelRangeField != null) ShovelRangeField.SetValue(shovel, 5.2f);
-                        if (ChannelTimeField != null)
+                        if (cfg.HasShovelRange && ShovelRangeField != null) ShovelRangeField.SetValue(shovel, cfg.ShovelRange);
+                        if (cfg.HasChannelTimeMultiplier && ChannelTimeField != null)
                         {
                             float baseTime = (float)ChannelTimeField.GetValue(shovel);
-                            ChannelTimeField.SetValue(shovel, Mathf.Max(0.2f, baseTime * 0.35f));
+                            ChannelTimeField.SetValue(shovel, Mathf.Max(0.2f, baseTime * cfg.ChannelTimeMultiplier));
                         }
                     }
                     break;
@@ -1238,13 +1257,24 @@ namespace IndustrialRaft.Items
                 return true;
             }
 
+            ElectricToolRechargeConfig rechargeCfg = GameConfigStore.GetElectricToolRechargeConfig();
+            if (rechargeCfg == null || string.IsNullOrEmpty(rechargeCfg.InventoryBatteryItem) || rechargeCfg.ToolChargePerBatteryUse <= 0)
+            {
+                GameConfigStore.ReportErrorOnce(
+                    "invalid_tool_recharge",
+                    "items.json -> electricToolRecharge 配置缺失或无效，无法使用背包电池充能。");
+                feedback = "电动工具充能配置缺失（请检查日志）";
+                return false;
+            }
+
             List<Slot> allSlots = player.Inventory.allSlots;
             Slot bestBatterySlot = null;
             for (int i = 0; i < allSlots.Count; i++)
             {
                 Slot s = allSlots[i];
                 if (s != null && !s.IsEmpty && s.itemInstance != null && s.itemInstance.baseItem != null
-                    && s.itemInstance.baseItem.UniqueName == "Battery" && s.itemInstance.Uses > 0)
+                    && string.Equals(s.itemInstance.baseItem.UniqueName, rechargeCfg.InventoryBatteryItem, StringComparison.OrdinalIgnoreCase)
+                    && s.itemInstance.Uses > 0)
                 {
                     bestBatterySlot = s;
                     break;
@@ -1257,11 +1287,11 @@ namespace IndustrialRaft.Items
                 return false;
             }
 
+            int ratio = rechargeCfg.ToolChargePerBatteryUse;
             int missingToolUses = tool.baseItem.MaxUses - tool.Uses;
-            // 原版 1 点电池耐久 ≈ 3 点电动工具电量
-            int neededBatteryUses = Mathf.Max(1, Mathf.CeilToInt(missingToolUses / 3f));
+            int neededBatteryUses = Mathf.Max(1, Mathf.CeilToInt(missingToolUses / (float)ratio));
             int takenBatteryUses = Mathf.Min(bestBatterySlot.itemInstance.Uses, neededBatteryUses);
-            int addedToolUses = Mathf.Min(missingToolUses, takenBatteryUses * 3);
+            int addedToolUses = Mathf.Min(missingToolUses, takenBatteryUses * ratio);
 
             bestBatterySlot.IncrementUses(-takenBatteryUses);
             toolSlot.IncrementUses(addedToolUses);

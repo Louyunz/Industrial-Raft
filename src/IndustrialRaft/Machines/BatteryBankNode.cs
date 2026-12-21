@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using IndustrialRaft.Core;
 using IndustrialRaft.Systems;
+using IndustrialRaft.Systems.Config;
 using UnityEngine;
 
 namespace IndustrialRaft.Machines
@@ -22,19 +23,51 @@ namespace IndustrialRaft.Machines
     public class BatteryBankNode : MonoBehaviour, IRaycastable, IStatefulMachine, IWrenchInteractable
     {
         public const string TypeId = "BANK";
-        public const float DefaultCapacityWh = 3600f;
-        public const float DefaultMaxChargeW = 240f;
-        public const float DefaultMaxDischargeW = 360f;
-        public const float BaseSelfDischargeW = 0.15f; // 每秒约 0.15 Wh 自放电
+
+        public static float DefaultCapacityWh
+        {
+            get
+            {
+                BatteryBankConfig cfg = GameConfigStore.GetBatteryBankConfig();
+                return cfg != null ? cfg.CapacityWh : 0f;
+            }
+        }
+
+        public static float DefaultMaxChargeW
+        {
+            get
+            {
+                BatteryBankConfig cfg = GameConfigStore.GetBatteryBankConfig();
+                return cfg != null ? cfg.MaxChargeW : 0f;
+            }
+        }
+
+        public static float DefaultMaxDischargeW
+        {
+            get
+            {
+                BatteryBankConfig cfg = GameConfigStore.GetBatteryBankConfig();
+                return cfg != null ? cfg.MaxDischargeW : 0f;
+            }
+        }
+
+        public static float BaseSelfDischargeW
+        {
+            get
+            {
+                BatteryBankConfig cfg = GameConfigStore.GetBatteryBankConfig();
+                return cfg != null ? cfg.BaseSelfDischargeW : 0f;
+            }
+        }
 
         public Renderer indicatorRenderer;
         public Renderer[] chargeBarRenderers;
         public GameObject interactTriggerObject;
 
-        public float capacityWh = DefaultCapacityWh;
-        public float maxChargeW = DefaultMaxChargeW;
-        public float maxDischargeW = DefaultMaxDischargeW;
-        public float selfDischargeW = BaseSelfDischargeW;
+        public float capacityWh { get { return DefaultCapacityWh; } }
+        public float maxChargeW { get { return DefaultMaxChargeW; } }
+        public float maxDischargeW { get { return DefaultMaxDischargeW; } }
+        public float selfDischargeW { get { return BaseSelfDischargeW; } }
 
         private bool _isPlaced;
         private float _storedWh;

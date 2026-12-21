@@ -1,7 +1,12 @@
 using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
 using IndustrialRaft.Machines;
 using IndustrialRaft.Systems;
+using IndustrialRaft.Systems.Config;
 using IndustrialRaft.Systems.Logistics;
+using IndustrialRaft.Utils;
 
 namespace IndustrialRaft.Tests
 {
@@ -13,6 +18,16 @@ namespace IndustrialRaft.Tests
         private static int Main()
         {
             Console.WriteLine("=== Industrial Raft Pure Logic Unit Tests ===");
+
+            LoadRealConfigForTests();
+
+            Run("Config_RealJsonFilesLoadCleanlyWithZeroErrors", TestRealJsonFilesLoadCleanlyWithZeroErrors);
+            Run("Config_MissingFilesLeaveEmptyAndLogErrors", TestMissingFilesLeaveEmptyAndLogErrors);
+            Run("Config_MalformedJsonLeavesEmptyAndLogsSyntaxErrors", TestMalformedJsonLeavesEmptyAndLogsSyntaxErrors);
+            Run("Config_PartialMissingFieldsLeaveEmptyAndLogErrors", TestPartialMissingFieldsLeaveEmptyAndLogErrors);
+            Run("Config_RuntimeMissingQueryLogsOnceAndReturnsNull", TestRuntimeMissingQueryLogsOnceAndReturnsNull);
+
+            LoadRealConfigForTests();
 
             Run("Solver_SurplusChargesStorage", TestSurplusChargesStorage);
             Run("Solver_SurplusClampedByMaxCharge", TestSurplusClampedByMaxCharge);
@@ -624,6 +639,145 @@ namespace IndustrialRaft.Tests
             hopper.BufferedItemIndex = 99;
             AssertTrue(hopper.Step(0.1f, true, chestHandler, null, null, out chestMod), "Idle returns orphaned item to chest");
             AssertTrue(chestMod && hopper.BufferedItemIndex == 0 && chest.Count == 2 && chest[1] == 99, "orphaned item safely returned to chest");
+        }
+
+        private static string ResolveConfigDir()
+        {
+            string exeDir = AppDomain.CurrentDomain.BaseDirectory;
+            string repoRoot = Path.GetFullPath(Path.Combine(exeDir, "..\\.."));
+            return Path.Combine(repoRoot, "assets\\config");
+        }
+
+        private static List<string> LoadRealConfigForTests()
+        {
+            string cfgDir = ResolveConfigDir();
+            List<string> errors = new List<string>();
+            GameConfigStore.ConfigureProviders(
+                delegate(string resourceName)
+                {
+                    string fileName = resourceName;
+                    const string prefix = "IndustrialRaft.Assets.";
+                    if (fileName.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                    {
+                        fileName = fileName.Substring(prefix.Length);
+                    }
+                    string path = Path.Combine(cfgDir, fileName);
+                    return File.Exists(path) ? File.ReadAllText(path, Encoding.UTF8) : null;
+                },
+                delegate(string err) { errors.Add(err); },
+                null);
+            GameConfigStore.ReloadAll();
+            return errors;
+        }
+
+        private static void TestRealJsonFilesLoadCleanlyWithZeroErrors()
+        {
+            List<string> errors = LoadRealConfigForTests();
+            AssertTrue(errors.Count == 0, "expected 0 config errors, got " + errors.Count + (errors.Count > 0 ? ": " + errors[0] : ""));
+            AssertTrue(GameConfigStore.Items.IsLoaded, "items.json loaded");
+            AssertTrue(GameConfigStore.Machines.IsLoaded, "machines.json loaded");
+            AssertTrue(GameConfigStore.Recipes.IsLoaded, "recipes.json loaded");
+
+            AssertTrue(GameConfigStore.Items.Items.Count == 31, "expected 31 items, got " + GameConfigStore.Items.Items.Count);
+            AssertTrue(GameConfigStore.Recipes.Recipes.Count == 26, "expected 26 recipes, got " + GameConfigStore.Recipes.Recipes.Count);
+
+            AssertNear(PowerBalanceSolver.HighLoadThreshold, 0.85f, 0.001f, "HighLoadThreshold");
+            AssertNear(ConveyorPathMath.MaxSingleItemLengthMeters, 10.0f, 0.001f, "MaxSingleItemLengthMeters");
+            AssertNear(ConveyorLane.MinItemSpacingMeters, 0.50f, 0.001f, "MinItemSpacingMeters");
+            AssertNear(StorageHopperLogic.TransitDuration1xSec, 0.55f, 0.001f, "TransitDuration1xSec");
+
+            ProcessorMachineConfig crusher = GameConfigStore.GetProcessorMachineConfig("OreCrusher");
+            AssertTrue(crusher != null, "OreCrusher config exists");
+            AssertNear(crusher.RatedPowerW, 80f, 0.01f, "OreCrusher ratedPowerW");
+            AssertTrue(crusher.MaxInputQueue == 20, "OreCrusher maxInputQueue");
+            AssertNear(crusher.FeedDurationSeconds, 1.65f, 0.01f, "OreCrusher feedDurationSeconds");
+
+            ItemConfigEntry cannon = GameConfigStore.GetItemConfig("IR_Placeable_CationCannon");
+            AssertTrue(cannon != null && cannon.Crafting != null && cannon.Crafting.Craftable, "CationCannon craftable");
+            AssertTrue(cannon.Crafting.Costs.Count == 5, "CationCannon has 5 ingredients");
+
+            AssertTrue(errors.Count == 0, "still 0 errors after queries");
+        }
+
+        private static void TestMissingFilesLeaveEmptyAndLogErrors()
+        {
+            List<string> errors = new List<string>();
+            GameConfigStore.ConfigureProviders(
+                delegate(string res) { return null; },
+                delegate(string err) { errors.Add(err); },
+                null);
+            GameConfigStore.ReloadAll();
+
+            AssertFalse(GameConfigStore.Items.IsLoaded, "items not loaded when missing");
+            AssertFalse(GameConfigStore.Machines.IsLoaded, "machines not loaded when missing");
+            AssertFalse(GameConfigStore.Recipes.IsLoaded, "recipes not loaded when missing");
+            AssertTrue(GameConfigStore.Items.Items.Count == 0, "items dictionary empty");
+            AssertTrue(GameConfigStore.Recipes.Recipes.Count == 0, "recipes list empty");
+            AssertTrue(errors.Count >= 3, "logged explicit errors for all 3 missing files, got " + errors.Count);
+
+            // Verify no silent hardcoded fallback values are returned!
+            AssertNear(PowerBalanceSolver.HighLoadThreshold, 0f, 0.0001f, "HighLoadThreshold left empty (0)");
+            AssertNear(ConveyorPathMath.MaxSingleItemLengthMeters, 0f, 0.0001f, "MaxSingleItemLengthMeters left empty (0)");
+            AssertNear(ConveyorLane.MinItemSpacingMeters, 0f, 0.0001f, "MinItemSpacingMeters left empty (0)");
+            AssertNear(StorageHopperLogic.TransitDuration1xSec, 0f, 0.0001f, "TransitDuration1xSec left empty (0)");
+
+            // Verify ConveyorLane safely sets MaxSlots=0 when spacing is 0 (no divide-by-zero!)
+            ConveyorLane emptyLane = new ConveyorLane(3.0f);
+            AssertTrue(emptyLane.MaxSlots == 0, "MaxSlots is 0 when spacing config missing");
+        }
+
+        private static void TestMalformedJsonLeavesEmptyAndLogsSyntaxErrors()
+        {
+            List<string> errors = new List<string>();
+            GameConfigStore.ConfigureProviders(
+                delegate(string res) { return "{ \"broken\": [1, 2, }"; },
+                delegate(string err) { errors.Add(err); },
+                null);
+            GameConfigStore.ReloadAll();
+
+            AssertFalse(GameConfigStore.Items.IsLoaded, "malformed items.json not loaded");
+            AssertFalse(GameConfigStore.Machines.IsLoaded, "malformed machines.json not loaded");
+            AssertFalse(GameConfigStore.Recipes.IsLoaded, "malformed recipes.json not loaded");
+            AssertTrue(errors.Count == 3, "logged 3 syntax errors, got " + errors.Count);
+            AssertTrue(errors[0].IndexOf("line 1", StringComparison.OrdinalIgnoreCase) >= 0, "error includes line info");
+        }
+
+        private static void TestPartialMissingFieldsLeaveEmptyAndLogErrors()
+        {
+            List<string> errors = new List<string>();
+            GameConfigStore.ConfigureProviders(
+                null,
+                delegate(string err) { errors.Add(err); },
+                null);
+
+            string partialItems = "{ \"electricToolRecharge\": { \"fullChargeEnergyWh\": 15.0 }, \"items\": { \"IR_Test\": { \"stackSize\": 5 } } }";
+            string partialMachines = "{ \"cationCannon\": { \"standbyPowerW\": 20.0 } }";
+            string partialRecipes = "{ \"recipes\": [ { \"machine\": \"OreCrusher\", \"inputItem\": \"MetalOre\", \"inputCount\": 0, \"outputItem\": \"IR_Item_MetalDust\", \"outputCount\": 2, \"durationSeconds\": 6.0 } ] }";
+
+            GameConfigStore.LoadFromRawJson(partialItems, partialMachines, partialRecipes);
+
+            AssertTrue(errors.Count > 0, "missing fields produced explicit errors");
+            AssertTrue(GameConfigStore.Recipes.Recipes.Count == 0, "invalid recipe with inputCount=0 rejected (left empty)");
+            AssertTrue(GameConfigStore.Machines.CationCannon != null, "cationCannon section parsed partially");
+            AssertNear(GameConfigStore.Machines.CationCannon.ChargingPowerW, 0f, 0.0001f, "missing chargingPowerW left empty (0)");
+            AssertNear(GameConfigStore.Machines.CationCannon.StandbyPowerW, 20f, 0.0001f, "present standbyPowerW preserved");
+            AssertTrue(GameConfigStore.Machines.BatteryBank == null, "missing batteryBank section left null");
+        }
+
+        private static void TestRuntimeMissingQueryLogsOnceAndReturnsNull()
+        {
+            List<string> errors = new List<string>();
+            GameConfigStore.ConfigureProviders(
+                null,
+                delegate(string err) { errors.Add(err); },
+                null);
+            GameConfigStore.LoadFromRawJson("{\"electricToolRecharge\":{\"fullChargeEnergyWh\":15,\"inventoryBatteryItem\":\"Battery\",\"toolChargePerBatteryUse\":3},\"items\":{}}", "{}", "{\"recipes\":[]}");
+            errors.Clear();
+
+            ItemConfigEntry a = GameConfigStore.GetItemConfig("NonExistent_Item");
+            ItemConfigEntry b = GameConfigStore.GetItemConfig("NonExistent_Item");
+            AssertTrue(a == null && b == null, "missing item returns null");
+            AssertTrue(errors.Count == 1, "missing query logged once (deduped), got " + errors.Count);
         }
     }
 }

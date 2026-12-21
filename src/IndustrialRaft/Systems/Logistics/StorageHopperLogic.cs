@@ -1,4 +1,5 @@
 using System;
+using IndustrialRaft.Systems.Config;
 
 namespace IndustrialRaft.Systems.Logistics
 {
@@ -20,10 +21,42 @@ namespace IndustrialRaft.Systems.Logistics
     /// </summary>
     public sealed class StorageHopperLogic
     {
-        public const float TransitDuration1xSec = 0.55f;
-        public const float TransitDuration2xSec = 0.28f;
-        public const float PostTransferCooldown1xSec = 0.08f;
-        public const float PostTransferCooldown2xSec = 0.04f;
+        public static float TransitDuration1xSec
+        {
+            get
+            {
+                StorageHopperConfig cfg = GameConfigStore.GetStorageHopperConfig();
+                return cfg != null ? cfg.TransitDuration1xSec : 0f;
+            }
+        }
+
+        public static float TransitDuration2xSec
+        {
+            get
+            {
+                StorageHopperConfig cfg = GameConfigStore.GetStorageHopperConfig();
+                return cfg != null ? cfg.TransitDuration2xSec : 0f;
+            }
+        }
+
+        public static float PostTransferCooldown1xSec
+        {
+            get
+            {
+                StorageHopperConfig cfg = GameConfigStore.GetStorageHopperConfig();
+                return cfg != null ? cfg.PostTransferCooldown1xSec : 0f;
+            }
+        }
+
+        public static float PostTransferCooldown2xSec
+        {
+            get
+            {
+                StorageHopperConfig cfg = GameConfigStore.GetStorageHopperConfig();
+                return cfg != null ? cfg.PostTransferCooldown2xSec : 0f;
+            }
+        }
+
         public const float ReadyProgressThreshold = 0.95f;
 
         private HopperTransferMode _mode = HopperTransferMode.Idle;
@@ -218,7 +251,10 @@ namespace IndustrialRaft.Systems.Logistics
             if (_bufferedItemIndex != 0)
             {
                 float transitSec = _speedTier >= 2 ? TransitDuration2xSec : TransitDuration1xSec;
-                _transferProgress += dt / transitSec;
+                if (transitSec > 0.001f)
+                {
+                    _transferProgress += dt / transitSec;
+                }
                 if (_transferProgress > 1f) _transferProgress = 1f;
 
                 if (isHostAuthority && _transferProgress >= ReadyProgressThreshold)

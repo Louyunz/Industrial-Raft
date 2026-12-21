@@ -4,6 +4,7 @@ using System.Globalization;
 using IndustrialRaft.Compat;
 using IndustrialRaft.Core;
 using IndustrialRaft.Systems;
+using IndustrialRaft.Systems.Config;
 using IndustrialRaft.Utils;
 using UnityEngine;
 
@@ -28,13 +29,69 @@ namespace IndustrialRaft.Machines
     public class CationCannonNode : MonoBehaviour, IRaycastable, IStatefulMachine, IWrenchInteractable
     {
         public const string TypeId = "CANNON";
-        public const float ChargingPowerW = 320f;
-        public const float StandbyPowerW = 20f;
-        public const float ChargeDurationSeconds = 10.0f;
-        public const float MaxRangeMeters = 500f;
-        public const float DirectDamage = 500f;
-        public const float SplashDamage = 220f;
-        public const float SplashRadiusMeters = 12f;
+
+        public static float ChargingPowerW
+        {
+            get
+            {
+                CationCannonConfig cfg = GameConfigStore.GetCationCannonConfig();
+                return cfg != null ? cfg.ChargingPowerW : 0f;
+            }
+        }
+
+        public static float StandbyPowerW
+        {
+            get
+            {
+                CationCannonConfig cfg = GameConfigStore.GetCationCannonConfig();
+                return cfg != null ? cfg.StandbyPowerW : 0f;
+            }
+        }
+
+        public static float ChargeDurationSeconds
+        {
+            get
+            {
+                CationCannonConfig cfg = GameConfigStore.GetCationCannonConfig();
+                return cfg != null ? cfg.ChargeDurationSeconds : 0f;
+            }
+        }
+
+        public static float MaxRangeMeters
+        {
+            get
+            {
+                CationCannonConfig cfg = GameConfigStore.GetCationCannonConfig();
+                return cfg != null ? cfg.MaxRangeMeters : 0f;
+            }
+        }
+
+        public static float DirectDamage
+        {
+            get
+            {
+                CationCannonConfig cfg = GameConfigStore.GetCationCannonConfig();
+                return cfg != null ? cfg.DirectDamage : 0f;
+            }
+        }
+
+        public static float SplashDamage
+        {
+            get
+            {
+                CationCannonConfig cfg = GameConfigStore.GetCationCannonConfig();
+                return cfg != null ? cfg.SplashDamage : 0f;
+            }
+        }
+
+        public static float SplashRadiusMeters
+        {
+            get
+            {
+                CationCannonConfig cfg = GameConfigStore.GetCationCannonConfig();
+                return cfg != null ? cfg.SplashRadiusMeters : 0f;
+            }
+        }
 
         // 4x6 甲板 (6.0m x 9.0m)，2 层高 (4.84m)
         public const float FootprintWidth = 6.0f;
@@ -794,9 +851,10 @@ namespace IndustrialRaft.Machines
             }
 
             // 1. 电网充能逻辑（房主推进权威充能，客机平滑预测并由周期快照收敛）
-            if (_switchOn && _isPowered && !_isGridTripped && _phase == CationCannonPhase.Idle && _capacitorCharge < 1f)
+            float chargeDur = ChargeDurationSeconds;
+            if (_switchOn && _isPowered && !_isGridTripped && _phase == CationCannonPhase.Idle && _capacitorCharge < 1f && chargeDur > 0.001f)
             {
-                _capacitorCharge = Mathf.Min(1f, _capacitorCharge + dt / ChargeDurationSeconds);
+                _capacitorCharge = Mathf.Min(1f, _capacitorCharge + dt / chargeDur);
             }
 
             // 2. 重型舰炮持续伺服追踪（开机且供电正常时，选定目标后立即带惯性平滑追踪；断电或无目标时自然减速停稳）

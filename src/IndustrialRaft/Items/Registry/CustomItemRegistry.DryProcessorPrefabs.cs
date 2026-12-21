@@ -12,10 +12,7 @@ namespace IndustrialRaft.Items
 {
     public static partial class CustomItemRegistry
     {
-        private static Item_Base BuildOreCrusherItem(
-            List<Item_Base> allItems,
-            Item_Base plank,
-            Item_Base copperIngot)
+        private static Item_Base BuildOreCrusherItem(List<Item_Base> allItems)
         {
             Item_Base item = ScriptableObject.CreateInstance<Item_Base>();
             item.name = PluginInfo.ItemNameOreCrusher;
@@ -24,7 +21,7 @@ namespace IndustrialRaft.Items
             InitDefaultEmptySettings(item);
 
             Sprite icon = ProceduralAssetFactory.LoadItemIcon(PluginInfo.ItemNameOreCrusher);
-            item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/OreCrusher", 5);
+            item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/OreCrusher", ResolveConfiguredStackSize(PluginInfo.ItemNameOreCrusher));
             item.settings_Inventory.DisplayName = "工业粉碎机";
             item.settings_Inventory.Description = "3×2 重型颚式工业矿石粉碎机（工作负载 80W，空闲 0W 待机）。可将金属/铜/钛原矿粉碎为双倍矿粉（25% 伴生沙子），也可将石头粉碎为沙子或从废料回收金属矿粉。对准右侧进料槽或破碎主机按 E 投料（Shift+E 批量），对准左侧出料滚筒台按 E 领取产物。";
 
@@ -50,19 +47,7 @@ namespace IndustrialRaft.Items
                 false,
                 string.Empty);
 
-            Item_Base metalIngot = FindVanillaItem(allItems, "MetalIngot");
-            Item_Base bolt = FindVanillaItem(allItems, "Bolt");
-            Item_Base scrap = FindVanillaItem(allItems, "Scrap");
-            List<CostMultiple> costs = new List<CostMultiple>();
-            if (metalIngot != null) costs.Add(new CostMultiple(new Item_Base[] { metalIngot }, 4));
-            else if (plank != null) costs.Add(new CostMultiple(new Item_Base[] { plank }, 6));
-            if (copperIngot != null) costs.Add(new CostMultiple(new Item_Base[] { copperIngot }, 2));
-            if (bolt != null) costs.Add(new CostMultiple(new Item_Base[] { bolt }, 4));
-            if (scrap != null) costs.Add(new CostMultiple(new Item_Base[] { scrap }, 6));
-
-            ItemInstance_Recipe recipe = new ItemInstance_Recipe(CraftingCategory.Resources, true, true, string.Empty, 0);
-            recipe.NewCost = costs.ToArray();
-            item.settings_recipe = recipe;
+            item.settings_recipe = BuildConfiguredRecipe(allItems, PluginInfo.ItemNameOreCrusher);
 
             return item;
         }
@@ -338,7 +323,6 @@ namespace IndustrialRaft.Items
             node.machineKind = ProcessorMachineKind.OreCrusher;
             node.machineTypeId = "CRSH";
             node.displayName = "工业粉碎机";
-            node.ratedPowerW = 80f;
 
             OreCrusherVisualController vis = rootObj.AddComponent<OreCrusherVisualController>();
             if (parts.TryGetValue("Crusher_StatusLed", out tmpRend)) vis.statusLedRenderer = tmpRend;
@@ -455,11 +439,7 @@ namespace IndustrialRaft.Items
             return block;
         }
 
-        private static Item_Base BuildElectricArcFurnaceItem(
-            List<Item_Base> allItems,
-            Item_Base plank,
-            Item_Base copperIngot,
-            Item_Base glass)
+        private static Item_Base BuildElectricArcFurnaceItem(List<Item_Base> allItems)
         {
             Item_Base item = ScriptableObject.CreateInstance<Item_Base>();
             item.name = PluginInfo.ItemNameElectricArcFurnace;
@@ -468,7 +448,7 @@ namespace IndustrialRaft.Items
             InitDefaultEmptySettings(item);
 
             Sprite icon = ProceduralAssetFactory.LoadItemIcon(PluginInfo.ItemNameElectricArcFurnace);
-            item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/ElectricArcFurnace", 5);
+            item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/ElectricArcFurnace", ResolveConfiguredStackSize(PluginInfo.ItemNameElectricArcFurnace));
             item.settings_Inventory.DisplayName = "工业电弧炉";
             item.settings_Inventory.Description = "三相石墨电极高温电弧冶炼炉（工作负载 140W，空闲 0W 待机）。无需木板燃料，可高速冶炼金属/铜/钛矿粉或原矿为金属锭，并可快速将沙子烧制成玻璃。对准炉体按 E 投料（Shift+E 批量），对准下方取料区按 E 领取产物。";
 
@@ -494,18 +474,7 @@ namespace IndustrialRaft.Items
                 false,
                 string.Empty);
 
-            Item_Base metalIngot = FindVanillaItem(allItems, "MetalIngot");
-            Item_Base circuitBoard = FindVanillaItem(allItems, "CircuitBoard");
-            List<CostMultiple> costs = new List<CostMultiple>();
-            if (metalIngot != null) costs.Add(new CostMultiple(new Item_Base[] { metalIngot }, 6));
-            else if (plank != null) costs.Add(new CostMultiple(new Item_Base[] { plank }, 8));
-            if (copperIngot != null) costs.Add(new CostMultiple(new Item_Base[] { copperIngot }, 4));
-            if (circuitBoard != null) costs.Add(new CostMultiple(new Item_Base[] { circuitBoard }, 1));
-            if (glass != null) costs.Add(new CostMultiple(new Item_Base[] { glass }, 2));
-
-            ItemInstance_Recipe recipe = new ItemInstance_Recipe(CraftingCategory.Resources, true, true, string.Empty, 0);
-            recipe.NewCost = costs.ToArray();
-            item.settings_recipe = recipe;
+            item.settings_recipe = BuildConfiguredRecipe(allItems, PluginInfo.ItemNameElectricArcFurnace);
 
             return item;
         }
@@ -817,7 +786,6 @@ namespace IndustrialRaft.Items
             node.machineKind = ProcessorMachineKind.ElectricArcFurnace;
             node.machineTypeId = "EFRC";
             node.displayName = "工业电弧炉";
-            node.ratedPowerW = 140f;
 
             ElectricArcFurnaceVisualController vis = rootObj.AddComponent<ElectricArcFurnaceVisualController>();
             if (parts.TryGetValue("Furnace_StatusLed", out tmpRend)) vis.statusLedRenderer = tmpRend;

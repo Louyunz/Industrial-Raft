@@ -20,6 +20,8 @@ namespace IndustrialRaft.Compat
         // ==================== 物品与手持挂点 ====================
         public static readonly FieldInfo ItemManagerAllAvailableItems =
             typeof(ItemManager).GetField("allAvailableItems", StaticPrivate);
+        public static readonly FieldInfo RecipeAmountToCraft =
+            typeof(ItemInstance_Recipe).GetField("amountToCraft", InstancePrivate);
         public static readonly FieldInfo BuildableBlockPrefabs =
             typeof(ItemInstance_Buildable).GetField("blockPrefabs", InstancePrivate);
         public static readonly FieldInfo ItemBaseBarGradient =
@@ -123,6 +125,7 @@ namespace IndustrialRaft.Compat
 
             List<string> missing = new List<string>();
             CheckMember(ItemManagerAllAvailableItems, "ItemManager.allAvailableItems", missing);
+            CheckMember(RecipeAmountToCraft, "ItemInstance_Recipe.amountToCraft", missing);
             CheckMember(BuildableBlockPrefabs, "ItemInstance_Buildable.blockPrefabs", missing);
             CheckMember(ItemBaseBarGradient, "Item_Base.barGradient", missing);
             CheckMember(UseItemControllerConnections, "UseItemController.connectionDictionary", missing);
@@ -180,7 +183,7 @@ namespace IndustrialRaft.Compat
             }
             else
             {
-                IndustrialRaftPlugin.Log.LogInfo("[IndustrialRaft.Compat] Reflection self-check passed (41/41 vanilla bindings verified).");
+                IndustrialRaftPlugin.Log.LogInfo("[IndustrialRaft.Compat] Reflection self-check passed (42/42 vanilla bindings verified).");//你妈的怎么又是硬编码
             }
         }
 
