@@ -188,10 +188,10 @@
       "elevation": 26,
       "lens": 50,
       "padding": 0.06,
-      "srgb_to_linear_materials": true,
       "material_overrides": {
         "Mat_SlurryStream": { "base_color": [0.18, 0.78, 0.94], "emission": [0.14, 0.65, 0.85], "emission_strength": 2.0 },
-        "Mat_StatusLed": { "emission": [0.18, 0.88, 1.0], "emission_strength": 3.5 }
+        "Mat_StatusLed": { "emission": [0.18, 0.88, 1.0], "emission_strength": 3.5 },
+        "Mat_ProgressBar": { "emission": [0.18, 0.82, 0.96], "emission_strength": 1.8 }
       }
     },
     "IR_Item_ElectrolyticMetalCrystal": {
