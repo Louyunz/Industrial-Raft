@@ -10,11 +10,16 @@ namespace IndustrialRaft.Systems.Logistics
     public sealed class VanillaStoragePortAdapter : IItemPortHandler
     {
         private readonly Inventory _inventory;
+        private readonly Storage_Small _storage;
 
-        public VanillaStoragePortAdapter(Inventory inventory)
+        public VanillaStoragePortAdapter(Inventory inventory, Storage_Small storage = null)
         {
             _inventory = inventory;
+            _storage = storage;
         }
+
+        public Storage_Small Storage { get { return _storage; } }
+        public Inventory Inventory { get { return _inventory; } }
 
         public static VanillaStoragePortAdapter FromStorage(Storage_Small storage)
         {
@@ -23,7 +28,7 @@ namespace IndustrialRaft.Systems.Logistics
                 return null;
             }
             Inventory inv = storage.GetInventoryReference();
-            return inv != null ? new VanillaStoragePortAdapter(inv) : null;
+            return inv != null ? new VanillaStoragePortAdapter(inv, storage) : null;
         }
 
         public bool CanAccept(int itemIndex)
@@ -64,16 +69,25 @@ namespace IndustrialRaft.Systems.Logistics
             {
                 return 0;
             }
+            if (!CanAccept(itemIndex))
+            {
+                return 0;
+            }
             Item_Base item = ItemManager.GetItemByIndex(itemIndex);
             if (item == null)
             {
                 return 0;
             }
-            int before = _inventory.GetItemCount(item.UniqueName);
+            int before = CountRealItemsInSlots(itemIndex);
             _inventory.AddItem(item.UniqueName, maxCount);
-            int after = _inventory.GetItemCount(item.UniqueName);
+            int after = CountRealItemsInSlots(itemIndex);
             int added = after - before;
-            return added > 0 ? added : 0;
+            if (added > 0)
+            {
+                NotifyStorageVisualsChanged();
+                return added;
+            }
+            return 0;
         }
 
         public int PeekAvailableItem(int filterItemIndex)
@@ -119,20 +133,56 @@ namespace IndustrialRaft.Systems.Logistics
                 return false;
             }
 
-            int before = _inventory.GetItemCount(item.UniqueName);
+            int before = CountRealItemsInSlots(foundIdx);
             if (before <= 0)
             {
                 return false;
             }
             _inventory.RemoveItem(item.UniqueName, 1);
-            int after = _inventory.GetItemCount(item.UniqueName);
+            int after = CountRealItemsInSlots(foundIdx);
             if (after < before)
             {
                 itemIndex = foundIdx;
                 count = before - after;
+                NotifyStorageVisualsChanged();
                 return true;
             }
             return false;
+        }
+
+        /// <summary>
+        /// 直接统计 allSlots 真实堆叠数量，绕过原版 Inventory.GetItemCount 在创造模式（unlimitedResources）下返回常量的机制，
+        /// 彻底杜绝创造模式传送带/漏斗存入后误判 added==0 导致物品不销毁并无限复制的问题。
+        /// </summary>
+        public int CountRealItemsInSlots(int itemIndex)
+        {
+            if (_inventory == null || _inventory.allSlots == null || itemIndex == 0)
+            {
+                return 0;
+            }
+            int total = 0;
+            List<Slot> slots = _inventory.allSlots;
+            for (int i = 0; i < slots.Count; i++)
+            {
+                Slot s = slots[i];
+                if (s == null || !s.active || s.IsEmpty || s.itemInstance == null || !s.itemInstance.Valid)
+                {
+                    continue;
+                }
+                if (s.itemInstance.UniqueIndex == itemIndex && s.itemInstance.Amount > 0)
+                {
+                    total += s.itemInstance.Amount;
+                }
+            }
+            return total;
+        }
+
+        private void NotifyStorageVisualsChanged()
+        {
+            if (_storage != null && GameReflection.StorageSmallUpdateFillRenderers != null)
+            {
+                GameReflection.StorageSmallUpdateFillRenderers.Invoke(_storage, null);
+            }
         }
     }
 }

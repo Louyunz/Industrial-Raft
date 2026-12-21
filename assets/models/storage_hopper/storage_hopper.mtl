@@ -1,0 +1,44 @@
+# Blender 5.3.0 MTL File: 'storage_hopper.blend'
+# www.blender.org
+
+newmtl Mat_FilterLed
+Ns 640.000000
+Ka 0.050000 0.050000 0.050000
+Kd 0.046964 0.073239 0.094630
+Ks 0.500000 0.500000 0.500000
+Ke 0.010885 0.269544 0.400000
+Ni 1.500000
+d 1.000000
+illum 3
+
+newmtl Mat_GlassWindow
+Ns 774.400024
+Ka 0.050000 0.050000 0.050000
+Kd 0.295700 0.673860 0.787412
+Ks 0.500000 0.500000 0.500000
+Ke 0.000000 0.000000 0.000000
+Ni 1.500000
+d 0.340000
+illum 6
+
+newmtl Mat_HopperBaked
+Ns 250.000000
+Ka 1.000000 1.000000 1.000000
+Ks 0.500000 0.500000 0.500000
+Ke 0.000000 0.000000 0.000000
+Ni 1.500000
+d 1.000000
+illum 2
+map_Kd storage_hopper_albedo.png
+map_refl storage_hopper_metgloss.png
+map_Bump -bm 0.850000 storage_hopper_normal.png
+
+newmtl Mat_ModeLed
+Ns 640.000000
+Ka 0.050000 0.050000 0.050000
+Kd 0.021981 0.911407 0.295700
+Ks 0.500000 0.500000 0.500000
+Ke 0.061547 2.551941 0.827959
+Ni 1.500000
+d 1.000000
+illum 3

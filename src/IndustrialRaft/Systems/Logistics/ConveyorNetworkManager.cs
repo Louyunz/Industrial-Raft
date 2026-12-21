@@ -21,6 +21,7 @@ namespace IndustrialRaft.Systems.Logistics
 
         private static readonly List<ConveyorBeltSpan> Spans = new List<ConveyorBeltSpan>();
         private static readonly List<ConveyorSplitterNode> Splitters = new List<ConveyorSplitterNode>();
+        private static readonly List<StorageHopperNode> Hoppers = new List<StorageHopperNode>();
         private static readonly List<Storage_Small> CachedStorages = new List<Storage_Small>();
 
         private static bool _bindingsDirty;
@@ -66,6 +67,52 @@ namespace IndustrialRaft.Systems.Logistics
             MarkBindingsDirty();
         }
 
+        public static void RegisterHopper(StorageHopperNode hopper)
+        {
+            if (hopper == null) return;
+            if (!Hoppers.Contains(hopper)) Hoppers.Add(hopper);
+            MarkBindingsDirty();
+        }
+
+        public static void UnregisterHopper(StorageHopperNode hopper)
+        {
+            if (hopper == null) return;
+            Hoppers.Remove(hopper);
+            MarkBindingsDirty();
+        }
+
+        public static void EnsureAllStorageMountQuads()
+        {
+            RefreshStorageCache();
+        }
+
+        public static StorageHopperNode FindHopperOnStorageSide(Storage_Small storage, Vector3 raftLocalSideDir)
+        {
+            if (storage == null) return null;
+            PruneNulls();
+            Transform pivot = RaftGameFacade.RaftLockedPivot;
+            if (pivot == null) return null;
+
+            Vector3 normDir = raftLocalSideDir;
+            normDir.y = 0f;
+            if (normDir.sqrMagnitude < 0.001f) return null;
+            normDir.Normalize();
+
+            for (int i = 0; i < Hoppers.Count; i++)
+            {
+                StorageHopperNode hp = Hoppers[i];
+                if (hp == null || !hp.IsPlaced || hp.AttachedStorage != storage) continue;
+                Vector3 hpDir = pivot.InverseTransformDirection(hp.transform.forward);
+                hpDir.y = 0f;
+                if (hpDir.sqrMagnitude < 0.001f) continue;
+                if (Vector3.Dot(hpDir.normalized, normDir) > 0.65f)
+                {
+                    return hp;
+                }
+            }
+            return null;
+        }
+
         public static void MarkBindingsDirty()
         {
             _bindingsDirty = true;
@@ -82,6 +129,7 @@ namespace IndustrialRaft.Systems.Logistics
             }
             Spans.Clear();
             Splitters.Clear();
+            Hoppers.Clear();
             CachedStorages.Clear();
             _bindingsDirty = false;
             _bindingTimer = 0f;
@@ -320,7 +368,7 @@ namespace IndustrialRaft.Systems.Logistics
             }
 
             PruneNulls();
-            if (Spans.Count == 0 && Splitters.Count == 0)
+            if (Spans.Count == 0 && Splitters.Count == 0 && Hoppers.Count == 0)
             {
                 return;
             }
@@ -384,6 +432,15 @@ namespace IndustrialRaft.Systems.Logistics
                     node.StepSimulation(dt, isHost);
                 }
             }
+
+            for (int i = 0; i < Hoppers.Count; i++)
+            {
+                StorageHopperNode hopper = Hoppers[i];
+                if (hopper != null && hopper.IsPlaced)
+                {
+                    hopper.StepSimulation(dt, isHost);
+                }
+            }
         }
 
         private static void PruneNulls()
@@ -395,6 +452,10 @@ namespace IndustrialRaft.Systems.Logistics
             for (int i = Splitters.Count - 1; i >= 0; i--)
             {
                 if (Splitters[i] == null) Splitters.RemoveAt(i);
+            }
+            for (int i = Hoppers.Count - 1; i >= 0; i--)
+            {
+                if (Hoppers[i] == null) Hoppers.RemoveAt(i);
             }
         }
 
@@ -408,6 +469,7 @@ namespace IndustrialRaft.Systems.Logistics
                 Storage_Small st = all[i];
                 if (st == null || !st.gameObject.activeInHierarchy) continue;
                 CachedStorages.Add(st);
+                StorageHopperMountHelper.EnsureMountQuads(st);
             }
         }
 
@@ -471,6 +533,16 @@ namespace IndustrialRaft.Systems.Logistics
                 if (sp != null && sp.IsPlaced)
                 {
                     sp.RefreshConnectedSpans();
+                }
+            }
+
+            // 刷新箱侧工业漏斗与储物箱、连续传送带及相邻端口的直连关系
+            for (int i = 0; i < Hoppers.Count; i++)
+            {
+                StorageHopperNode hp = Hoppers[i];
+                if (hp != null && hp.IsPlaced)
+                {
+                    hp.RefreshBindings(CachedStorages, Spans, allPorts);
                 }
             }
         }
@@ -577,6 +649,7 @@ namespace IndustrialRaft.Systems.Logistics
             if (proc != null && !string.IsNullOrEmpty(proc.displayName)) return proc.displayName;
             if (owner is PrototypeGeneratorAnimator) return "工业原型电机";
             if (owner is ConveyorSplitterNode) return "智能分拣分流器";
+            if (owner is StorageHopperNode) return "工业漏斗";
             return owner.gameObject != null ? owner.gameObject.name : "工业设备";
         }
     }

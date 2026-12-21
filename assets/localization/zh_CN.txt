@@ -394,4 +394,6 @@ item.radar_terminal.desc=军用舰桥/CIC 三联屏实体按钮操控终端与�
 item.conveyor_belt.name=自动化传送带
 item.conveyor_belt.desc=连续点对点工业传送带。手持左键依次点击起点与终点即可自动生成连续传送带；按 R 切换【优先直线连接 / 优先最短路径】，右键取消或拆除回收；与甲板电线零碰撞可自由共位铺设。
 item.conveyor_splitter.name=智能分拣分流器
-item.conveyor_splitter.desc=1×1 工业三向分拣与均衡分流枢纽。使用连续传送带接入其后方与三向出口；默认轮询均衡分流，对准左/右侧青色过滤箱手持任意物品按 E 即可设定该侧专属分拣过滤。
+item.conveyor_splitter.desc=1×1 工业三向分拣与均衡分流枢纽
+item.storage_hopper.name=工业漏斗
+item.storage_hopper.desc=安装在原版小/中/大储物箱侧面的自动化装卸漏斗（与标准传送带 1:1 对齐）。对准箱子侧面即可吸附放置；接入出料传送带时自动从箱子提取物品，接入进料传送带时自动向箱子放入物品（无需手动切换方向），对准顶部过滤盒手持物品按 E 可设定物品筛选。

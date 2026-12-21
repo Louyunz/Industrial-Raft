@@ -46,6 +46,7 @@ namespace IndustrialRaft.Items
         private static Item_Base _radarTerminalItem;
         private static Item_Base _conveyorBeltItem;
         private static Item_Base _conveyorSplitterItem;
+        private static Item_Base _storageHopperItem;
         private static bool _initialized;
 
         private static void RegisterPlacementTemplate(int uniqueIndex, Item_Base templateItem)
@@ -208,6 +209,11 @@ namespace IndustrialRaft.Items
             get { return _conveyorSplitterItem; }
         }
 
+        public static Item_Base StorageHopperItem
+        {
+            get { return _storageHopperItem; }
+        }
+
         public static void EnsureRegistered()
         {
             List<Item_Base> allItems = ItemRegistryCompat.GetAllAvailableItems();
@@ -263,7 +269,8 @@ namespace IndustrialRaft.Items
                 _cationCannonItem,
                 _radarTerminalItem,
                 _conveyorBeltItem,
-                _conveyorSplitterItem
+                _conveyorSplitterItem,
+                _storageHopperItem
             };
         }
 
@@ -410,6 +417,8 @@ namespace IndustrialRaft.Items
             _radarTerminalItem = BuildRadarTerminalItem(allItems, plank, plastic, copperIngot, glass);
             _conveyorBeltItem = BuildConveyorBeltItem(allItems, plank, plastic, copperIngot);
             _conveyorSplitterItem = BuildConveyorSplitterItem(allItems, plank, plastic, copperIngot, glass);
+            _storageHopperItem = BuildStorageHopperItem(allItems, plank, plastic, copperIngot);
+            Systems.Logistics.StorageHopperMountHelper.GetOrCreateHopperQuadType();
 
             if (IndustrialRaftPlugin.Log != null)
             {

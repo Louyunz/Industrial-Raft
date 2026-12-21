@@ -80,8 +80,9 @@ namespace IndustrialRaft.Items
             RadarTerminalNode nearestTerminal = null;
             ConveyorBeltSpan nearestBelt = null;
             ConveyorSplitterNode nearestSplitter = null;
+            StorageHopperNode nearestHopper = null;
             float nearestDist = float.MaxValue;
-            int nearestKind = 0; // 1=Generator, 2=Cable, 3=Battery, 4=BatteryBank, 5=IndustrialLamp, 6=ElectricEngine, 7=PhasedArrayRadar, 8=CationCannon, 9=RadarTerminal, 10=ConveyorBeltSpan, 11=ConveyorSplitter
+            int nearestKind = 0; // 1=Generator, 2=Cable, 3=Battery, 4=BatteryBank, 5=IndustrialLamp, 6=ElectricEngine, 7=PhasedArrayRadar, 8=CationCannon, 9=RadarTerminal, 10=ConveyorBeltSpan, 11=ConveyorSplitter, 12=StorageHopper
 
             for (int i = 0; i < hits.Length; i++)
             {
@@ -178,6 +179,15 @@ namespace IndustrialRaft.Items
                     nearestDist = hits[i].distance;
                     nearestSplitter = splitter;
                     nearestKind = 11;
+                    continue;
+                }
+
+                StorageHopperNode hopper = col.GetComponentInParent<StorageHopperNode>();
+                if (hopper != null && hopper.IsPlaced)
+                {
+                    nearestDist = hits[i].distance;
+                    nearestHopper = hopper;
+                    nearestKind = 12;
                     continue;
                 }
 
@@ -315,6 +325,14 @@ namespace IndustrialRaft.Items
                 string fb;
                 IndustrialNetworkSync.RequestMachineCommand(nearestSplitter, "cycle_speed", null, out fb);
                 ShowToast(!string.IsNullOrEmpty(fb) ? fb : nearestSplitter.GetStatusLabel());
+                return;
+            }
+
+            if (nearestKind == 12 && nearestHopper != null)
+            {
+                string fb;
+                IndustrialNetworkSync.RequestMachineCommand(nearestHopper, "cycle_speed", null, out fb);
+                ShowToast(!string.IsNullOrEmpty(fb) ? fb : nearestHopper.GetStatusLabel());
                 return;
             }
 

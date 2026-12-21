@@ -64,6 +64,12 @@ namespace IndustrialRaft.Compat
             typeof(RaftVelocityManager).GetMethod("RecalculateMotors", StaticPrivate);
         public static readonly FieldInfo BlockCreatorSelectedBlock =
             typeof(BlockCreator).GetField("selectedBlock", InstancePrivate);
+        public static readonly FieldInfo SOBlockQuadTypeAcceptableBlocks =
+            typeof(SO_BlockQuadType).GetField("acceptableBlockTypes", InstancePrivate);
+        public static readonly FieldInfo BlockQuadCollider =
+            typeof(BlockQuad).GetField("quadCollider", InstancePrivate);
+        public static readonly MethodInfo StorageSmallUpdateFillRenderers =
+            typeof(Storage_Small).GetMethod("UpdateStorageFillRenderers", InstancePrivate);
 
         // ==================== 电网与原版电器 ====================
         public static readonly FieldInfo BatteryHolderRenderer =
@@ -139,6 +145,9 @@ namespace IndustrialRaft.Compat
             CheckMember(RaftVelocityMotorDirection, "RaftVelocityManager.motorDirection", missing);
             CheckMember(RaftVelocityRecalculateMotors, "RaftVelocityManager.RecalculateMotors", missing);
             CheckMember(BlockCreatorSelectedBlock, "BlockCreator.selectedBlock", missing);
+            CheckMember(SOBlockQuadTypeAcceptableBlocks, "SO_BlockQuadType.acceptableBlockTypes", missing);
+            CheckMember(BlockQuadCollider, "BlockQuad.quadCollider", missing);
+            CheckMember(StorageSmallUpdateFillRenderers, "Storage_Small.UpdateStorageFillRenderers", missing);
 
             CheckMember(BatteryHolderRenderer, "Battery.batteryHolderRenderer", missing);
             CheckMember(BatteryMaterialPropertyBlock, "Battery.mpb", missing);
@@ -171,7 +180,7 @@ namespace IndustrialRaft.Compat
             }
             else
             {
-                IndustrialRaftPlugin.Log.LogInfo("[IndustrialRaft.Compat] Reflection self-check passed (38/38 vanilla bindings verified).");
+                IndustrialRaftPlugin.Log.LogInfo("[IndustrialRaft.Compat] Reflection self-check passed (41/41 vanilla bindings verified).");
             }
         }
 

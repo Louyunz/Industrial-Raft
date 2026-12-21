@@ -31,6 +31,7 @@ namespace IndustrialRaft.Patches
         private static void SaveAndLoad_RestoreRGDGame_Postfix()
         {
             PowerGridPersistence.RestoreCurrentWorldState();
+            Systems.Logistics.ConveyorNetworkManager.EnsureAllStorageMountQuads();
         }
     }
 }

@@ -475,7 +475,7 @@ namespace IndustrialRaft.Items
                 spec.RaftLocalDir = selectingStart ? outDirLocal : -outDirLocal;
 
                 string ownerName = ConveyorNetworkManager.ResolvePortOwnerDisplayName(bestPort.OwnerMachine);
-                string portLabel = ResolvePortFriendlyName(bestPort);
+                string portLabel = ResolvePortFriendlyName(bestPort, selectingStart);
                 label = string.Format("{0}·{1}", ownerName, portLabel);
                 return true;
             }
@@ -526,6 +526,24 @@ namespace IndustrialRaft.Items
                     }
                     Vector3 cardinal = SnapToCardinal(faceDir.normalized);
 
+                    // 若该箱子这一侧面已安装工业漏斗，优先直接吸附到该漏斗的标准化接口，避免绕开漏斗直连箱体
+                    StorageHopperNode attachedHopper = ConveyorNetworkManager.FindHopperOnStorageSide(storage, cardinal);
+                    if (attachedHopper != null && attachedHopper.IoPort != null && attachedHopper.IoPort.IsActive)
+                    {
+                        AutomationPortNode hpPort = attachedHopper.IoPort;
+                        spec.Kind = ConveyorAnchorKind.MachinePort;
+                        spec.BlockObjectIndex = MachineStateRegistry.GetBlockObjectIndex(attachedHopper.transform);
+                        spec.PortTag = hpPort.portTag;
+                        spec.RaftLocalPos = pivot.InverseTransformPoint(hpPort.WorldPosition);
+                        Vector3 hpOutLocal = pivot.InverseTransformDirection(hpPort.WorldOutwardDirection);
+                        hpOutLocal.y = 0f;
+                        if (hpOutLocal.sqrMagnitude < 0.001f) hpOutLocal = cardinal;
+                        hpOutLocal.Normalize();
+                        spec.RaftLocalDir = selectingStart ? hpOutLocal : -hpOutLocal;
+                        label = string.Format("工业漏斗·{0}", ResolvePortFriendlyName(hpPort, selectingStart));
+                        return true;
+                    }
+
                     spec.Kind = ConveyorAnchorKind.VanillaStorage;
                     spec.BlockObjectIndex = MachineStateRegistry.GetBlockObjectIndex(storage.transform);
                     spec.PortTag = selectingStart ? "storage_out" : "storage_in";
@@ -553,7 +571,7 @@ namespace IndustrialRaft.Items
                     spec.RaftLocalDir = selectingStart ? outDirLocal : -outDirLocal;
                     label = string.Format("{0}·{1}",
                         ConveyorNetworkManager.ResolvePortOwnerDisplayName(ownerPort.OwnerMachine),
-                        ResolvePortFriendlyName(ownerPort));
+                        ResolvePortFriendlyName(ownerPort, selectingStart));
                     return true;
                 }
 
@@ -648,6 +666,11 @@ namespace IndustrialRaft.Items
                 }
                 return best;
             }
+            StorageHopperNode hopper = root.GetComponentInParent<StorageHopperNode>();
+            if (hopper != null && hopper.IsPlaced)
+            {
+                return hopper.IoPort;
+            }
             return null;
         }
 
@@ -681,7 +704,7 @@ namespace IndustrialRaft.Items
             return best;
         }
 
-        private static string ResolvePortFriendlyName(AutomationPortNode port)
+        private static string ResolvePortFriendlyName(AutomationPortNode port, bool selectingStart)
         {
             if (port == null) return "接口";
             if (port.portTag == "split_straight") return "直通出口";
@@ -689,6 +712,10 @@ namespace IndustrialRaft.Items
             if (port.portTag == "split_right") return "右出口";
             if (port.portTag == "split_in") return "进料口";
             if (port.portTag == "fuel_in") return "燃料进料口";
+            if (port.portTag == "hopper_io")
+            {
+                return selectingStart ? "自动提取(箱→带)" : "自动放入(带→箱)";
+            }
             return port.ProvidesOutput ? "出料口" : "进料口";
         }
 

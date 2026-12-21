@@ -36,6 +36,7 @@ namespace IndustrialRaft.Items
             ApplyLocalizedItem(_radarTerminalItem, "radar_terminal", "相控阵雷达终端");
             ApplyLocalizedItem(_conveyorBeltItem, "conveyor_belt", "自动化传送带");
             ApplyLocalizedItem(_conveyorSplitterItem, "conveyor_splitter", "智能分拣分流器");
+            ApplyLocalizedItem(_storageHopperItem, "storage_hopper", "工业漏斗");
         }
 
         private static void ApplyLocalizedItem(Item_Base item, string itemId, string fallbackName)

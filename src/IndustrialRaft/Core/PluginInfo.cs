@@ -39,6 +39,7 @@ namespace IndustrialRaft.Core
         public const int ItemIndexRadarTerminal = 29028;
         public const int ItemIndexConveyorBelt = 29029;
         public const int ItemIndexConveyorSplitter = 29030;
+        public const int ItemIndexStorageHopper = 29031;
 
         public const string ItemNameWrench = "IR_IndustrialWrench";
         public const string ItemNamePrototypeGenerator = "IR_Placeable_PrototypeGenerator";
@@ -70,5 +71,6 @@ namespace IndustrialRaft.Core
         public const string ItemNameRadarTerminal = "IR_Placeable_RadarTerminal";
         public const string ItemNameConveyorBelt = "IR_Placeable_ConveyorBelt";
         public const string ItemNameConveyorSplitter = "IR_Placeable_ConveyorSplitter";
+        public const string ItemNameStorageHopper = "IR_Placeable_StorageHopper";
     }
 }

@@ -39,6 +39,10 @@ namespace IndustrialRaft.Tests
             Run("Splitter_UnfilteredRoundRobinAndOverflow", TestSplitterUnfilteredRoundRobinAndOverflow);
             Run("Splitter_SideFilterStrictRouting", TestSplitterSideFilterStrictRouting);
             Run("Splitter_DualSameFilterAlternation", TestSplitterDualSameFilterAlternation);
+            Run("Hopper_ExtractWithFilterAndDownstream", TestHopperExtractWithFilterAndDownstream);
+            Run("Hopper_InsertBackpressureAndModeSwitch", TestHopperInsertBackpressureAndModeSwitch);
+            Run("Hopper_InsertPullsFromUpstreamPort", TestHopperInsertPullsFromUpstreamPort);
+            Run("Hopper_IdleDoesNotPullAndReturnsOrphanedItem", TestHopperIdleDoesNotPullAndReturnsOrphanedItem);
 
             Console.WriteLine(string.Format("=== Results: {0} passed, {1} failed ===", _passed, _failed));
             return _failed == 0 ? 0 : 1;
@@ -473,6 +477,153 @@ namespace IndustrialRaft.Tests
             AssertTrue(router.ChooseOutput(77, true, true, true) == SplitterOutputChannel.Left, "dual filter 1 -> Left");
             AssertTrue(router.ChooseOutput(77, true, true, true) == SplitterOutputChannel.Right, "dual filter 2 -> Right");
             AssertTrue(router.ChooseOutput(77, true, true, false) == SplitterOutputChannel.Left, "dual filter falls back to available Left");
+        }
+
+        private static void TestHopperExtractWithFilterAndDownstream()
+        {
+            System.Collections.Generic.List<int> chest = new System.Collections.Generic.List<int>(new int[] { 10, 20, 10 });
+            IItemPortHandler chestHandler = new DelegateItemPortHandler(
+                canAccept: delegate(int idx) { return chest.Count < 4; },
+                tryPush: delegate(int idx, int max) { if (chest.Count >= 4) return 0; chest.Add(idx); return 1; },
+                peekAvailable: delegate(int filter)
+                {
+                    for (int i = 0; i < chest.Count; i++)
+                    {
+                        if (filter == 0 || chest[i] == filter) return chest[i];
+                    }
+                    return 0;
+                },
+                tryPull: delegate(int filter, out int outIdx, out int outCnt)
+                {
+                    outIdx = 0; outCnt = 0;
+                    for (int i = 0; i < chest.Count; i++)
+                    {
+                        if (filter == 0 || chest[i] == filter)
+                        {
+                            outIdx = chest[i];
+                            outCnt = 1;
+                            chest.RemoveAt(i);
+                            return true;
+                        }
+                    }
+                    return false;
+                });
+
+            StorageHopperLogic hopper = new StorageHopperLogic();
+            hopper.Mode = HopperTransferMode.Extract;
+            hopper.FilterItemIndex = 20;
+
+            System.Collections.Generic.List<int> delivered = new System.Collections.Generic.List<int>();
+            bool chestMod;
+
+            // Step 1: pulls filtered item 20 from chest into buffer
+            AssertTrue(hopper.Step(0.05f, true, chestHandler, delegate(int idx) { delivered.Add(idx); return true; }, null, out chestMod), "pulled filtered item");
+            AssertTrue(chestMod, "chest modified on pull");
+            AssertTrue(hopper.BufferedItemIndex == 20, "buffered item is 20");
+            AssertTrue(chest.Count == 2, "chest has 2 items left");
+
+            // Step 2: advance transit to completion -> pushes downstream
+            AssertTrue(hopper.Step(0.60f, true, chestHandler, delegate(int idx) { delivered.Add(idx); return true; }, null, out chestMod), "delivered downstream");
+            AssertTrue(delivered.Count == 1 && delivered[0] == 20, "downstream received item 20");
+            AssertTrue(hopper.BufferedItemIndex == 0, "buffer emptied");
+
+            // Step 3: no more item 20 in chest (only 10s left) -> must not pull 10
+            hopper.Step(0.20f, true, chestHandler, delegate(int idx) { delivered.Add(idx); return true; }, null, out chestMod);
+            AssertTrue(hopper.BufferedItemIndex == 0, "filter blocks non-matching item 10");
+            AssertTrue(chest.Count == 2, "non-matching items remain untouched in chest");
+        }
+
+        private static void TestHopperInsertBackpressureAndModeSwitch()
+        {
+            System.Collections.Generic.List<int> chest = new System.Collections.Generic.List<int>();
+            int capacity = 1;
+            IItemPortHandler chestHandler = new DelegateItemPortHandler(
+                canAccept: delegate(int idx) { return chest.Count < capacity; },
+                tryPush: delegate(int idx, int max) { if (chest.Count >= capacity) return 0; chest.Add(idx); return 1; });
+
+            StorageHopperLogic hopper = new StorageHopperLogic();
+            hopper.Mode = HopperTransferMode.Insert;
+            hopper.FilterItemIndex = 55;
+
+            // Wrong filter rejected
+            AssertFalse(hopper.CanAcceptExternalInput(99, chestHandler), "rejects non-matching item");
+            AssertTrue(hopper.CanAcceptExternalInput(55, chestHandler), "accepts matching item");
+            AssertTrue(hopper.TryAcceptExternalInput(55, 1, chestHandler) == 1, "buffered item 55");
+
+            // Second item rejected while buffer occupied
+            AssertFalse(hopper.CanAcceptExternalInput(55, chestHandler), "buffer full rejects second item");
+
+            // Advance transit -> deposits into chest
+            bool chestMod;
+            AssertTrue(hopper.Step(0.60f, true, chestHandler, null, null, out chestMod), "deposited into chest");
+            AssertTrue(chestMod, "chest modified on insert");
+            AssertTrue(chest.Count == 1 && chest[0] == 55, "chest now contains 55");
+
+            // Chest is now full (cap=1) -> backpressure rejects next insert cleanly
+            AssertFalse(hopper.CanAcceptExternalInput(55, chestHandler), "full chest applies backpressure");
+
+            // Expand capacity, insert item, then flip mode smoothly to Extract -> progress reverses cleanly
+            capacity = 2;
+            AssertTrue(hopper.TryAcceptExternalInput(55, 1, chestHandler) == 1, "accepted second item");
+            hopper.TransferProgress = 0.25f;
+            hopper.SetModeSmooth(HopperTransferMode.Extract);
+            AssertTrue(hopper.Mode == HopperTransferMode.Extract, "mode switched to Extract");
+            AssertNear(hopper.TransferProgress, 0.75f, 0.01f, "progress inverted cleanly on mode flip");
+        }
+
+        private static void TestHopperInsertPullsFromUpstreamPort()
+        {
+            System.Collections.Generic.List<int> chest = new System.Collections.Generic.List<int>();
+            int upstreamItem = 88;
+            IItemPortHandler chestHandler = new DelegateItemPortHandler(
+                canAccept: delegate(int idx) { return true; },
+                tryPush: delegate(int idx, int max) { chest.Add(idx); return 1; });
+            IItemPortHandler upstream = new DelegateItemPortHandler(
+                peekAvailable: delegate(int filter) { return (filter == 0 || filter == upstreamItem) ? upstreamItem : 0; },
+                tryPull: delegate(int filter, out int idx, out int cnt)
+                {
+                    if (upstreamItem != 0 && (filter == 0 || filter == upstreamItem))
+                    {
+                        idx = upstreamItem; cnt = 1; upstreamItem = 0; return true;
+                    }
+                    idx = 0; cnt = 0; return false;
+                });
+
+            StorageHopperLogic hopper = new StorageHopperLogic();
+            hopper.Mode = HopperTransferMode.Insert;
+            hopper.SpeedTier = 2;
+
+            bool chestMod;
+            AssertTrue(hopper.Step(0.05f, true, chestHandler, null, upstream, out chestMod), "pulled from upstream port");
+            AssertTrue(hopper.BufferedItemIndex == 88 && upstreamItem == 0, "item moved into hopper buffer");
+            AssertTrue(hopper.Step(0.32f, true, chestHandler, null, upstream, out chestMod), "2x speed deposited into chest");
+            AssertTrue(chestMod && chest.Count == 1 && chest[0] == 88, "item deposited into chest at 2x speed");
+        }
+
+        private static void TestHopperIdleDoesNotPullAndReturnsOrphanedItem()
+        {
+            System.Collections.Generic.List<int> chest = new System.Collections.Generic.List<int>(new int[] { 42 });
+            IItemPortHandler chestHandler = new DelegateItemPortHandler(
+                canAccept: delegate(int idx) { return chest.Count < 4; },
+                tryPush: delegate(int idx, int max) { if (chest.Count >= 4) return 0; chest.Add(idx); return 1; },
+                peekAvailable: delegate(int filter) { return chest.Count > 0 ? chest[0] : 0; },
+                tryPull: delegate(int filter, out int idx, out int cnt)
+                {
+                    if (chest.Count > 0) { idx = chest[0]; cnt = 1; chest.RemoveAt(0); return true; }
+                    idx = 0; cnt = 0; return false;
+                });
+
+            StorageHopperLogic hopper = new StorageHopperLogic();
+            AssertTrue(hopper.Mode == HopperTransferMode.Idle, "defaults to Idle when disconnected");
+
+            bool chestMod;
+            AssertFalse(hopper.Step(0.5f, true, chestHandler, null, null, out chestMod), "Idle does not pull from chest");
+            AssertTrue(chest.Count == 1 && hopper.BufferedItemIndex == 0, "chest untouched in Idle");
+
+            // Simulate belt removed while an item was mid-transit -> Idle cleanly returns item into chest
+            hopper.BufferedItemIndex = 99;
+            AssertTrue(hopper.Step(0.1f, true, chestHandler, null, null, out chestMod), "Idle returns orphaned item to chest");
+            AssertTrue(chestMod && hopper.BufferedItemIndex == 0 && chest.Count == 2 && chest[1] == 99, "orphaned item safely returned to chest");
         }
     }
 }

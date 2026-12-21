@@ -72,6 +72,15 @@ namespace IndustrialRaft.Patches
             CustomItemRegistry.RefreshLocalization();
         }
 
+        [HarmonyPatch(typeof(Storage_Small), "OnFinishedPlacement")]
+        [HarmonyPostfix]
+        private static void Storage_Small_OnFinishedPlacement_Postfix(Storage_Small __instance)
+        {
+            CustomItemRegistry.EnsureRegistered();
+            Systems.Logistics.StorageHopperMountHelper.EnsureMountQuads(__instance);
+            Systems.Logistics.ConveyorNetworkManager.MarkBindingsDirty();
+        }
+
         [HarmonyPatch(typeof(SO_BlockQuadType), "AcceptsBlock")]
         [HarmonyPostfix]
         private static void SO_BlockQuadType_AcceptsBlock_Postfix(SO_BlockQuadType __instance, Item_Base block, ref bool __result)

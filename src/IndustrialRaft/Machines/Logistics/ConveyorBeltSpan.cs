@@ -135,6 +135,8 @@ namespace IndustrialRaft.Machines
         public Vector3 EndRaftLocalPos { get { return _endSpec.RaftLocalPos; } }
         public Vector3 StartRaftLocalDir { get { return _startSpec.RaftLocalDir; } }
         public Vector3 EndRaftLocalDir { get { return _endSpec.RaftLocalDir; } }
+        internal AutomationPortNode SourceMachinePort { get { return _sourceMachinePort; } }
+        internal AutomationPortNode TargetMachinePort { get { return _targetMachinePort; } }
 
         public bool CanAcceptAtStart
         {
