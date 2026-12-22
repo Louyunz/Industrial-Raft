@@ -1,5 +1,6 @@
 using BepInEx.Configuration;
 using HarmonyLib;
+using IndustrialRaft.Client;
 using IndustrialRaft.Client.Presenters;
 using IndustrialRaft.Compat;
 using IndustrialRaft.Patches;
@@ -20,6 +21,7 @@ namespace IndustrialRaft.Core
         private ConfigEntry<KeyCode> _debugPanelKey;
         private ColliderDebugOverlay _colliderDebugOverlay;
         private DebugPanelUI _debugPanelUI;
+        private WireConnectionController _wireConnectionController;
 
         public string ModuleName
         {
@@ -50,6 +52,7 @@ namespace IndustrialRaft.Core
                 _colliderDebugOverlay = plugin.gameObject.AddComponent<ColliderDebugOverlay>();
                 _debugPanelUI = plugin.gameObject.AddComponent<DebugPanelUI>();
                 _debugPanelUI.Initialize(_colliderDebugOverlay, _debugPanelKey.Value);
+                _wireConnectionController = plugin.gameObject.AddComponent<WireConnectionController>();
             }
 
             if (harmony != null)
@@ -101,6 +104,10 @@ namespace IndustrialRaft.Core
             if (_colliderDebugOverlay != null)
             {
                 _colliderDebugOverlay.SetEnabled(false);
+            }
+            if (_wireConnectionController != null)
+            {
+                _wireConnectionController.ResetSession();
             }
             RuntimeServices.Vfx.ClearImpactFramePreview();
             WaterPipeVisualSyncer.ClearStaticCache();

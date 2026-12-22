@@ -292,10 +292,6 @@ namespace IndustrialRaft.Items
                 if (removed > 0)
                 {
                     _swingTimer = SwingDuration;
-                    if (_playerNetwork != null && _playerNetwork.Inventory != null)
-                    {
-                        _playerNetwork.Inventory.AddItem(PluginInfo.ItemNameCableConnector, removed);
-                    }
                 }
             }
         }

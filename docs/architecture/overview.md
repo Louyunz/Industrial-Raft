@@ -26,7 +26,7 @@
 | `Compat/RaftGameFacade.cs` | **运行时高频游戏门面**：统一封装 HUD 提示/隐藏、木筏 `lockedPivot` 坐标转换、Layer 常量、主机/读档状态与唯一 `OnSessionCleanup` 离局清理事件 |
 | `Items/Registry/*` | **自定义物品与建筑注册子模块**（`CustomItemRegistry` 拆分为 11 个 partial 文件：核心目录/注册 `CustomItemRegistry.cs`、数据化中文本地化 `*.Localization.cs`、模板/碰撞体/粒子公共助手 `*.PrefabHelpers.cs`，以及按领域拆分的 `*.ToolsAndPropulsion.cs`、`*.PowerPrefabs.cs`、`*.DryProcessorPrefabs.cs`、`*.WetProcessorPrefabs.cs`、`*.RadarPrefabs.cs`、`*.CannonPrefabs.cs`、`*.LogisticsPrefabs.cs`、`*.SprinklerPrefab.cs`） |
 | `Items/IndustrialWrenchBehaviour.cs` | 工业扳手：左键调速/换向/查电网/合闸复位/开关电灯，右键拆除端点连接头并返还（所有变更均经 `IndustrialNetworkSync` 路由） |
-| `Items/WireToolBehaviour.cs` | 电缆连接头工具：两端点选取、实时预览线渲染、经 `IndustrialNetworkSync` 建链/拆链并扣返物品 |
+| `Client/WireConnectionController.cs` & `Items/WireToolBehaviour.cs` | **客户端全局接线控制器（严格 S-C 分离）**：仅在 `HasClient` 角色下由 `ClientModule` 挂载（`ServerOnly` 零开销）；按 `E` 放入电池槽时消耗 1 个连接头，无需再手持或额外扣物品，直接对准已安装的连接头按左键即可起线并实时预览、左键点击目标端点完成连线、右键取消或断线（不返还额外物品，取回统一按 `E` 从电池槽拿取） |
 | `Patches/ItemRegistrationPatches.cs` | `ItemManager` 生命周期与旧号段 `GetItemByIndex` 兼容映射、唯一 `Helper.OnLeaveGame` 清理广播、`Settings.LocalizeItemsDirectly`、建筑放置规则代理（`SO_BlockQuadType` / `SO_BlockCollisionMask`）、`UseItemController.Awake` 手持挂点注入 |
 | `Patches/BatteryPowerPatches.cs` | **电池槽电缆连接头挂载与电网供电（S-C 分离）**：向原版 `Battery.itemEnabler.itemConnections` 注入 `IR_CableConnector`（与普通电池互斥，一槽一接头，原生 `RGD_Battery` 持久化），客户端经 `RuntimeServices.VisualDecorator.DecorateCableConnectorSlotModel` 挂载木板双极 3D 模型（`ServerOnly` 零视觉开销），在插入连接头且电网供电期间免扣耐久驱动设备并屏蔽 `BatteryCharger` 对连接头充电 |
 | `Patches/PropulsionPatches.cs` | 拦截 `RaftVelocityManager.RecalculateMotors`、`EngineControls`（启停/换向一键联动）及 `BlockCreator`（1.5m 网格吸附与中央镂空水池放置校验） |
