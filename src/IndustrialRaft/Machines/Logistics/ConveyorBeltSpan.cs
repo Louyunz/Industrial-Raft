@@ -694,8 +694,8 @@ namespace IndustrialRaft.Machines
             {
                 if (canPut)
                 {
-                    int avail = localPlayer.Inventory.GetItemCount(inHand.UniqueName);
-                    int want = shift ? Mathf.Min(avail, Mathf.Min(5, _lane.MaxSlots - _lane.Count)) : 1;
+                    int avail = VanillaInventoryCompat.CountRealItems(localPlayer.Inventory, inHand.UniqueIndex);
+                    int want = shift ? Mathf.Min(avail, Mathf.Min(5, _lane.MaxSlots - _lane.Count)) : Mathf.Min(avail, 1);
                     if (want > 0)
                     {
                         Dictionary<string, string> args = new Dictionary<string, string>();

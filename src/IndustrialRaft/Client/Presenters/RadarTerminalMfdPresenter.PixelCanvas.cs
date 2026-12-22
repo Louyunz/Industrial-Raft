@@ -302,35 +302,35 @@ namespace IndustrialRaft.Client.Presenters
             switch (ctrlId)
             {
                 case "TermPower":
-                    label = LocalizationStore.Get("keycap.TermPower", "电源");
+                    label = LocalizationStore.T("keycap.TermPower");
                     texW = 72; texH = 36;
                     return true;
                 case "FreqPreset":
-                    label = LocalizationStore.Get("keycap.FreqPreset", "频段");
+                    label = LocalizationStore.T("keycap.FreqPreset");
                     texW = 80; texH = 36;
                     return true;
                 case "TargetPrev":
-                    label = LocalizationStore.Get("keycap.TargetPrev", "<");
+                    label = LocalizationStore.T("keycap.TargetPrev");
                     texW = 36; texH = 36;
                     return true;
                 case "TargetClear":
-                    label = LocalizationStore.Get("keycap.TargetClear", "清除");
+                    label = LocalizationStore.T("keycap.TargetClear");
                     texW = 64; texH = 36;
                     return true;
                 case "TargetNext":
-                    label = LocalizationStore.Get("keycap.TargetNext", ">");
+                    label = LocalizationStore.T("keycap.TargetNext");
                     texW = 36; texH = 36;
                     return true;
                 case "CannonSelect":
-                    label = LocalizationStore.Get("keycap.CannonSelect", "选炮");
+                    label = LocalizationStore.T("keycap.CannonSelect");
                     texW = 72; texH = 36;
                     return true;
                 case "FireSingle":
-                    label = LocalizationStore.Get("keycap.FireSingle", "单射");
+                    label = LocalizationStore.T("keycap.FireSingle");
                     texW = 72; texH = 44;
                     return true;
                 case "FireSalvo":
-                    label = LocalizationStore.Get("keycap.FireSalvo", "齐射");
+                    label = LocalizationStore.T("keycap.FireSalvo");
                     texW = 72; texH = 44;
                     return true;
                 default:

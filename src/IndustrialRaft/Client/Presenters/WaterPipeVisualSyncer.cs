@@ -316,38 +316,20 @@ namespace IndustrialRaft.Client.Presenters
 
             try
             {
-                Type assetType = rawAsset.GetType();
-                FieldInfo meshesField = assetType.GetField(
-                    "bitmaskMeshes",
-                    BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-                if (meshesField != null)
+                FieldInfo meshesField = GameReflection.TileBitmaskMeshes;
+                FieldInfo idxField = GameReflection.TileBitmaskConnIndex;
+                FieldInfo meshArrField = GameReflection.TileBitmaskConnMeshes;
+                FieldInfo eulerField = GameReflection.TileBitmaskConnEuler;
+
+                if (meshesField != null && idxField != null && meshArrField != null && eulerField != null)
                 {
                     IList entries = meshesField.GetValue(rawAsset) as IList;
                     if (entries != null)
                     {
-                        Type cachedElemType = null;
-                        FieldInfo idxField = null;
-                        FieldInfo meshArrField = null;
-                        FieldInfo eulerField = null;
-
                         for (int i = 0; i < entries.Count; i++)
                         {
                             object elem = entries[i];
                             if (elem == null)
-                            {
-                                continue;
-                            }
-
-                            Type elemType = elem.GetType();
-                            if (elemType != cachedElemType)
-                            {
-                                cachedElemType = elemType;
-                                idxField = elemType.GetField("bitmaskIndex", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-                                meshArrField = elemType.GetField("meshes", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-                                eulerField = elemType.GetField("eulerRotation", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-                            }
-
-                            if (idxField == null || meshArrField == null || eulerField == null)
                             {
                                 continue;
                             }

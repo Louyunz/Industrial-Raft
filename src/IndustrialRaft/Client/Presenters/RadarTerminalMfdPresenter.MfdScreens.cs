@@ -172,13 +172,13 @@ namespace IndustrialRaft.Client.Presenters
             {
                 // 顶部状态栏文字
                 string topL = _linkedRadar != null
-                    ? LocalizationStore.Format("mfd.ppi.top_mode_range", "{0} {1:0}米", GetModeShortLabel(_linkedRadar.DisplayMode), activeRange)
-                    : LocalizationStore.Get("mfd.ppi.no_radar", "无雷达");
+                    ? LocalizationStore.T("mfd.ppi.top_mode_range", GetModeShortLabel(_linkedRadar.DisplayMode), activeRange)
+                    : LocalizationStore.T("mfd.ppi.no_radar");
                 DrawText(_mainPx, ScopeSize, ScopeSize, 8, ScopeSize - 18, topL, cyan, 1);
 
                 string topR = _linkedRadar != null
-                    ? LocalizationStore.Format("mfd.ppi.heading", "航向 {0:000}°", Mathf.Repeat(_linkedRadar.transform.eulerAngles.y, 360f))
-                    : LocalizationStore.Get("mfd.ppi.offline", "离线");
+                    ? LocalizationStore.T("mfd.ppi.heading", Mathf.Repeat(_linkedRadar.transform.eulerAngles.y, 360f))
+                    : LocalizationStore.T("mfd.ppi.offline");
                 DrawTextRight(_mainPx, ScopeSize, ScopeSize, ScopeSize - 8, ScopeSize - 18, topR, amber, 1);
 
                 // 左侧 4 个 MFD 实体边框软键对齐标签（综合 / 岛屿 / 生物 / 地形）
@@ -188,16 +188,16 @@ namespace IndustrialRaft.Client.Presenters
                 int skY3 = Mathf.RoundToInt(ScopeSize * 0.164f) - 6;
 
                 RadarDisplayMode curMode = _linkedRadar != null ? _linkedRadar.DisplayMode : RadarDisplayMode.Combined;
-                DrawText(_mainPx, ScopeSize, ScopeSize, 4, skY0, LocalizationStore.Get("mfd.softkey.all", "综合"), curMode == RadarDisplayMode.Combined ? cyan : gridCol, 1);
-                DrawText(_mainPx, ScopeSize, ScopeSize, 4, skY1, LocalizationStore.Get("mfd.softkey.isl", "岛屿"), curMode == RadarDisplayMode.IslandNav ? cyan : gridCol, 1);
-                DrawText(_mainPx, ScopeSize, ScopeSize, 4, skY2, LocalizationStore.Get("mfd.softkey.bio", "生物"), curMode == RadarDisplayMode.BioTrack ? cyan : gridCol, 1);
-                DrawText(_mainPx, ScopeSize, ScopeSize, 4, skY3, LocalizationStore.Get("mfd.softkey.ter", "地形"), curMode == RadarDisplayMode.Terrain ? cyan : gridCol, 1);
+                DrawText(_mainPx, ScopeSize, ScopeSize, 4, skY0, LocalizationStore.T("mfd.softkey.all"), curMode == RadarDisplayMode.Combined ? cyan : gridCol, 1);
+                DrawText(_mainPx, ScopeSize, ScopeSize, 4, skY1, LocalizationStore.T("mfd.softkey.isl"), curMode == RadarDisplayMode.IslandNav ? cyan : gridCol, 1);
+                DrawText(_mainPx, ScopeSize, ScopeSize, 4, skY2, LocalizationStore.T("mfd.softkey.bio"), curMode == RadarDisplayMode.BioTrack ? cyan : gridCol, 1);
+                DrawText(_mainPx, ScopeSize, ScopeSize, 4, skY3, LocalizationStore.T("mfd.softkey.ter"), curMode == RadarDisplayMode.Terrain ? cyan : gridCol, 1);
 
                 // 右侧 4 个 MFD 实体边框软键对齐标签（量程 / 重扫 / 雷达 / 电源）
-                DrawTextRight(_mainPx, ScopeSize, ScopeSize, ScopeSize - 4, skY0, LocalizationStore.Get("mfd.softkey.rng", "量程"), cyan, 1);
-                DrawTextRight(_mainPx, ScopeSize, ScopeSize, ScopeSize - 4, skY1, LocalizationStore.Get("mfd.softkey.scn", "重扫"), cyan, 1);
-                DrawTextRight(_mainPx, ScopeSize, ScopeSize, ScopeSize - 4, skY2, LocalizationStore.Get("mfd.softkey.rdr", "雷达"), amber, 1);
-                DrawTextRight(_mainPx, ScopeSize, ScopeSize, ScopeSize - 4, skY3, LocalizationStore.Get("mfd.softkey.pwr", "电源"), running ? new Color32(70, 255, 165, 255) : amber, 1);
+                DrawTextRight(_mainPx, ScopeSize, ScopeSize, ScopeSize - 4, skY0, LocalizationStore.T("mfd.softkey.rng"), cyan, 1);
+                DrawTextRight(_mainPx, ScopeSize, ScopeSize, ScopeSize - 4, skY1, LocalizationStore.T("mfd.softkey.scn"), cyan, 1);
+                DrawTextRight(_mainPx, ScopeSize, ScopeSize, ScopeSize - 4, skY2, LocalizationStore.T("mfd.softkey.rdr"), amber, 1);
+                DrawTextRight(_mainPx, ScopeSize, ScopeSize, ScopeSize - 4, skY3, LocalizationStore.T("mfd.softkey.pwr"), running ? new Color32(70, 255, 165, 255) : amber, 1);
 
                 // 中央离线大提示
                 if (!running)
@@ -208,8 +208,8 @@ namespace IndustrialRaft.Client.Presenters
                     int boxY = (ScopeSize - boxH) / 2;
                     FillRect(_mainPx, ScopeSize, ScopeSize, boxX, boxY, boxW, boxH, new Color32(28, 16, 8, 255));
                     string msg = _linkedRadar == null
-                        ? LocalizationStore.Get("mfd.ppi.no_radar_link", "未连接雷达")
-                        : LocalizationStore.Get("mfd.ppi.radar_offline", "雷达已离线");
+                        ? LocalizationStore.T("mfd.ppi.no_radar_link")
+                        : LocalizationStore.T("mfd.ppi.radar_offline");
                     int msgScale = MeasureTextWidth(msg, 2) <= boxW - 16 ? 2 : 1;
                     int msgH = MeasureTextHeight(msg, msgScale);
                     DrawTextCentered(_mainPx, ScopeSize, ScopeSize, ScopeSize / 2, boxY + (boxH - msgH) / 2, msg, amber, msgScale);
@@ -251,7 +251,7 @@ namespace IndustrialRaft.Client.Presenters
             if (_leftPage == RadarTerminalNode.LeftMfdPage.Nav)
             {
                 FillRect(_leftPx, AuxW, AuxH, 12, AuxH - 30, AuxW - 18, 24, hdrBg);
-                DrawText(_leftPx, AuxW, AuxH, 18, AuxH - 24, LocalizationStore.Get("mfd.left.nav.header", "1/3 导航 / 频段"), cyan, 1);
+                DrawText(_leftPx, AuxW, AuxH, 18, AuxH - 24, LocalizationStore.T("mfd.left.nav.header"), cyan, 1);
 
                 // 4 位大号频段读数面板
                 FillRect(_leftPx, AuxW, AuxH, 14, AuxH - 92, AuxW - 24, 54, new Color32(6, 28, 42, 255));
@@ -263,8 +263,8 @@ namespace IndustrialRaft.Client.Presenters
                 ChunkPointType matched = ChunkPointType.None;
                 bool locked = _linkedRadar != null && _linkedRadar.IsCurrentFrequencyUnlockedAndValid(out matched);
                 string freqStatus = locked
-                    ? LocalizationStore.Format("mfd.left.nav.freq_locked", "频段: 锁定 {0}", PhasedArrayRadarNode.GetIslandDisplayName(matched))
-                    : LocalizationStore.Get("mfd.left.nav.freq_scanning", "频段: 扫描搜寻中");
+                    ? LocalizationStore.T("mfd.left.nav.freq_locked", PhasedArrayRadarNode.GetIslandDisplayName(matched))
+                    : LocalizationStore.T("mfd.left.nav.freq_scanning");
                 freqStatus = TruncateTextToWidth(freqStatus, AuxW - 30, 1);
                 DrawText(_leftPx, AuxW, AuxH, 16, AuxH - 112, freqStatus, locked ? green : amber, 1);
 
@@ -287,19 +287,19 @@ namespace IndustrialRaft.Client.Presenters
                 string rLine;
                 if (_linkedRadar == null)
                 {
-                    rLine = LocalizationStore.Get("mfd.left.nav.radar_none", "雷达: 未连接");
+                    rLine = LocalizationStore.T("mfd.left.nav.radar_none");
                 }
                 else if (_linkedRadar.IsRunning)
                 {
-                    rLine = LocalizationStore.Format("mfd.left.nav.radar_on", "雷达 {0}/{1}: 在线 160W", rIdx, radars.Count);
+                    rLine = LocalizationStore.T("mfd.left.nav.radar_on", rIdx, radars.Count);
                 }
                 else
                 {
-                    rLine = LocalizationStore.Format("mfd.left.nav.radar_off", "雷达 {0}/{1}: 离线", rIdx, radars.Count);
+                    rLine = LocalizationStore.T("mfd.left.nav.radar_off", rIdx, radars.Count);
                 }
                 DrawText(_leftPx, AuxW, AuxH, 16, AuxH - 172, rLine, IsDataLinkActive ? green : amber, 1);
 
-                DrawText(_leftPx, AuxW, AuxH, 16, AuxH - 194, LocalizationStore.Get("mfd.left.nav.islands_hdr", "周边岛屿目标:"), cyan, 1);
+                DrawText(_leftPx, AuxW, AuxH, 16, AuxH - 194, LocalizationStore.T("mfd.left.nav.islands_hdr"), cyan, 1);
                 if (IsDataLinkActive)
                 {
                     List<RadarIslandContact> isls = _linkedRadar.IslandContacts;
@@ -309,12 +309,12 @@ namespace IndustrialRaft.Client.Presenters
                         RadarIslandContact isl = isls[i];
                         int rowY = AuxH - 214 - i * 20;
                         string tag = isl.IsFrequencyMatched
-                            ? LocalizationStore.Get("mfd.left.nav.tag_freq", "频")
+                            ? LocalizationStore.T("mfd.left.nav.tag_freq")
                             : (isl.IsStoryLandmark
-                                ? LocalizationStore.Get("mfd.left.nav.tag_story", "剧")
-                                : LocalizationStore.Get("mfd.left.nav.tag_island", "岛"));
+                                ? LocalizationStore.T("mfd.left.nav.tag_story")
+                                : LocalizationStore.T("mfd.left.nav.tag_island"));
                         Color32 rowCol = isl.IsFrequencyMatched ? green : (isl.IsStoryLandmark ? amber : cyan);
-                        string distStr = LocalizationStore.Format("mfd.left.nav.row_dist", "{0:0}米 {1:000}°", isl.Distance, isl.RelativeBearingDeg);
+                        string distStr = LocalizationStore.T("mfd.left.nav.row_dist", isl.Distance, isl.RelativeBearingDeg);
                         int distW = MeasureTextWidth(distStr, 1);
                         int maxNameW = Mathf.Max(40, (AuxW - 14) - 18 - distW - 8);
                         string leftLabel = TruncateTextToWidth(tag + " " + isl.DisplayName, maxNameW, 1);
@@ -323,23 +323,23 @@ namespace IndustrialRaft.Client.Presenters
                     }
                     if (show == 0)
                     {
-                        DrawText(_leftPx, AuxW, AuxH, 18, AuxH - 220, LocalizationStore.Get("mfd.left.nav.no_contacts", "无岛屿回波信号"), dim, 1);
+                        DrawText(_leftPx, AuxW, AuxH, 18, AuxH - 220, LocalizationStore.T("mfd.left.nav.no_contacts"), dim, 1);
                     }
                 }
                 else
                 {
-                    DrawText(_leftPx, AuxW, AuxH, 18, AuxH - 220, LocalizationStore.Get("mfd.left.nav.link_offline", "雷达数据链离线"), amber, 1);
+                    DrawText(_leftPx, AuxW, AuxH, 18, AuxH - 220, LocalizationStore.T("mfd.left.nav.link_offline"), amber, 1);
                 }
 
                 DrawBottomActionBar(_leftPx, AuxW, AuxH,
-                    LocalizationStore.Get("mfd.btn.preset", "剧情频段"),
-                    LocalizationStore.Get("mfd.btn.rescan", "刷新扫描"),
+                    LocalizationStore.T("mfd.btn.preset"),
+                    LocalizationStore.T("mfd.btn.rescan"),
                     cyan, amber);
             }
             else if (_leftPage == RadarTerminalNode.LeftMfdPage.Grid)
             {
                 FillRect(_leftPx, AuxW, AuxH, 12, AuxH - 30, AuxW - 18, 24, hdrBg);
-                DrawText(_leftPx, AuxW, AuxH, 18, AuxH - 24, LocalizationStore.Get("mfd.left.grid.header", "2/3 全船电网监控"), cyan, 1);
+                DrawText(_leftPx, AuxW, AuxH, 18, AuxH - 24, LocalizationStore.T("mfd.left.grid.header"), cyan, 1);
 
                 PowerGridNetworkState net = PowerGridManager.GetNetworkState(PowerEndpoint.FromRadarTerminal(_terminal));
                 float genW = net != null ? net.GenerationW : 0f;
@@ -348,14 +348,14 @@ namespace IndustrialRaft.Client.Presenters
                 bool tripped = net != null && net.IsTripped;
 
                 // 发电与负载状态
-                DrawText(_leftPx, AuxW, AuxH, 16, AuxH - 54, LocalizationStore.Format("mfd.left.grid.gen", "发电: {0:0}W", genW), green, 1);
-                DrawTextRight(_leftPx, AuxW, AuxH, AuxW - 14, AuxH - 54, LocalizationStore.Format("mfd.left.grid.use", "负载: {0:0}W", demW), amber, 1);
+                DrawText(_leftPx, AuxW, AuxH, 16, AuxH - 54, LocalizationStore.T("mfd.left.grid.gen", genW), green, 1);
+                DrawTextRight(_leftPx, AuxW, AuxH, AuxW - 14, AuxH - 54, LocalizationStore.T("mfd.left.grid.use", demW), amber, 1);
 
                 // 负载率进度条
                 Color32 loadCol = tripped ? red : (load >= 0.85f ? amber : green);
                 string loadLbl = tripped
-                    ? LocalizationStore.Get("mfd.left.grid.tripped", "!! 电网过载跳闸 !!")
-                    : LocalizationStore.Format("mfd.left.grid.load", "负载率: {0:0}%", Mathf.Clamp(load * 100f, 0f, 999f));
+                    ? LocalizationStore.T("mfd.left.grid.tripped")
+                    : LocalizationStore.T("mfd.left.grid.load", Mathf.Clamp(load * 100f, 0f, 999f));
                 DrawText(_leftPx, AuxW, AuxH, 16, AuxH - 78, loadLbl, loadCol, 1);
                 int barW = AuxW - 30;
                 FillRect(_leftPx, AuxW, AuxH, 16, AuxH - 98, barW, 14, barBg);
@@ -373,12 +373,12 @@ namespace IndustrialRaft.Client.Presenters
                     dis += banks[i].LastDischargeW;
                 }
                 float soc = cap > 0.1f ? Mathf.Clamp01(stored / cap) : 0f;
-                DrawText(_leftPx, AuxW, AuxH, 16, AuxH - 124, LocalizationStore.Format("mfd.left.grid.bat", "储能({0}): {1:0}%", banks.Count, soc * 100f), cyan, 1);
+                DrawText(_leftPx, AuxW, AuxH, 16, AuxH - 124, LocalizationStore.T("mfd.left.grid.bat", banks.Count, soc * 100f), cyan, 1);
                 string batFlow = chg > 0.5f
-                    ? LocalizationStore.Format("mfd.left.grid.bat_chg", "充电 +{0:0}W", chg)
+                    ? LocalizationStore.T("mfd.left.grid.bat_chg", chg)
                     : (dis > 0.5f
-                        ? LocalizationStore.Format("mfd.left.grid.bat_dis", "放电 -{0:0}W", dis)
-                        : LocalizationStore.Get("mfd.left.grid.bat_idle", "待机 0W"));
+                        ? LocalizationStore.T("mfd.left.grid.bat_dis", dis)
+                        : LocalizationStore.T("mfd.left.grid.bat_idle"));
                 DrawTextRight(_leftPx, AuxW, AuxH, AuxW - 14, AuxH - 124, batFlow, dis > 0.5f ? amber : green, 1);
                 FillRect(_leftPx, AuxW, AuxH, 16, AuxH - 144, barW, 13, barBg);
                 FillRect(_leftPx, AuxW, AuxH, 16, AuxH - 144, Mathf.RoundToInt(barW * soc), 13, soc < 0.2f ? amber : cyan);
@@ -397,8 +397,8 @@ namespace IndustrialRaft.Client.Presenters
                 if (gens.Count == 0) minFuelRatio = 0f;
 
                 FillRect(_leftPx, AuxW, AuxH, 14, AuxH - 224, AuxW - 24, 68, cardBg);
-                DrawText(_leftPx, AuxW, AuxH, 20, AuxH - 176, LocalizationStore.Format("mfd.left.grid.gens", "发电机: {0}/{1} 运行", runGen, gens.Count), cyan, 1);
-                DrawText(_leftPx, AuxW, AuxH, 20, AuxH - 196, LocalizationStore.Format("mfd.left.grid.min_fuel", "最低燃料: {0:0}%", minFuelRatio * 100f), minFuelRatio < 0.2f && gens.Count > 0 ? amber : green, 1);
+                DrawText(_leftPx, AuxW, AuxH, 20, AuxH - 176, LocalizationStore.T("mfd.left.grid.gens", runGen, gens.Count), cyan, 1);
+                DrawText(_leftPx, AuxW, AuxH, 20, AuxH - 196, LocalizationStore.T("mfd.left.grid.min_fuel", minFuelRatio * 100f), minFuelRatio < 0.2f && gens.Count > 0 ? amber : green, 1);
 
                 // 全船照明统计
                 List<IndustrialLampNode> lamps = PowerGridManager.GetIndustrialLampsSnapshot();
@@ -409,20 +409,20 @@ namespace IndustrialRaft.Client.Presenters
                     totalLamps++;
                     if (lamps[i].IsSwitchOn) litLamps++;
                 }
-                DrawText(_leftPx, AuxW, AuxH, 20, AuxH - 216, LocalizationStore.Format("mfd.left.grid.lights", "甲板照明: {0}/{1} 开启", litLamps, totalLamps), litLamps > 0 ? green : dim, 1);
+                DrawText(_leftPx, AuxW, AuxH, 20, AuxH - 216, LocalizationStore.T("mfd.left.grid.lights", litLamps, totalLamps), litLamps > 0 ? green : dim, 1);
 
-                string cmdText = LocalizationStore.Format("mfd.left.cmd_status", "指令: {0}", LocalizeShortStatus(_leftShortStatus));
+                string cmdText = LocalizationStore.T("mfd.left.cmd_status", LocalizeShortStatus(_leftShortStatus));
                 DrawText(_leftPx, AuxW, AuxH, 16, 46, cmdText, amber, 1);
 
                 DrawBottomActionBar(_leftPx, AuxW, AuxH,
-                    LocalizationStore.Get("mfd.btn.rst_grid", "电网合闸"),
-                    LocalizationStore.Get("mfd.btn.lights", "全船照明"),
+                    LocalizationStore.T("mfd.btn.rst_grid"),
+                    LocalizationStore.T("mfd.btn.lights"),
                     tripped ? red : cyan, amber);
             }
             else
             {
                 FillRect(_leftPx, AuxW, AuxH, 12, AuxH - 30, AuxW - 18, 24, hdrBg);
-                DrawText(_leftPx, AuxW, AuxH, 18, AuxH - 24, LocalizationStore.Get("mfd.left.ship.header", "3/3 推进与工业产线"), cyan, 1);
+                DrawText(_leftPx, AuxW, AuxH, 18, AuxH - 24, LocalizationStore.T("mfd.left.ship.header"), cyan, 1);
 
                 List<ElectricEngineNode> engines = PowerGridManager.GetElectricEnginesSnapshot();
                 int engTotal = 0, engOn = 0, engRun = 0, engFwd = 0;
@@ -439,19 +439,19 @@ namespace IndustrialRaft.Client.Presenters
                 }
 
                 float hdg = Mathf.Repeat(transform.eulerAngles.y, 360f);
-                DrawText(_leftPx, AuxW, AuxH, 16, AuxH - 54, LocalizationStore.Format("mfd.left.ship.hdg", "航向: {0:000}°", hdg), cyan, 1);
-                DrawTextRight(_leftPx, AuxW, AuxH, AuxW - 14, AuxH - 54, LocalizationStore.Format("mfd.left.ship.spd", "航速: {0:0.0}节", spd), green, 1);
+                DrawText(_leftPx, AuxW, AuxH, 16, AuxH - 54, LocalizationStore.T("mfd.left.ship.hdg", hdg), cyan, 1);
+                DrawTextRight(_leftPx, AuxW, AuxH, AuxW - 14, AuxH - 54, LocalizationStore.T("mfd.left.ship.spd", spd), green, 1);
 
                 // 重型电动推进状态卡片
                 FillRect(_leftPx, AuxW, AuxH, 14, AuxH - 146, AuxW - 24, 80, cardBg);
-                DrawText(_leftPx, AuxW, AuxH, 20, AuxH - 86, LocalizationStore.Format("mfd.left.ship.prop", "电动推进: {0}/{1} 运行", engRun, engTotal), engRun > 0 ? green : amber, 1);
+                DrawText(_leftPx, AuxW, AuxH, 20, AuxH - 86, LocalizationStore.T("mfd.left.ship.prop", engRun, engTotal), engRun > 0 ? green : amber, 1);
                 string dirText;
-                if (engTotal == 0) dirText = LocalizationStore.Get("mfd.left.ship.no_eng", "未部署电推引擎");
-                else if (engOn == 0) dirText = LocalizationStore.Get("mfd.left.ship.all_stop", "全舰停机待命");
-                else if (engFwd >= (engTotal + 1) / 2) dirText = LocalizationStore.Get("mfd.left.ship.fwd", "驱动: 正车前进");
-                else dirText = LocalizationStore.Get("mfd.left.ship.rev", "驱动: 倒车后退");
+                if (engTotal == 0) dirText = LocalizationStore.T("mfd.left.ship.no_eng");
+                else if (engOn == 0) dirText = LocalizationStore.T("mfd.left.ship.all_stop");
+                else if (engFwd >= (engTotal + 1) / 2) dirText = LocalizationStore.T("mfd.left.ship.fwd");
+                else dirText = LocalizationStore.T("mfd.left.ship.rev");
                 DrawText(_leftPx, AuxW, AuxH, 20, AuxH - 110, dirText, engRun > 0 ? cyan : dim, 1);
-                DrawText(_leftPx, AuxW, AuxH, 20, AuxH - 134, LocalizationStore.Format("mfd.left.ship.sw_on", "电源接通: {0}/{1}", engOn, engTotal), dim, 1);
+                DrawText(_leftPx, AuxW, AuxH, 20, AuxH - 134, LocalizationStore.T("mfd.left.ship.sw_on", engOn, engTotal), dim, 1);
 
                 // 全船工业加工产线监控
                 List<IndustrialProcessorNode> procs = PowerGridManager.GetProcessorsSnapshot();
@@ -465,13 +465,13 @@ namespace IndustrialRaft.Client.Presenters
                     if (p.HasOutputReady) pReady++;
                 }
                 FillRect(_leftPx, AuxW, AuxH, 14, AuxH - 242, AuxW - 24, 84, cardBg);
-                DrawText(_leftPx, AuxW, AuxH, 20, AuxH - 178, LocalizationStore.Format("mfd.left.ship.fac", "工业产线: {0}/{1} 运行", pRun, pTotal), pRun > 0 ? green : cyan, 1);
-                DrawText(_leftPx, AuxW, AuxH, 20, AuxH - 202, LocalizationStore.Format("mfd.left.ship.out_ready", "待取成品: {0} 台", pReady), pReady > 0 ? amber : dim, 1);
-                DrawText(_leftPx, AuxW, AuxH, 20, AuxH - 228, LocalizationStore.Format("mfd.left.ship.sts", "状态: {0}", LocalizeShortStatus(_leftShortStatus)), cyan, 1);
+                DrawText(_leftPx, AuxW, AuxH, 20, AuxH - 178, LocalizationStore.T("mfd.left.ship.fac", pRun, pTotal), pRun > 0 ? green : cyan, 1);
+                DrawText(_leftPx, AuxW, AuxH, 20, AuxH - 202, LocalizationStore.T("mfd.left.ship.out_ready", pReady), pReady > 0 ? amber : dim, 1);
+                DrawText(_leftPx, AuxW, AuxH, 20, AuxH - 228, LocalizationStore.T("mfd.left.ship.sts", LocalizeShortStatus(_leftShortStatus)), cyan, 1);
 
                 DrawBottomActionBar(_leftPx, AuxW, AuxH,
-                    LocalizationStore.Get("mfd.btn.eng_toggle", "引擎启停"),
-                    LocalizationStore.Get("mfd.btn.eng_dir", "前进倒车"),
+                    LocalizationStore.T("mfd.btn.eng_toggle"),
+                    LocalizationStore.T("mfd.btn.eng_dir"),
                     green, amber);
             }
 
@@ -511,7 +511,7 @@ namespace IndustrialRaft.Client.Presenters
             if (_rightPage == RadarTerminalNode.RightMfdPage.Fire)
             {
                 FillRect(_rightPx, AuxW, AuxH, 8, AuxH - 30, AuxW - 20, 24, hdrBg);
-                DrawText(_rightPx, AuxW, AuxH, 14, AuxH - 24, LocalizationStore.Get("mfd.right.fire.header", "1/3 阳离子炮火控"), orange, 1);
+                DrawText(_rightPx, AuxW, AuxH, 14, AuxH - 24, LocalizationStore.T("mfd.right.fire.header"), orange, 1);
 
                 // 武器保险状态横幅
                 int bannerX = 12;
@@ -521,14 +521,14 @@ namespace IndustrialRaft.Client.Presenters
                     bool flash = Mathf.PingPong(Time.time * 4f, 1f) > 0.35f;
                     FillRect(_rightPx, AuxW, AuxH, bannerX, AuxH - 70, bannerW, 32, flash ? new Color32(150, 20, 16, 255) : new Color32(72, 12, 10, 255));
                     DrawTextCentered(_rightPx, AuxW, AuxH, bannerX + bannerW / 2, AuxH - 60,
-                        LocalizationStore.Get("mfd.right.fire.armed", "!! 武器保险已解除 !!"),
+                        LocalizationStore.T("mfd.right.fire.armed"),
                         new Color32(255, 238, 200, 255), 1);
                 }
                 else
                 {
                     FillRect(_rightPx, AuxW, AuxH, bannerX, AuxH - 70, bannerW, 32, new Color32(48, 30, 12, 255));
                     DrawTextCentered(_rightPx, AuxW, AuxH, bannerX + bannerW / 2, AuxH - 60,
-                        LocalizationStore.Get("mfd.right.fire.safe", "保险锁定 - 掀开护罩"),
+                        LocalizationStore.T("mfd.right.fire.safe"),
                         orange, 1);
                 }
 
@@ -553,11 +553,11 @@ namespace IndustrialRaft.Client.Presenters
                     if (alive)
                     {
                         string tgtLine = TruncateTextToWidth(
-                            LocalizationStore.Format("mfd.right.fire.tgt_locked", "锁定 [{0}/{1}] {2}", idx, bios.Count, found.DisplayName),
+                            LocalizationStore.T("mfd.right.fire.tgt_locked", idx, bios.Count, found.DisplayName),
                             bannerW - 12, 1);
                         DrawText(_rightPx, AuxW, AuxH, bannerX + 6, AuxH - 96, tgtLine, red, 1);
                         DrawText(_rightPx, AuxW, AuxH, bannerX + 6, AuxH - 116,
-                            LocalizationStore.Format("mfd.right.fire.tgt_dist", "距离:{0:0}米  方位:{1:000}°", found.Distance, found.RelativeBearingDeg),
+                            LocalizationStore.T("mfd.right.fire.tgt_dist", found.Distance, found.RelativeBearingDeg),
                             orange, 1);
                         float hpRatio = found.MaxHealth > 0.1f ? Mathf.Clamp01(found.CurrentHealth / found.MaxHealth) : 1f;
                         int hpW = bannerW - 12;
@@ -566,26 +566,26 @@ namespace IndustrialRaft.Client.Presenters
                     }
                     else
                     {
-                        DrawText(_rightPx, AuxW, AuxH, bannerX + 8, AuxH - 114, LocalizationStore.Get("mfd.right.fire.tgt_lost", "目标信号丢失"), orange, 1);
+                        DrawText(_rightPx, AuxW, AuxH, bannerX + 8, AuxH - 114, LocalizationStore.T("mfd.right.fire.tgt_lost"), orange, 1);
                     }
                 }
                 else if (_hasMarkedWorldPos)
                 {
-                    DrawText(_rightPx, AuxW, AuxH, bannerX + 8, AuxH - 102, LocalizationStore.Get("mfd.right.fire.coord_locked", "已标记定点打击坐标"), yellow, 1);
-                    DrawText(_rightPx, AuxW, AuxH, bannerX + 8, AuxH - 124, LocalizationStore.Get("mfd.right.fire.coord_ready", "火控就绪 等待开火"), orange, 1);
+                    DrawText(_rightPx, AuxW, AuxH, bannerX + 8, AuxH - 102, LocalizationStore.T("mfd.right.fire.coord_locked"), yellow, 1);
+                    DrawText(_rightPx, AuxW, AuxH, bannerX + 8, AuxH - 124, LocalizationStore.T("mfd.right.fire.coord_ready"), orange, 1);
                 }
                 else
                 {
                     int bioCnt = IsDataLinkActive ? _linkedRadar.BioContacts.Count : 0;
-                    DrawText(_rightPx, AuxW, AuxH, bannerX + 8, AuxH - 102, LocalizationStore.Get("mfd.right.fire.no_tgt", "尚未锁定火控目标"), dim, 1);
-                    DrawText(_rightPx, AuxW, AuxH, bannerX + 8, AuxH - 124, LocalizationStore.Format("mfd.right.fire.bio_cnt", "周边生物回波: {0}", bioCnt), orange, 1);
+                    DrawText(_rightPx, AuxW, AuxH, bannerX + 8, AuxH - 102, LocalizationStore.T("mfd.right.fire.no_tgt"), dim, 1);
+                    DrawText(_rightPx, AuxW, AuxH, bannerX + 8, AuxH - 124, LocalizationStore.T("mfd.right.fire.bio_cnt", bioCnt), orange, 1);
                 }
 
                 // 舰炮充能队列
                 List<CationCannonNode> cannons = CationCannonNode.GetActiveCannonsSnapshot();
                 string selTag = (_selectedCannonIndex >= 0 && _selectedCannonIndex < cannons.Count)
-                    ? LocalizationStore.Format("mfd.right.fire.guns_sel", "舰炮 ({0}) 指定:#{1}", cannons.Count, _selectedCannonIndex + 1)
-                    : LocalizationStore.Format("mfd.right.fire.guns_auto", "舰炮 ({0}) 自动分配", cannons.Count);
+                    ? LocalizationStore.T("mfd.right.fire.guns_sel", cannons.Count, _selectedCannonIndex + 1)
+                    : LocalizationStore.T("mfd.right.fire.guns_auto", cannons.Count);
                 DrawText(_rightPx, AuxW, AuxH, 14, AuxH - 164, selTag, cyan, 1);
 
                 int showGuns = Mathf.Min(4, cannons.Count);
@@ -605,43 +605,43 @@ namespace IndustrialRaft.Client.Presenters
                     Color32 barCol = c.IsReadyToFire ? green : (lackWater ? orange : (c.IsPowered ? cyan : dim));
                     FillRect(_rightPx, AuxW, AuxH, barX, y, fillW, 12, barCol);
                     string st = c.IsReadyToFire
-                        ? LocalizationStore.Get("mfd.right.gun_rdy", "就绪")
+                        ? LocalizationStore.T("mfd.right.gun_rdy")
                         : (lackPipe
-                            ? LocalizationStore.Get("mfd.right.gun_nopipe", "未接水")
+                            ? LocalizationStore.T("mfd.right.gun_nopipe")
                             : (lackWater
-                                ? LocalizationStore.Get("mfd.right.gun_nowater", "缺淡水")
-                                : (c.IsPowered ? string.Format("{0:00}%", c.CapacitorCharge * 100f) : LocalizationStore.Get("mfd.right.gun_off", "关闭"))));
+                                ? LocalizationStore.T("mfd.right.gun_nowater")
+                                : (c.IsPowered ? string.Format("{0:00}%", c.CapacitorCharge * 100f) : LocalizationStore.T("mfd.right.gun_off"))));
                     DrawTextRight(_rightPx, AuxW, AuxH, AuxW - 14, y, st, barCol, 1);
                 }
                 if (showGuns == 0)
                 {
-                    DrawText(_rightPx, AuxW, AuxH, 16, AuxH - 204, LocalizationStore.Get("mfd.right.no_cannon", "未部署舰载阳离子炮"), dim, 1);
+                    DrawText(_rightPx, AuxW, AuxH, 16, AuxH - 204, LocalizationStore.T("mfd.right.no_cannon"), dim, 1);
                 }
 
-                DrawText(_rightPx, AuxW, AuxH, 14, 44, LocalizationStore.Format("mfd.right.sts", "状态: {0}", LocalizeShortStatus(_fireShortStatus)), _weaponsArmed ? red : orange, 1);
+                DrawText(_rightPx, AuxW, AuxH, 14, 44, LocalizationStore.T("mfd.right.sts", LocalizeShortStatus(_fireShortStatus)), _weaponsArmed ? red : orange, 1);
                 DrawBottomActionBar(_rightPx, AuxW, AuxH,
-                    LocalizationStore.Get("mfd.btn.sel_gun", "选择炮塔"),
-                    LocalizationStore.Get("mfd.btn.clr_lock", "清除锁定"),
+                    LocalizationStore.T("mfd.btn.sel_gun"),
+                    LocalizationStore.T("mfd.btn.clr_lock"),
                     orange, cyan);
             }
             else if (_rightPage == RadarTerminalNode.RightMfdPage.BioList)
             {
                 FillRect(_rightPx, AuxW, AuxH, 8, AuxH - 30, AuxW - 20, 24, hdrBg);
                 DrawText(_rightPx, AuxW, AuxH, 14, AuxH - 24,
-                    LocalizationStore.Format("mfd.right.bio.header", "2/3 生物威胁 [{0}]", GetBioFilterShortLabel()),
+                    LocalizationStore.T("mfd.right.bio.header", GetBioFilterShortLabel()),
                     orange, 1);
 
                 if (!IsDataLinkActive)
                 {
                     DrawTextCentered(_rightPx, AuxW, AuxH, AuxW / 2, AuxH / 2,
-                        LocalizationStore.Get("mfd.right.bio.offline", "雷达数据链离线"),
+                        LocalizationStore.T("mfd.right.bio.offline"),
                         orange, 1);
                 }
                 else
                 {
                     List<RadarBioContact> bios = GetFilteredBioContacts();
                     DrawText(_rightPx, AuxW, AuxH, 14, AuxH - 50,
-                        LocalizationStore.Format("mfd.right.bio.contacts", "目标数: {0} (点击行锁定)", bios.Count),
+                        LocalizationStore.T("mfd.right.bio.contacts", bios.Count),
                         cyan, 1);
                     int show = Mathf.Min(6, bios.Count);
                     int cardX = 10;
@@ -654,17 +654,17 @@ namespace IndustrialRaft.Client.Presenters
                         FillRect(_rightPx, AuxW, AuxH, cardX, cardY, cardW, 34, isLocked ? new Color32(82, 22, 18, 255) : cardBg);
 
                         string tag = b.Category == RadarBioCategory.Boss
-                            ? LocalizationStore.Get("mfd.bio_tag.boss", "首")
+                            ? LocalizationStore.T("mfd.bio_tag.boss")
                             : (b.Category == RadarBioCategory.Hostile
-                                ? LocalizationStore.Get("mfd.bio_tag.hostile", "敌")
+                                ? LocalizationStore.T("mfd.bio_tag.hostile")
                                 : (b.Category == RadarBioCategory.Bird
-                                    ? LocalizationStore.Get("mfd.bio_tag.bird", "空")
-                                    : LocalizationStore.Get("mfd.bio_tag.wildlife", "野")));
+                                    ? LocalizationStore.T("mfd.bio_tag.bird")
+                                    : LocalizationStore.T("mfd.bio_tag.wildlife")));
                         Color32 tc = b.Category == RadarBioCategory.Boss ? purple
                             : (b.Category == RadarBioCategory.Hostile ? red
                             : (b.Category == RadarBioCategory.Bird ? cyan : yellow));
 
-                        string distStr = LocalizationStore.Format("mfd.right.bio.dist_brg", "{0:0}米 {1:000}°", b.Distance, b.RelativeBearingDeg);
+                        string distStr = LocalizationStore.T("mfd.right.bio.dist_brg", b.Distance, b.RelativeBearingDeg);
                         int distW = MeasureTextWidth(distStr, 1);
                         int maxNameW = Mathf.Max(40, cardW - 12 - distW - 8);
                         string nameStr = TruncateTextToWidth(tag + " " + b.DisplayName, maxNameW, 1);
@@ -680,20 +680,20 @@ namespace IndustrialRaft.Client.Presenters
                     if (show == 0)
                     {
                         DrawTextCentered(_rightPx, AuxW, AuxH, AuxW / 2, AuxH / 2,
-                            LocalizationStore.Get("mfd.right.bio.none", "无符合条件的生物"),
+                            LocalizationStore.T("mfd.right.bio.none"),
                             dim, 1);
                     }
                 }
 
                 DrawBottomActionBar(_rightPx, AuxW, AuxH,
-                    LocalizationStore.Get("mfd.btn.filter", "威胁过滤"),
-                    LocalizationStore.Get("mfd.btn.lock_top", "锁定首威"),
+                    LocalizationStore.T("mfd.btn.filter"),
+                    LocalizationStore.T("mfd.btn.lock_top"),
                     orange, cyan);
             }
             else
             {
                 FillRect(_rightPx, AuxW, AuxH, 8, AuxH - 30, AuxW - 20, 24, hdrBg);
-                DrawText(_rightPx, AuxW, AuxH, 14, AuxH - 24, LocalizationStore.Get("mfd.right.guns.header", "3/3 炮塔战备电源"), orange, 1);
+                DrawText(_rightPx, AuxW, AuxH, 14, AuxH - 24, LocalizationStore.T("mfd.right.guns.header"), orange, 1);
 
                 List<CationCannonNode> cannons = CationCannonNode.GetActiveCannonsSnapshot();
                 float totalW = 0f;
@@ -705,7 +705,7 @@ namespace IndustrialRaft.Client.Presenters
                     if (cannons[i].IsReadyToFire) readyCnt++;
                 }
                 DrawText(_rightPx, AuxW, AuxH, 14, AuxH - 52,
-                    LocalizationStore.Format("mfd.right.guns.summary", "就绪:{0}/{1}  功耗:{2:0}W", readyCnt, cannons.Count, totalW),
+                    LocalizationStore.T("mfd.right.guns.summary", readyCnt, cannons.Count, totalW),
                     cyan, 1);
 
                 int show = Mathf.Min(4, cannons.Count);
@@ -720,13 +720,13 @@ namespace IndustrialRaft.Client.Presenters
                     FillRect(_rightPx, AuxW, AuxH, cardX, cardY, cardW, 42, isSel ? new Color32(66, 36, 18, 255) : cardBg);
 
                     string pwrStr = c.IsGridTripped
-                        ? LocalizationStore.Get("mfd.right.guns.trp", "跳闸")
+                        ? LocalizationStore.T("mfd.right.guns.trp")
                         : (!c.IsSwitchOn
-                            ? LocalizationStore.Get("mfd.right.guns.off", "关机")
-                            : (c.IsPowered ? string.Format("{0:0}W", c.EffectiveDemandPowerW) : LocalizationStore.Get("mfd.right.guns.nop", "缺电")));
+                            ? LocalizationStore.T("mfd.right.guns.off")
+                            : (c.IsPowered ? string.Format("{0:0}W", c.EffectiveDemandPowerW) : LocalizationStore.T("mfd.right.guns.nop")));
                     Color32 sc = c.IsGridTripped ? red : (!c.IsSwitchOn ? dim : (c.IsReadyToFire ? green : cyan));
                     DrawText(_rightPx, AuxW, AuxH, cardX + 6, cardY + 21,
-                        LocalizationStore.Format("mfd.right.guns.row", "阳离子炮 #{0}  {1}", i + 1, pwrStr),
+                        LocalizationStore.T("mfd.right.guns.row", i + 1, pwrStr),
                         isSel ? yellow : sc, 1);
                     DrawTextRight(_rightPx, AuxW, AuxH, cardX + cardW - 6, cardY + 21, string.Format("{0:0}%", c.CapacitorCharge * 100f), sc, 1);
 
@@ -737,14 +737,14 @@ namespace IndustrialRaft.Client.Presenters
                 if (show == 0)
                 {
                     DrawTextCentered(_rightPx, AuxW, AuxH, AuxW / 2, AuxH / 2,
-                        LocalizationStore.Get("mfd.right.no_cannon", "未部署舰载阳离子炮"),
+                        LocalizationStore.T("mfd.right.no_cannon"),
                         dim, 1);
                 }
 
-                DrawText(_rightPx, AuxW, AuxH, 14, 44, LocalizationStore.Format("mfd.right.sts", "状态: {0}", LocalizeShortStatus(_fireShortStatus)), orange, 1);
+                DrawText(_rightPx, AuxW, AuxH, 14, 44, LocalizationStore.T("mfd.right.sts", LocalizeShortStatus(_fireShortStatus)), orange, 1);
                 DrawBottomActionBar(_rightPx, AuxW, AuxH,
-                    LocalizationStore.Get("mfd.btn.gun_pwr", "单炮电源"),
-                    LocalizationStore.Get("mfd.btn.all_pwr", "全舰战备"),
+                    LocalizationStore.T("mfd.btn.gun_pwr"),
+                    LocalizationStore.T("mfd.btn.all_pwr"),
                     orange, cyan);
             }
 
@@ -773,18 +773,18 @@ namespace IndustrialRaft.Client.Presenters
         {
             switch (m)
             {
-                case RadarDisplayMode.IslandNav: return LocalizationStore.Get("mfd.softkey.isl", "岛屿");
-                case RadarDisplayMode.BioTrack: return LocalizationStore.Get("mfd.softkey.bio", "生物");
-                case RadarDisplayMode.Terrain: return LocalizationStore.Get("mfd.softkey.ter", "地形");
-                default: return LocalizationStore.Get("mfd.softkey.all", "综合");
+                case RadarDisplayMode.IslandNav: return LocalizationStore.T("mfd.softkey.isl");
+                case RadarDisplayMode.BioTrack: return LocalizationStore.T("mfd.softkey.bio");
+                case RadarDisplayMode.Terrain: return LocalizationStore.T("mfd.softkey.ter");
+                default: return LocalizationStore.T("mfd.softkey.all");
             }
         }
 
         private string GetBioFilterShortLabel()
         {
-            if (_bioFilter == RadarTerminalNode.BioThreatFilter.BossOnly) return LocalizationStore.Get("mfd.bio_filter.boss", "首领");
-            if (_bioFilter == RadarTerminalNode.BioThreatFilter.HostileAndBoss) return LocalizationStore.Get("mfd.bio_filter.hostile", "敌对");
-            return LocalizationStore.Get("mfd.bio_filter.all", "全部");
+            if (_bioFilter == RadarTerminalNode.BioThreatFilter.BossOnly) return LocalizationStore.T("mfd.bio_filter.boss");
+            if (_bioFilter == RadarTerminalNode.BioThreatFilter.HostileAndBoss) return LocalizationStore.T("mfd.bio_filter.hostile");
+            return LocalizationStore.T("mfd.bio_filter.all");
         }
 
         private static string LocalizeShortStatus(string raw)
@@ -792,35 +792,35 @@ namespace IndustrialRaft.Client.Presenters
             if (string.IsNullOrEmpty(raw)) return string.Empty;
             switch (raw)
             {
-                case "READY": return LocalizationStore.Get("mfd.sts.ready", "待命就绪");
-                case "ARMED": return LocalizationStore.Get("mfd.sts.armed", "保险解除");
-                case "SAFE": return LocalizationStore.Get("mfd.sts.safe", "保险锁定");
-                case "CLEARED": return LocalizationStore.Get("mfd.sts.cleared", "锁定清除");
-                case "LOCKED": return LocalizationStore.Get("mfd.sts.locked", "目标锁定");
-                case "MARKED": return LocalizationStore.Get("mfd.sts.marked", "坐标标记");
-                case "GUN ON": return LocalizationStore.Get("mfd.sts.gun_on", "单炮开机");
-                case "GUN OFF": return LocalizationStore.Get("mfd.sts.gun_off", "单炮关机");
-                case "ALL GUN ON": return LocalizationStore.Get("mfd.sts.all_gun_on", "全舰开机");
-                case "ALL GUN OFF": return LocalizationStore.Get("mfd.sts.all_gun_off", "全舰关机");
-                case "SAFE LOCK": return LocalizationStore.Get("mfd.sts.safe_lock", "保险拦截");
-                case "NO LINK": return LocalizationStore.Get("mfd.sts.no_link", "链路离线");
-                case "NO TARGET": return LocalizationStore.Get("mfd.sts.no_target", "未锁目标");
-                case "NO GUNS": return LocalizationStore.Get("mfd.sts.no_guns", "无炮可用");
-                case "SALVO!": return LocalizationStore.Get("mfd.sts.salvo", "全舰齐射!");
-                case "FIRE!": return LocalizationStore.Get("mfd.sts.fire", "单炮开火!");
-                case "NO PIPE": return LocalizationStore.Get("mfd.sts.no_pipe", "后方未接水管");
-                case "NO WATER": return LocalizationStore.Get("mfd.sts.no_water", "冷却淡水不足");
-                case "CHARGING": return LocalizationStore.Get("mfd.sts.charging", "电容充能中");
-                case "OK": return LocalizationStore.Get("mfd.sts.ok", "系统正常");
-                case "SCANNED": return LocalizationStore.Get("mfd.sts.scanned", "扫描完成");
-                case "RESET OK": return LocalizationStore.Get("mfd.sts.reset_ok", "合闸成功");
-                case "NO TRIP": return LocalizationStore.Get("mfd.sts.no_trip", "电网正常");
-                case "LIGHTS ON": return LocalizationStore.Get("mfd.sts.lights_on", "照明全开");
-                case "LIGHTS OFF": return LocalizationStore.Get("mfd.sts.lights_off", "照明全关");
-                case "ENG START": return LocalizationStore.Get("mfd.sts.eng_start", "引擎启动");
-                case "ENG STOP": return LocalizationStore.Get("mfd.sts.eng_stop", "引擎停机");
-                case "DIR: FWD": return LocalizationStore.Get("mfd.sts.dir_fwd", "正车前进");
-                case "DIR: REV": return LocalizationStore.Get("mfd.sts.dir_rev", "倒车后退");
+                case "READY": return LocalizationStore.T("mfd.sts.ready");
+                case "ARMED": return LocalizationStore.T("mfd.sts.armed");
+                case "SAFE": return LocalizationStore.T("mfd.sts.safe");
+                case "CLEARED": return LocalizationStore.T("mfd.sts.cleared");
+                case "LOCKED": return LocalizationStore.T("mfd.sts.locked");
+                case "MARKED": return LocalizationStore.T("mfd.sts.marked");
+                case "GUN ON": return LocalizationStore.T("mfd.sts.gun_on");
+                case "GUN OFF": return LocalizationStore.T("mfd.sts.gun_off");
+                case "ALL GUN ON": return LocalizationStore.T("mfd.sts.all_gun_on");
+                case "ALL GUN OFF": return LocalizationStore.T("mfd.sts.all_gun_off");
+                case "SAFE LOCK": return LocalizationStore.T("mfd.sts.safe_lock");
+                case "NO LINK": return LocalizationStore.T("mfd.sts.no_link");
+                case "NO TARGET": return LocalizationStore.T("mfd.sts.no_target");
+                case "NO GUNS": return LocalizationStore.T("mfd.sts.no_guns");
+                case "SALVO!": return LocalizationStore.T("mfd.sts.salvo");
+                case "FIRE!": return LocalizationStore.T("mfd.sts.fire");
+                case "NO PIPE": return LocalizationStore.T("mfd.sts.no_pipe");
+                case "NO WATER": return LocalizationStore.T("mfd.sts.no_water");
+                case "CHARGING": return LocalizationStore.T("mfd.sts.charging");
+                case "OK": return LocalizationStore.T("mfd.sts.ok");
+                case "SCANNED": return LocalizationStore.T("mfd.sts.scanned");
+                case "RESET OK": return LocalizationStore.T("mfd.sts.reset_ok");
+                case "NO TRIP": return LocalizationStore.T("mfd.sts.no_trip");
+                case "LIGHTS ON": return LocalizationStore.T("mfd.sts.lights_on");
+                case "LIGHTS OFF": return LocalizationStore.T("mfd.sts.lights_off");
+                case "ENG START": return LocalizationStore.T("mfd.sts.eng_start");
+                case "ENG STOP": return LocalizationStore.T("mfd.sts.eng_stop");
+                case "DIR: FWD": return LocalizationStore.T("mfd.sts.dir_fwd");
+                case "DIR: REV": return LocalizationStore.T("mfd.sts.dir_rev");
                 default: return raw;
             }
         }

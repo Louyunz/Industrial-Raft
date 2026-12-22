@@ -395,7 +395,7 @@ namespace IndustrialRaft.Machines
             float flatDist = Vector2.Distance(
                 new Vector2(refPos.x, refPos.z),
                 new Vector2(_markedWorldPos.x, _markedWorldPos.z));
-            _markedCoordLabel = LocalizationStore.Format("ctrl.fb.coord_label", "坐标 {0:0}m (高{1:0.0}m)", flatDist, _markedWorldPos.y);
+            _markedCoordLabel = LocalizationStore.T("ctrl.fb.coord_label", flatDist, _markedWorldPos.y);
         }
 
         private void EnsureInteractLayers()
@@ -676,8 +676,8 @@ namespace IndustrialRaft.Machines
                     UpdateVisuals(0f);
                 }
                 feedback = _switchOn
-                    ? LocalizationStore.Get("term.cmd.power_on", "相控阵雷达终端已开机")
-                    : LocalizationStore.Get("term.cmd.power_off", "相控阵雷达终端已关机");
+                    ? LocalizationStore.T("term.cmd.power_on")
+                    : LocalizationStore.T("term.cmd.power_off");
                 return true;
             }
             if (command == "toggle_arm")
@@ -691,7 +691,7 @@ namespace IndustrialRaft.Machines
                         RedrawAllScreensNow();
                         UpdateVisuals(0f);
                     }
-                    feedback = LocalizationStore.Get("term.cmd.arm_offline", "终端未运行，无法解除武器保险");
+                    feedback = LocalizationStore.T("term.cmd.arm_offline");
                     return true;
                 }
                 _weaponsArmed = !_weaponsArmed;
@@ -703,8 +703,8 @@ namespace IndustrialRaft.Machines
                     UpdateVisuals(0f);
                 }
                 feedback = _weaponsArmed
-                    ? LocalizationStore.Get("term.cmd.arm_on", "武器保险护罩已掀开：阳离子炮火控已解除保险！")
-                    : LocalizationStore.Get("term.cmd.arm_off", "武器保险护罩已盖下：火控已上锁");
+                    ? LocalizationStore.T("term.cmd.arm_on")
+                    : LocalizationStore.T("term.cmd.arm_off");
                 return true;
             }
 
@@ -761,7 +761,7 @@ namespace IndustrialRaft.Machines
                     RedrawRightFireTexture();
                     UpdateVisuals(0f);
                 }
-                feedback = LocalizationStore.Format("ctrl.fb.bio_filter_changed", "生物目标过滤已切换为: {0}", GetBioFilterCnName());
+                feedback = LocalizationStore.T("ctrl.fb.bio_filter_changed", GetBioFilterCnName());
                 return true;
             }
 
@@ -771,7 +771,7 @@ namespace IndustrialRaft.Machines
                 List<PhasedArrayRadarNode> list = PhasedArrayRadarNode.GetActiveRadarsSnapshot();
                 if (list.Count == 0)
                 {
-                    feedback = LocalizationStore.Get("ctrl.fb.no_radar_deployed", "木筏上尚未部署任何相控阵雷达");
+                    feedback = LocalizationStore.T("ctrl.fb.no_radar_deployed");
                     return false;
                 }
                 int idx = _linkedRadar != null ? list.IndexOf(_linkedRadar) : -1;
@@ -783,7 +783,7 @@ namespace IndustrialRaft.Machines
                     RedrawAllScreensNow();
                     UpdateVisuals(0f);
                 }
-                feedback = LocalizationStore.Format("ctrl.fb.radar_switched", "已切换至相控阵雷达 #{0}/{1}", list.IndexOf(_linkedRadar) + 1, list.Count);
+                feedback = LocalizationStore.T("ctrl.fb.radar_switched", list.IndexOf(_linkedRadar) + 1, list.Count);
                 return true;
             }
 
@@ -792,7 +792,7 @@ namespace IndustrialRaft.Machines
                 EnsureLinkedRadar();
                 if (_linkedRadar == null || !_linkedRadar.IsRunning)
                 {
-                    feedback = LocalizationStore.Get("ctrl.fb.radar_offline_scan", "相控阵雷达离线，无法扫描");
+                    feedback = LocalizationStore.T("ctrl.fb.radar_offline_scan");
                     return false;
                 }
                 _linkedRadar.ForceRefreshScans();
@@ -802,7 +802,7 @@ namespace IndustrialRaft.Machines
                     RedrawAllScreensNow();
                     UpdateVisuals(0f);
                 }
-                feedback = LocalizationStore.Get("ctrl.fb.radar_rescanned", "已强制刷新相控阵雷达岛屿与生物目标扫描");
+                feedback = LocalizationStore.T("ctrl.fb.radar_rescanned");
                 return true;
             }
 
@@ -813,7 +813,7 @@ namespace IndustrialRaft.Machines
                 {
                     _selectedCannonIndex = -1;
                     _selectedCannonObjectIndex = 0u;
-                    feedback = LocalizationStore.Get("ctrl.fb.no_cannon_deployed", "木筏上尚未部署舰载阳离子炮");
+                    feedback = LocalizationStore.T("ctrl.fb.no_cannon_deployed");
                     return true;
                 }
                 int cur = ResolveSelectedCannonIndex(cannons);
@@ -835,8 +835,8 @@ namespace IndustrialRaft.Machines
                     UpdateVisuals(0f);
                 }
                 feedback = _selectedCannonIndex < 0
-                    ? LocalizationStore.Get("ctrl.fb.cannon_auto", "炮塔分配：自动选择就绪阳离子炮")
-                    : LocalizationStore.Format("ctrl.fb.cannon_select", "炮塔分配：指定阳离子炮 #{0}", _selectedCannonIndex + 1);
+                    ? LocalizationStore.T("ctrl.fb.cannon_auto")
+                    : LocalizationStore.T("ctrl.fb.cannon_select", _selectedCannonIndex + 1);
                 return true;
             }
 
@@ -847,7 +847,7 @@ namespace IndustrialRaft.Machines
                 {
                     _selectedCannonIndex = -1;
                     _selectedCannonObjectIndex = 0u;
-                    feedback = LocalizationStore.Get("ctrl.fb.no_cannon_deployed", "木筏上尚未部署舰载阳离子炮");
+                    feedback = LocalizationStore.T("ctrl.fb.no_cannon_deployed");
                     return true;
                 }
 
@@ -890,22 +890,15 @@ namespace IndustrialRaft.Machines
                     string cfb;
                     IndustrialNetworkSync.RequestMachineCommand(chosen, "toggle", null, out cfb);
                     SetFireShortStatus(chosen.IsSwitchOn ? "GUN ON" : "GUN OFF");
-                    feedback = LocalizationStore.Format(
-                        "ctrl.fb.cannon_remote_fb",
-                        "阳离子炮 #{0}: {1}",
-                        _selectedCannonIndex + 1,
-                        !string.IsNullOrEmpty(cfb) ? cfb : LocalizationStore.Get("ctrl.fb.cannon_pwr_switched", "电源已切换"));
+                    feedback = LocalizationStore.T("ctrl.fb.cannon_remote_fb", _selectedCannonIndex + 1, !string.IsNullOrEmpty(cfb) ? cfb : LocalizationStore.T("ctrl.fb.cannon_pwr_switched"));
                 }
                 else if (_selectedCannonIndex >= 0 && _selectedCannonIndex < cannons.Count && cannons[_selectedCannonIndex] != null)
                 {
-                    feedback = LocalizationStore.Format(
-                        "ctrl.fb.cannon_fire_assign",
-                        "火控指定阳离子炮 #{0} ({1})",
-                        _selectedCannonIndex + 1, cannons[_selectedCannonIndex].GetCompactStatusText());
+                    feedback = LocalizationStore.T("ctrl.fb.cannon_fire_assign", _selectedCannonIndex + 1, cannons[_selectedCannonIndex].GetCompactStatusText());
                 }
                 else
                 {
-                    feedback = LocalizationStore.Get("ctrl.fb.cannon_auto", "炮塔分配：自动选择就绪阳离子炮");
+                    feedback = LocalizationStore.T("ctrl.fb.cannon_auto");
                 }
 
                 if (_isPlaced)
@@ -943,7 +936,7 @@ namespace IndustrialRaft.Machines
                     RedrawRightFireTexture();
                     UpdateVisuals(0f);
                 }
-                feedback = LocalizationStore.Format("ctrl.target.bio", "生物: {0}", _selectedEntityName);
+                feedback = LocalizationStore.T("ctrl.target.bio", _selectedEntityName);
                 return true;
             }
 
@@ -973,7 +966,7 @@ namespace IndustrialRaft.Machines
                     RedrawRightFireTexture();
                     UpdateVisuals(0f);
                 }
-                feedback = LocalizationStore.Format("ctrl.fb.ppi_coord_marked", "PPI 屏已标记定点炮击坐标: {0}", _markedCoordLabel);
+                feedback = LocalizationStore.T("ctrl.fb.ppi_coord_marked", _markedCoordLabel);
                 return true;
             }
 
@@ -994,7 +987,7 @@ namespace IndustrialRaft.Machines
                     RedrawRightFireTexture();
                     UpdateVisuals(0f);
                 }
-                feedback = LocalizationStore.Get("ctrl.fb.lock_cleared", "已清除当前火控锁定与标记坐标");
+                feedback = LocalizationStore.T("ctrl.fb.lock_cleared");
                 return true;
             }
 
@@ -1071,16 +1064,16 @@ namespace IndustrialRaft.Machines
 
         private static string GetLeftPageFeedback(LeftMfdPage page)
         {
-            if (page == LeftMfdPage.Nav) return LocalizationStore.Get("ctrl.fb.left_nav", "左屏已切换至: 导航与频率");
-            if (page == LeftMfdPage.Grid) return LocalizationStore.Get("ctrl.fb.left_grid", "左屏已切换至: 全船电网总控");
-            return LocalizationStore.Get("ctrl.fb.left_ship", "左屏已切换至: 推进与工业产线");
+            if (page == LeftMfdPage.Nav) return LocalizationStore.T("ctrl.fb.left_nav");
+            if (page == LeftMfdPage.Grid) return LocalizationStore.T("ctrl.fb.left_grid");
+            return LocalizationStore.T("ctrl.fb.left_ship");
         }
 
         private static string GetRightPageFeedback(RightMfdPage page)
         {
-            if (page == RightMfdPage.Fire) return LocalizationStore.Get("ctrl.fb.right_fire", "右屏已切换至: 综合火控总览");
-            if (page == RightMfdPage.BioList) return LocalizationStore.Get("ctrl.fb.right_bio", "右屏已切换至: 500m 生物威胁表");
-            return LocalizationStore.Get("ctrl.fb.right_guns", "右屏已切换至: 阳离子炮电源战备");
+            if (page == RightMfdPage.Fire) return LocalizationStore.T("ctrl.fb.right_fire");
+            if (page == RightMfdPage.BioList) return LocalizationStore.T("ctrl.fb.right_bio");
+            return LocalizationStore.T("ctrl.fb.right_guns");
         }
 
         // =========================================================================
@@ -1091,34 +1084,27 @@ namespace IndustrialRaft.Machines
         {
             if (_isGridTripped)
             {
-                return LocalizationStore.Get("term.status.tripped",
-                    "相控阵雷达终端 [⚡ 电网跳闸] | 请前往发电机/储电模块/甲板电缆合闸（左侧绿键可开关本机）");
+                return LocalizationStore.T("term.status.tripped");
             }
             if (!_switchOn)
             {
-                return LocalizationStore.Get("term.status.off",
-                    "相控阵雷达终端 [已关机] | 对准左侧绿色电源键按 E 开机");
+                return LocalizationStore.T("term.status.off");
             }
             if (!_isPowered)
             {
-                return LocalizationStore.Format("term.status.no_power",
-                    "相控阵雷达终端 [电力不足 需 {0:0}W]", RatedPowerW);
+                return LocalizationStore.T("term.status.no_power", RatedPowerW);
             }
 
             EnsureLinkedRadar();
             if (_linkedRadar == null)
             {
-                return LocalizationStore.Get("term.status.no_radar",
-                    "相控阵雷达终端 [在线 40W | 未检测到雷达] | 请在甲板建造【相控阵雷达】并通电");
+                return LocalizationStore.T("term.status.no_radar");
             }
             if (!_linkedRadar.IsRunning)
             {
-                return LocalizationStore.Get("term.status.radar_offline",
-                    "相控阵雷达终端 [在线 40W | 雷达离线] | 按主屏右下橙键远程开启雷达");
+                return LocalizationStore.T("term.status.radar_offline");
             }
-            return LocalizationStore.Format("term.status.online",
-                "CIC 战术雷达终端 [频率 #{0} | 岛屿 {1} | 生物 {2}] | 请直接瞄准按钮/旋钮/雷达屏按 E 操控",
-                _linkedRadar.GetFrequencyString(), _linkedRadar.IslandContacts.Count, _linkedRadar.BioContacts.Count);
+            return LocalizationStore.T("term.status.online", _linkedRadar.GetFrequencyString(), _linkedRadar.IslandContacts.Count, _linkedRadar.BioContacts.Count);
         }
 
 

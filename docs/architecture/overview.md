@@ -6,7 +6,7 @@
 
 ## 1. 运行时与构建模型
 
-- **双模兼容构建**：提供 SDK 风格 `src/IndustrialRaft/IndustrialRaft.csproj`（供 IDE 导航与重构），同时保留 `scripts/build.ps1` 直接调用 .NET Framework `csc.exe` 递归编译 `src/IndustrialRaft/**/*.cs`，输出轻量插件目录 `build/IndustrialRaft/`（`IndustrialRaft.dll` 约 `725 KB` + `Assets/`）并默认增量部署到 `Raft\BepInEx\plugins\IndustrialRaft\`。
+- **双模兼容构建**：提供 SDK 风格 `src/IndustrialRaft/IndustrialRaft.csproj`（供 IDE 导航与重构），同时保留 `scripts/build.ps1` 直接调用 .NET Framework `csc.exe` 递归编译 `src/IndustrialRaft/**/*.cs`，输出轻量插件目录 `build/IndustrialRaft/`（`IndustrialRaft.dll` 约 `830 KB` + `Assets/`）并默认增量部署到 `Raft\BepInEx\plugins\IndustrialRaft\`。
 - **依赖程序集**：Raft `Managed` 目录下的 `mscorlib`、`netstandard`、`System`、`System.Core`、`Assembly-CSharp`、`com.rlabrecque.steamworks.net`、`UnityEngine`（Core/ImageConversion/Physics/ParticleSystem/Animation/InputLegacy/IMGUI/TextRendering/UI）、`FMODUnity.dll` 以及 `BepInEx.dll`、`0Harmony.dll`。
 - **外置优先 + 内嵌兜底资源管线**：`scripts/build.ps1` 自动扫描 `assets/models/` 下除 `common_parts/` 外的 `.obj`、Cycles 烘焙贴图（`*_albedo.png` / `*_normal.png` / `*_metgloss.png` / `*_ao.png`）、仪表枢轴清单（`*_instruments.txt`）、`assets/textures/icons/icon_*.png` 物品图标、WAV 音频、`assets/localization/*.{txt,bin}` 语言表与字库以及 `assets/config/*.json` 数值配置，默认按 `models/`、`textures/`、`manifests/`、`icons/`、`audio/`、`localization/`、`config/` 增量同步到插件同级 `Assets/` 目录，由 `Utils/AssetResourceLoader.cs` 优先读取外部文件并自动回退到内嵌 Manifest 资源（传入 `-EmbedAssets` 仍可打包单文件自包含 DLL，传入 `-ExportIcons` 可在编译前自动增量导出图标）。
 
@@ -16,11 +16,15 @@
 | :--- | :--- |
 | `Core/PluginInfo.cs` | 插件元信息与自定义物品号段常量（`29001`–`29033`，位于 `RGD_Slot` `short` 安全区间） |
 | `Core/GameConfigRuntime.cs` | **统一外部配置与本地化运行时桥接器**：在 `Awake` 阶段集中将纯 C# `GameConfigStore` 与 `LocalizationStore` 绑定到 `AssetResourceLoader.ReadAllText` 和 BepInEx 日志通道，并执行启动期一次性加载，确保全项目配置与翻译文件均由单一入口加载 |
-| `Core/IndustrialRaftPlugin.cs` | BepInEx 入口：启动期调用 `GameConfigRuntime.EnsureInitialized()`、配置项绑定（`F8` 开关调试面板）、启动期反射自检、全部 Harmony 补丁注册、统一离局清理订阅、`Update` 驱动持久化延迟恢复、联机同步、`PowerGridManager.Tick()` 与 `ConveyorNetworkManager.Tick()` |
-| `Compat/GameReflection.cs` | **原版私有反射适配层**：统一收口全项目全部 38 处原版私有字段/方法反射绑定，并在 `Awake` 执行一次性 `ValidateAll()` 自检告警 |
+| `Core/IndustrialRaftPlugin.cs` | BepInEx 入口：启动期解析运行角色（`ServerOnly` / `ListenHost` / `ClientOnly`）、调用 `GameConfigRuntime.EnsureInitialized()`、配置项绑定（`F8` 开关调试面板）、启动期反射自检、按角色装配 `ServerModule` 与 `ClientModule`、统一离局清理订阅及 `Update` 驱动 |
+| `Core/RuntimeRole.cs` & `IRuntimeModule.cs` & `ServerModule.cs` & `ClientModule.cs` & `RuntimeServices.cs` | **S-C 分离运行时骨架**：根据配置与无头服务器信号自动解析运行角色（已纳入 `tests/` 单测）；`ServerModule` 承接权威电网/传送带 Tick、持久化与联机同步，`ClientModule` 承接表现装饰、HUD/VFX/Audio 服务与客户端专属补丁，通过 `RuntimeServices` 注入真实实现或 `NullServices` |
+| `Client/Decorators/*` | **客户端 Prefab 视觉装饰层**（`ClientPrefabVisualDecorator` 拆分为 7 个 partial 文件：核心入口与通用工具 `*.cs`、电力 `*.Power.cs`、干法加工 `*.DryProcessors.cs`、湿法加工 `*.WetProcessors.cs`、雷达与终端 `*.Radar.cs`、阳离子炮 `*.Cannon.cs`、物流与洒水器 `*.LogisticsAndSprinkler.cs`）：负责 OBJ/PBR/AO 材质装配、仪表盘绑定与电池槽接头模型挂载，`ServerOnly` 下零加载 |
+| `Client/Presenters/*` | **客户端表现呈现器层**（`IClientPresenter.cs`、`ConveyorBeltVisualPresenter.cs`、`InductionCookerVisualPresenter.cs`、`IndustrialLampVisualPresenter.cs`、`RadarTerminalMfdPresenter*.cs`、`WaterPipeVisualSyncer.cs`）：将三联屏 MFD 光栅渲染、水管 6 向弯管联动、电磁炉/传送带/电灯 3D 表现与逻辑节点彻底解耦，`ServerOnly` 下不挂载 |
+| `Client/Services/*` & `Client/NullServices.cs` | **客户端离散服务与服务端零开销空实现**：`ClientAudioService`（FMOD 3D 音效）、`ClientHudService`（HUD 提示）、`ClientVfxService`（阳离子炮光束/冲击帧/电弧炉爆炸特效）；`ServerOnly` 模式下注入 `NullServices`（零贴图/零音频/零特效开销） |
+| `Compat/GameReflection.cs` | **原版私有反射适配层**：统一收口全项目全部原版私有字段/方法反射绑定（含水管弯管图集与原版物品 3D 模型解析），并在 `Awake` 执行一次性 `ValidateAll()` 自检告警 |
 | `Compat/ItemRegistryCompat.cs` | **原版物品与存档契约兼容层**：强制校验 `short` 安全号段（`1..32766`）与防原版 ID 冲突、兜底 `ItemInstance_Recipe.NewCost` 防研究台异常、统一管理放置模板映射，并透明迁移旧存档 `90001..90025` 与历史溢出号段 `24465..24489` |
 | `Compat/RaftGameFacade.cs` | **运行时高频游戏门面**：统一封装 HUD 提示/隐藏、木筏 `lockedPivot` 坐标转换、Layer 常量、主机/读档状态与唯一 `OnSessionCleanup` 离局清理事件 |
-| `Items/Registry/*` | **自定义物品与建筑注册子模块**（`CustomItemRegistry` 拆分为 10 个 partial 文件：核心目录/注册 `CustomItemRegistry.cs`、数据化中文本地化 `*.Localization.cs`、模板/碰撞体/粒子公共助手 `*.PrefabHelpers.cs`，以及按领域拆分的 `*.ToolsAndPropulsion.cs`、`*.PowerPrefabs.cs`、`*.DryProcessorPrefabs.cs`、`*.WetProcessorPrefabs.cs`、`*.RadarPrefabs.cs`、`*.CannonPrefabs.cs`、`*.SprinklerPrefab.cs`） |
+| `Items/Registry/*` | **自定义物品与建筑注册子模块**（`CustomItemRegistry` 拆分为 11 个 partial 文件：核心目录/注册 `CustomItemRegistry.cs`、数据化中文本地化 `*.Localization.cs`、模板/碰撞体/粒子公共助手 `*.PrefabHelpers.cs`，以及按领域拆分的 `*.ToolsAndPropulsion.cs`、`*.PowerPrefabs.cs`、`*.DryProcessorPrefabs.cs`、`*.WetProcessorPrefabs.cs`、`*.RadarPrefabs.cs`、`*.CannonPrefabs.cs`、`*.LogisticsPrefabs.cs`、`*.SprinklerPrefab.cs`） |
 | `Items/IndustrialWrenchBehaviour.cs` | 工业扳手：左键调速/换向/查电网/合闸复位/开关电灯，右键拆除端点连接头并返还（所有变更均经 `IndustrialNetworkSync` 路由） |
 | `Items/WireToolBehaviour.cs` | 电缆连接头工具：两端点选取、实时预览线渲染、经 `IndustrialNetworkSync` 建链/拆链并扣返物品 |
 | `Patches/ItemRegistrationPatches.cs` | `ItemManager` 生命周期与旧号段 `GetItemByIndex` 兼容映射、唯一 `Helper.OnLeaveGame` 清理广播、`Settings.LocalizeItemsDirectly`、建筑放置规则代理（`SO_BlockQuadType` / `SO_BlockCollisionMask`）、`UseItemController.Awake` 手持挂点注入 |
@@ -305,5 +309,5 @@ flowchart TD
 ## 10. 当前边界与演进方向
 
 - **大木筏快照分包**：当前全量快照通过单条可靠 P2P 消息发送（Raft 底层 `FastBufferWriter` 自带 LZ4 压缩），可轻松覆盖数百台设备；若未来超大型工厂达到数千台机器，可在 `IndustrialNetworkSync` 传输层无缝增加分片重组（对上层 `IStatefulMachine` 零影响）。
-- **纯逻辑单元测试覆盖**：`tests/IndustrialRaft.Tests`（经 `scripts/test.ps1` 编译运行）已覆盖 **49 项**脱离 Unity 的纯逻辑单元测试，涵盖外置 JSON 配置校验、`LocalizationStore` 缺失文件/缺失条目/格式错误回退原始键名与去重日志、流体储罐与净室 3D 水管拓扑/遮挡/6 向弯管位掩码、小型洒水器 5×5 正方形覆盖/跨层过滤/入水口几何与功率计算、电网平衡求解与拓扑几何、物流缓冲仓/传送带路径与车道/分拣路由/漏斗过滤安全回退逻辑以及分步出料器。
+- **纯逻辑单元测试覆盖**：`tests/IndustrialRaft.Tests`（经 `scripts/test.ps1` 编译运行）已覆盖 **52 项**脱离 Unity 的纯逻辑单元测试，涵盖外置 JSON 配置校验、`LocalizationStore` 缺失文件/缺失条目/格式错误回退原始键名与去重日志、流体储罐与净室 3D 水管拓扑/遮挡/6 向弯管位掩码、小型洒水器 5×5 正方形覆盖/跨层过滤/入水口几何与功率计算、电磁炉无限燃料与功率配置、运行角色 `RuntimeRole` 自动判定、电网平衡求解与拓扑几何、物流缓冲仓/传送带路径与车道/分拣路由/漏斗过滤安全回退逻辑以及分步出料器。
 - **后续工业产线扩展**：依托已就绪的 `IStatefulMachine`、统一电网、组合式物流与单一本地化架构，后续可平滑接入更多加工产线、配电盘/断路器与多语言翻译表切换。

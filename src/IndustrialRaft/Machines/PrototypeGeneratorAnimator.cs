@@ -257,7 +257,8 @@ namespace IndustrialRaft.Machines
                 {
                     continue;
                 }
-                if (inv.GetItemCount(fuel.ItemName) > 0)
+                Item_Base fuelItem = ItemManager.GetItemByName(fuel.ItemName);
+                if (fuelItem != null && VanillaInventoryCompat.CountRealItems(inv, fuelItem.UniqueIndex) > 0)
                 {
                     inv.RemoveItem(fuel.ItemName, 1);
                     addedSec = fuel.Seconds;

@@ -7,7 +7,7 @@ namespace IndustrialRaft.Compat
 {
     /// <summary>
     /// Raft 原版私有字段与方法的统一反射适配层。
-    /// 将全项目散落在各模块的 34 处反射收口于此，并在插件启动时执行一次性自检告警，
+    /// 将全项目散落在各模块的反射收口于此，并在插件启动时执行一次性自检告警，
     /// 避免游戏更新或第三方 Mod 改动导致运行时静默失效或空引用。
     /// </summary>
     public static class GameReflection
@@ -127,6 +127,34 @@ namespace IndustrialRaft.Compat
         public static readonly FieldInfo FuelEventEmitter =
             typeof(Fuel).GetField("eventEmitter", InstancePrivate);
 
+        // ==================== 原版水管弯管图集（SO_TileBitmask） ====================
+        public static readonly FieldInfo TileBitmaskMeshes =
+            typeof(SO_TileBitmask).GetField("bitmaskMeshes", InstanceAny);
+        public static readonly FieldInfo TileBitmaskConnIndex =
+            typeof(TileBitmaskConnection).GetField("bitmaskIndex", InstanceAny);
+        public static readonly FieldInfo TileBitmaskConnMeshes =
+            typeof(TileBitmaskConnection).GetField("meshes", InstanceAny);
+        public static readonly FieldInfo TileBitmaskConnEuler =
+            typeof(TileBitmaskConnection).GetField("eulerRotation", InstanceAny);
+
+        // ==================== 原版物品 3D 模型解析 ====================
+        public static readonly FieldInfo PickupObjectManagerDropboxStatic =
+            typeof(PickupObjectManager).GetField("dropboxPrefabStatic", StaticPrivate);
+        public static readonly FieldInfo PickupObjectManagerDropboxInstance =
+            typeof(PickupObjectManager).GetField("dropboxPrefab", InstancePrivate);
+        public static readonly FieldInfo PickupObjectManagerSelf =
+            typeof(PickupObjectManager).GetField("self", StaticPrivate);
+        public static readonly FieldInfo CookingSlotItemConnections =
+            typeof(CookingSlot).GetField("itemConnections", InstancePrivate);
+        public static readonly FieldInfo RadioPlayerCassetteConnections =
+            typeof(RadioPlayer).GetField("cassetteConnections", InstancePrivate);
+        public static readonly FieldInfo PlayerEquipmentArray =
+            typeof(PlayerEquipment).GetField("equipment", InstancePrivate);
+        public static readonly FieldInfo EquipmentModelRemote =
+            typeof(Equipment_Model).GetField("remoteModel", InstancePrivate);
+        public static readonly FieldInfo EquipmentModelLocal =
+            typeof(Equipment_Model).GetField("localModel", InstancePrivate);
+
         /// <summary>
         /// 启动期一次性自检：验证全部原版反射绑定是否就绪，缺失时打印明确告警。
         /// </summary>
@@ -191,6 +219,20 @@ namespace IndustrialRaft.Compat
             CheckMember(FuelParticleSystem, "Fuel.particleSystem", missing);
             CheckMember(FuelParticleController, "Fuel.particleController", missing);
             CheckMember(FuelEventEmitter, "Fuel.eventEmitter", missing);
+
+            CheckMember(TileBitmaskMeshes, "SO_TileBitmask.bitmaskMeshes", missing);
+            CheckMember(TileBitmaskConnIndex, "TileBitmaskConnection.bitmaskIndex", missing);
+            CheckMember(TileBitmaskConnMeshes, "TileBitmaskConnection.meshes", missing);
+            CheckMember(TileBitmaskConnEuler, "TileBitmaskConnection.eulerRotation", missing);
+
+            CheckMember(PickupObjectManagerDropboxStatic, "PickupObjectManager.dropboxPrefabStatic", missing);
+            CheckMember(PickupObjectManagerDropboxInstance, "PickupObjectManager.dropboxPrefab", missing);
+            CheckMember(PickupObjectManagerSelf, "PickupObjectManager.self", missing);
+            CheckMember(CookingSlotItemConnections, "CookingSlot.itemConnections", missing);
+            CheckMember(RadioPlayerCassetteConnections, "RadioPlayer.cassetteConnections", missing);
+            CheckMember(PlayerEquipmentArray, "PlayerEquipment.equipment", missing);
+            CheckMember(EquipmentModelRemote, "Equipment_Model.remoteModel", missing);
+            CheckMember(EquipmentModelLocal, "Equipment_Model.localModel", missing);
 
             if (IndustrialRaftPlugin.Log == null)
             {

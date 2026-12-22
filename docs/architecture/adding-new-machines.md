@@ -10,9 +10,9 @@
 
 | # | 文件位置 | 改动内容 |
 | :--- | :--- | :--- |
-| 1 | `src/IndustrialRaft/Core/PluginInfo.cs` | 分配连续 `ItemIndex*`（当前已用至 `29031`，安全区间 `29001..29999`）与 `ItemName*`（`IR_Placeable_*`） |
-| 2 | `src/IndustrialRaft/Items/Registry/CustomItemRegistry.cs` + 对应领域 partial（如 `*.LogisticsPrefabs.cs` / `*.PowerPrefabs.cs`） | 增加静态字段与属性；在 `GetAllCustomItems()` 与 `CreateCustomItems()` 注册；编写 `Build*Item` 与 `Create*Prefab` |
-| 3 | `src/IndustrialRaft/Items/Registry/CustomItemRegistry.Localization.cs` + `assets/localization/zh_CN.txt` | 在 `RefreshLocalization()` 调用 `ApplyLocalizedItem(...)`，并在 `zh_CN.txt` 补充 `item.<key>.name` / `item.<key>.desc` 与该机器全部 `hud.<machine>.*` 准星/反馈文案 |
+| 1 | `src/IndustrialRaft/Core/PluginInfo.cs` | 分配连续 `ItemIndex*`（当前已用至 `29033`，安全区间 `29001..29999`）与 `ItemName*`（`IR_Placeable_*`） |
+| 2 | `src/IndustrialRaft/Items/Registry/CustomItemRegistry.cs` + 对应领域 partial + `Client/Decorators/ClientPrefabVisualDecorator.*.cs` | 增加静态字段与属性；在 `GetAllCustomItems()` 与 `CreateCustomItems()` 注册；在 `CustomItemRegistry` 仅构建逻辑骨架与碰撞体，OBJ/PBR/AO 与仪表盘等纯视觉装配放入 `Client/Decorators/`（确保 `ServerOnly` 零视觉开销） |
+| 3 | `src/IndustrialRaft/Items/Registry/CustomItemRegistry.Localization.cs` + `assets/localization/zh_CN.txt` | 在 `RefreshLocalization()` 调用 `ApplyLocalizedItem(_myMachineItem, "my_machine")`，并在 `zh_CN.txt` 补充 `item.<key>.name` / `item.<key>.desc` 与该机器全部 `hud.<machine>.*` 准星/反馈文案 |
 | 4 | `src/IndustrialRaft/Machines/<YourMachineNode>.cs` | 实现机器 `MonoBehaviour`，按需组合即插即用能力接口与逻辑；所有面向玩家的 HUD 文本统一通过 `LocalizationStore.T(...)` 读取 |
 | 5 | `assets/models/<snake_name>/` + `assets/textures/icons/icons.manifest.json`（+ 纯逻辑单测） | 放入分材质多槽 `.obj` + 单张 `1024×1024` Cycles 接触 AO 图 `<name>_ao.png` + `*_instruments.txt` 并导出图标；若有零 Unity 纯逻辑类，加入 `scripts/test.ps1` 与 `tests/IndustrialRaft.Tests/Program.cs` |
 
@@ -32,7 +32,7 @@
 
 ### 步骤 1：分配 ID 与物品注册
 
-1. 在 `Core/PluginInfo.cs` 添加常量（例：`ItemIndexMyMachine = 29032`、`ItemNameMyMachine = "IR_Placeable_MyMachine"`）。
+1. 在 `Core/PluginInfo.cs` 添加常量（例：`ItemIndexMyMachine = 29034`、`ItemNameMyMachine = "IR_Placeable_MyMachine"`）。
 2. 在 `CustomItemRegistry.cs` 声明 `private static Item_Base _myMachineItem;`，暴露只读属性，将 `_myMachineItem` 加入 `GetAllCustomItems()`，并在 `CreateCustomItems()` 中调用 `BuildMyMachineItem(...)`。
 3. 在 `BuildMyMachineItem` 中：
    - 调用 `InitDefaultEmptySettings(item)` 与 `ProceduralAssetFactory.LoadItemIcon(uniqueName)`。
@@ -208,7 +208,7 @@ public sealed class MyMachineNode : MonoBehaviour,
   .\scripts\export-icons.ps1 -Item IR_Placeable_MyMachine -Force
   ```
 - **本地化（单一加载器 + 全量 HUD 翻译）**：
-  - 在 `CustomItemRegistry.Localization.cs` 的 `RefreshLocalization()` 添加 `ApplyLocalizedItem(_myMachineItem, "my_machine", "我的机器")`，并在 `assets/localization/zh_CN.txt` 补充 `item.my_machine.name`、`item.my_machine.desc` 及所有 `hud.my_machine.*` 准星提示、状态栏与操作反馈文案。
+  - 在 `CustomItemRegistry.Localization.cs` 的 `RefreshLocalization()` 添加 `ApplyLocalizedItem(_myMachineItem, "my_machine")`，并在 `assets/localization/zh_CN.txt` 补充 `item.my_machine.name`、`item.my_machine.desc` 及所有 `hud.my_machine.*` 准星提示、状态栏与操作反馈文案。
   - 所有面向玩家的 HUD 文案均通过 `LocalizationStore.T("key")` / `LocalizationStore.T("key", args)` 读取；**严禁**在其他模块各自加载翻译文件，也不要在代码中写死回退中文——缺失翻译文件、缺失条目或格式化失败时，`LocalizationStore` 会直接返回原始键名显示在游戏内，并按 `key` 去重写入错误日志。
 
 ### 步骤 5：单元测试与编译部署

@@ -31,28 +31,6 @@ namespace IndustrialRaft.Utils
         private const float DropboxTargetMaxHorizontal = 0.34f;
         private const float DropboxTargetMaxHeight = 0.26f;
 
-        private const BindingFlags InstancePrivate = BindingFlags.Instance | BindingFlags.NonPublic;
-        private const BindingFlags StaticPrivate = BindingFlags.Static | BindingFlags.NonPublic;
-
-        private static readonly FieldInfo FieldPickupDropboxStatic =
-            typeof(PickupObjectManager).GetField("dropboxPrefabStatic", StaticPrivate);
-        private static readonly FieldInfo FieldPickupDropboxInstance =
-            typeof(PickupObjectManager).GetField("dropboxPrefab", InstancePrivate);
-        private static readonly FieldInfo FieldPickupSelf =
-            typeof(PickupObjectManager).GetField("self", StaticPrivate);
-        private static readonly FieldInfo FieldCookingSlotConnections =
-            typeof(CookingSlot).GetField("itemConnections", InstancePrivate);
-        private static readonly FieldInfo FieldFuelModels =
-            typeof(Fuel).GetField("fuelModels", InstancePrivate);
-        private static readonly FieldInfo FieldRadioCassettes =
-            typeof(RadioPlayer).GetField("cassetteConnections", InstancePrivate);
-        private static readonly FieldInfo FieldPlayerEquipmentArray =
-            typeof(PlayerEquipment).GetField("equipment", InstancePrivate);
-        private static readonly FieldInfo FieldEquipmentRemoteModel =
-            typeof(Equipment_Model).GetField("remoteModel", InstancePrivate);
-        private static readonly FieldInfo FieldEquipmentLocalModel =
-            typeof(Equipment_Model).GetField("localModel", InstancePrivate);
-
         private sealed class CandidateSource
         {
             public int Priority;
@@ -491,7 +469,7 @@ namespace IndustrialRaft.Utils
             if (blockRoot == null) return;
 
             // Priority 20: CookingSlot（熔炉原矿/金属锭/沙子/玻璃/火药 + 烤架生熟食物）
-            if (FieldCookingSlotConnections != null)
+            if (GameReflection.CookingSlotItemConnections != null)
             {
                 CookingSlot[] slots = blockRoot.GetComponentsInChildren<CookingSlot>(true);
                 if (slots != null)
@@ -500,7 +478,7 @@ namespace IndustrialRaft.Utils
                     {
                         CookingSlot slot = slots[i];
                         if (slot == null) continue;
-                        List<CookItemConnection> conns = FieldCookingSlotConnections.GetValue(slot) as List<CookItemConnection>;
+                        List<CookItemConnection> conns = GameReflection.CookingSlotItemConnections.GetValue(slot) as List<CookItemConnection>;
                         if (conns == null) continue;
 
                         for (int c = 0; c < conns.Count; c++)
@@ -533,7 +511,7 @@ namespace IndustrialRaft.Utils
             ScanItemObjectEnablers(blockRoot, 30, "BlockItemEnabler");
 
             // Priority 34: Fuel（木板、生物燃料等燃料槽独立模型）
-            if (FieldFuelModels != null)
+            if (GameReflection.FuelModels != null)
             {
                 Fuel[] fuels = blockRoot.GetComponentsInChildren<Fuel>(true);
                 if (fuels != null)
@@ -542,7 +520,7 @@ namespace IndustrialRaft.Utils
                     {
                         Fuel fuel = fuels[i];
                         if (fuel == null || fuel.fuelItem == null || fuel.fuelItem.UniqueIndex == 0) continue;
-                        List<GameObject> models = FieldFuelModels.GetValue(fuel) as List<GameObject>;
+                        List<GameObject> models = GameReflection.FuelModels.GetValue(fuel) as List<GameObject>;
                         if (models == null || models.Count == 0) continue;
                         for (int m = 0; m < models.Count; m++)
                         {
@@ -557,7 +535,7 @@ namespace IndustrialRaft.Utils
             }
 
             // Priority 36: RadioPlayer 磁带独立网格与材质
-            if (FieldRadioCassettes != null)
+            if (GameReflection.RadioPlayerCassetteConnections != null)
             {
                 RadioPlayer[] radios = blockRoot.GetComponentsInChildren<RadioPlayer>(true);
                 if (radios != null)
@@ -567,7 +545,7 @@ namespace IndustrialRaft.Utils
                         RadioPlayer radio = radios[i];
                         if (radio == null) continue;
                         RadioPlayer.CassetteConnection[] cassettes =
-                            FieldRadioCassettes.GetValue(radio) as RadioPlayer.CassetteConnection[];
+                            GameReflection.RadioPlayerCassetteConnections.GetValue(radio) as RadioPlayer.CassetteConnection[];
                         if (cassettes == null) continue;
                         for (int c = 0; c < cassettes.Length; c++)
                         {
@@ -639,9 +617,9 @@ namespace IndustrialRaft.Utils
             }
 
             // Priority 50: PlayerEquipment 穿戴装备模型（护甲、帽子、背包、脚蹼、氧气瓶、头灯）
-            if (player.PlayerEquipment != null && FieldPlayerEquipmentArray != null)
+            if (player.PlayerEquipment != null && GameReflection.PlayerEquipmentArray != null)
             {
-                Equipment[] equips = FieldPlayerEquipmentArray.GetValue(player.PlayerEquipment) as Equipment[];
+                Equipment[] equips = GameReflection.PlayerEquipmentArray.GetValue(player.PlayerEquipment) as Equipment[];
                 if (equips != null)
                 {
                     for (int i = 0; i < equips.Length; i++)
@@ -653,13 +631,13 @@ namespace IndustrialRaft.Utils
                         if (eqModel == null) continue;
 
                         Transform modelTr = null;
-                        if (FieldEquipmentRemoteModel != null)
+                        if (GameReflection.EquipmentModelRemote != null)
                         {
-                            modelTr = FieldEquipmentRemoteModel.GetValue(eqModel) as Transform;
+                            modelTr = GameReflection.EquipmentModelRemote.GetValue(eqModel) as Transform;
                         }
-                        if (modelTr == null && FieldEquipmentLocalModel != null)
+                        if (modelTr == null && GameReflection.EquipmentModelLocal != null)
                         {
-                            modelTr = FieldEquipmentLocalModel.GetValue(eqModel) as Transform;
+                            modelTr = GameReflection.EquipmentModelLocal.GetValue(eqModel) as Transform;
                         }
 
                         if (modelTr != null)
@@ -725,9 +703,9 @@ namespace IndustrialRaft.Utils
 
         private static GameObject FindVanillaDropboxPrefab()
         {
-            if (FieldPickupDropboxStatic != null)
+            if (GameReflection.PickupObjectManagerDropboxStatic != null)
             {
-                GameObject staticPrefab = FieldPickupDropboxStatic.GetValue(null) as GameObject;
+                GameObject staticPrefab = GameReflection.PickupObjectManagerDropboxStatic.GetValue(null) as GameObject;
                 if (staticPrefab != null)
                 {
                     return staticPrefab;
@@ -735,14 +713,14 @@ namespace IndustrialRaft.Utils
             }
 
             PickupObjectManager pom = ComponentManager<PickupObjectManager>.Value;
-            if (pom == null && FieldPickupSelf != null)
+            if (pom == null && GameReflection.PickupObjectManagerSelf != null)
             {
-                pom = FieldPickupSelf.GetValue(null) as PickupObjectManager;
+                pom = GameReflection.PickupObjectManagerSelf.GetValue(null) as PickupObjectManager;
             }
 
-            if (pom != null && FieldPickupDropboxInstance != null)
+            if (pom != null && GameReflection.PickupObjectManagerDropboxInstance != null)
             {
-                GameObject instPrefab = FieldPickupDropboxInstance.GetValue(pom) as GameObject;
+                GameObject instPrefab = GameReflection.PickupObjectManagerDropboxInstance.GetValue(pom) as GameObject;
                 if (instPrefab != null)
                 {
                     return instPrefab;
@@ -956,13 +934,13 @@ namespace IndustrialRaft.Utils
             if (clone == null) return;
             Transform root = clone.transform;
 
-            if (FieldCookingSlotConnections != null)
+            if (GameReflection.CookingSlotItemConnections != null)
             {
                 CookingSlot[] slots = clone.GetComponentsInChildren<CookingSlot>(true);
                 for (int i = 0; i < slots.Length; i++)
                 {
                     if (slots[i] == null) continue;
-                    List<CookItemConnection> conns = FieldCookingSlotConnections.GetValue(slots[i]) as List<CookItemConnection>;
+                    List<CookItemConnection> conns = GameReflection.CookingSlotItemConnections.GetValue(slots[i]) as List<CookItemConnection>;
                     if (conns == null) continue;
                     for (int c = 0; c < conns.Count; c++)
                     {
@@ -989,13 +967,13 @@ namespace IndustrialRaft.Utils
                 }
             }
 
-            if (FieldFuelModels != null)
+            if (GameReflection.FuelModels != null)
             {
                 Fuel[] fuels = clone.GetComponentsInChildren<Fuel>(true);
                 for (int i = 0; i < fuels.Length; i++)
                 {
                     if (fuels[i] == null) continue;
-                    List<GameObject> models = FieldFuelModels.GetValue(fuels[i]) as List<GameObject>;
+                    List<GameObject> models = GameReflection.FuelModels.GetValue(fuels[i]) as List<GameObject>;
                     if (models == null) continue;
                     for (int m = 0; m < models.Count; m++)
                     {
