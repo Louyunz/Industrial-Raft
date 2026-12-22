@@ -1,25 +1,80 @@
 using System;
+using IndustrialRaft.Systems.Config;
 using IndustrialRaft.Systems.Fluids;
 
 namespace IndustrialRaft.Machines
 {
     /// <summary>
     /// 零 Unity 依赖的小型洒水器纯逻辑（5x5 正方形覆盖、跨层高度过滤、功率需求计算与 1x1 后置入水口几何判定）。
+    /// 所有数值均统一从 GameConfigStore（machines.json -> smallSprinkler）读取，缺失时返回 0，无硬编码回退。
     /// 纳入 tests/IndustrialRaft.Tests 单元测试覆盖。
     /// </summary>
     public static class SmallSprinklerLogic
     {
-        public const float DefaultActivePowerW = 30.0f;
-        public const float DefaultStandbyPowerW = 5.0f;
-        public const float DefaultWaterCapacity = 80.0f;
-        public const float DefaultWaterPerPlot = 4.0f;
-        public const float DefaultScanIntervalSeconds = 5.0f;
+        public static float ActivePowerW
+        {
+            get
+            {
+                SmallSprinklerConfig cfg = GameConfigStore.GetSmallSprinklerConfig();
+                return cfg != null ? cfg.ActivePowerW : 0f;
+            }
+        }
 
-        /// <summary>5x5 正方形覆盖半宽（2.5 格 = 3.75m + 0.10m 摆放容差 = 3.85m，覆盖全部 25 格含四角且排除第 6 格 4.50m）。</summary>
-        public const float DefaultCoverageHalfExtentMeters = 3.85f;
+        public static float StandbyPowerW
+        {
+            get
+            {
+                SmallSprinklerConfig cfg = GameConfigStore.GetSmallSprinklerConfig();
+                return cfg != null ? cfg.StandbyPowerW : 0f;
+            }
+        }
 
-        /// <summary>同层高度过滤容差（米）：匹配原版 Sprinkler 1.21m 判定，过滤跨层（2.42m）作物。</summary>
-        public const float DefaultVerticalToleranceMeters = 1.21f;
+        public static float FreshWaterCapacity
+        {
+            get
+            {
+                SmallSprinklerConfig cfg = GameConfigStore.GetSmallSprinklerConfig();
+                return cfg != null ? cfg.FreshWaterCapacity : 0f;
+            }
+        }
+
+        public static float FreshWaterPerPlot
+        {
+            get
+            {
+                SmallSprinklerConfig cfg = GameConfigStore.GetSmallSprinklerConfig();
+                return cfg != null ? cfg.FreshWaterPerPlot : 0f;
+            }
+        }
+
+        public static float ScanIntervalSeconds
+        {
+            get
+            {
+                SmallSprinklerConfig cfg = GameConfigStore.GetSmallSprinklerConfig();
+                return cfg != null ? cfg.ScanIntervalSeconds : 0f;
+            }
+        }
+
+        /// <summary>5x5 正方形覆盖半宽（米，由 machines.json -> smallSprinkler.coverageHalfExtentMeters 配置）。</summary>
+        public static float CoverageHalfExtentMeters
+        {
+            get
+            {
+                SmallSprinklerConfig cfg = GameConfigStore.GetSmallSprinklerConfig();
+                return cfg != null ? cfg.CoverageHalfExtentMeters : 0f;
+            }
+        }
+
+        /// <summary>同层高度过滤容差（米，由 machines.json -> smallSprinkler.verticalToleranceMeters 配置）。</summary>
+        public static float VerticalToleranceMeters
+        {
+            get
+            {
+                SmallSprinklerConfig cfg = GameConfigStore.GetSmallSprinklerConfig();
+                return cfg != null ? cfg.VerticalToleranceMeters : 0f;
+            }
+        }
 
         /// <summary>
         /// 判定目标种植箱（已转换至木筏锁定坐标系）是否位于洒水器 5x5 正方形同层覆盖范围内。

@@ -862,7 +862,7 @@ namespace IndustrialRaft.Tests
 
             ProcessorMachineConfig crusher = GameConfigStore.GetProcessorMachineConfig("OreCrusher");
             AssertTrue(crusher != null, "OreCrusher config exists");
-            AssertNear(crusher.RatedPowerW, 80f, 0.01f, "OreCrusher ratedPowerW");
+            AssertNear(crusher.RatedPowerW, 150f, 0.01f, "OreCrusher ratedPowerW");
             AssertTrue(crusher.MaxInputQueue == 20, "OreCrusher maxInputQueue");
             AssertNear(crusher.FeedDurationSeconds, 1.65f, 0.01f, "OreCrusher feedDurationSeconds");
 
@@ -894,6 +894,11 @@ namespace IndustrialRaft.Tests
             AssertNear(ConveyorPathMath.MaxSingleItemLengthMeters, 0f, 0.0001f, "MaxSingleItemLengthMeters left empty (0)");
             AssertNear(ConveyorLane.MinItemSpacingMeters, 0f, 0.0001f, "MinItemSpacingMeters left empty (0)");
             AssertNear(StorageHopperLogic.TransitDuration1xSec, 0f, 0.0001f, "TransitDuration1xSec left empty (0)");
+            AssertNear(SmallSprinklerLogic.ActivePowerW, 0f, 0.0001f, "SmallSprinklerLogic.ActivePowerW left empty (0)");
+            AssertNear(SmallSprinklerLogic.StandbyPowerW, 0f, 0.0001f, "SmallSprinklerLogic.StandbyPowerW left empty (0)");
+            AssertNear(SmallSprinklerLogic.FreshWaterCapacity, 0f, 0.0001f, "SmallSprinklerLogic.FreshWaterCapacity left empty (0)");
+            AssertNear(SmallSprinklerLogic.FreshWaterPerPlot, 0f, 0.0001f, "SmallSprinklerLogic.FreshWaterPerPlot left empty (0)");
+            AssertNear(SmallSprinklerLogic.CoverageHalfExtentMeters, 0f, 0.0001f, "SmallSprinklerLogic.CoverageHalfExtentMeters left empty (0)");
 
             // Verify ConveyorLane safely sets MaxSlots=0 when spacing is 0 (no divide-by-zero!)
             ConveyorLane emptyLane = new ConveyorLane(3.0f);
@@ -1353,8 +1358,9 @@ namespace IndustrialRaft.Tests
 
         private static void TestSmallSprinklerCoverageSquareAndVerticalFilter()
         {
-            float half = SmallSprinklerLogic.DefaultCoverageHalfExtentMeters;
-            float vTol = SmallSprinklerLogic.DefaultVerticalToleranceMeters;
+            LoadRealConfigForTests();
+            float half = SmallSprinklerLogic.CoverageHalfExtentMeters;
+            float vTol = SmallSprinklerLogic.VerticalToleranceMeters;
             float sx = 1.5f;
             float sy = 0.0f;
             float sz = -3.0f;
@@ -1405,19 +1411,19 @@ namespace IndustrialRaft.Tests
             AssertFalse(SmallSprinklerLogic.IsPipeAtSmallSprinklerInlet(0f, 0.14f, -3.00f), "rejects 2 tiles behind");
             AssertFalse(SmallSprinklerLogic.IsPipeAtSmallSprinklerInlet(0f, 0.14f, 0f), "rejects anchor tile itself");
 
-            // Power demand: off -> 0W, standby -> 5W, active spraying -> 30W
-            AssertNear(SmallSprinklerLogic.ComputeDemandPowerW(false, false, 30f, 5f), 0f, 0.001f, "off power == 0W");
-            AssertNear(SmallSprinklerLogic.ComputeDemandPowerW(false, true, 30f, 5f), 0f, 0.001f, "off while burst flag == 0W");
-            AssertNear(SmallSprinklerLogic.ComputeDemandPowerW(true, false, 30f, 5f), 5f, 0.001f, "standby power == 5W");
-            AssertNear(SmallSprinklerLogic.ComputeDemandPowerW(true, true, 30f, 5f), 30f, 0.001f, "active watering power == 30W");
+            // Power demand: off -> 0W, standby -> 10W, active spraying -> 60W
+            AssertNear(SmallSprinklerLogic.ComputeDemandPowerW(false, false, 60f, 10f), 0f, 0.001f, "off power == 0W");
+            AssertNear(SmallSprinklerLogic.ComputeDemandPowerW(false, true, 60f, 10f), 0f, 0.001f, "off while burst flag == 0W");
+            AssertNear(SmallSprinklerLogic.ComputeDemandPowerW(true, false, 60f, 10f), 10f, 0.001f, "standby power == 10W");
+            AssertNear(SmallSprinklerLogic.ComputeDemandPowerW(true, true, 60f, 10f), 60f, 0.001f, "active watering power == 60W");
 
             // Config sanity check from real machines.json
             SmallSprinklerConfig cfg = GameConfigStore.GetSmallSprinklerConfig();
             AssertTrue(cfg != null, "machines.json -> smallSprinkler config loaded");
-            AssertNear(cfg.ActivePowerW, 30f, 0.001f, "smallSprinkler.activePowerW == 30");
-            AssertNear(cfg.StandbyPowerW, 5f, 0.001f, "smallSprinkler.standbyPowerW == 5");
-            AssertNear(cfg.FreshWaterCapacity, 80f, 0.001f, "smallSprinkler.freshWaterCapacity == 80");
-            AssertNear(cfg.FreshWaterPerPlot, 4f, 0.001f, "smallSprinkler.freshWaterPerPlot == 4");
+            AssertNear(cfg.ActivePowerW, 60f, 0.001f, "smallSprinkler.activePowerW == 60");
+            AssertNear(cfg.StandbyPowerW, 10f, 0.001f, "smallSprinkler.standbyPowerW == 10");
+            AssertNear(cfg.FreshWaterCapacity, 120f, 0.001f, "smallSprinkler.freshWaterCapacity == 120");
+            AssertNear(cfg.FreshWaterPerPlot, 6f, 0.001f, "smallSprinkler.freshWaterPerPlot == 6");
             AssertNear(cfg.CoverageHalfExtentMeters, 3.85f, 0.001f, "smallSprinkler.coverageHalfExtentMeters == 3.85");
         }
     }

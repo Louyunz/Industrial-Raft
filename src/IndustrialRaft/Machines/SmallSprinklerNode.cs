@@ -12,8 +12,8 @@ namespace IndustrialRaft.Machines
 {
     /// <summary>
     /// 工业小型洒水器（29032，1×1 地基）：
-    /// 1. 严格 5×5 正方形区域浇水（在 RaftLockedPivot 本地坐标系下判定 ±3.85m 正方形、垂直容差 ±1.21m，覆盖全部 25 格含四角，不越界第 6 格）；
-    /// 2. 水电双供：接入工业电网（喷洒 30W / 待机 5W / 关闭 0W）与原版淡水管网（后置 -Z 入水法兰 Y=0.14m，仅接受淡水，支持手动淡水杯/瓶/水壶灌水）；
+    /// 1. 严格 5×5 正方形区域浇水（在 RaftLockedPivot 本地坐标系下按 machines.json 配置判定正方形覆盖与垂直容差，覆盖全部 25 格含四角，不越界第 6 格）；
+    /// 2. 水电双供：接入工业电网（功率与耗水均由 machines.json -> smallSprinkler 统一配置）与原版淡水管网（后置 -Z 入水法兰 Y=0.14m，仅接受淡水，支持手动淡水杯/瓶/水壶灌水）；
     /// 3. 房主权威浇水并经原版 Message_WaterCrop + IStatefulMachine 同步水柱特效、顶部喷头旋转动画与液位状态至客机。
     /// </summary>
     public sealed class SmallSprinklerNode : MonoBehaviour,
@@ -38,68 +38,19 @@ namespace IndustrialRaft.Machines
             WaterInletGeometry.SmallSprinklerInletFlangeY,
             WaterInletGeometry.SmallSprinklerInletFlangeZ);
 
-        public static float ActivePowerW
-        {
-            get
-            {
-                SmallSprinklerConfig cfg = GameConfigStore.GetSmallSprinklerConfig();
-                return cfg != null && cfg.ActivePowerW > 0f ? cfg.ActivePowerW : SmallSprinklerLogic.DefaultActivePowerW;
-            }
-        }
+        public static float ActivePowerW { get { return SmallSprinklerLogic.ActivePowerW; } }
 
-        public static float StandbyPowerW
-        {
-            get
-            {
-                SmallSprinklerConfig cfg = GameConfigStore.GetSmallSprinklerConfig();
-                return cfg != null && cfg.StandbyPowerW >= 0f ? cfg.StandbyPowerW : SmallSprinklerLogic.DefaultStandbyPowerW;
-            }
-        }
+        public static float StandbyPowerW { get { return SmallSprinklerLogic.StandbyPowerW; } }
 
-        public static float FreshWaterCapacity
-        {
-            get
-            {
-                SmallSprinklerConfig cfg = GameConfigStore.GetSmallSprinklerConfig();
-                return cfg != null && cfg.FreshWaterCapacity > 0f ? cfg.FreshWaterCapacity : SmallSprinklerLogic.DefaultWaterCapacity;
-            }
-        }
+        public static float FreshWaterCapacity { get { return SmallSprinklerLogic.FreshWaterCapacity; } }
 
-        public static float FreshWaterPerPlot
-        {
-            get
-            {
-                SmallSprinklerConfig cfg = GameConfigStore.GetSmallSprinklerConfig();
-                return cfg != null && cfg.FreshWaterPerPlot > 0f ? cfg.FreshWaterPerPlot : SmallSprinklerLogic.DefaultWaterPerPlot;
-            }
-        }
+        public static float FreshWaterPerPlot { get { return SmallSprinklerLogic.FreshWaterPerPlot; } }
 
-        public static float ScanIntervalSeconds
-        {
-            get
-            {
-                SmallSprinklerConfig cfg = GameConfigStore.GetSmallSprinklerConfig();
-                return cfg != null && cfg.ScanIntervalSeconds > 0.2f ? cfg.ScanIntervalSeconds : SmallSprinklerLogic.DefaultScanIntervalSeconds;
-            }
-        }
+        public static float ScanIntervalSeconds { get { return SmallSprinklerLogic.ScanIntervalSeconds; } }
 
-        public static float CoverageHalfExtentMeters
-        {
-            get
-            {
-                SmallSprinklerConfig cfg = GameConfigStore.GetSmallSprinklerConfig();
-                return cfg != null && cfg.CoverageHalfExtentMeters > 0.5f ? cfg.CoverageHalfExtentMeters : SmallSprinklerLogic.DefaultCoverageHalfExtentMeters;
-            }
-        }
+        public static float CoverageHalfExtentMeters { get { return SmallSprinklerLogic.CoverageHalfExtentMeters; } }
 
-        public static float VerticalToleranceMeters
-        {
-            get
-            {
-                SmallSprinklerConfig cfg = GameConfigStore.GetSmallSprinklerConfig();
-                return cfg != null && cfg.VerticalToleranceMeters > 0.1f ? cfg.VerticalToleranceMeters : SmallSprinklerLogic.DefaultVerticalToleranceMeters;
-            }
-        }
+        public static float VerticalToleranceMeters { get { return SmallSprinklerLogic.VerticalToleranceMeters; } }
 
         public Transform rotorTransform;
         public Transform waterLevelTransform;
@@ -275,11 +226,19 @@ namespace IndustrialRaft.Machines
             // 2. Host-authoritative 5x5 square watering scan
             if (RaftGameFacade.IsHost)
             {
-                bool canOperate = _switchOn && _isPowered && !_isGridTripped && _waterTank.HasEnough(FreshWaterPerPlot);
+                float scanInterval = ScanIntervalSeconds;
+                float waterPerPlot = FreshWaterPerPlot;
+                bool canOperate = _switchOn
+                    && _isPowered
+                    && !_isGridTripped
+                    && scanInterval > 0.01f
+                    && waterPerPlot > 0.01f
+                    && _waterTank.IsEnabled
+                    && _waterTank.HasEnough(waterPerPlot);
                 if (canOperate)
                 {
                     _scanTimer += Time.deltaTime;
-                    if (_scanTimer >= ScanIntervalSeconds)
+                    if (_scanTimer >= scanInterval)
                     {
                         _scanTimer = 0f;
                         WaterNearbyPlotsHost();

@@ -21,17 +21,17 @@
     "baseSelfDischargeW": 0.15
   },
   "industrialLamp": {
-    "ratedPowerW": 15.0,
+    "ratedPowerW": 25.0,
     "litLightIntensity": 2.4
   },
   "electricEngine": {
-    "ratedPowerW": 180.0,
+    "ratedPowerW": 320.0,
     "motorStrength": 250,
     "extraMotorStrength": 50,
     "raftSpeed": 2.5
   },
   "toolChargingStation": {
-    "ratedPowerW": 60.0,
+    "ratedPowerW": 120.0,
     "chargeRateFractionPerSec": 0.15
   },
   "processors": {
@@ -42,65 +42,65 @@
     ],
     "machines": {
       "OreCrusher": {
-        "ratedPowerW": 80.0,
+        "ratedPowerW": 150.0,
         "maxInputQueue": 20,
         "maxOutputBuffer": 40,
         "maxByproductBuffer": 20,
         "feedDurationSeconds": 1.65
       },
       "ElectricArcFurnace": {
-        "ratedPowerW": 140.0,
+        "ratedPowerW": 260.0,
         "maxInputQueue": 20,
         "maxOutputBuffer": 40,
         "maxByproductBuffer": 20
       },
       "OreWasher": {
-        "ratedPowerW": 100.0,
+        "ratedPowerW": 220.0,
         "maxInputQueue": 20,
         "maxOutputBuffer": 40,
         "maxByproductBuffer": 20,
         "fluidRequirement": "AnyWater",
-        "fluidCapacity": 100.0,
-        "fluidPerBatch": 10.0
+        "fluidCapacity": 160.0,
+        "fluidPerBatch": 20.0
       },
       "ChemicalElectrolyzer": {
-        "ratedPowerW": 180.0,
+        "ratedPowerW": 360.0,
         "maxInputQueue": 20,
         "maxOutputBuffer": 40,
         "maxByproductBuffer": 20,
         "fluidRequirement": "AnyWater",
-        "fluidCapacity": 120.0,
-        "fluidPerBatch": 15.0
+        "fluidCapacity": 240.0,
+        "fluidPerBatch": 35.0
       }
     }
   },
   "phasedArrayRadar": {
-    "ratedPowerW": 160.0,
+    "ratedPowerW": 320.0,
     "bioScanRadiusMeters": 500.0,
     "defaultDisplayRangeMeters": 500.0,
     "defaultTerrainScanRadiusMeters": 300.0
   },
   "radarTerminal": {
-    "ratedPowerW": 40.0,
+    "ratedPowerW": 80.0,
     "standardRangesMeters": [250.0, 500.0, 1500.0, 3000.0],
     "terrainRangesMeters": [150.0, 300.0, 500.0]
   },
   "cationCannon": {
-    "chargingPowerW": 320.0,
-    "standbyPowerW": 20.0,
+    "chargingPowerW": 720.0,
+    "standbyPowerW": 50.0,
     "chargeDurationSeconds": 10.0,
     "maxRangeMeters": 500.0,
     "directDamage": 500.0,
     "splashDamage": 220.0,
     "splashRadiusMeters": 12.0,
-    "freshWaterCapacity": 120.0,
-    "freshWaterPerShot": 120.0
+    "freshWaterCapacity": 200.0,
+    "freshWaterPerShot": 200.0
   },
   "smallSprinkler": {
-    "activePowerW": 30.0,
-    "standbyPowerW": 5.0,
-    "freshWaterCapacity": 80.0,
-    "freshWaterPerPlot": 4.0,
+    "activePowerW": 60.0,
+    "standbyPowerW": 10.0,
+    "freshWaterCapacity": 120.0,
+    "freshWaterPerPlot": 6.0,
     "scanIntervalSeconds": 5.0,
     "coverageHalfExtentMeters": 3.85,
     "verticalToleranceMeters": 1.21

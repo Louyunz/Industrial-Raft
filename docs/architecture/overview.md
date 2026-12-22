@@ -41,17 +41,17 @@
 | `Machines/DeckCableNode.cs` | 贴面甲板/墙面电缆节点：动态 6 向管段拉伸（支持电器全长贴合臂）、直通/弯头/接线盒形态切换与电网状态指示灯 |
 | `Machines/PrototypeGeneratorAnimator.cs` | 工业原型电机（实现 `IStatefulMachine`，组合挂载 `fuel_in` `AutomationPortNode`）：燃料管理、1x/2x/3x 挡位、按电网负载动态调耗油与动画、房主权威自动化供料 |
 | `Machines/BatteryBankNode.cs` | 工业储电模块（实现 `IStatefulMachine`）：Wh 容量、三档模式（自动/仅充电/仅放电）、涓流自放电与 5 段电量灯条（专注电网储能，不再直接为电动工具充电） |
-| `Machines/IndustrialLampNode.cs` | 航海工业电灯（实现 `IStatefulMachine`）：15W 负载、开关控制、兼容 `RaftAAALighting` 阴影代理的点光源与视觉同步 |
-| `Machines/ElectricEngineNode.cs` | 重型电动推进引擎（实现 `IStatefulMachine`）：3×3 中央大明轮、180W 负载、250 地基承重（冗余 300 半速）、前进/倒船换向与明轮/操纵杆动画 |
-| `Machines/ToolChargingStationNode.cs` | 工具充电站（实现 `IStatefulMachine`，TypeId `CHRG`）：额定 `60W` 磁感应充电台（充满自动 `0W` 待机），按 `E` 放入/取回电动工具、实时 3D 展示槽内工具与 5 段进度灯条，拆毁自动返还工具 |
-| `Machines/Processors/*` | 通用工业加工机子模块：核心协调者 `IndustrialProcessorNode.cs`（Facade）+ 交互/持久化 `*.Interaction.cs`，策略化工艺流水线 `ProcessorPipelines.cs`（`IProcessorPipeline` / `CrusherProcessorPipeline` / `BatchProcessorPipeline`），独立物流适配器 `ProcessorLogisticsAdapter.cs`，零 Unity 依赖分步出料器 `BatchDischargeStepper.cs`（已纳入 `tests/` 单测），共享暂存队列动画器 `StagingConveyorAnimator.cs`，以及独立视觉组件目录 `Visuals/`（`ProcessorVisualBase` 与 4 台机器专属 `*VisualController`）、`FurnaceInteractZone.cs`、`FurnaceExplosionVfx.cs`；全系挂载 `main_in` / `main_out` `AutomationPortNode` 并支持房主权威输入与主/副产物交替输出，覆盖 `CRSH` `80W`、`WASH` `100W`、`ELEC` `180W` 与 `EFRC` `140W` |
+| `Machines/IndustrialLampNode.cs` | 航海工业电灯（实现 `IStatefulMachine`）：25W 负载、开关控制、兼容 `RaftAAALighting` 阴影代理的点光源与视觉同步 |
+| `Machines/ElectricEngineNode.cs` | 重型电动推进引擎（实现 `IStatefulMachine`）：3×3 中央大明轮、320W 负载、250 地基承重（冗余 300 半速）、前进/倒船换向与明轮/操纵杆动画 |
+| `Machines/ToolChargingStationNode.cs` | 工具充电站（实现 `IStatefulMachine`，TypeId `CHRG`）：额定 `120W` 磁感应充电台（充满自动 `0W` 待机），按 `E` 放入/取回电动工具、实时 3D 展示槽内工具与 5 段进度灯条，拆毁自动返还工具 |
+| `Machines/Processors/*` | 通用工业加工机子模块：核心协调者 `IndustrialProcessorNode.cs`（Facade）+ 交互/持久化 `*.Interaction.cs`，策略化工艺流水线 `ProcessorPipelines.cs`（`IProcessorPipeline` / `CrusherProcessorPipeline` / `BatchProcessorPipeline`），独立物流适配器 `ProcessorLogisticsAdapter.cs`，零 Unity 依赖分步出料器 `BatchDischargeStepper.cs`（已纳入 `tests/` 单测），共享暂存队列动画器 `StagingConveyorAnimator.cs`，以及独立视觉组件目录 `Visuals/`（`ProcessorVisualBase` 与 4 台机器专属 `*VisualController`）、`FurnaceInteractZone.cs`、`FurnaceExplosionVfx.cs`；全系挂载 `main_in` / `main_out` `AutomationPortNode` 并支持房主权威输入与主/副产物交替输出，覆盖 `CRSH` `150W`、`WASH` `220W`、`ELEC` `360W` 与 `EFRC` `260W` |
 | `Machines/IControllableMachine.cs` | **模块化控制面板契约**：定义 `MachineTelemetry` 遥测快照与 `IControllableMachine` 接口（拉闸、急停、档位切换、启停与实时功率/负载读取） |
 | `Machines/IndustrialInstrumentAnimator.cs` | **通用仪表联动动画与自动绑定器**：读取 `*_instruments.txt` 自动创建指针/拉闸/旋钮/按钮枢轴与沿外法线定向延伸的 `RaycastInteractable` 碰撞体，运行时通过 `ResolveRuntimeRigs()` 在克隆实例上回绑并按 `MachineTelemetry` 驱动实时动画 |
 | `Machines/InstrumentInteractNode.cs` | **控制件射线交互代理**：自动挂载于仪表/开关子碰撞体上，处理准星实时查表与按 `E` 触发拉闸、急停、切档、启停操作 |
-| `Machines/Radar/*` | **相控阵雷达与军用 CIC 终端子模块**：含独立式相控阵雷达塔 `PhasedArrayRadarNode.cs`（`RADAR`，`160W`）、纯实体三联屏终端 `RadarTerminalNode.cs`（按职责拆为核心状态、`*.Controls.cs` 物理控件与远程舰控、`*.MfdScreens.cs` 三联屏光栅绘制、`*.PixelCanvas.cs` 5×7 点阵字库与绘图原语）及物理交互代理 `RadarTerminalControlNode.cs` |
-| `Machines/CationCannon/*` | **舰载阳离子炮子模块**：核心火控与状态 `CationCannonNode.cs`（`CANNON`，充能 `320W` / 待机 `20W`，雷达选定目标后即刻带惯性重型持续追踪 `24°/s` 水平、`14°/s` 俯仰，发射前 `0.52s` 同步前置击穿音效 `cseq`，500 直接 + 12m 220 溅射伤害），以及独立特效组件 `CationBeamVfx.cs`（击穿/发射音效 100m 线性衰减、全员爆炸声、木筏/落点近距离开火与起爆视角摇晃、纵向多点与宽限窗口冲击帧判定）、`CationImpactFrameOverlay.cs`（4 阶段漫画冲击帧与独立无漂移震屏）、`CationEvaCrossExplosion.cs`（2D 赛璐璐 EVA 十字光柱爆炸） |
+| `Machines/Radar/*` | **相控阵雷达与军用 CIC 终端子模块**：含独立式相控阵雷达塔 `PhasedArrayRadarNode.cs`（`RADAR`，`320W`）、纯实体三联屏终端 `RadarTerminalNode.cs`（按职责拆为核心状态、`*.Controls.cs` 物理控件与远程舰控、`*.MfdScreens.cs` 三联屏光栅绘制、`*.PixelCanvas.cs` 5×7 点阵字库与绘图原语）及物理交互代理 `RadarTerminalControlNode.cs` |
+| `Machines/CationCannon/*` | **舰载阳离子炮子模块**：核心火控与状态 `CationCannonNode.cs`（`CANNON`，充能 `720W` / 待机 `50W`，每发消耗 `200` 单位淡水，雷达选定目标后即刻带惯性重型持续追踪 `24°/s` 水平、`14°/s` 俯仰，发射前 `0.52s` 同步前置击穿音效 `cseq`，500 直接 + 12m 220 溅射伤害），以及独立特效组件 `CationBeamVfx.cs`（击穿/发射音效 100m 线性衰减、全员爆炸声、木筏/落点近距离开火与起爆视角摇晃、纵向多点与宽限窗口冲击帧判定）、`CationImpactFrameOverlay.cs`（4 阶段漫画冲击帧与独立无漂移震屏）、`CationEvaCrossExplosion.cs`（2D 赛璐璐 EVA 十字光柱爆炸） |
 | `Machines/Logistics/*` | **物流自动化节点子模块**：连续样条传送带 `ConveyorBeltSpan.cs`、三向分拣分流器 `ConveyorSplitterNode.cs` 与原版储物箱侧挂自动化漏斗 `StorageHopperNode.cs` |
-| `Machines/SmallSprinkler*.cs` | **小型洒水器子模块**：零 Unity 纯逻辑 `SmallSprinklerLogic.cs`（5×5 正方形覆盖、跨层高度过滤、功率需求与 1×1 入水口几何）与运行时节点 `SmallSprinklerNode.cs`（`SPRNK`，喷洒 `30W` / 待机 `5W`，后方 `-Z` 蓝色法兰直连原版淡水管网、仅限淡水、前置液位视窗与顶部旋转喷头） |
+| `Machines/SmallSprinkler*.cs` | **小型洒水器子模块**：零 Unity 纯逻辑 `SmallSprinklerLogic.cs`（5×5 正方形覆盖、跨层高度过滤、功率需求与 1×1 入水口几何）与运行时节点 `SmallSprinklerNode.cs`（`SPRNK`，喷洒 `60W` / 待机 `10W`，后方 `-Z` 蓝色法兰直连原版淡水管网、仅限淡水、前置液位视窗与顶部旋转喷头） |
 | `UI/DebugPanelUI.cs` | **统一可视化调试面板（`F8`）**：集成了物品与套装发放、碰撞箱调试开关以及阳离子炮冲击帧分阶段预览与音效试听 |
 | `UI/ColliderDebugOverlay.cs` | **碰撞体与交互体实时可视化调试层**：由 `F8` 调试面板开关，基于 Unity `GL` 双通道渲染 16m 内实体碰撞体（绿）、交互区（青）、面板仪表/军用终端实体按钮（橙黄）与放置重叠盒（紫）线框，并在左上角 HUD 实时列出准星 5m 内按距离排序的射线命中详情 |
 | `Utils/AssetResourceLoader.cs` | **统一资源加载器**：优先从插件同级 `Assets/` 目录索引读取外部模型、PBR 贴图、仪表清单、WAV 音频、JSON 配置与本地化语言表，缺失时自动回退至内嵌 Manifest 资源 |
@@ -101,24 +101,24 @@ flowchart TD
 | `29003` | `IR_Placeable_PowerCable` | 甲板电缆 | `DPS.Floor` + `DPS.Wall` | 树叶 x2 + 铜锭 x1 | 贴面高 `1.7cm`，直径 `3.2cm`，最多 6 条动态邻接臂 |
 | `29004` | `IR_CableConnector` | 电缆连接头 | 手持工具 | 树叶 x1 + 铜锭 x1 | 最大拉线距离 `5.0m` |
 | `29005` | `IR_Placeable_BatteryBank` | 工业储电模块 | `DPS.Floor` | 塑料 x4 + 铜锭 x4 | 容量 `3600Wh`，最大充/放 `240W / 360W`，基准自放电 `0.15W` |
-| `29006` | `IR_Placeable_IndustrialLamp` | 航海工业电灯 | `DPS.Floor` | 木板 x2 + 塑料 x1 + 铜锭 x1 + 玻璃 x1 | 额定耗电 `15W`，暖金点光源（`range=14`，`intensity=2.4`） |
-| `29007` | `IR_Placeable_ElectricEngine` | 重型电动推进引擎 | `DPS.Floor` | 木板 x12 + 塑料 x8 + 铜锭 x8 | 3×3 中央大明轮，额定 `180W`，承重 `250` 地基（冗余至 `300` 半速），支持前进/倒船与原版引擎叠加推力 |
+| `29006` | `IR_Placeable_IndustrialLamp` | 航海工业电灯 | `DPS.Floor` | 木板 x2 + 塑料 x1 + 铜锭 x1 + 玻璃 x1 | 额定耗电 `25W`，暖金点光源（`range=14`，`intensity=2.4`） |
+| `29007` | `IR_Placeable_ElectricEngine` | 重型电动推进引擎 | `DPS.Floor` | 木板 x12 + 塑料 x8 + 铜锭 x8 | 3×3 中央大明轮，额定 `320W`，承重 `250` 地基（冗余至 `300` 半速），支持前进/倒船与原版引擎叠加推力 |
 | `29008`–`29011` | `IR_Tool_Electric*` | 电动高频刀 / 电磁复合弓 / 电动链锯斧 / 电动震动铲 | 手持工具 | 金属锭 + 螺栓 + 电路板 + 电池 | 高效率充能工具，耗尽停在 `Uses=1` 不损毁，通过工具充电站或按 `R` 消耗背包电池充能 |
-| `29012` | `IR_Placeable_ToolChargingStation` | 工具充电站 | `DPS.Floor` | 金属锭 x2 + 塑料 x4 + 铜锭 x2 + 电路板 x1 | 充电负载 `60W`（充满 `0W` 待机），约 `6.7s` 从 `0%` 充至 `100%`，紧邻甲板电缆自动并网或接正面红/蓝接线柱 |
+| `29012` | `IR_Placeable_ToolChargingStation` | 工具充电站 | `DPS.Floor` | 金属锭 x2 + 塑料 x4 + 铜锭 x2 + 电路板 x1 | 充电负载 `120W`（充满 `0W` 待机），约 `6.7s` 从 `0%` 充至 `100%`，紧邻甲板电缆自动并网或接正面红/蓝接线柱 |
 | `29013`–`29015` | `IR_Item_MetalDust` / `CopperDust` / `TitaniumDust` | 金属矿粉 / 铜矿粉 / 钛矿粉 | 堆叠材料（20） | 工业粉碎机加工产出 | 矿物倍增中间产物，放入工业电弧炉 1:1 冶炼为对应金属锭 |
-| `29016` | `IR_Placeable_OreCrusher` | 工业粉碎机 | `DPS.Floor` | 金属锭 x4 + 铜锭 x2 + 螺栓 x4 + 废料 x6 | 额定 `80W`（空闲 `0W`），1 原矿 → 2 矿粉（+25% 沙子），1 石头 → 2 沙子，2 废料 → 1 金属矿粉 |
-| `29017` | `IR_Placeable_ElectricArcFurnace` | 工业电弧炉 | `DPS.Floor` | 金属锭 x6 + 铜锭 x4 + 电路板 x1 + 玻璃 x2 | 额定 `140W`（空闲 `0W`），免木板高速冶炼电解晶/矿粉/原矿为金属锭（1x/2x/4x），1 沙子 → 1 玻璃；**直接投入含水湿法精矿浆会引发水汽爆沸喷炉爆炸** |
+| `29016` | `IR_Placeable_OreCrusher` | 工业粉碎机 | `DPS.Floor` | 金属锭 x4 + 铜锭 x2 + 螺栓 x4 + 废料 x6 | 额定 `150W`（空闲 `0W`），1 原矿 → 2 矿粉（+25% 沙子），1 石头 → 2 沙子，2 废料 → 1 金属矿粉 |
+| `29017` | `IR_Placeable_ElectricArcFurnace` | 工业电弧炉 | `DPS.Floor` | 金属锭 x6 + 铜锭 x4 + 电路板 x1 + 玻璃 x2 | 额定 `260W`（空闲 `0W`），免木板高速冶炼电解晶/矿粉/原矿为金属锭（1x/2x/4x），1 沙子 → 1 玻璃；**直接投入含水湿法精矿浆会引发水汽爆沸喷炉爆炸** |
 | `29018`–`29020` | `IR_Item_PurifiedMetalDust` / `PurifiedCopperDust` / `PurifiedTitaniumDust` | 湿法金属精矿浆 / 湿法铜精矿浆 / 湿法钛精矿浆 | 堆叠材料（20） | 工业洗矿磁选机加工产出 | 4 倍产线中间湿法浸出产物（含水与氯盐，直接入电弧炉会喷炉炸毁，须送入工业化学电解槽电积提纯） |
-| `29021` | `IR_Placeable_OreWasher` | 工业洗矿磁选机 | `DPS.Floor` | 金属锭 x4 + 铜锭 x4 + 塑料 x6 + 电路板 x1 + 玻璃 x2 | 额定 `100W`（空闲 `0W`），2 矿粉 → 3 湿法精矿浆（附带湿式磁选尾泥/浮选尾砂/钛铁矿伴生铁粉），2 沙子 → 1 黏土 |
+| `29021` | `IR_Placeable_OreWasher` | 工业洗矿磁选机 | `DPS.Floor` | 金属锭 x4 + 铜锭 x4 + 塑料 x6 + 电路板 x1 + 玻璃 x2 | 额定 `220W`（空闲 `0W`），储水 `160`、每批耗水 `20`（淡水/海水皆可），2 矿粉 → 3 湿法精矿浆（附带湿式磁选尾泥/浮选尾砂/钛铁矿伴生铁粉），2 沙子 → 1 黏土 |
 | `29022`–`29024` | `IR_Item_Electrolytic*` / `SpongeTitaniumCrystal` | 电解纯铁晶 / 阴极电解铜晶 / 海绵钛晶块 | 堆叠材料（20） | 工业化学电解槽加工产出 | 4 倍产线电化学精炼干燥产物，放入工业电弧炉极速真空重熔 1:1 铸锭 |
-| `29025` | `IR_Placeable_ChemicalElectrolyzer` | 工业化学电解槽 | `DPS.Floor` | 金属锭 x6 + 铜锭 x6 + 电路板 x2 + 玻璃 x4 + 电池 x1 | 额定 `180W`（空闲 `0W`），3 湿法精矿浆 → 4 电解晶（附带爆炸粉末/金属矿粉副产），4 沙子 → 1 爆炸粉末 |
-| `29026` | `IR_Placeable_PhasedArrayRadar` | 相控阵雷达 | `DPS.Floor` | 金属锭 x14 + 铜锭 x10 + 电路板 x4 + 钛锭 x6 + 玻璃 x2 | 4×4 甲板 × 3 层高（`6.0m × 6.0m × 7.26m`），额定 `160W`，4 面八角 AESA 相控阵桅杆（4×4 模块化 RMA 阵元 + 两侧液冷机组 + 顶层旋转 IFF/导航扫描条），兼容原版天线与剧情频率，需配合独立终端操作 |
-| `29027` | `IR_Placeable_CationCannon` | 舰载阳离子炮 | `DPS.Floor` | 金属锭 x20 + 钛锭 x12 + 铜锭 x16 + 电路板 x6 + 玻璃 x6 | 4×6 甲板 × 2 层高（`6.0m × 9.0m × 4.84m`），充能 `320W` / 满能待机 `20W`，射程 `500m`，主目标 `500` 直接伤害 + 12m 范围 `220` 溅射伤害（高精度模块化 Blender 建模 + Cycles 烘焙 PBR + 发射后 120° 三瓣散热护甲展开喷蒸汽） |
-| `29028` | `IR_Placeable_RadarTerminal` | 相控阵雷达终端 | `DPS.Floor` | 金属锭 x6 + 铜锭 x6 + 电路板 x4 + 玻璃 x4 + 塑料 x6 | 约 2×1 甲板 × 1 层高（`2.08m × 1.18m × 1.94m`），额定 `40W`，现实舰桥 CIC 三联屏战术雷达与阳离子炮火控台（带轨迹球、4 位调频旋钮、护罩火控面板、抗风浪不锈钢扶手与 3 块动态程序化屏幕），可独立布置在船桥舱室 |
+| `29025` | `IR_Placeable_ChemicalElectrolyzer` | 工业化学电解槽 | `DPS.Floor` | 金属锭 x6 + 铜锭 x6 + 电路板 x2 + 玻璃 x4 + 电池 x1 | 额定 `360W`（空闲 `0W`），储水 `240`、每批耗水 `35`（淡水/海水皆可），3 湿法精矿浆 → 4 电解晶（附带爆炸粉末/金属矿粉副产），4 沙子 → 1 爆炸粉末 |
+| `29026` | `IR_Placeable_PhasedArrayRadar` | 相控阵雷达 | `DPS.Floor` | 金属锭 x14 + 铜锭 x10 + 电路板 x4 + 钛锭 x6 + 玻璃 x2 | 4×4 甲板 × 3 层高（`6.0m × 6.0m × 7.26m`），额定 `320W`，4 面八角 AESA 相控阵桅杆（4×4 模块化 RMA 阵元 + 两侧液冷机组 + 顶层旋转 IFF/导航扫描条），兼容原版天线与剧情频率，需配合独立终端操作 |
+| `29027` | `IR_Placeable_CationCannon` | 舰载阳离子炮 | `DPS.Floor` | 金属锭 x20 + 钛锭 x12 + 铜锭 x16 + 电路板 x6 + 玻璃 x6 | 4×6 甲板 × 2 层高（`6.0m × 9.0m × 4.84m`），充能 `720W` / 满能待机 `50W`，冷却淡水容量 `200` / 每发耗水 `200`，射程 `500m`，主目标 `500` 直接伤害 + 12m 范围 `220` 溅射伤害（高精度模块化 Blender 建模 + Cycles 烘焙 PBR + 发射后 120° 三瓣散热护甲展开喷蒸汽） |
+| `29028` | `IR_Placeable_RadarTerminal` | 相控阵雷达终端 | `DPS.Floor` | 金属锭 x6 + 铜锭 x6 + 电路板 x4 + 玻璃 x4 + 塑料 x6 | 约 2×1 甲板 × 1 层高（`2.08m × 1.18m × 1.94m`），额定 `80W`，现实舰桥 CIC 三联屏战术雷达与阳离子炮火控台（带轨迹球、4 位调频旋钮、护罩火控面板、抗风浪不锈钢扶手与 3 块动态程序化屏幕），可独立布置在船桥舱室 |
 | `29029` | `IR_Placeable_ConveyorBelt` | 自动化传送带 | 手持铺设工具 | 废料 x2 + 塑料 x2 + 木板 x1 + 铜锭 x1 | 连续点对点工业传送带（单件最长 `10.0m`，可接力延长）；左键选定起点/终点实时 3D 预览，按 `R` 切换**优先直线连接 / 优先最短路径**；零地面碰撞与甲板电缆自由共位，机器内产物沿 9 滚筒平滑滚抵接口后无缝上带 |
 | `29030` | `IR_Placeable_ConveyorSplitter` | 智能分拣分流器 | `DPS.Floor` | 金属锭 x2 + 铜锭 x2 + 塑料 x2 + 电路板 x1 + 玻璃 x1 | 1×1 甲板三向工业分拣枢纽（后进，前/左/右三出，碰撞体底部抬高 `14cm` 与甲板电线无碰撞共位），内置气动摆动拨板与装甲观察顶窗；默认三向轮询均衡分流，对准左/右青色过滤箱手持物品按 `E` 设定专属分拣过滤并悬浮展示 3D 图标 |
 | `29031` | `IR_Placeable_StorageHopper` | 工业漏斗 | `DPS.Wall`（箱侧附着） | 金属锭 x2 + 铜锭 x1 + 塑料 x2 + 电路板 x1 | 安装在原版小/中/大储物箱侧面的自动化装卸漏斗；接入传送带后自动识别提取（箱→带）/放入（带→箱）方向，支持顶部过滤盒物品筛选与扳手切速 |
-| `29032` | `IR_Placeable_SmallSprinkler` | 小型洒水器 | `DPS.Floor` | 金属锭 x4 + 铜锭 x4 + 塑料 x6 + 电路板 x1 + 玻璃 x2 + 螺栓 x4 | 1×1 地基奇数格居中，5×5 正方形（±3.85m、垂直 ±1.21m）自动浇水；水电双供（喷洒 `30W` / 待机 `5W` / 关闭 `0W`，仅限淡水，容量 `80`、每块耕地耗水 `4`），后方 `-Z` 蓝色标准入水法兰 `(0, 0.14, -0.75)` 直连原版淡水管网，前方 `+Z` 双极接线柱 `(±0.06, 0.255, +0.438)` 接入工业电网，支持手持淡水容器按 `E` / `Shift+E` 手动灌水 |
+| `29032` | `IR_Placeable_SmallSprinkler` | 小型洒水器 | `DPS.Floor` | 金属锭 x4 + 铜锭 x4 + 塑料 x6 + 电路板 x1 + 玻璃 x2 + 螺栓 x4 | 1×1 地基奇数格居中，5×5 正方形（±3.85m、垂直 ±1.21m）自动浇水；水电双供（喷洒 `60W` / 待机 `10W` / 关闭 `0W`，仅限淡水，容量 `120`、每块耕地耗水 `6`），后方 `-Z` 蓝色标准入水法兰 `(0, 0.14, -0.75)` 直连原版淡水管网，前方 `+Z` 双极接线柱 `(±0.06, 0.255, +0.438)` 接入工业电网，支持手持淡水容器按 `E` / `Shift+E` 手动灌水 |
 
 ### 模板复用与放置规则代理
 
@@ -147,7 +147,7 @@ flowchart TD
 统一换算基准：**`10 W = 1 BatteryUse / min`**（标准电池 50 Uses，钛电池 100 Uses）。
 
 - **发电端**：`PrototypeGenerator`、`WindTurbine`（反射读取 `batteryChargesPerTick`、`rechargeTimer`、`efficiancy`、`hasBeenPlaced`）、`BatteryCharger`（`chargePerFuelTick`、`chargeTriggerRate`、`fuelTank`、`hasBeenPlaced`）。
-- **用电端**：`ElectricEngine`（固定 `180W`）、`IndustrialLamp`（固定 `15W`）、`Block_CookingStand_Electric`、`Block_CookingStand_Smelter`、`CookingTable_Juicer`、`Electric_Purifier`、`Placeable_RecyclerExtractor`、`Sprinkler`、`Reciever`，未识别电池槽兜底 `30W`。
+- **用电端**：`ElectricEngine`（固定 `320W`）、`IndustrialLamp`（固定 `25W`）、`Block_CookingStand_Electric`、`Block_CookingStand_Smelter`、`CookingTable_Juicer`、`Electric_Purifier`、`Placeable_RecyclerExtractor`、`Sprinkler`、`Reciever`，未识别电池槽兜底 `30W`。
 
 ### 5.3 调度与跳闸规则（每 `0.2s` 执行一次）
 
