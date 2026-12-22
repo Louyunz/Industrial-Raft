@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using IndustrialRaft.Client.Presenters;
 using IndustrialRaft.Compat;
 using IndustrialRaft.Core;
 using IndustrialRaft.Systems;
@@ -67,7 +68,7 @@ namespace IndustrialRaft.Machines
 
         private FluidTankLogic _waterTank;
         private WaterInletConnectionStatus _waterInletStatus;
-        private Block _connectedWaterPipeBlock;
+        private WaterPipeVisualSyncer _pipeVisualSyncer;
 
         private float _inletTimer;
         private float _scanTimer;
@@ -160,6 +161,7 @@ namespace IndustrialRaft.Machines
             SetSprayParticlesActive(false, true);
 
             EnsureInteractTriggerLayer();
+            _pipeVisualSyncer = WaterPipeVisualSyncer.AttachIfClient(this);
             VanillaFluidSupplyAdapter.RegisterMachineInlet(transform, InletAnchorLocal, InletOutwardLocal, InletFlangeProbeLocal);
             PowerGridManager.RegisterSmallSprinkler(this);
             MachineStateRegistry.Register(this);
@@ -175,8 +177,10 @@ namespace IndustrialRaft.Machines
             if (_isPlaced)
             {
                 VanillaFluidSupplyAdapter.UnregisterMachineInlet(transform);
-                VanillaFluidSupplyAdapter.RestorePipeVisualOnDisconnect(_connectedWaterPipeBlock, transform);
-                _connectedWaterPipeBlock = null;
+                if (_pipeVisualSyncer != null)
+                {
+                    _pipeVisualSyncer.DisconnectAndRestore();
+                }
                 MachineStateRegistry.Unregister(this);
                 PowerGridManager.UnregisterSmallSprinkler(this);
             }
@@ -279,14 +283,6 @@ namespace IndustrialRaft.Machines
             UpdateVisuals(Time.time);
         }
 
-        private void LateUpdate()
-        {
-            if (_isPlaced)
-            {
-                VanillaFluidSupplyAdapter.EnsureConnectedPipeVisual(_waterInletStatus);
-            }
-        }
-
         private void RefreshWaterInlet(bool allowHostDraw)
         {
             EnsureWaterTank();
@@ -296,10 +292,10 @@ namespace IndustrialRaft.Machines
                 InletOutwardLocal,
                 InletFlangeProbeLocal);
 
-            VanillaFluidSupplyAdapter.ApplyPipeConnectionVisual(
-                ref _connectedWaterPipeBlock,
-                transform,
-                _waterInletStatus);
+            if (_pipeVisualSyncer != null)
+            {
+                _pipeVisualSyncer.ApplyStatus(_waterInletStatus);
+            }
 
             if (allowHostDraw
                 && RaftGameFacade.IsHost

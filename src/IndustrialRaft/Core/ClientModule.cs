@@ -1,5 +1,6 @@
 using BepInEx.Configuration;
 using HarmonyLib;
+using IndustrialRaft.Client.Presenters;
 using IndustrialRaft.Compat;
 using IndustrialRaft.Patches;
 using IndustrialRaft.Systems;
@@ -101,6 +102,7 @@ namespace IndustrialRaft.Core
                 _colliderDebugOverlay.SetEnabled(false);
             }
             RuntimeServices.Vfx.ClearImpactFramePreview();
+            WaterPipeVisualSyncer.ClearStaticCache();
         }
 
         public void Shutdown()

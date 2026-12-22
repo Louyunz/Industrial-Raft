@@ -788,7 +788,7 @@ namespace IndustrialRaft.Machines
             return RequestSetRightPage(RightMfdPage.BioList);
         }
 
-        private List<RadarBioContact> GetFilteredBioContacts()
+        internal List<RadarBioContact> GetFilteredBioContacts()
         {
             List<RadarBioContact> result = new List<RadarBioContact>();
             if (_linkedRadar == null) return result;
@@ -1276,11 +1276,9 @@ namespace IndustrialRaft.Machines
 
         private void TriggerControlPressAnim(string ctrlId)
         {
-            if (_controlRigs == null) return;
-            ControlRigRuntime rig;
-            if (_controlRigs.TryGetValue(ctrlId, out rig))
+            if (_mfdPresenter != null)
             {
-                rig.PressAnim = 1.0f;
+                _mfdPresenter.TriggerControlPressAnim(ctrlId);
             }
         }
 
@@ -1304,7 +1302,7 @@ namespace IndustrialRaft.Machines
             return table[(best + (reverse ? table.Length - 1 : 1)) % table.Length];
         }
 
-        private float GetEffectiveScopeRange()
+        internal float GetEffectiveScopeRange()
         {
             if (_linkedRadar == null) return 500f;
             if (_linkedRadar.DisplayMode == RadarDisplayMode.Terrain) return _linkedRadar.TerrainScanRadius;

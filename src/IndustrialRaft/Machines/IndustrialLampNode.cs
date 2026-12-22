@@ -1,4 +1,7 @@
+using System;
 using System.Collections.Generic;
+using IndustrialRaft.Client.Presenters;
+using IndustrialRaft.Compat;
 using IndustrialRaft.Core;
 using IndustrialRaft.Systems;
 using IndustrialRaft.Systems.Config;
@@ -48,14 +51,11 @@ namespace IndustrialRaft.Machines
         private bool _isPowered;
         private bool _isGridTripped;
 
-        private Material _bulbMat;
-        private Material _filamentMat;
-        private Material _shadeInnerMat;
-        private Material _indicatorMat;
-
         private bool _isHovered;
         private string _feedbackMessage;
         private float _feedbackTimer;
+
+        public event Action OnVisualStateChanged;
 
         public bool IsPlaced
         {
@@ -65,6 +65,11 @@ namespace IndustrialRaft.Machines
         public bool IsSwitchOn
         {
             get { return _switchOn; }
+        }
+
+        public bool IsPowered
+        {
+            get { return _isPowered; }
         }
 
         public bool IsDemandingPower
@@ -100,19 +105,21 @@ namespace IndustrialRaft.Machines
             }
             _isPlaced = true;
 
-            if (pointLight == null)
-            {
-                pointLight = GetComponentInChildren<Light>(true);
-            }
-            if (bulbRenderer != null) _bulbMat = bulbRenderer.material;
-            if (filamentRenderer != null) _filamentMat = filamentRenderer.material;
-            if (shadeInnerRenderer != null) _shadeInnerMat = shadeInnerRenderer.material;
-            if (indicatorRenderer != null) _indicatorMat = indicatorRenderer.material;
-
             EnsureInteractTriggerLayer();
             PowerGridManager.RegisterIndustrialLamp(this);
             MachineStateRegistry.Register(this);
-            UpdateVisuals(0f);
+
+            if (RuntimeServices.HasClient)
+            {
+                IndustrialLampVisualPresenter presenter = gameObject.GetComponent<IndustrialLampVisualPresenter>();
+                if (presenter == null)
+                {
+                    presenter = gameObject.AddComponent<IndustrialLampVisualPresenter>();
+                }
+                presenter.Bind(this);
+            }
+
+            NotifyVisualStateChanged();
 
             if (IndustrialRaftPlugin.Log != null)
             {
@@ -136,7 +143,7 @@ namespace IndustrialRaft.Machines
             _isGridTripped = tripped;
             if (changed)
             {
-                UpdateVisuals(Time.time);
+                NotifyVisualStateChanged();
             }
         }
 
@@ -148,13 +155,22 @@ namespace IndustrialRaft.Machines
             }
             _switchOn = !_switchOn;
             PowerGridManager.RecalculatePowerGrid(0f);
-            UpdateVisuals(Time.time);
+            NotifyVisualStateChanged();
         }
 
         public void RestoreState(bool switchOn)
         {
             _switchOn = switchOn;
-            UpdateVisuals(Time.time);
+            NotifyVisualStateChanged();
+        }
+
+        private void NotifyVisualStateChanged()
+        {
+            Action handler = OnVisualStateChanged;
+            if (handler != null)
+            {
+                handler();
+            }
         }
 
         public string MachineTypeId { get { return TypeId; } }
@@ -213,95 +229,6 @@ namespace IndustrialRaft.Machines
                     _feedbackMessage = null;
                 }
             }
-
-            if (_isPlaced && _isGridTripped)
-            {
-                UpdateVisuals(Time.time);
-            }
-        }
-
-        private void UpdateVisuals(float time)
-        {
-            bool lit = IsLit;
-
-            if (pointLight != null)
-            {
-                // 同时同步 activeSelf、intensity 与 enabled，确保兼容 RaftAAALighting 的 CachedPointShadowManager（接管后会置 light.enabled=false 并仅检查 activeInHierarchy 与 intensity）
-                if (pointLight.gameObject.activeSelf != lit)
-                {
-                    pointLight.gameObject.SetActive(lit);
-                }
-                pointLight.intensity = lit ? LitLightIntensity : 0f;
-                pointLight.enabled = lit;
-            }
-
-            if (_filamentMat != null)
-            {
-                Color filColor = lit ? new Color(1.0f, 0.85f, 0.42f, 1f) : new Color(0.28f, 0.24f, 0.20f, 1f);
-                _filamentMat.color = filColor;
-                if (_filamentMat.HasProperty("_EmissionColor"))
-                {
-                    _filamentMat.EnableKeyword("_EMISSION");
-                    _filamentMat.SetColor("_EmissionColor", lit ? new Color(1.0f, 0.78f, 0.28f, 1f) * 3.5f : Color.black);
-                }
-            }
-
-            if (_bulbMat != null)
-            {
-                Color bulbColor = lit
-                    ? new Color(1.0f, 0.92f, 0.72f, 0.65f)
-                    : new Color(0.75f, 0.80f, 0.82f, 0.32f);
-                _bulbMat.color = bulbColor;
-                if (_bulbMat.HasProperty("_EmissionColor"))
-                {
-                    _bulbMat.EnableKeyword("_EMISSION");
-                    _bulbMat.SetColor("_EmissionColor", lit ? new Color(1.0f, 0.80f, 0.42f, 1f) * 1.15f : Color.black);
-                }
-            }
-
-            if (_shadeInnerMat != null)
-            {
-                if (_shadeInnerMat.HasProperty("_EmissionColor"))
-                {
-                    _shadeInnerMat.EnableKeyword("_EMISSION");
-                    _shadeInnerMat.SetColor("_EmissionColor", lit ? new Color(1.0f, 0.84f, 0.54f, 1f) * 0.45f : Color.black);
-                }
-            }
-
-            if (_indicatorMat != null)
-            {
-                Color ledColor;
-                float emissionScale;
-
-                if (_isGridTripped)
-                {
-                    bool flash = Mathf.Sin(time * 14f) > 0f;
-                    ledColor = flash ? new Color(1.0f, 0.16f, 0.06f, 1f) : new Color(0.25f, 0.04f, 0.02f, 1f);
-                    emissionScale = flash ? 2.2f : 0.2f;
-                }
-                else if (lit)
-                {
-                    ledColor = new Color(0.14f, 0.96f, 0.62f, 1f);
-                    emissionScale = 1.6f;
-                }
-                else if (_isPowered && !_switchOn)
-                {
-                    ledColor = new Color(0.95f, 0.70f, 0.14f, 1f);
-                    emissionScale = 0.75f;
-                }
-                else
-                {
-                    ledColor = new Color(0.55f, 0.14f, 0.14f, 1f);
-                    emissionScale = 0.30f;
-                }
-
-                _indicatorMat.color = ledColor;
-                if (_indicatorMat.HasProperty("_EmissionColor"))
-                {
-                    _indicatorMat.EnableKeyword("_EMISSION");
-                    _indicatorMat.SetColor("_EmissionColor", ledColor * emissionScale);
-                }
-            }
         }
 
         private void EnsureInteractTriggerLayer()
@@ -336,8 +263,8 @@ namespace IndustrialRaft.Machines
                 return;
             }
 
-            Network_Player localPlayer = ComponentManager<Network_Player>.Value;
-            if (localPlayer == null || localPlayer.canvas == null || localPlayer.canvas.displayTextManager == null)
+            Network_Player localPlayer = RaftGameFacade.LocalPlayer;
+            if (localPlayer == null)
             {
                 return;
             }
@@ -401,11 +328,7 @@ namespace IndustrialRaft.Machines
                 return;
             }
             _isHovered = false;
-            Network_Player localPlayer = ComponentManager<Network_Player>.Value;
-            if (localPlayer != null && localPlayer.canvas != null && localPlayer.canvas.displayTextManager != null)
-            {
-                localPlayer.canvas.displayTextManager.HideDisplayTexts();
-            }
+            RaftGameFacade.HideHud();
         }
     }
 }

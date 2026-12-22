@@ -1,8 +1,8 @@
 using System;
-using System.Collections;
 using System.Collections.Generic;
-using System.Reflection;
+using IndustrialRaft.Client.Presenters;
 using IndustrialRaft.Compat;
+using IndustrialRaft.Core;
 using UnityEngine;
 
 namespace IndustrialRaft.Systems.Fluids
@@ -79,14 +79,6 @@ namespace IndustrialRaft.Systems.Fluids
     {
         private const float SnapshotCacheTtlSeconds = 0.2f;
         private const float PipeCenterlineHeight = 0.14f;
-        private const float MeshTableRetryIntervalSeconds = 5.0f;
-
-        private struct WaterPipeMeshEntry
-        {
-            public Mesh Mesh;
-            public Vector3 Euler;
-            public bool Valid;
-        }
 
         private sealed class RegisteredMachineInlet
         {
@@ -96,7 +88,7 @@ namespace IndustrialRaft.Systems.Fluids
             public Vector3 FlangeProbeLocalPos;
         }
 
-        private sealed class RaftWaterNetworkSnapshot
+        internal sealed class RaftWaterNetworkSnapshot
         {
             public float Timestamp;
             public Transform Pivot;
@@ -113,9 +105,6 @@ namespace IndustrialRaft.Systems.Fluids
 
         private static RaftWaterNetworkSnapshot _cachedSnapshot;
         private static readonly List<RegisteredMachineInlet> _registeredMachineInlets = new List<RegisteredMachineInlet>();
-        private static WaterPipeMeshEntry[] _pipeMeshTable;
-        private static bool _pipeMeshTableLoaded;
-        private static float _nextMeshTableRetryTime;
 
         static VanillaFluidSupplyAdapter()
         {
@@ -126,9 +115,11 @@ namespace IndustrialRaft.Systems.Fluids
         {
             _cachedSnapshot = null;
             _registeredMachineInlets.Clear();
-            _pipeMeshTable = null;
-            _pipeMeshTableLoaded = false;
-            _nextMeshTableRetryTime = 0f;
+        }
+
+        internal static void InvalidateSnapshot()
+        {
+            _cachedSnapshot = null;
         }
 
         /// <summary>
@@ -188,184 +179,7 @@ namespace IndustrialRaft.Systems.Fluids
             _cachedSnapshot = null;
         }
 
-        private static void EnsurePipeMeshTableLoaded()
-        {
-            if (_pipeMeshTableLoaded && _pipeMeshTable != null)
-            {
-                return;
-            }
-
-            float now = Time.unscaledTime;
-            if (_nextMeshTableRetryTime > 0f && now < _nextMeshTableRetryTime)
-            {
-                return;
-            }
-
-            UnityEngine.Object rawAsset = Resources.Load("TileBitmaskAssets/SO_TileBitmaskAsset_Pipe_Water");
-            if (rawAsset == null)
-            {
-                UnityEngine.Object[] allAssets = Resources.FindObjectsOfTypeAll(typeof(ScriptableObject));
-                if (allAssets != null)
-                {
-                    for (int i = 0; i < allAssets.Length; i++)
-                    {
-                        UnityEngine.Object candidate = allAssets[i];
-                        if (candidate != null
-                            && string.Equals(candidate.name, "SO_TileBitmaskAsset_Pipe_Water", StringComparison.Ordinal))
-                        {
-                            rawAsset = candidate;
-                            break;
-                        }
-                    }
-                }
-            }
-
-            if (rawAsset == null)
-            {
-                _nextMeshTableRetryTime = now + MeshTableRetryIntervalSeconds;
-                return;
-            }
-
-            WaterPipeMeshEntry[] table = new WaterPipeMeshEntry[64];
-            int validCount = 0;
-
-            try
-            {
-                Type assetType = rawAsset.GetType();
-                FieldInfo meshesField = assetType.GetField(
-                    "bitmaskMeshes",
-                    BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-                if (meshesField != null)
-                {
-                    IList entries = meshesField.GetValue(rawAsset) as IList;
-                    if (entries != null)
-                    {
-                        Type cachedElemType = null;
-                        FieldInfo idxField = null;
-                        FieldInfo meshArrField = null;
-                        FieldInfo eulerField = null;
-
-                        for (int i = 0; i < entries.Count; i++)
-                        {
-                            object elem = entries[i];
-                            if (elem == null)
-                            {
-                                continue;
-                            }
-
-                            Type elemType = elem.GetType();
-                            if (elemType != cachedElemType)
-                            {
-                                cachedElemType = elemType;
-                                idxField = elemType.GetField("bitmaskIndex", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-                                meshArrField = elemType.GetField("meshes", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-                                eulerField = elemType.GetField("eulerRotation", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-                            }
-
-                            if (idxField == null || meshArrField == null || eulerField == null)
-                            {
-                                continue;
-                            }
-
-                            object idxObj = idxField.GetValue(elem);
-                            if (!(idxObj is int))
-                            {
-                                continue;
-                            }
-                            int bitmaskIndex = (int)idxObj;
-                            if (bitmaskIndex < 0 || bitmaskIndex >= 64)
-                            {
-                                continue;
-                            }
-
-                            Mesh chosenMesh = null;
-                            object rawMeshesObj = meshArrField.GetValue(elem);
-                            Mesh[] meshArr = rawMeshesObj as Mesh[];
-                            if (meshArr != null)
-                            {
-                                for (int m = 0; m < meshArr.Length; m++)
-                                {
-                                    if (meshArr[m] != null)
-                                    {
-                                        chosenMesh = meshArr[m];
-                                        break;
-                                    }
-                                }
-                            }
-                            else
-                            {
-                                IList meshList = rawMeshesObj as IList;
-                                if (meshList != null)
-                                {
-                                    for (int m = 0; m < meshList.Count; m++)
-                                    {
-                                        Mesh candidateMesh = meshList[m] as Mesh;
-                                        if (candidateMesh != null)
-                                        {
-                                            chosenMesh = candidateMesh;
-                                            break;
-                                        }
-                                    }
-                                }
-                                else
-                                {
-                                    chosenMesh = rawMeshesObj as Mesh;
-                                }
-                            }
-
-                            if (chosenMesh == null)
-                            {
-                                continue;
-                            }
-
-                            object eulerObj = eulerField.GetValue(elem);
-                            Vector3 euler = (eulerObj is Vector3) ? (Vector3)eulerObj : Vector3.zero;
-
-                            table[bitmaskIndex].Mesh = chosenMesh;
-                            table[bitmaskIndex].Euler = euler;
-                            table[bitmaskIndex].Valid = true;
-                            validCount++;
-                        }
-                    }
-                }
-            }
-            catch (Exception)
-            {
-                _nextMeshTableRetryTime = now + MeshTableRetryIntervalSeconds;
-                return;
-            }
-
-            if (validCount > 0)
-            {
-                _pipeMeshTable = table;
-                _pipeMeshTableLoaded = true;
-                _nextMeshTableRetryTime = 0f;
-            }
-            else
-            {
-                _nextMeshTableRetryTime = now + MeshTableRetryIntervalSeconds;
-            }
-        }
-
-        private static bool TryGetWaterPipeMeshEntry(int bitmask, out WaterPipeMeshEntry entry)
-        {
-            entry = default(WaterPipeMeshEntry);
-            if (bitmask < 0 || bitmask >= 64)
-            {
-                return false;
-            }
-
-            EnsurePipeMeshTableLoaded();
-            if (_pipeMeshTable == null)
-            {
-                return false;
-            }
-
-            entry = _pipeMeshTable[bitmask];
-            return entry.Valid && entry.Mesh != null;
-        }
-
-        private static RaftWaterNetworkSnapshot GetOrBuildSnapshot(Transform pivot)
+        internal static RaftWaterNetworkSnapshot GetOrBuildSnapshot(Transform pivot)
         {
             if (pivot == null)
             {
@@ -385,13 +199,14 @@ namespace IndustrialRaft.Systems.Fluids
             return snap;
         }
 
-        private static RaftWaterNetworkSnapshot BuildSnapshot(Transform pivot, Transform excludingMachine)
+        internal static RaftWaterNetworkSnapshot BuildSnapshot(Transform pivot, Transform excludingMachine)
         {
             if (pivot == null)
             {
                 return null;
             }
 
+            bool buildVisualPorts = RuntimeServices.HasClient;
             RaftWaterNetworkSnapshot snap = new RaftWaterNetworkSnapshot();
             snap.Timestamp = Time.unscaledTime;
             snap.Pivot = pivot;
@@ -422,10 +237,13 @@ namespace IndustrialRaft.Systems.Fluids
                         Vector3 outputPortWorld = b.transform.TransformPoint(new Vector3(-1.5f, 0f, 0f));
                         Vector3 inputPortWorld = b.transform.TransformPoint(Vector3.zero);
                         Vector3 portDirWorld = b.transform.forward;
-                        Vector3 upOffset = b.transform.up * PipeCenterlineHeight;
 
-                        AddVisualPort(snap, pivot, -1, outputPortWorld, portDirWorld, outputPortWorld + upOffset, b.transform);
-                        AddVisualPort(snap, pivot, -1, inputPortWorld, portDirWorld, inputPortWorld + upOffset, b.transform);
+                        if (buildVisualPorts)
+                        {
+                            Vector3 upOffset = b.transform.up * PipeCenterlineHeight;
+                            AddVisualPort(snap, pivot, -1, outputPortWorld, portDirWorld, outputPortWorld + upOffset, b.transform);
+                            AddVisualPort(snap, pivot, -1, inputPortWorld, portDirWorld, inputPortWorld + upOffset, b.transform);
+                        }
 
                         Placeable_Tank pt = b.GetComponent<Placeable_Tank>();
                         Tank t = pt != null ? pt.tank : b.GetComponentInChildren<Tank>();
@@ -442,9 +260,12 @@ namespace IndustrialRaft.Systems.Fluids
                         // 原版电动净水器出水口位于原点 (0, 0, 0) 朝 -X (-transform.right)
                         Vector3 outputPortWorld = b.transform.position;
                         Vector3 portDirWorld = -b.transform.right;
-                        Vector3 upOffset = b.transform.up * PipeCenterlineHeight;
 
-                        AddVisualPort(snap, pivot, -1, outputPortWorld, portDirWorld, outputPortWorld + upOffset, b.transform);
+                        if (buildVisualPorts)
+                        {
+                            Vector3 upOffset = b.transform.up * PipeCenterlineHeight;
+                            AddVisualPort(snap, pivot, -1, outputPortWorld, portDirWorld, outputPortWorld + upOffset, b.transform);
+                        }
 
                         Electric_Purifier ep = b.GetComponent<Electric_Purifier>();
                         Tank t = ep != null ? ep.tank : b.GetComponentInChildren<Tank>();
@@ -455,7 +276,7 @@ namespace IndustrialRaft.Systems.Fluids
                             AddSourcePort(snap, pivot, sourceId, b, outputPortWorld, portDirWorld);
                         }
                     }
-                    else if (WaterPipeNetworkSolver.IsVanillaSprinklerItemName(uname))
+                    else if (buildVisualPorts && WaterPipeNetworkSolver.IsVanillaSprinklerItemName(uname))
                     {
                         // 原版洒水器入水口位于原点 (0, 0, 0) 朝 -Z (-transform.forward)，仅加入视觉端口，不作为水源
                         Vector3 inputPortWorld = b.transform.position;
@@ -467,28 +288,31 @@ namespace IndustrialRaft.Systems.Fluids
                 }
             }
 
-            // 将所有活跃的工业设备入水口加入 VisualPorts（仅用于弯管视觉，绝不加入 SourcePorts）
-            for (int i = _registeredMachineInlets.Count - 1; i >= 0; i--)
+            // 将所有活跃的工业设备入水口加入 VisualPorts（仅客户端弯管视觉需要，ServerOnly 跳过）
+            if (buildVisualPorts)
             {
-                RegisteredMachineInlet reg = _registeredMachineInlets[i];
-                if (reg == null || reg.MachineTransform == null)
+                for (int i = _registeredMachineInlets.Count - 1; i >= 0; i--)
                 {
-                    _registeredMachineInlets.RemoveAt(i);
-                    continue;
-                }
-                if (reg.MachineTransform == excludingMachine)
-                {
-                    continue;
-                }
-                if (reg.MachineTransform.gameObject == null || !reg.MachineTransform.gameObject.activeInHierarchy)
-                {
-                    continue;
-                }
+                    RegisteredMachineInlet reg = _registeredMachineInlets[i];
+                    if (reg == null || reg.MachineTransform == null)
+                    {
+                        _registeredMachineInlets.RemoveAt(i);
+                        continue;
+                    }
+                    if (reg.MachineTransform == excludingMachine)
+                    {
+                        continue;
+                    }
+                    if (reg.MachineTransform.gameObject == null || !reg.MachineTransform.gameObject.activeInHierarchy)
+                    {
+                        continue;
+                    }
 
-                Vector3 anchorWorld = reg.MachineTransform.TransformPoint(reg.AnchorTileLocalPos);
-                Vector3 outDirWorld = reg.MachineTransform.TransformDirection(reg.OutwardDirLocal);
-                Vector3 flangeProbeWorld = reg.MachineTransform.TransformPoint(reg.FlangeProbeLocalPos);
-                AddVisualPort(snap, pivot, -1, anchorWorld, outDirWorld, flangeProbeWorld, reg.MachineTransform);
+                    Vector3 anchorWorld = reg.MachineTransform.TransformPoint(reg.AnchorTileLocalPos);
+                    Vector3 outDirWorld = reg.MachineTransform.TransformDirection(reg.OutwardDirLocal);
+                    Vector3 flangeProbeWorld = reg.MachineTransform.TransformPoint(reg.FlangeProbeLocalPos);
+                    AddVisualPort(snap, pivot, -1, anchorWorld, outDirWorld, flangeProbeWorld, reg.MachineTransform);
+                }
             }
 
             return snap;
@@ -541,7 +365,7 @@ namespace IndustrialRaft.Systems.Fluids
             snap.VisualPortIgnoreTransforms.Add(ignoreTransform);
         }
 
-        private static int FindPipeBlockIndex(RaftWaterNetworkSnapshot snap, Block targetBlock)
+        internal static int FindPipeBlockIndex(RaftWaterNetworkSnapshot snap, Block targetBlock)
         {
             if (snap == null || targetBlock == null)
             {
@@ -557,7 +381,7 @@ namespace IndustrialRaft.Systems.Fluids
             return -1;
         }
 
-        private static int ComputePipeVisualMaskInSnapshot(
+        internal static int ComputePipeVisualMaskInSnapshot(
             RaftWaterNetworkSnapshot snap,
             int pipeIndex,
             bool hasExtraPort,
@@ -642,59 +466,9 @@ namespace IndustrialRaft.Systems.Fluids
                 });
         }
 
-        private static bool TryGetPipeModelVisual(Block pipeBlock, out Transform modelTf, out MeshFilter meshFilter)
-        {
-            modelTf = null;
-            meshFilter = null;
-            if (pipeBlock == null || pipeBlock.transform == null)
-            {
-                return false;
-            }
-
-            Transform directModel = pipeBlock.transform.Find("model");
-            if (directModel != null)
-            {
-                MeshFilter directMf = directModel.GetComponent<MeshFilter>();
-                if (directMf != null)
-                {
-                    modelTf = directModel;
-                    meshFilter = directMf;
-                    return true;
-                }
-            }
-
-            MeshFilter fallbackMf = pipeBlock.GetComponentInChildren<MeshFilter>();
-            if (fallbackMf != null)
-            {
-                modelTf = fallbackMf.transform;
-                meshFilter = fallbackMf;
-                return true;
-            }
-
-            return false;
-        }
-
-        private static void ApplyVisualToPipeBlock(Block pipeBlock, Mesh targetMesh, Vector3 targetEuler)
-        {
-            if (pipeBlock == null || targetMesh == null)
-            {
-                return;
-            }
-
-            Transform modelTf;
-            MeshFilter mf;
-            if (!TryGetPipeModelVisual(pipeBlock, out modelTf, out mf))
-            {
-                return;
-            }
-
-            mf.sharedMesh = targetMesh;
-            modelTf.localEulerAngles = targetEuler;
-        }
-
         /// <summary>
         /// 评估一台工业设备指定入水口是否直连原版淡水管，并通过 6 邻域 BFS + 实体遮挡射线检测寻找所有可达原版淡水源。
-        /// 同时计算相邻原版淡水管的 6 向弯管视觉目标网格，房主与客机均可调用。
+        /// 客户端额外由 WaterPipeVisualSyncer 计算相邻原版淡水管的 6 向弯管视觉目标网格；ServerOnly 跳过一切弯管网格计算。
         /// </summary>
         public static WaterInletConnectionStatus EvaluateWaterInletConnection(
             Transform machineTransform,
@@ -792,21 +566,16 @@ namespace IndustrialRaft.Systems.Fluids
             status.QueryOutwardDirLocal = outwardDirLocal;
             status.QueryFlangeProbeLocalPos = flangeProbeLocalPos;
 
-            WaterSourcePort selfVisualPort = new WaterSourcePort(-1, anchorSnapped, outDirX, outDirZ);
-            int visualMask = ComputePipeVisualMaskInSnapshot(
-                snap,
-                topo.EntryPipeIndex,
-                true,
-                selfVisualPort,
-                flangeProbeWorld,
-                machineTransform);
-
-            WaterPipeMeshEntry meshEntry;
-            if (TryGetWaterPipeMeshEntry(visualMask, out meshEntry))
+            if (RuntimeServices.HasClient)
             {
-                status.TargetPipeMesh = meshEntry.Mesh;
-                status.TargetPipeLocalEuler = meshEntry.Euler;
-                status.HasTargetPipeVisual = true;
+                WaterSourcePort selfVisualPort = new WaterSourcePort(-1, anchorSnapped, outDirX, outDirZ);
+                WaterPipeVisualSyncer.PopulateTargetVisual(
+                    status,
+                    snap,
+                    topo.EntryPipeIndex,
+                    selfVisualPort,
+                    flangeProbeWorld,
+                    machineTransform);
             }
 
             if (topo.ReachableSourceIds.Count > 0)
@@ -830,154 +599,22 @@ namespace IndustrialRaft.Systems.Fluids
             return status;
         }
 
-        /// <summary>
-        /// 应用本次拓扑评估得到的原版水管弯折视觉；若与先前跟踪的管道断开或切换了管道，立即恢复旧管道外观。
-        /// </summary>
         public static void ApplyPipeConnectionVisual(
             ref Block trackedPipeBlock,
             Transform machineTransform,
             WaterInletConnectionStatus status)
         {
-            bool connected = status != null && status.IsPipeConnected && status.ConnectedPipeBlock != null;
-            if (trackedPipeBlock != null)
-            {
-                if (!connected || trackedPipeBlock != status.ConnectedPipeBlock)
-                {
-                    RestorePipeVisualOnDisconnect(trackedPipeBlock, machineTransform);
-                    trackedPipeBlock = null;
-                }
-            }
-            else if (!connected)
-            {
-                trackedPipeBlock = null;
-            }
-
-            if (connected)
-            {
-                trackedPipeBlock = status.ConnectedPipeBlock;
-                if (status.HasTargetPipeVisual)
-                {
-                    ApplyVisualToPipeBlock(trackedPipeBlock, status.TargetPipeMesh, status.TargetPipeLocalEuler);
-                }
-            }
+            WaterPipeVisualSyncer.ApplyPipeConnectionVisual(ref trackedPipeBlock, machineTransform, status);
         }
 
-        /// <summary>
-        /// LateUpdate 快速守护：若相邻原版水管未变动则纳秒级返回；若原版 BitmaskTile.Refresh 因邻管增删覆写了该管网格，
-        /// 则立即重建快照、重算 6 向位掩码并无缝覆回包含工业设备在内的正确弯管网格。
-        /// </summary>
         public static void EnsureConnectedPipeVisual(WaterInletConnectionStatus status)
         {
-            if (status == null || !status.IsPipeConnected || !status.HasTargetPipeVisual || status.ConnectedPipeBlock == null)
-            {
-                return;
-            }
-
-            Transform modelTf;
-            MeshFilter mf;
-            if (!TryGetPipeModelVisual(status.ConnectedPipeBlock, out modelTf, out mf))
-            {
-                return;
-            }
-
-            if (mf.sharedMesh == status.TargetPipeMesh
-                && Quaternion.Angle(modelTf.localRotation, Quaternion.Euler(status.TargetPipeLocalEuler)) <= 0.5f)
-            {
-                return;
-            }
-
-            Transform pivot = RaftGameFacade.RaftLockedPivot;
-            if (pivot != null)
-            {
-                _cachedSnapshot = null;
-                RaftWaterNetworkSnapshot snap = GetOrBuildSnapshot(pivot);
-                int pipeIdx = FindPipeBlockIndex(snap, status.ConnectedPipeBlock);
-                if (pipeIdx >= 0)
-                {
-                    bool hasExtra = false;
-                    WaterSourcePort extraPort = default(WaterSourcePort);
-                    Vector3 extraProbeWorld = Vector3.zero;
-                    Transform extraTf = status.QueryMachineTransform;
-
-                    if (extraTf != null && extraTf.gameObject != null && extraTf.gameObject.activeInHierarchy)
-                    {
-                        Vector3 anchorWorld = extraTf.TransformPoint(status.QueryAnchorTileLocalPos);
-                        Vector3 anchorPivot = pivot.InverseTransformPoint(anchorWorld);
-                        Vector3 outDirWorld = extraTf.TransformDirection(status.QueryOutwardDirLocal);
-                        Vector3 outDirPivot = pivot.InverseTransformDirection(outDirWorld);
-                        int outDirX;
-                        int outDirZ;
-                        if (WaterPipeNetworkSolver.QuantizeCardinalXZ(outDirPivot.x, outDirPivot.z, out outDirX, out outDirZ))
-                        {
-                            GridVec3 anchorSnapped = GridVec3.SnapToRaftPipeGrid(anchorPivot.x, anchorPivot.y, anchorPivot.z);
-                            extraPort = new WaterSourcePort(-1, anchorSnapped, outDirX, outDirZ);
-                            extraProbeWorld = extraTf.TransformPoint(status.QueryFlangeProbeLocalPos);
-                            hasExtra = true;
-                        }
-                    }
-
-                    int visualMask = ComputePipeVisualMaskInSnapshot(
-                        snap,
-                        pipeIdx,
-                        hasExtra,
-                        extraPort,
-                        extraProbeWorld,
-                        extraTf);
-
-                    WaterPipeMeshEntry entry;
-                    if (TryGetWaterPipeMeshEntry(visualMask, out entry))
-                    {
-                        status.TargetPipeMesh = entry.Mesh;
-                        status.TargetPipeLocalEuler = entry.Euler;
-                        status.HasTargetPipeVisual = true;
-                    }
-                }
-            }
-
-            if (status.TargetPipeMesh != null)
-            {
-                mf.sharedMesh = status.TargetPipeMesh;
-                modelTf.localEulerAngles = status.TargetPipeLocalEuler;
-            }
+            WaterPipeVisualSyncer.EnsureConnectedPipeVisual(status);
         }
 
-        /// <summary>
-        /// 设备拆除或断开连管时调用：排除该设备后立即重算先前相邻原版水管的 6 向位掩码并恢复其自然外观。
-        /// </summary>
         public static void RestorePipeVisualOnDisconnect(Block previousPipeBlock, Transform excludingMachine)
         {
-            if (previousPipeBlock == null)
-            {
-                return;
-            }
-
-            Transform pivot = RaftGameFacade.RaftLockedPivot;
-            if (pivot == null)
-            {
-                return;
-            }
-
-            _cachedSnapshot = null;
-            RaftWaterNetworkSnapshot snap = BuildSnapshot(pivot, excludingMachine);
-            int pipeIdx = FindPipeBlockIndex(snap, previousPipeBlock);
-            if (pipeIdx < 0)
-            {
-                return;
-            }
-
-            int visualMask = ComputePipeVisualMaskInSnapshot(
-                snap,
-                pipeIdx,
-                false,
-                default(WaterSourcePort),
-                Vector3.zero,
-                null);
-
-            WaterPipeMeshEntry entry;
-            if (TryGetWaterPipeMeshEntry(visualMask, out entry))
-            {
-                ApplyVisualToPipeBlock(previousPipeBlock, entry.Mesh, entry.Euler);
-            }
+            WaterPipeVisualSyncer.RestorePipeVisualOnDisconnect(previousPipeBlock, excludingMachine);
         }
 
         private static bool HasLineOfSight(Vector3 worldA, Vector3 worldB, Transform ignoreRootA, Transform ignoreRootB)

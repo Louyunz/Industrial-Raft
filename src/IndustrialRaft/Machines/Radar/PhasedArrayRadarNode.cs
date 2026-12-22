@@ -331,17 +331,20 @@ namespace IndustrialRaft.Machines
             }
             _isPlaced = true;
 
-            if (indicatorRenderer != null)
+            if (RuntimeServices.HasClient)
             {
-                _indicatorMat = indicatorRenderer.material;
-            }
-            if (localLedRenderer != null)
-            {
-                _localLedMat = localLedRenderer.material;
-            }
-            if (arrayTrimRenderer != null)
-            {
-                _arrayTrimMat = arrayTrimRenderer.material;
+                if (indicatorRenderer != null)
+                {
+                    _indicatorMat = indicatorRenderer.material;
+                }
+                if (localLedRenderer != null)
+                {
+                    _localLedMat = localLedRenderer.material;
+                }
+                if (arrayTrimRenderer != null)
+                {
+                    _arrayTrimMat = arrayTrimRenderer.material;
+                }
             }
 
             // 构造地形射线掩码：排除 Ignore Raycast、Player、Block、Water 等非地形层
@@ -654,7 +657,10 @@ namespace IndustrialRaft.Machines
                 }
             }
 
-            UpdateVisuals(Time.deltaTime);
+            if (RuntimeServices.HasClient)
+            {
+                UpdateVisuals(Time.deltaTime);
+            }
 
             if (!IsRunning)
             {
@@ -694,8 +700,9 @@ namespace IndustrialRaft.Machines
                 RefreshCompatibleVanillaAntennaCount();
             }
 
-            // 地形模式或综合模式（且木筏上有运行中的终端）执行分帧异步高程测绘
-            if (RadarTerminalNode.HasAnyRunningTerminal()
+            // 48x48 分帧高程射线采样仅服务于客户端 MFD 地形屏渲染，ServerOnly 无头服彻底跳过
+            if (RuntimeServices.HasClient
+                && RadarTerminalNode.HasAnyRunningTerminal()
                 && (_displayMode == RadarDisplayMode.Terrain || _displayMode == RadarDisplayMode.Combined))
             {
                 StepTerrainScan(12);
@@ -1064,6 +1071,10 @@ namespace IndustrialRaft.Machines
 
         private void UpdateVisuals(float dt)
         {
+            if (!RuntimeServices.HasClient)
+            {
+                return;
+            }
             if (topScannerPivot != null && IsRunning && dt > 0f)
             {
                 topScannerPivot.Rotate(Vector3.up, 38f * dt, Space.Self);

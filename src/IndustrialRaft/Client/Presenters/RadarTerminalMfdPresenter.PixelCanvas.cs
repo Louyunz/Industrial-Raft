@@ -4,9 +4,9 @@ using IndustrialRaft.Core;
 using IndustrialRaft.Utils;
 using UnityEngine;
 
-namespace IndustrialRaft.Machines
+namespace IndustrialRaft.Client.Presenters
 {
-    public partial class RadarTerminalNode
+    public sealed partial class RadarTerminalMfdPresenter
     {
         public const string CjkFontResource = "IndustrialRaft.Assets.cjk_font_12px.bin";
 

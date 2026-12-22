@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using IndustrialRaft.Client.Presenters;
 using IndustrialRaft.Compat;
 using IndustrialRaft.Core;
 using IndustrialRaft.Systems;
@@ -120,9 +121,7 @@ namespace IndustrialRaft.Machines
         private string _feedbackMessage;
         private float _feedbackTimer;
 
-        private MeshFilter _meshFilter;
-        private MeshRenderer _meshRenderer;
-        private readonly List<MeshRenderer> _itemVisualPool = new List<MeshRenderer>(20);
+        private ConveyorBeltVisualPresenter _visualPresenter;
 
         // 实时解析后的起终点端口绑定
         private AutomationPortNode _selfInputPort;
@@ -151,6 +150,8 @@ namespace IndustrialRaft.Machines
         public Vector3 EndRaftLocalPos { get { return _endSpec.RaftLocalPos; } }
         public Vector3 StartRaftLocalDir { get { return _startSpec.RaftLocalDir; } }
         public Vector3 EndRaftLocalDir { get { return _endSpec.RaftLocalDir; } }
+        internal ConveyorPathResult Path { get { return _path; } }
+        internal ConveyorLane Lane { get { return _lane; } }
         internal AutomationPortNode SourceMachinePort { get { return _sourceMachinePort; } }
         internal AutomationPortNode TargetMachinePort { get { return _targetMachinePort; } }
 
@@ -200,62 +201,13 @@ namespace IndustrialRaft.Machines
                 0.20f);
             _lane.SetLength(_path.TotalLength);
 
-            BuildVisualGeometry();
             BuildBeltCollidersAndTriggers();
             AttachSelfLogisticsPorts();
-            RefreshTrackMaterial();
-        }
 
-        private void BuildVisualGeometry()
-        {
-            ConveyorSplineMeshBuilder.EnsureMaterials();
-
-            GameObject meshObj = new GameObject("SplineMesh");
-            meshObj.transform.SetParent(transform, false);
-            _meshFilter = meshObj.AddComponent<MeshFilter>();
-            _meshFilter.sharedMesh = ConveyorSplineMeshBuilder.BuildSplineMesh(_path);
-            _meshRenderer = meshObj.AddComponent<MeshRenderer>();
-            _meshRenderer.sharedMaterials = new Material[]
+            if (RuntimeServices.HasClient)
             {
-                ConveyorNetworkManager.GetSharedTrackMaterial(1),
-                ConveyorSplineMeshBuilder.SteelMaterial,
-                ConveyorSplineMeshBuilder.TealMaterial
-            };
-
-            // 沿路径每 ~2.2m 自动生成开档式 H 型甲板支撑门架（中心完全留空，绝不与电线冲突）
-            if (_path != null && _path.Samples.Count >= 2)
-            {
-                float floorY = Mathf.Min(_startSpec.RaftLocalPos.y, _endSpec.RaftLocalPos.y) - IndustrialItemVisuals.StandardConveyorSurfaceY;
-                if (Mathf.Abs(floorY) < 0.25f) floorY = 0f;
-
-                float total = _path.TotalLength;
-                // 自由甲板端点处放置端柱
-                if (_startSpec.Kind == ConveyorAnchorKind.DeckPoint)
-                {
-                    Vec3f p, t;
-                    _path.EvaluateAtDistance(0.10f, out p, out t);
-                    ConveyorSplineMeshBuilder.BuildSupportStanchion(transform, new Vector3(p.X, p.Y, p.Z), new Vector3(t.X, t.Y, t.Z), floorY);
-                }
-                if (_endSpec.Kind == ConveyorAnchorKind.DeckPoint)
-                {
-                    Vec3f p, t;
-                    _path.EvaluateAtDistance(Mathf.Max(0.10f, total - 0.10f), out p, out t);
-                    ConveyorSplineMeshBuilder.BuildSupportStanchion(transform, new Vector3(p.X, p.Y, p.Z), new Vector3(t.X, t.Y, t.Z), floorY);
-                }
-
-                // 中间均匀支撑柱（距离两端 >= 0.75m，避开机体）
-                float spanInterior = total - 1.50f;
-                if (spanInterior > 0.30f)
-                {
-                    int stanchionCount = Mathf.Max(1, Mathf.RoundToInt(spanInterior / 2.25f));
-                    for (int k = 1; k <= stanchionCount; k++)
-                    {
-                        float d = 0.75f + spanInterior * (k / (float)(stanchionCount + 1));
-                        Vec3f p, t;
-                        _path.EvaluateAtDistance(d, out p, out t);
-                        ConveyorSplineMeshBuilder.BuildSupportStanchion(transform, new Vector3(p.X, p.Y, p.Z), new Vector3(t.X, t.Y, t.Z), floorY);
-                    }
-                }
+                _visualPresenter = gameObject.AddComponent<ConveyorBeltVisualPresenter>();
+                _visualPresenter.Bind(this);
             }
         }
 
@@ -546,51 +498,17 @@ namespace IndustrialRaft.Machines
 
         private void SyncItemVisuals()
         {
-            int count = _lane.Count;
-            while (_itemVisualPool.Count < count)
+            if (_visualPresenter != null)
             {
-                MeshRenderer mr = IndustrialItemVisuals.CreateSlotVisual(
-                    "SpanItem_" + _itemVisualPool.Count,
-                    transform,
-                    Vector3.zero,
-                    Quaternion.identity,
-                    1.0f);
-                _itemVisualPool.Add(mr);
-            }
-
-            for (int i = 0; i < _itemVisualPool.Count; i++)
-            {
-                MeshRenderer mr = _itemVisualPool[i];
-                if (mr == null) continue;
-                if (i < count && _path != null)
-                {
-                    ConveyorBeltItem entry = _lane.GetItem(i);
-                    Vec3f pos, tan;
-                    _path.EvaluateAtDistance(entry.DistanceMeters, out pos, out tan);
-                    mr.transform.localPosition = new Vector3(pos.X, pos.Y, pos.Z);
-                    Vector3 tVec = new Vector3(tan.X, tan.Y, tan.Z);
-                    if (tVec.sqrMagnitude > 0.001f)
-                    {
-                        mr.transform.localRotation = Quaternion.LookRotation(tVec.normalized, Vector3.up);
-                    }
-                    IndustrialItemVisuals.ApplyItemToSlot(mr, entry.ItemIndex, 0f);
-                }
-                else
-                {
-                    IndustrialItemVisuals.ApplyItemToSlot(mr, 0, 0f);
-                }
+                _visualPresenter.SyncItemVisuals();
             }
         }
 
         private void RefreshTrackMaterial()
         {
-            if (_meshRenderer == null) return;
-            int tier = _isPaused ? 0 : (_speedTier >= 2 ? 2 : 1);
-            Material[] mats = _meshRenderer.sharedMaterials;
-            if (mats != null && mats.Length >= 1)
+            if (_visualPresenter != null)
             {
-                mats[0] = ConveyorNetworkManager.GetSharedTrackMaterial(tier);
-                _meshRenderer.sharedMaterials = mats;
+                _visualPresenter.RefreshTrackMaterial();
             }
         }
 
@@ -703,10 +621,6 @@ namespace IndustrialRaft.Machines
             ClearBindingsInternal();
             if (_selfInputPort != null) _selfInputPort.Deactivate();
             if (_selfOutputPort != null) _selfOutputPort.Deactivate();
-            if (_meshFilter != null && _meshFilter.sharedMesh != null)
-            {
-                Destroy(_meshFilter.sharedMesh);
-            }
         }
 
         // =========================================================================

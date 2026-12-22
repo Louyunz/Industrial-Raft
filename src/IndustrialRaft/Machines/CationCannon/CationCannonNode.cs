@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using IndustrialRaft.Client.Presenters;
 using IndustrialRaft.Compat;
 using IndustrialRaft.Core;
 using IndustrialRaft.Systems;
@@ -211,7 +212,7 @@ namespace IndustrialRaft.Machines
         private bool _isWaterPipeConnected;
         private bool _hasWaterPipeSource;
         private WaterInletConnectionStatus _waterInletStatus;
-        private Block _connectedWaterPipeBlock;
+        private WaterPipeVisualSyncer _pipeVisualSyncer;
 
         public FluidTankLogic FreshWaterTank
         {
@@ -362,85 +363,88 @@ namespace IndustrialRaft.Machines
             }
             _isPlaced = true;
 
-            if (indicatorRenderer != null)
+            if (RuntimeServices.HasClient)
             {
-                _indicatorMat = indicatorRenderer.material;
-            }
-            if (muzzleGlowRenderer != null)
-            {
-                _muzzleGlowMat = muzzleGlowRenderer.material;
-            }
-            if (coilGlowCoreRenderer != null)
-            {
-                _coilGlowCoreMat = coilGlowCoreRenderer.material;
-            }
-            if (coilGlowMidRenderer != null)
-            {
-                _coilGlowMidMat = coilGlowMidRenderer.material;
-            }
-            if (coilGlowEdgeRenderer != null)
-            {
-                _coilGlowEdgeMat = coilGlowEdgeRenderer.material;
-            }
-            if (ionChannelRenderer != null)
-            {
-                _ionChannelMat = ionChannelRenderer.material;
-            }
-            if (sideEnergyGrilleRenderer != null)
-            {
-                _sideEnergyGrilleMat = sideEnergyGrilleRenderer.material;
-            }
-            if (frontHeatFinRenderers != null && frontHeatFinRenderers.Length > 0)
-            {
-                _frontHeatFinMats = new Material[frontHeatFinRenderers.Length];
-                for (int i = 0; i < frontHeatFinRenderers.Length; i++)
+                if (indicatorRenderer != null)
                 {
-                    if (frontHeatFinRenderers[i] != null)
+                    _indicatorMat = indicatorRenderer.material;
+                }
+                if (muzzleGlowRenderer != null)
+                {
+                    _muzzleGlowMat = muzzleGlowRenderer.material;
+                }
+                if (coilGlowCoreRenderer != null)
+                {
+                    _coilGlowCoreMat = coilGlowCoreRenderer.material;
+                }
+                if (coilGlowMidRenderer != null)
+                {
+                    _coilGlowMidMat = coilGlowMidRenderer.material;
+                }
+                if (coilGlowEdgeRenderer != null)
+                {
+                    _coilGlowEdgeMat = coilGlowEdgeRenderer.material;
+                }
+                if (ionChannelRenderer != null)
+                {
+                    _ionChannelMat = ionChannelRenderer.material;
+                }
+                if (sideEnergyGrilleRenderer != null)
+                {
+                    _sideEnergyGrilleMat = sideEnergyGrilleRenderer.material;
+                }
+                if (frontHeatFinRenderers != null && frontHeatFinRenderers.Length > 0)
+                {
+                    _frontHeatFinMats = new Material[frontHeatFinRenderers.Length];
+                    for (int i = 0; i < frontHeatFinRenderers.Length; i++)
                     {
-                        _frontHeatFinMats[i] = frontHeatFinRenderers[i].material;
+                        if (frontHeatFinRenderers[i] != null)
+                        {
+                            _frontHeatFinMats[i] = frontHeatFinRenderers[i].material;
+                        }
                     }
                 }
-            }
-            if (coolantWaterRenderers != null && coolantWaterRenderers.Length > 0)
-            {
-                _coolantWaterTex = new Texture2D(WaterTexSize, WaterTexSize, TextureFormat.RGBA32, false);
-                _coolantWaterTex.wrapModeU = TextureWrapMode.Repeat;
-                _coolantWaterTex.wrapModeV = TextureWrapMode.Clamp;
-                _coolantWaterTex.filterMode = FilterMode.Bilinear;
-                _coolantWaterPixels = new Color32[WaterTexSize * WaterTexSize];
+                if (coolantWaterRenderers != null && coolantWaterRenderers.Length > 0)
+                {
+                    _coolantWaterTex = new Texture2D(WaterTexSize, WaterTexSize, TextureFormat.RGBA32, false);
+                    _coolantWaterTex.wrapModeU = TextureWrapMode.Repeat;
+                    _coolantWaterTex.wrapModeV = TextureWrapMode.Clamp;
+                    _coolantWaterTex.filterMode = FilterMode.Bilinear;
+                    _coolantWaterPixels = new Color32[WaterTexSize * WaterTexSize];
 
-                _coolantWaterMats = new Material[coolantWaterRenderers.Length];
-                for (int i = 0; i < coolantWaterRenderers.Length; i++)
-                {
-                    if (coolantWaterRenderers[i] != null)
+                    _coolantWaterMats = new Material[coolantWaterRenderers.Length];
+                    for (int i = 0; i < coolantWaterRenderers.Length; i++)
                     {
-                        Material wm = coolantWaterRenderers[i].material;
-                        wm.mainTexture = _coolantWaterTex;
-                        wm.color = Color.white;
-                        _coolantWaterMats[i] = wm;
+                        if (coolantWaterRenderers[i] != null)
+                        {
+                            Material wm = coolantWaterRenderers[i].material;
+                            wm.mainTexture = _coolantWaterTex;
+                            wm.color = Color.white;
+                            _coolantWaterMats[i] = wm;
+                        }
+                    }
+                    UpdateCoolantWaterTexture(1.0f, 0.0f, true);
+                }
+                if (ventGlowRenderers != null && ventGlowRenderers.Length > 0)
+                {
+                    _ventGlowMats = new Material[ventGlowRenderers.Length];
+                    for (int i = 0; i < ventGlowRenderers.Length; i++)
+                    {
+                        if (ventGlowRenderers[i] != null)
+                        {
+                            _ventGlowMats[i] = ventGlowRenderers[i].material;
+                        }
                     }
                 }
-                UpdateCoolantWaterTexture(1.0f, 0.0f, true);
-            }
-            if (ventGlowRenderers != null && ventGlowRenderers.Length > 0)
-            {
-                _ventGlowMats = new Material[ventGlowRenderers.Length];
-                for (int i = 0; i < ventGlowRenderers.Length; i++)
+                if (chargeBarRenderers != null && chargeBarRenderers.Length > 0)
                 {
-                    if (ventGlowRenderers[i] != null)
+                    _chargeBarMats = new Material[chargeBarRenderers.Length];
+                    for (int i = 0; i < chargeBarRenderers.Length; i++)
                     {
-                        _ventGlowMats[i] = ventGlowRenderers[i].material;
-                    }
-                }
-            }
-            if (chargeBarRenderers != null && chargeBarRenderers.Length > 0)
-            {
-                _chargeBarMats = new Material[chargeBarRenderers.Length];
-                for (int i = 0; i < chargeBarRenderers.Length; i++)
-                {
-                    if (chargeBarRenderers[i] != null)
-                    {
-                        _chargeBarMats[i] = chargeBarRenderers[i].material;
+                        if (chargeBarRenderers[i] != null)
+                        {
+                            _chargeBarMats[i] = chargeBarRenderers[i].material;
+                        }
                     }
                 }
             }
@@ -455,6 +459,7 @@ namespace IndustrialRaft.Machines
             MachineStateRegistry.Register(this);
             if (RequiresFreshWater)
             {
+                _pipeVisualSyncer = WaterPipeVisualSyncer.AttachIfClient(this);
                 VanillaFluidSupplyAdapter.RegisterMachineInlet(
                     transform,
                     WaterInletAnchorTileLocalPos,
@@ -473,10 +478,13 @@ namespace IndustrialRaft.Machines
         private void OnDestroy()
         {
             VanillaFluidSupplyAdapter.UnregisterMachineInlet(transform);
-            if (_connectedWaterPipeBlock != null)
+            if (_pipeVisualSyncer != null)
             {
-                VanillaFluidSupplyAdapter.RestorePipeVisualOnDisconnect(_connectedWaterPipeBlock, transform);
-                _connectedWaterPipeBlock = null;
+                _pipeVisualSyncer.DisconnectAndRestore();
+            }
+            if (_coolantWaterTex != null)
+            {
+                Destroy(_coolantWaterTex);
             }
             _waterInletStatus = null;
             ActiveCannons.Remove(this);
@@ -1023,19 +1031,13 @@ namespace IndustrialRaft.Machines
                 TickFireControlHost(dt, hasActiveTrack, yawErr, pitchErr);
             }
 
-            if (_recoilOffset > 0f)
+            if (RuntimeServices.HasClient)
             {
-                _recoilOffset = Mathf.MoveTowards(_recoilOffset, 0f, dt * 1.4f);
-            }
-
-            UpdateVisuals(dt);
-        }
-
-        private void LateUpdate()
-        {
-            if (_isPlaced && _waterInletStatus != null && _waterInletStatus.IsPipeConnected)
-            {
-                VanillaFluidSupplyAdapter.EnsureConnectedPipeVisual(_waterInletStatus);
+                if (_recoilOffset > 0f)
+                {
+                    _recoilOffset = Mathf.MoveTowards(_recoilOffset, 0f, dt * 1.4f);
+                }
+                UpdateVisuals(dt);
             }
         }
 
@@ -1043,10 +1045,9 @@ namespace IndustrialRaft.Machines
         {
             if (!_isPlaced || !RequiresFreshWater)
             {
-                if (_connectedWaterPipeBlock != null)
+                if (_pipeVisualSyncer != null)
                 {
-                    VanillaFluidSupplyAdapter.RestorePipeVisualOnDisconnect(_connectedWaterPipeBlock, transform);
-                    _connectedWaterPipeBlock = null;
+                    _pipeVisualSyncer.DisconnectAndRestore();
                 }
                 _waterInletStatus = null;
                 _isWaterPipeConnected = false;
@@ -1064,10 +1065,10 @@ namespace IndustrialRaft.Machines
             _isWaterPipeConnected = status.IsPipeConnected;
             _hasWaterPipeSource = status.HasWaterSource;
 
-            VanillaFluidSupplyAdapter.ApplyPipeConnectionVisual(
-                ref _connectedWaterPipeBlock,
-                transform,
-                status);
+            if (_pipeVisualSyncer != null)
+            {
+                _pipeVisualSyncer.ApplyStatus(status);
+            }
 
             if (RaftGameFacade.IsHost && status.IsPipeConnected && !FreshWaterTank.IsFull)
             {
@@ -1315,9 +1316,12 @@ namespace IndustrialRaft.Machines
 
         private void SpawnCationBeamVfx(Vector3 startPos, Vector3 endPos)
         {
-            // 射击完成后先等待一段时间（热量传导蓄热），再展开 3 瓣装甲散热盖板并喷出高压冷却蒸汽
-            _ventDelayTimer = VentStartDelay;
-            _ventSteamTimer = 0f;
+            if (RuntimeServices.HasClient)
+            {
+                // 射击完成后先等待一段时间（热量传导蓄热），再展开 3 瓣装甲散热盖板并喷出高压冷却蒸汽
+                _ventDelayTimer = VentStartDelay;
+                _ventSteamTimer = 0f;
+            }
 
             RuntimeServices.Vfx.PlayCationFire(this, endPos, _hasTargetEntity || _hasTargetPosition);
         }
@@ -1436,6 +1440,10 @@ namespace IndustrialRaft.Machines
 
         private void UpdateVisuals(float dt)
         {
+            if (!RuntimeServices.HasClient)
+            {
+                return;
+            }
             if (turretYawPivot != null)
             {
                 turretYawPivot.localRotation = Quaternion.Euler(0f, _currentYawDeg, 0f);

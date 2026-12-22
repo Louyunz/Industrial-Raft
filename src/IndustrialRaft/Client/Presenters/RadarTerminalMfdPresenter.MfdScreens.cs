@@ -1,19 +1,20 @@
 using System;
 using System.Collections.Generic;
+using IndustrialRaft.Machines;
 using IndustrialRaft.Systems;
 using IndustrialRaft.Utils;
 using UnityEngine;
 
-namespace IndustrialRaft.Machines
+namespace IndustrialRaft.Client.Presenters
 {
-    public partial class RadarTerminalNode
+    public sealed partial class RadarTerminalMfdPresenter
     {
         // =========================================================================
         // 军用三联屏实时光栅绘制引擎（384x384 主 PPI + 288x336 左导航 + 288x336 右火控）
         // 全量中文字库点阵渲染 + LocalizationStore 外部语言表驱动
         // =========================================================================
 
-        private void RedrawMainScopeTexture()
+        public void RedrawMainScopeTexture()
         {
             if (_mainTex == null || _mainPx == null) return;
 
@@ -219,7 +220,7 @@ namespace IndustrialRaft.Machines
             _mainTex.Apply(false);
         }
 
-        private void RedrawLeftNavTexture()
+        public void RedrawLeftNavTexture()
         {
             if (_leftTex == null || _leftPx == null) return;
 
@@ -243,11 +244,11 @@ namespace IndustrialRaft.Machines
 
             // 左侧边缘 3 个页签软键提示条（对齐外侧 3 枚实体页键：导航 / 电网 / 舰船）
             int tabH = Mathf.RoundToInt(AuxH * 0.107f);
-            FillRect(_leftPx, AuxW, AuxH, 2, Mathf.RoundToInt(AuxH * 0.679f), 5, tabH, _leftPage == LeftMfdPage.Nav ? cyan : dim);
-            FillRect(_leftPx, AuxW, AuxH, 2, Mathf.RoundToInt(AuxH * 0.446f), 5, tabH, _leftPage == LeftMfdPage.Grid ? cyan : dim);
-            FillRect(_leftPx, AuxW, AuxH, 2, Mathf.RoundToInt(AuxH * 0.214f), 5, tabH, _leftPage == LeftMfdPage.Ship ? cyan : dim);
+            FillRect(_leftPx, AuxW, AuxH, 2, Mathf.RoundToInt(AuxH * 0.679f), 5, tabH, _leftPage == RadarTerminalNode.LeftMfdPage.Nav ? cyan : dim);
+            FillRect(_leftPx, AuxW, AuxH, 2, Mathf.RoundToInt(AuxH * 0.446f), 5, tabH, _leftPage == RadarTerminalNode.LeftMfdPage.Grid ? cyan : dim);
+            FillRect(_leftPx, AuxW, AuxH, 2, Mathf.RoundToInt(AuxH * 0.214f), 5, tabH, _leftPage == RadarTerminalNode.LeftMfdPage.Ship ? cyan : dim);
 
-            if (_leftPage == LeftMfdPage.Nav)
+            if (_leftPage == RadarTerminalNode.LeftMfdPage.Nav)
             {
                 FillRect(_leftPx, AuxW, AuxH, 12, AuxH - 30, AuxW - 18, 24, hdrBg);
                 DrawText(_leftPx, AuxW, AuxH, 18, AuxH - 24, LocalizationStore.Get("mfd.left.nav.header", "1/3 导航 / 频段"), cyan, 1);
@@ -335,12 +336,12 @@ namespace IndustrialRaft.Machines
                     LocalizationStore.Get("mfd.btn.rescan", "刷新扫描"),
                     cyan, amber);
             }
-            else if (_leftPage == LeftMfdPage.Grid)
+            else if (_leftPage == RadarTerminalNode.LeftMfdPage.Grid)
             {
                 FillRect(_leftPx, AuxW, AuxH, 12, AuxH - 30, AuxW - 18, 24, hdrBg);
                 DrawText(_leftPx, AuxW, AuxH, 18, AuxH - 24, LocalizationStore.Get("mfd.left.grid.header", "2/3 全船电网监控"), cyan, 1);
 
-                PowerGridNetworkState net = PowerGridManager.GetNetworkState(PowerEndpoint.FromRadarTerminal(this));
+                PowerGridNetworkState net = PowerGridManager.GetNetworkState(PowerEndpoint.FromRadarTerminal(_terminal));
                 float genW = net != null ? net.GenerationW : 0f;
                 float demW = net != null ? net.DemandW : 0f;
                 float load = net != null ? net.LoadRatio : 0f;
@@ -478,7 +479,7 @@ namespace IndustrialRaft.Machines
             _leftTex.Apply(false);
         }
 
-        private void RedrawRightFireTexture()
+        public void RedrawRightFireTexture()
         {
             if (_rightTex == null || _rightPx == null) return;
 
@@ -503,11 +504,11 @@ namespace IndustrialRaft.Machines
 
             // 右侧边缘 3 个页签软键提示条（对齐外侧 3 枚实体页键：火控 / 生物 / 炮塔）
             int tabH = Mathf.RoundToInt(AuxH * 0.107f);
-            FillRect(_rightPx, AuxW, AuxH, AuxW - 7, Mathf.RoundToInt(AuxH * 0.679f), 5, tabH, _rightPage == RightMfdPage.Fire ? orange : dim);
-            FillRect(_rightPx, AuxW, AuxH, AuxW - 7, Mathf.RoundToInt(AuxH * 0.446f), 5, tabH, _rightPage == RightMfdPage.BioList ? orange : dim);
-            FillRect(_rightPx, AuxW, AuxH, AuxW - 7, Mathf.RoundToInt(AuxH * 0.214f), 5, tabH, _rightPage == RightMfdPage.GunBay ? orange : dim);
+            FillRect(_rightPx, AuxW, AuxH, AuxW - 7, Mathf.RoundToInt(AuxH * 0.679f), 5, tabH, _rightPage == RadarTerminalNode.RightMfdPage.Fire ? orange : dim);
+            FillRect(_rightPx, AuxW, AuxH, AuxW - 7, Mathf.RoundToInt(AuxH * 0.446f), 5, tabH, _rightPage == RadarTerminalNode.RightMfdPage.BioList ? orange : dim);
+            FillRect(_rightPx, AuxW, AuxH, AuxW - 7, Mathf.RoundToInt(AuxH * 0.214f), 5, tabH, _rightPage == RadarTerminalNode.RightMfdPage.GunBay ? orange : dim);
 
-            if (_rightPage == RightMfdPage.Fire)
+            if (_rightPage == RadarTerminalNode.RightMfdPage.Fire)
             {
                 FillRect(_rightPx, AuxW, AuxH, 8, AuxH - 30, AuxW - 20, 24, hdrBg);
                 DrawText(_rightPx, AuxW, AuxH, 14, AuxH - 24, LocalizationStore.Get("mfd.right.fire.header", "1/3 阳离子炮火控"), orange, 1);
@@ -623,7 +624,7 @@ namespace IndustrialRaft.Machines
                     LocalizationStore.Get("mfd.btn.clr_lock", "清除锁定"),
                     orange, cyan);
             }
-            else if (_rightPage == RightMfdPage.BioList)
+            else if (_rightPage == RadarTerminalNode.RightMfdPage.BioList)
             {
                 FillRect(_rightPx, AuxW, AuxH, 8, AuxH - 30, AuxW - 20, 24, hdrBg);
                 DrawText(_rightPx, AuxW, AuxH, 14, AuxH - 24,
@@ -781,8 +782,8 @@ namespace IndustrialRaft.Machines
 
         private string GetBioFilterShortLabel()
         {
-            if (_bioFilter == BioThreatFilter.BossOnly) return LocalizationStore.Get("mfd.bio_filter.boss", "首领");
-            if (_bioFilter == BioThreatFilter.HostileAndBoss) return LocalizationStore.Get("mfd.bio_filter.hostile", "敌对");
+            if (_bioFilter == RadarTerminalNode.BioThreatFilter.BossOnly) return LocalizationStore.Get("mfd.bio_filter.boss", "首领");
+            if (_bioFilter == RadarTerminalNode.BioThreatFilter.HostileAndBoss) return LocalizationStore.Get("mfd.bio_filter.hostile", "敌对");
             return LocalizationStore.Get("mfd.bio_filter.all", "全部");
         }
 

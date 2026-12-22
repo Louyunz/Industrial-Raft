@@ -1,4 +1,5 @@
 using IndustrialRaft.Compat;
+using IndustrialRaft.Client.Presenters;
 using IndustrialRaft.Core;
 using IndustrialRaft.Systems;
 using IndustrialRaft.Systems.Config;
@@ -78,7 +79,7 @@ namespace IndustrialRaft.Machines
         private bool _isWaterPipeConnected;
         private bool _hasWaterPipeSource;
         private WaterInletConnectionStatus _waterInletStatus;
-        private Block _connectedWaterPipeBlock;
+        private WaterPipeVisualSyncer _pipeVisualSyncer;
 
         private bool _isPlaced;
         private bool _isGridPowered;
@@ -381,6 +382,7 @@ namespace IndustrialRaft.Machines
             Logistics.Bind();
             if (RequiresFluid)
             {
+                _pipeVisualSyncer = WaterPipeVisualSyncer.AttachIfClient(this);
                 VanillaFluidSupplyAdapter.RegisterMachineInlet(
                     transform,
                     WaterInletAnchorTileLocalPos,
@@ -404,10 +406,9 @@ namespace IndustrialRaft.Machines
             {
                 VanillaFluidSupplyAdapter.UnregisterMachineInlet(transform);
             }
-            if (_connectedWaterPipeBlock != null)
+            if (_pipeVisualSyncer != null)
             {
-                VanillaFluidSupplyAdapter.RestorePipeVisualOnDisconnect(_connectedWaterPipeBlock, transform);
-                _connectedWaterPipeBlock = null;
+                _pipeVisualSyncer.DisconnectAndRestore();
             }
             _waterInletStatus = null;
             if (visualController != null)
@@ -470,22 +471,13 @@ namespace IndustrialRaft.Machines
             }
         }
 
-        private void LateUpdate()
-        {
-            if (_isPlaced && _waterInletStatus != null && _waterInletStatus.IsPipeConnected)
-            {
-                VanillaFluidSupplyAdapter.EnsureConnectedPipeVisual(_waterInletStatus);
-            }
-        }
-
         private void RefreshWaterPipeConnectionAndSupply()
         {
             if (!_isPlaced || !RequiresFluid)
             {
-                if (_connectedWaterPipeBlock != null)
+                if (_pipeVisualSyncer != null)
                 {
-                    VanillaFluidSupplyAdapter.RestorePipeVisualOnDisconnect(_connectedWaterPipeBlock, transform);
-                    _connectedWaterPipeBlock = null;
+                    _pipeVisualSyncer.DisconnectAndRestore();
                 }
                 _waterInletStatus = null;
                 _isWaterPipeConnected = false;
@@ -503,10 +495,10 @@ namespace IndustrialRaft.Machines
             _isWaterPipeConnected = status.IsPipeConnected;
             _hasWaterPipeSource = status.HasWaterSource;
 
-            VanillaFluidSupplyAdapter.ApplyPipeConnectionVisual(
-                ref _connectedWaterPipeBlock,
-                transform,
-                status);
+            if (_pipeVisualSyncer != null)
+            {
+                _pipeVisualSyncer.ApplyStatus(status);
+            }
 
             if (RaftGameFacade.IsHost && status.IsPipeConnected && !FluidTank.IsFull)
             {
