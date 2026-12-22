@@ -28,8 +28,10 @@
         "learnedFromBeginning": true,
         "amountToCraft": 1,
         "costs": [
-          { "item": "Plank", "amount": 2 },
-          { "item": "Plastic", "amount": 2 }
+          { "item": "Plank", "amount": 6 },
+          { "item": "Plastic", "amount": 6 },
+          { "item": "Scrap", "amount": 6 },
+          { "item": "CopperIngot", "amount": 2 }
         ]
       }
     },
@@ -42,7 +44,8 @@
         "learnedFromBeginning": true,
         "amountToCraft": 1,
         "costs": [
-          { "item": "Thatch", "amount": 2 },
+          { "item": "Thatch", "amount": 3 },
+          { "item": "Plastic", "amount": 2 },
           { "item": "CopperIngot", "amount": 1 }
         ]
       }
@@ -56,7 +59,8 @@
         "learnedFromBeginning": true,
         "amountToCraft": 1,
         "costs": [
-          { "item": "Thatch", "amount": 1 },
+          { "item": "Plastic", "amount": 2 },
+          { "item": "Scrap", "amount": 1 },
           { "item": "CopperIngot", "amount": 1 }
         ]
       }
@@ -70,8 +74,11 @@
         "learnedFromBeginning": true,
         "amountToCraft": 1,
         "costs": [
-          { "item": "Plastic", "amount": 4 },
-          { "item": "CopperIngot", "amount": 4 }
+          { "item": "Plastic", "amount": 8 },
+          { "item": "CopperIngot", "amount": 8 },
+          { "item": "MetalIngot", "amount": 4 },
+          { "item": "CircuitBoard", "amount": 2 },
+          { "item": "Battery", "amount": 2 }
         ]
       }
     },
@@ -84,10 +91,10 @@
         "learnedFromBeginning": true,
         "amountToCraft": 1,
         "costs": [
-          { "item": "Plank", "amount": 2 },
-          { "item": "Plastic", "amount": 1 },
-          { "item": "CopperIngot", "amount": 1 },
-          { "item": "Glass", "amount": 1 }
+          { "item": "Plank", "amount": 4 },
+          { "item": "Plastic", "amount": 2 },
+          { "item": "CopperIngot", "amount": 2 },
+          { "item": "Glass", "amount": 2 }
         ]
       }
     },
@@ -100,10 +107,12 @@
         "learnedFromBeginning": true,
         "amountToCraft": 1,
         "costs": [
-          { "item": "Plank", "amount": 10 },
-          { "item": "Plastic", "amount": 25 },
-          { "item": "CopperIngot", "amount": 20 },
-          { "item": "CircuitBoard", "amount": 5 }
+          { "item": "Plank", "amount": 20 },
+          { "item": "Plastic", "amount": 30 },
+          { "item": "MetalIngot", "amount": 12 },
+          { "item": "CopperIngot", "amount": 24 },
+          { "item": "TitaniumIngot", "amount": 6 },
+          { "item": "CircuitBoard", "amount": 8 }
         ]
       }
     },
@@ -116,10 +125,11 @@
         "learnedFromBeginning": true,
         "amountToCraft": 1,
         "costs": [
-          { "item": "MetalIngot", "amount": 2 },
+          { "item": "MetalIngot", "amount": 6 },
+          { "item": "TitaniumIngot", "amount": 6 },
           { "item": "Bolt", "amount": 1 },
           { "item": "CircuitBoard", "amount": 1 },
-          { "item": "Battery", "amount": 1 }
+          { "item": "BatteryAdvanced", "amount": 1 }
         ]
       },
       "electricTool": {
@@ -139,10 +149,11 @@
         "learnedFromBeginning": true,
         "amountToCraft": 1,
         "costs": [
-          { "item": "MetalIngot", "amount": 2 },
+          { "item": "MetalIngot", "amount": 6 },
+          { "item": "TitaniumIngot", "amount": 6 },
           { "item": "Bolt", "amount": 2 },
           { "item": "CircuitBoard", "amount": 1 },
-          { "item": "Battery", "amount": 1 }
+          { "item": "BatteryAdvanced", "amount": 1 }
         ]
       },
       "electricTool": {
@@ -161,10 +172,11 @@
         "learnedFromBeginning": true,
         "amountToCraft": 1,
         "costs": [
-          { "item": "MetalIngot", "amount": 3 },
+          { "item": "MetalIngot", "amount": 9 },
+          { "item": "TitaniumIngot", "amount": 4 },
           { "item": "Bolt", "amount": 2 },
           { "item": "CircuitBoard", "amount": 1 },
-          { "item": "Battery", "amount": 1 }
+          { "item": "BatteryAdvanced", "amount": 1 }
         ]
       },
       "electricTool": {
@@ -182,10 +194,11 @@
         "learnedFromBeginning": true,
         "amountToCraft": 1,
         "costs": [
-          { "item": "MetalIngot", "amount": 2 },
+          { "item": "MetalIngot", "amount": 6 },
+          { "item": "TitaniumIngot", "amount": 4 },
           { "item": "Bolt", "amount": 2 },
           { "item": "CircuitBoard", "amount": 1 },
-          { "item": "Battery", "amount": 1 }
+          { "item": "BatteryAdvanced", "amount": 1 }
         ]
       },
       "electricTool": {
@@ -204,10 +217,12 @@
         "learnedFromBeginning": true,
         "amountToCraft": 1,
         "costs": [
-          { "item": "MetalIngot", "amount": 2 },
-          { "item": "Plastic", "amount": 4 },
-          { "item": "CopperIngot", "amount": 2 },
-          { "item": "CircuitBoard", "amount": 1 }
+          { "item": "MetalIngot", "amount": 6 },
+          { "item": "Plastic", "amount": 8 },
+          { "item": "CopperIngot", "amount": 6 },
+          { "item": "TitaniumIngot", "amount": 2 },
+          { "item": "CircuitBoard", "amount": 2 },
+          { "item": "Battery", "amount": 1 }
         ]
       }
     },
@@ -244,10 +259,11 @@
         "learnedFromBeginning": true,
         "amountToCraft": 1,
         "costs": [
-          { "item": "MetalIngot", "amount": 4 },
-          { "item": "CopperIngot", "amount": 2 },
-          { "item": "Bolt", "amount": 4 },
-          { "item": "Scrap", "amount": 6 }
+          { "item": "MetalIngot", "amount": 8 },
+          { "item": "CopperIngot", "amount": 4 },
+          { "item": "TitaniumIngot", "amount": 2 },
+          { "item": "Bolt", "amount": 8 },
+          { "item": "Scrap", "amount": 12 }
         ]
       }
     },
@@ -260,10 +276,11 @@
         "learnedFromBeginning": true,
         "amountToCraft": 1,
         "costs": [
-          { "item": "MetalIngot", "amount": 6 },
-          { "item": "CopperIngot", "amount": 4 },
-          { "item": "CircuitBoard", "amount": 1 },
-          { "item": "Glass", "amount": 2 }
+          { "item": "MetalIngot", "amount": 12 },
+          { "item": "CopperIngot", "amount": 8 },
+          { "item": "TitaniumIngot", "amount": 4 },
+          { "item": "CircuitBoard", "amount": 2 },
+          { "item": "Glass", "amount": 4 }
         ]
       }
     },
@@ -300,11 +317,12 @@
         "learnedFromBeginning": true,
         "amountToCraft": 1,
         "costs": [
-          { "item": "MetalIngot", "amount": 4 },
-          { "item": "CopperIngot", "amount": 4 },
-          { "item": "Plastic", "amount": 6 },
-          { "item": "CircuitBoard", "amount": 1 },
-          { "item": "Glass", "amount": 2 }
+          { "item": "MetalIngot", "amount": 8 },
+          { "item": "CopperIngot", "amount": 8 },
+          { "item": "TitaniumIngot", "amount": 4 },
+          { "item": "Plastic", "amount": 12 },
+          { "item": "CircuitBoard", "amount": 2 },
+          { "item": "Glass", "amount": 4 }
         ]
       }
     },
@@ -341,11 +359,12 @@
         "learnedFromBeginning": true,
         "amountToCraft": 1,
         "costs": [
-          { "item": "MetalIngot", "amount": 6 },
-          { "item": "CopperIngot", "amount": 6 },
-          { "item": "CircuitBoard", "amount": 2 },
-          { "item": "Glass", "amount": 4 },
-          { "item": "Battery", "amount": 1 }
+          { "item": "MetalIngot", "amount": 12 },
+          { "item": "CopperIngot", "amount": 12 },
+          { "item": "TitaniumIngot", "amount": 6 },
+          { "item": "CircuitBoard", "amount": 4 },
+          { "item": "Glass", "amount": 8 },
+          { "item": "Battery", "amount": 2 }
         ]
       }
     },
@@ -358,11 +377,12 @@
         "learnedFromBeginning": true,
         "amountToCraft": 1,
         "costs": [
-          { "item": "MetalIngot", "amount": 14 },
-          { "item": "CopperIngot", "amount": 10 },
-          { "item": "CircuitBoard", "amount": 4 },
-          { "item": "TitaniumIngot", "amount": 6 },
-          { "item": "Glass", "amount": 2 }
+          { "item": "MetalIngot", "amount": 28 },
+          { "item": "CopperIngot", "amount": 22 },
+          { "item": "TitaniumIngot", "amount": 16 },
+          { "item": "CircuitBoard", "amount": 12 },
+          { "item": "Glass", "amount": 8 },
+          { "item": "BatteryAdvanced", "amount": 2 }
         ]
       }
     },
@@ -375,11 +395,12 @@
         "learnedFromBeginning": true,
         "amountToCraft": 1,
         "costs": [
-          { "item": "MetalIngot", "amount": 20 },
-          { "item": "TitaniumIngot", "amount": 12 },
-          { "item": "CopperIngot", "amount": 16 },
-          { "item": "CircuitBoard", "amount": 6 },
-          { "item": "Glass", "amount": 6 }
+          { "item": "MetalIngot", "amount": 40 },
+          { "item": "TitaniumIngot", "amount": 28 },
+          { "item": "CopperIngot", "amount": 32 },
+          { "item": "CircuitBoard", "amount": 16 },
+          { "item": "Glass", "amount": 12 },
+          { "item": "BatteryAdvanced", "amount": 4 }
         ]
       }
     },
@@ -392,11 +413,12 @@
         "learnedFromBeginning": true,
         "amountToCraft": 1,
         "costs": [
-          { "item": "MetalIngot", "amount": 6 },
-          { "item": "CopperIngot", "amount": 6 },
-          { "item": "CircuitBoard", "amount": 4 },
-          { "item": "Glass", "amount": 4 },
-          { "item": "Plastic", "amount": 6 }
+          { "item": "MetalIngot", "amount": 16 },
+          { "item": "CopperIngot", "amount": 14 },
+          { "item": "TitaniumIngot", "amount": 8 },
+          { "item": "CircuitBoard", "amount": 8 },
+          { "item": "Glass", "amount": 8 },
+          { "item": "Plastic", "amount": 12 }
         ]
       }
     },
@@ -409,10 +431,10 @@
         "learnedFromBeginning": true,
         "amountToCraft": 1,
         "costs": [
-          { "item": "Scrap", "amount": 2 },
-          { "item": "Plastic", "amount": 2 },
-          { "item": "Plank", "amount": 1 },
-          { "item": "CopperIngot", "amount": 1 }
+          { "item": "Scrap", "amount": 4 },
+          { "item": "Plastic", "amount": 4 },
+          { "item": "Plank", "amount": 2 },
+          { "item": "CopperIngot", "amount": 2 }
         ]
       }
     },
@@ -425,11 +447,12 @@
         "learnedFromBeginning": true,
         "amountToCraft": 1,
         "costs": [
-          { "item": "MetalIngot", "amount": 2 },
-          { "item": "CopperIngot", "amount": 2 },
-          { "item": "Plastic", "amount": 2 },
-          { "item": "CircuitBoard", "amount": 1 },
-          { "item": "Glass", "amount": 1 }
+          { "item": "MetalIngot", "amount": 6 },
+          { "item": "CopperIngot", "amount": 6 },
+          { "item": "TitaniumIngot", "amount": 1 },
+          { "item": "Plastic", "amount": 4 },
+          { "item": "CircuitBoard", "amount": 2 },
+          { "item": "Glass", "amount": 2 }
         ]
       }
     },
@@ -442,10 +465,11 @@
         "learnedFromBeginning": true,
         "amountToCraft": 1,
         "costs": [
-          { "item": "MetalIngot", "amount": 2 },
-          { "item": "Scrap", "amount": 2 },
-          { "item": "Plastic", "amount": 2 },
-          { "item": "Hinge", "amount": 1 }
+          { "item": "MetalIngot", "amount": 4 },
+          { "item": "CopperIngot", "amount": 2 },
+          { "item": "Scrap", "amount": 4 },
+          { "item": "Plastic", "amount": 4 },
+          { "item": "Hinge", "amount": 2 }
         ]
       }
     }

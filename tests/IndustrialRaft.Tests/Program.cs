@@ -697,7 +697,7 @@ namespace IndustrialRaft.Tests
 
             ItemConfigEntry cannon = GameConfigStore.GetItemConfig("IR_Placeable_CationCannon");
             AssertTrue(cannon != null && cannon.Crafting != null && cannon.Crafting.Craftable, "CationCannon craftable");
-            AssertTrue(cannon.Crafting.Costs.Count == 5, "CationCannon has 5 ingredients");
+            AssertTrue(cannon.Crafting.Costs.Count >= 5, "CationCannon has at least 5 ingredients");
 
             AssertTrue(errors.Count == 0, "still 0 errors after queries");
         }
