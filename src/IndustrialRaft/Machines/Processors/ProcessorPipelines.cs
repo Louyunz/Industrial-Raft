@@ -1,4 +1,5 @@
 using System;
+using IndustrialRaft.Compat;
 using IndustrialRaft.Core;
 using IndustrialRaft.Systems;
 using IndustrialRaft.Systems.Config;
@@ -120,7 +121,7 @@ namespace IndustrialRaft.Machines
 
             _owner.ResetProgress();
             _owner.ConsumeInput(recipe.InputCount);
-            _owner.ConsumeFluidForBatch();
+            bool consumedFluid = _owner.RequiresFluid && _owner.ConsumeFluidForBatch();
 
             int outIdx = recipe.ResolvedOutputIndex;
             if (outIdx != 0)
@@ -136,6 +137,11 @@ namespace IndustrialRaft.Machines
             }
 
             _owner.TryRollByproduct(recipe);
+
+            if (consumedFluid && RaftGameFacade.IsHost)
+            {
+                IndustrialNetworkSync.BroadcastMachineState(_owner);
+            }
 
             if (!CanProcessNextBatch)
             {

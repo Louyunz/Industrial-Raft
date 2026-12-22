@@ -437,6 +437,11 @@ namespace IndustrialRaft.Machines
                 zoneTitle = LocalizationStore.T("hud.proc.zone_output", displayName);
             }
 
+            if (RequiresFluid)
+            {
+                zoneTitle = zoneTitle + BuildFluidStatusSuffix();
+            }
+
             if (canInsertHeld && held != null && held.Valid && held.baseItem != null)
             {
                 string itemName = OreProcessingRecipes.GetDisplayName(held.baseItem.UniqueIndex);
@@ -455,6 +460,29 @@ namespace IndustrialRaft.Machines
             }
 
             IndustrialRaft.Compat.RaftGameFacade.ShowPlainPrompt(zoneTitle, localPlayer);
+        }
+
+        private string BuildFluidStatusSuffix()
+        {
+            int pct = Mathf.RoundToInt(FluidFillRatio * 100f);
+            if (!HasFluidForNextBatch)
+            {
+                if (_isWaterPipeConnected)
+                {
+                    return _hasWaterPipeSource
+                        ? LocalizationStore.T("hud.fluid.status_low_pipe_ok", pct)
+                        : LocalizationStore.T("hud.fluid.status_low_pipe_dry", pct);
+                }
+                return LocalizationStore.T("hud.fluid.status_low_unconnected", pct);
+            }
+
+            if (_isWaterPipeConnected)
+            {
+                return _hasWaterPipeSource
+                    ? LocalizationStore.T("hud.fluid.status_pipe_ok", pct)
+                    : LocalizationStore.T("hud.fluid.status_pipe_dry", pct);
+            }
+            return LocalizationStore.T("hud.fluid.status_unconnected", pct);
         }
 
         internal void TriggerSteamExplosion()

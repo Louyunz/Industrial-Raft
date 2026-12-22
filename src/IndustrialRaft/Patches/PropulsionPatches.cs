@@ -174,7 +174,7 @@ namespace IndustrialRaft.Patches
         }
 
         // =========================================================================
-        // 3x3 电动引擎网格吸附与中央镂空水池校验
+        // 3x3 奇数格建筑（电动引擎 / 洗矿机 / 电解槽）1.5m 地基中心网格吸附与电动引擎水池校验
         // =========================================================================
 
         [HarmonyPatch(typeof(BlockCreator), "SetGhostBlockPositionAndRotation")]
@@ -187,8 +187,16 @@ namespace IndustrialRaft.Patches
             }
 
             Block selected = BlockCreatorSelectedBlockField.GetValue(__instance) as Block;
-            if (selected == null || selected.buildableItem == null
-                || selected.buildableItem.UniqueIndex != PluginInfo.ItemIndexElectricEngine)
+            if (selected == null || selected.buildableItem == null)
+            {
+                return;
+            }
+
+            int idx = selected.buildableItem.UniqueIndex;
+            bool snapOddFoundationCenter = (idx == PluginInfo.ItemIndexElectricEngine
+                || idx == PluginInfo.ItemIndexOreWasher
+                || idx == PluginInfo.ItemIndexChemicalElectrolyzer);
+            if (!snapOddFoundationCenter)
             {
                 return;
             }
@@ -199,7 +207,7 @@ namespace IndustrialRaft.Patches
                 return;
             }
 
-            // 锚点位于引擎一侧支撑甲板：对齐木筏 1.5m 地基网格中心 (n + 0.5) * 1.5m，按 R 可围绕该地基旋转使中央明轮对准水池
+            // 3x3 奇数格建筑锚点对齐木筏 1.5m 地基网格中心 (n + 0.5) * 1.5m，保证后方中央入水口与外侧原版水管严格共轴对齐
             Transform pivot = gm.lockedPivot;
             Vector3 localPos = pivot.InverseTransformPoint(selected.transform.position);
             Vector3 snappedLocal = new Vector3(

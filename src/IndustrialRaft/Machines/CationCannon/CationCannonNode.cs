@@ -116,8 +116,10 @@ namespace IndustrialRaft.Machines
         public const float FootprintWidth = 6.0f;
         public const float FootprintDepth = 9.0f;
         public const float StructureHeight = 4.84f;
-        // 后方中央实体冷却入水法兰局部坐标（对应 cation_cannon.obj 的 Base_Coolant_FittingsIron 后缘）
-        public static readonly Vector3 WaterInletLocalPos = new Vector3(0f, 0.46f, -4.55f);
+        // 后方右中柱位网格对齐冷却入水法兰局部坐标（Unity (+0.75, 0.14, -4.50)，与原版水管中心线 Y=0.14m 同轴齐平）
+        public static readonly Vector3 WaterInletLocalPos = new Vector3(0.75f, 0.14f, -4.50f);
+        public static readonly Vector3 WaterInletAnchorTileLocalPos = new Vector3(0.75f, 0f, -3.75f);
+        public static readonly Vector3 WaterInletOutwardDirLocal = Vector3.back;
 
         private static readonly List<CationCannonNode> ActiveCannons = new List<CationCannonNode>();
 
@@ -208,11 +210,8 @@ namespace IndustrialRaft.Machines
         private float _pipeDrawTimer;
         private bool _isWaterPipeConnected;
         private bool _hasWaterPipeSource;
-        private GameObject _waterBridgeRoot;
-        private Material _waterBridgeBlueMat;
-        private Material _waterBridgeBrassMat;
-        private Vector3 _lastBridgePipeLocalPos;
-        private bool _hasBridgePipePos;
+        private WaterInletConnectionStatus _waterInletStatus;
+        private Block _connectedWaterPipeBlock;
 
         public FluidTankLogic FreshWaterTank
         {
@@ -454,6 +453,14 @@ namespace IndustrialRaft.Machines
 
             PowerGridManager.RegisterCationCannon(this);
             MachineStateRegistry.Register(this);
+            if (RequiresFreshWater)
+            {
+                VanillaFluidSupplyAdapter.RegisterMachineInlet(
+                    transform,
+                    WaterInletAnchorTileLocalPos,
+                    WaterInletOutwardDirLocal,
+                    WaterInletLocalPos);
+            }
             RefreshWaterPipeConnectionAndSupply();
             UpdateVisuals(0f);
 
@@ -465,11 +472,13 @@ namespace IndustrialRaft.Machines
 
         private void OnDestroy()
         {
-            if (_waterBridgeRoot != null)
+            VanillaFluidSupplyAdapter.UnregisterMachineInlet(transform);
+            if (_connectedWaterPipeBlock != null)
             {
-                Destroy(_waterBridgeRoot);
-                _waterBridgeRoot = null;
+                VanillaFluidSupplyAdapter.RestorePipeVisualOnDisconnect(_connectedWaterPipeBlock, transform);
+                _connectedWaterPipeBlock = null;
             }
+            _waterInletStatus = null;
             ActiveCannons.Remove(this);
             if (_isPlaced)
             {
@@ -1022,187 +1031,52 @@ namespace IndustrialRaft.Machines
             UpdateVisuals(dt);
         }
 
-        private static bool IsPipeAtInletLocal(Vector3 localPos)
+        private void LateUpdate()
         {
-            return WaterInletGeometry.IsPipeAtCationCannonInlet(localPos.x, localPos.y, localPos.z);
+            if (_isPlaced && _waterInletStatus != null && _waterInletStatus.IsPipeConnected)
+            {
+                VanillaFluidSupplyAdapter.EnsureConnectedPipeVisual(_waterInletStatus);
+            }
         }
 
         private void RefreshWaterPipeConnectionAndSupply()
         {
             if (!_isPlaced || !RequiresFreshWater)
             {
+                if (_connectedWaterPipeBlock != null)
+                {
+                    VanillaFluidSupplyAdapter.RestorePipeVisualOnDisconnect(_connectedWaterPipeBlock, transform);
+                    _connectedWaterPipeBlock = null;
+                }
+                _waterInletStatus = null;
                 _isWaterPipeConnected = false;
                 _hasWaterPipeSource = false;
-                UpdateWaterPipeBridgeVisual(false, Vector3.zero);
                 return;
             }
 
-            Pipe connectedPipe;
-            PipeGroup connectedGroup;
-            bool hasSource;
-            bool found = VanillaFluidSupplyAdapter.FindConnectedWaterPipeAtInlet(
+            WaterInletConnectionStatus status = VanillaFluidSupplyAdapter.EvaluateWaterInletConnection(
                 transform,
-                WaterInletLocalPos,
-                IsPipeAtInletLocal,
-                out connectedPipe,
-                out connectedGroup,
-                out hasSource);
+                WaterInletAnchorTileLocalPos,
+                WaterInletOutwardDirLocal,
+                WaterInletLocalPos);
 
-            _isWaterPipeConnected = found;
-            _hasWaterPipeSource = hasSource;
+            _waterInletStatus = status;
+            _isWaterPipeConnected = status.IsPipeConnected;
+            _hasWaterPipeSource = status.HasWaterSource;
 
-            if (found && connectedPipe != null)
+            VanillaFluidSupplyAdapter.ApplyPipeConnectionVisual(
+                ref _connectedWaterPipeBlock,
+                transform,
+                status);
+
+            if (RaftGameFacade.IsHost && status.IsPipeConnected && !FreshWaterTank.IsFull)
             {
-                Vector3 pipeLocal = transform.InverseTransformPoint(connectedPipe.transform.position);
-                UpdateWaterPipeBridgeVisual(true, pipeLocal);
-
-                if (RaftGameFacade.IsHost && !FreshWaterTank.IsFull && connectedGroup != null)
+                float drawn = status.TryDrawFreshWater(FreshWaterTank.RemainingSpace);
+                if (drawn > 0.01f)
                 {
-                    float drawn = VanillaFluidSupplyAdapter.TryDrawFromPipeGroup(
-                        connectedGroup, FreshWaterTank.RemainingSpace);
-                    if (drawn > 0.01f)
-                    {
-                        FreshWaterTank.TryAdd(FluidKind.FreshWater, drawn);
-                        IndustrialNetworkSync.BroadcastMachineState(this);
-                    }
+                    FreshWaterTank.TryAdd(FluidKind.FreshWater, drawn);
+                    IndustrialNetworkSync.BroadcastMachineState(this);
                 }
-            }
-            else
-            {
-                UpdateWaterPipeBridgeVisual(false, Vector3.zero);
-            }
-        }
-
-        private void UpdateWaterPipeBridgeVisual(bool connected, Vector3 pipeLocalPos)
-        {
-            if (!connected)
-            {
-                if (_waterBridgeRoot != null && _waterBridgeRoot.activeSelf)
-                {
-                    _waterBridgeRoot.SetActive(false);
-                }
-                _hasBridgePipePos = false;
-                return;
-            }
-
-            if (_waterBridgeBlueMat == null)
-            {
-                _waterBridgeBlueMat = ProceduralAssetFactory.CreateSolidMaterial(
-                    "IR_Cannon_WaterBridgeBlue",
-                    new Color(0.12f, 0.48f, 0.76f, 1f),
-                    0.22f,
-                    0.58f,
-                    Color.black);
-            }
-            if (_waterBridgeBrassMat == null)
-            {
-                _waterBridgeBrassMat = ProceduralAssetFactory.CreateSolidMaterial(
-                    "IR_Cannon_WaterBridgeBrass",
-                    new Color(0.78f, 0.44f, 0.18f, 1f),
-                    0.85f,
-                    0.68f,
-                    Color.black);
-            }
-
-            if (_waterBridgeBlueMat != null && _waterBridgeBlueMat.HasProperty("_EmissionColor"))
-            {
-                if (_hasWaterPipeSource)
-                {
-                    _waterBridgeBlueMat.EnableKeyword("_EMISSION");
-                    _waterBridgeBlueMat.SetColor("_EmissionColor", new Color(0.03f, 0.16f, 0.24f, 1f));
-                }
-                else
-                {
-                    _waterBridgeBlueMat.SetColor("_EmissionColor", Color.black);
-                }
-            }
-
-            if (_waterBridgeRoot != null && _hasBridgePipePos
-                && (_lastBridgePipeLocalPos - pipeLocalPos).sqrMagnitude < 0.0004f)
-            {
-                if (!_waterBridgeRoot.activeSelf)
-                {
-                    _waterBridgeRoot.SetActive(true);
-                }
-                return;
-            }
-
-            if (_waterBridgeRoot != null)
-            {
-                Destroy(_waterBridgeRoot);
-            }
-
-            _waterBridgeRoot = new GameObject("WaterInletPipeBridge");
-            _waterBridgeRoot.transform.SetParent(transform, false);
-            _waterBridgeRoot.transform.localPosition = Vector3.zero;
-            _waterBridgeRoot.transform.localRotation = Quaternion.identity;
-
-            Vector3 p0 = WaterInletLocalPos;
-            float zRun = Mathf.Min(pipeLocalPos.z, -4.82f);
-            float yDrop = Mathf.Clamp(pipeLocalPos.y + 0.14f, 0.10f, 0.85f);
-            Vector3 p1 = new Vector3(p0.x, p0.y, zRun);
-            Vector3 p2 = new Vector3(pipeLocalPos.x, p0.y, zRun);
-            Vector3 p3 = new Vector3(pipeLocalPos.x, yDrop, pipeLocalPos.z);
-
-            AddBridgeCylinder(_waterBridgeRoot.transform, "StubOut", p0, p1, 0.068f, _waterBridgeBlueMat);
-            AddBridgeSphere(_waterBridgeRoot.transform, "Elbow1", p1, 0.088f, _waterBridgeBlueMat);
-            if ((p2 - p1).sqrMagnitude > 0.0004f)
-            {
-                AddBridgeCylinder(_waterBridgeRoot.transform, "RunX", p1, p2, 0.068f, _waterBridgeBlueMat);
-                AddBridgeSphere(_waterBridgeRoot.transform, "Elbow2", p2, 0.088f, _waterBridgeBlueMat);
-            }
-            AddBridgeCylinder(_waterBridgeRoot.transform, "DropPipe", p2, p3, 0.068f, _waterBridgeBlueMat);
-
-            // 两端黄铜活接头法兰（紧贴炮体后方法兰与原版蓝色水管顶部）
-            AddBridgeCylinder(_waterBridgeRoot.transform, "UnionInlet", p0, p0 + Vector3.back * 0.08f, 0.096f, _waterBridgeBrassMat);
-            AddBridgeCylinder(_waterBridgeRoot.transform, "UnionPipe", p3 + Vector3.up * 0.07f, p3 - Vector3.up * 0.02f, 0.096f, _waterBridgeBrassMat);
-
-            _lastBridgePipeLocalPos = pipeLocalPos;
-            _hasBridgePipePos = true;
-        }
-
-        private static void AddBridgeCylinder(Transform parent, string name, Vector3 pA, Vector3 pB, float radius, Material mat)
-        {
-            Vector3 diff = pB - pA;
-            float len = diff.magnitude;
-            if (len < 0.002f)
-            {
-                return;
-            }
-            GameObject go = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            go.name = name;
-            go.transform.SetParent(parent, false);
-            go.transform.localPosition = (pA + pB) * 0.5f;
-            go.transform.localRotation = Quaternion.FromToRotation(Vector3.up, diff / len);
-            go.transform.localScale = new Vector3(radius * 2f, len * 0.5f, radius * 2f);
-            Collider col = go.GetComponent<Collider>();
-            if (col != null)
-            {
-                Destroy(col);
-            }
-            Renderer rend = go.GetComponent<Renderer>();
-            if (rend != null && mat != null)
-            {
-                rend.sharedMaterial = mat;
-            }
-        }
-
-        private static void AddBridgeSphere(Transform parent, string name, Vector3 center, float radius, Material mat)
-        {
-            GameObject go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            go.name = name;
-            go.transform.SetParent(parent, false);
-            go.transform.localPosition = center;
-            go.transform.localScale = Vector3.one * (radius * 2f);
-            Collider col = go.GetComponent<Collider>();
-            if (col != null)
-            {
-                Destroy(col);
-            }
-            Renderer rend = go.GetComponent<Renderer>();
-            if (rend != null && mat != null)
-            {
-                rend.sharedMaterial = mat;
             }
         }
 

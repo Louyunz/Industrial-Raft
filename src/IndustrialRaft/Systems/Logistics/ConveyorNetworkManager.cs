@@ -479,6 +479,16 @@ namespace IndustrialRaft.Systems.Logistics
         {
             List<AutomationPortNode> allPorts = LogisticsManager.GetPortsSnapshot();
 
+            // 优先刷新所有工业漏斗所附着的储物箱引用，确保下方解析 VanillaStorage 传送带时能准确识别同侧已安装的漏斗
+            for (int i = 0; i < Hoppers.Count; i++)
+            {
+                StorageHopperNode hp = Hoppers[i];
+                if (hp != null && hp.IsPlaced)
+                {
+                    hp.RefreshAttachedStorage(CachedStorages);
+                }
+            }
+
             for (int i = 0; i < Spans.Count; i++)
             {
                 if (Spans[i] != null) Spans[i].ClearBindingsInternal();
@@ -501,7 +511,25 @@ namespace IndustrialRaft.Systems.Logistics
                 else if (span.StartSpec.Kind == ConveyorAnchorKind.VanillaStorage)
                 {
                     srcStorage = ResolveStorage(span.StartSpec);
-                    srcLabel = LocalizationStore.T("hud.conveyor_mgr.storage");
+                    // 若该储物箱同侧已安装工业漏斗，强制经由漏斗端口提取，防止先铺带后装漏斗时绕开漏斗及其筛选规则！
+                    if (srcStorage != null)
+                    {
+                        StorageHopperNode sideHopper = FindHopperOnStorageSide(srcStorage, span.StartSpec.RaftLocalDir);
+                        if (sideHopper != null && sideHopper.IoPort != null && sideHopper.IoPort.IsActive)
+                        {
+                            srcPort = sideHopper.IoPort;
+                            srcStorage = null;
+                            srcLabel = ResolvePortOwnerDisplayName(sideHopper);
+                        }
+                        else
+                        {
+                            srcLabel = LocalizationStore.T("hud.conveyor_mgr.storage");
+                        }
+                    }
+                    else
+                    {
+                        srcLabel = LocalizationStore.T("hud.conveyor_mgr.storage");
+                    }
                 }
 
                 AutomationPortNode dstPort = null;
@@ -517,7 +545,25 @@ namespace IndustrialRaft.Systems.Logistics
                 else if (span.EndSpec.Kind == ConveyorAnchorKind.VanillaStorage)
                 {
                     dstStorage = ResolveStorage(span.EndSpec);
-                    dstLabel = LocalizationStore.T("hud.conveyor_mgr.storage");
+                    // 若该储物箱同侧已安装工业漏斗，强制经由漏斗端口放入，确保漏斗筛选对先铺好的传送带同样生效！
+                    if (dstStorage != null)
+                    {
+                        StorageHopperNode sideHopper = FindHopperOnStorageSide(dstStorage, -span.EndSpec.RaftLocalDir);
+                        if (sideHopper != null && sideHopper.IoPort != null && sideHopper.IoPort.IsActive)
+                        {
+                            dstPort = sideHopper.IoPort;
+                            dstStorage = null;
+                            dstLabel = ResolvePortOwnerDisplayName(sideHopper);
+                        }
+                        else
+                        {
+                            dstLabel = LocalizationStore.T("hud.conveyor_mgr.storage");
+                        }
+                    }
+                    else
+                    {
+                        dstLabel = LocalizationStore.T("hud.conveyor_mgr.storage");
+                    }
                 }
                 else if (span.EndSpec.Kind == ConveyorAnchorKind.DeckPoint)
                 {

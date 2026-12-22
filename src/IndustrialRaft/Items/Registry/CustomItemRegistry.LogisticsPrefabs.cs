@@ -555,9 +555,9 @@ namespace IndustrialRaft.Items
             MeshRenderer filterBadge = IndustrialItemVisuals.CreateSlotVisual(
                 "HopperFilterBadge", rootObj.transform, new Vector3(0f, 0.72f, 0.155f), Quaternion.identity, 0.52f);
 
-            // 实体碰撞箱位于箱体外部（宽 0.82m，Z: 0.02..0.58，与 0.76m 标准传送带严丝合缝）
+            // 实体碰撞箱位于箱体外部（宽 0.82m，Y: -0.12..+0.41，Z: 0.02..0.58，顶面严格低于主/过滤交互区避免遮挡射线）
             BoxCollider colBody = AddSolidBoxCollider(
-                rootObj.transform, "HopperBodyCollider", new Vector3(0f, 0.16f, 0.30f), new Vector3(0.82f, 0.56f, 0.56f));
+                rootObj.transform, "HopperBodyCollider", new Vector3(0f, 0.145f, 0.30f), new Vector3(0.82f, 0.53f, 0.56f));
 
             // 重叠盒严格从 Z=+0.11 起向外延伸，避开所附着箱子自身碰撞体，同时防止同侧重复叠放漏斗或穿墙
             AddOverlapBox(
@@ -581,15 +581,17 @@ namespace IndustrialRaft.Items
                 Vector3.forward,
                 0.70f);
 
+            // 顶部过滤交互区（Y: +0.42..+0.84, Z: 0.00..+0.44）：完整覆盖顶部青色过滤盒、指示灯与 3D 旋转过滤图标，且完全位于实体碰撞箱上方防遮挡
             HopperInteractZone filterZone;
             GameObject filterZoneObj = CreateInteractZone<HopperInteractZone>(
-                rootObj.transform, "HopperInteractFilter", new Vector3(0f, 0.53f, 0.155f), new Vector3(0.42f, 0.22f, 0.26f), out filterZone);
+                rootObj.transform, "HopperInteractFilter", new Vector3(0f, 0.63f, 0.22f), new Vector3(0.56f, 0.42f, 0.44f), out filterZone);
             filterZone.ownerNode = node;
             filterZone.zoneMode = HopperZoneMode.Filter;
 
+            // 漏斗主体交互区（Y: -0.14..+0.42, Z: +0.01..+0.61）：外包实体碰撞箱四周与顶面，杜绝射线死区
             HopperInteractZone mainZone;
             GameObject mainZoneObj = CreateInteractZone<HopperInteractZone>(
-                rootObj.transform, "HopperInteractMain", new Vector3(0f, 0.14f, 0.31f), new Vector3(0.86f, 0.54f, 0.58f), out mainZone);
+                rootObj.transform, "HopperInteractMain", new Vector3(0f, 0.14f, 0.31f), new Vector3(0.86f, 0.56f, 0.60f), out mainZone);
             mainZone.ownerNode = node;
             mainZone.zoneMode = HopperZoneMode.Main;
 

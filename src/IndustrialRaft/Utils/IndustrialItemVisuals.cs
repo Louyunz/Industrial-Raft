@@ -5,22 +5,25 @@ using UnityEngine;
 
 namespace IndustrialRaft.Utils
 {
+    /// <summary>
+    /// 本 Mod 独有中间物料（原版不存在）的独立 3D 网格类型：
+    /// 矿粉、湿法精矿浆、电解晶。
+    /// 原版物品均直接复用原版 3D 建模（或原版玩家丢弃纸盒回退），不再自建原版物品网格。
+    /// </summary>
     public enum IndustrialVisualMeshKind
     {
         None = 0,
-        Ingot = 1,
-        Glass = 2,
-        Ore = 3,
-        Dust = 4,
-        Slurry = 5,
-        Crystal = 6,
-        GenericCrate = 7
+        Dust = 1,
+        Slurry = 2,
+        Crystal = 3
     }
 
     /// <summary>
-    /// 通用独立 3D 物料模型库（供所有工业加工机、冷却暂存区及未来传送带/分拣器统一复用）：
-    /// 1. 金属锭、玻璃、原矿、矿粉/沙子、湿法精矿浆、电解晶均为独立嵌入式 OBJ（底面贴齐 Y=0，居中于原点）；
-    /// 2. 所有模型尺寸严格匹配统一传送带内宽标准（0.64m），避免在机器间重复硬编码网格。
+    /// 通用独立 3D 物料展示系统（供所有工业加工机、冷却暂存区、传送带、分拣器、漏斗统一复用）：
+    /// 1. 本 Mod 独有中间物（矿粉/精矿浆/电解晶）使用专属独立 OBJ（底面贴齐 Y=0，居中于原点）；
+    /// 2. 所有原版物品及可建造/手持物品自动通过 VanillaItemModelResolver 复用原版独立 3D 建模；
+    /// 3. 原版无独立 3D 建模的物品自动使用原版玩家丢弃物品的纸盒模型替代；
+    /// 4. 通过挂在槽位节点上的 IndustrialItemSlotController 缓存当前物品与热冷却状态，稳态每帧 O(1) 零分配。
     /// </summary>
     public static class IndustrialItemVisuals
     {
@@ -32,13 +35,12 @@ namespace IndustrialRaft.Utils
         private static readonly Dictionary<IndustrialVisualMeshKind, Mesh> MeshCache =
             new Dictionary<IndustrialVisualMeshKind, Mesh>();
 
+        private static Material _defaultSlotSharedMaterial;
+
         public static string GetResourceName(IndustrialVisualMeshKind kind)
         {
             switch (kind)
             {
-                case IndustrialVisualMeshKind.Ingot:   return "IndustrialRaft.Assets.item_ingot.obj";
-                case IndustrialVisualMeshKind.Glass:   return "IndustrialRaft.Assets.item_glass.obj";
-                case IndustrialVisualMeshKind.Ore:     return "IndustrialRaft.Assets.item_ore.obj";
                 case IndustrialVisualMeshKind.Dust:    return "IndustrialRaft.Assets.item_dust.obj";
                 case IndustrialVisualMeshKind.Slurry:  return "IndustrialRaft.Assets.item_slurry.obj";
                 case IndustrialVisualMeshKind.Crystal: return "IndustrialRaft.Assets.item_crystal.obj";
@@ -57,12 +59,6 @@ namespace IndustrialRaft.Utils
             {
                 return cached;
             }
-            if (kind == IndustrialVisualMeshKind.GenericCrate)
-            {
-                Mesh crate = BuildGenericCrateMesh(0.36f, 0.24f, 0.36f);
-                MeshCache[kind] = crate;
-                return crate;
-            }
             string res = GetResourceName(kind);
             if (string.IsNullOrEmpty(res))
             {
@@ -77,240 +73,119 @@ namespace IndustrialRaft.Utils
             return null;
         }
 
-        public static void ResolveItemAppearance(
+        /// <summary>
+        /// 判断指定物品是否为本 Mod 独有且需使用自建 OBJ 的中间物料（矿粉/精矿浆/电解晶）。
+        /// 返回 false 表示该物品应交由 VanillaItemModelResolver 复用原版 3D 建模或原版丢弃纸盒。
+        /// </summary>
+        public static bool TryResolveModCustomAppearance(
             int itemIndex,
             out IndustrialVisualMeshKind meshKind,
             out Color baseColor,
             out float metallic,
-            out float smoothness,
-            out bool isTransparent)
+            out float smoothness)
         {
             meshKind = IndustrialVisualMeshKind.None;
             baseColor = new Color(0.72f, 0.76f, 0.80f, 1f);
             metallic = 0.5f;
             smoothness = 0.5f;
-            isTransparent = false;
 
             if (itemIndex == 0)
             {
-                return;
+                return false;
             }
 
             Item_Base item = ItemManager.GetItemByIndex(itemIndex);
             string uname = item != null ? item.UniqueName : string.Empty;
 
-            if (uname == "MetalIngot")
-            {
-                meshKind = IndustrialVisualMeshKind.Ingot;
-                baseColor = new Color(0.74f, 0.78f, 0.82f, 1f);
-                metallic = 0.86f;
-                smoothness = 0.74f;
-            }
-            else if (uname == "CopperIngot")
-            {
-                meshKind = IndustrialVisualMeshKind.Ingot;
-                baseColor = new Color(0.88f, 0.48f, 0.22f, 1f);
-                metallic = 0.88f;
-                smoothness = 0.76f;
-            }
-            else if (uname == "TitaniumIngot")
-            {
-                meshKind = IndustrialVisualMeshKind.Ingot;
-                baseColor = new Color(0.84f, 0.88f, 0.95f, 1f);
-                metallic = 0.90f;
-                smoothness = 0.80f;
-            }
-            else if (uname == "Glass")
-            {
-                meshKind = IndustrialVisualMeshKind.Glass;
-                baseColor = new Color(0.58f, 0.88f, 0.96f, 0.72f);
-                metallic = 0.08f;
-                smoothness = 0.90f;
-                isTransparent = true;
-            }
-            else if (uname == "MetalOre")
-            {
-                meshKind = IndustrialVisualMeshKind.Ore;
-                baseColor = new Color(0.46f, 0.48f, 0.52f, 1f);
-                metallic = 0.45f;
-                smoothness = 0.35f;
-            }
-            else if (uname == "CopperOre")
-            {
-                meshKind = IndustrialVisualMeshKind.Ore;
-                baseColor = new Color(0.76f, 0.42f, 0.22f, 1f);
-                metallic = 0.50f;
-                smoothness = 0.38f;
-            }
-            else if (uname == "TitaniumOre")
-            {
-                meshKind = IndustrialVisualMeshKind.Ore;
-                baseColor = new Color(0.68f, 0.74f, 0.84f, 1f);
-                metallic = 0.58f;
-                smoothness = 0.45f;
-            }
-            else if (uname == "Sand")
-            {
-                meshKind = IndustrialVisualMeshKind.Dust;
-                baseColor = new Color(0.86f, 0.78f, 0.56f, 1f);
-                metallic = 0.05f;
-                smoothness = 0.14f;
-            }
-            else if (uname == PluginInfo.ItemNameMetalDust)
+            if (uname == PluginInfo.ItemNameMetalDust)
             {
                 meshKind = IndustrialVisualMeshKind.Dust;
                 baseColor = new Color(0.48f, 0.50f, 0.54f, 1f);
                 metallic = 0.28f;
                 smoothness = 0.20f;
+                return true;
             }
-            else if (uname == PluginInfo.ItemNameCopperDust)
+            if (uname == PluginInfo.ItemNameCopperDust)
             {
                 meshKind = IndustrialVisualMeshKind.Dust;
                 baseColor = new Color(0.84f, 0.48f, 0.22f, 1f);
                 metallic = 0.35f;
                 smoothness = 0.22f;
+                return true;
             }
-            else if (uname == PluginInfo.ItemNameTitaniumDust)
+            if (uname == PluginInfo.ItemNameTitaniumDust)
             {
                 meshKind = IndustrialVisualMeshKind.Dust;
                 baseColor = new Color(0.72f, 0.78f, 0.88f, 1f);
                 metallic = 0.38f;
                 smoothness = 0.26f;
+                return true;
             }
-            else if (uname == PluginInfo.ItemNamePurifiedMetalDust)
+            if (uname == PluginInfo.ItemNamePurifiedMetalDust)
             {
                 meshKind = IndustrialVisualMeshKind.Slurry;
                 baseColor = new Color(0.24f, 0.28f, 0.32f, 1f);
                 metallic = 0.15f;
                 smoothness = 0.78f;
+                return true;
             }
-            else if (uname == PluginInfo.ItemNamePurifiedCopperDust)
+            if (uname == PluginInfo.ItemNamePurifiedCopperDust)
             {
                 meshKind = IndustrialVisualMeshKind.Slurry;
                 baseColor = new Color(0.26f, 0.46f, 0.44f, 1f);
                 metallic = 0.15f;
                 smoothness = 0.78f;
+                return true;
             }
-            else if (uname == PluginInfo.ItemNamePurifiedTitaniumDust)
+            if (uname == PluginInfo.ItemNamePurifiedTitaniumDust)
             {
                 meshKind = IndustrialVisualMeshKind.Slurry;
                 baseColor = new Color(0.32f, 0.36f, 0.46f, 1f);
                 metallic = 0.18f;
                 smoothness = 0.80f;
+                return true;
             }
-            else if (uname == PluginInfo.ItemNameElectrolyticMetalCrystal)
+            if (uname == PluginInfo.ItemNameElectrolyticMetalCrystal)
             {
                 meshKind = IndustrialVisualMeshKind.Crystal;
                 baseColor = new Color(0.78f, 0.82f, 0.88f, 1f);
                 metallic = 0.82f;
                 smoothness = 0.82f;
+                return true;
             }
-            else if (uname == PluginInfo.ItemNameElectrolyticCopperCrystal)
+            if (uname == PluginInfo.ItemNameElectrolyticCopperCrystal)
             {
                 meshKind = IndustrialVisualMeshKind.Crystal;
                 baseColor = new Color(0.94f, 0.54f, 0.24f, 1f);
                 metallic = 0.86f;
                 smoothness = 0.84f;
+                return true;
             }
-            else if (uname == PluginInfo.ItemNameSpongeTitaniumCrystal)
+            if (uname == PluginInfo.ItemNameSpongeTitaniumCrystal)
             {
                 meshKind = IndustrialVisualMeshKind.Crystal;
                 baseColor = new Color(0.82f, 0.88f, 0.96f, 1f);
                 metallic = 0.84f;
                 smoothness = 0.86f;
+                return true;
             }
-            else if (uname == "Stone")
-            {
-                meshKind = IndustrialVisualMeshKind.Ore;
-                baseColor = new Color(0.56f, 0.56f, 0.54f, 1f);
-                metallic = 0.10f;
-                smoothness = 0.18f;
-            }
-            else if (uname == "Clay")
-            {
-                meshKind = IndustrialVisualMeshKind.Ore;
-                baseColor = new Color(0.68f, 0.56f, 0.44f, 1f);
-                metallic = 0.06f;
-                smoothness = 0.22f;
-            }
-            else
-            {
-                // Tier-2 通用工业托盘/货箱回退：任何原版或未来新增物品均可零代码直接上带渲染
-                meshKind = IndustrialVisualMeshKind.GenericCrate;
-                baseColor = new Color(0.76f, 0.72f, 0.64f, 1f);
-                metallic = 0.18f;
-                smoothness = 0.32f;
-            }
+
+            return false;
         }
 
-        private static Mesh BuildGenericCrateMesh(float width, float height, float depth)
+        private static Material GetDefaultSlotSharedMaterial()
         {
-            float hx = width * 0.5f;
-            float hz = depth * 0.5f;
-            float y0 = 0f;
-            float y1 = height;
-
-            Vector3[] verts = new Vector3[]
+            if (_defaultSlotSharedMaterial == null)
             {
-                // Front (+Z)
-                new Vector3(-hx, y0, hz), new Vector3(hx, y0, hz), new Vector3(hx, y1, hz), new Vector3(-hx, y1, hz),
-                // Back (-Z)
-                new Vector3(hx, y0, -hz), new Vector3(-hx, y0, -hz), new Vector3(-hx, y1, -hz), new Vector3(hx, y1, -hz),
-                // Left (-X)
-                new Vector3(-hx, y0, -hz), new Vector3(-hx, y0, hz), new Vector3(-hx, y1, hz), new Vector3(-hx, y1, -hz),
-                // Right (+X)
-                new Vector3(hx, y0, hz), new Vector3(hx, y0, -hz), new Vector3(hx, y1, -hz), new Vector3(hx, y1, hz),
-                // Top (+Y)
-                new Vector3(-hx, y1, hz), new Vector3(hx, y1, hz), new Vector3(hx, y1, -hz), new Vector3(-hx, y1, -hz),
-                // Bottom (-Y)
-                new Vector3(-hx, y0, -hz), new Vector3(hx, y0, -hz), new Vector3(hx, y0, hz), new Vector3(-hx, y0, hz)
-            };
-
-            Vector3[] normals = new Vector3[]
-            {
-                Vector3.forward, Vector3.forward, Vector3.forward, Vector3.forward,
-                Vector3.back, Vector3.back, Vector3.back, Vector3.back,
-                Vector3.left, Vector3.left, Vector3.left, Vector3.left,
-                Vector3.right, Vector3.right, Vector3.right, Vector3.right,
-                Vector3.up, Vector3.up, Vector3.up, Vector3.up,
-                Vector3.down, Vector3.down, Vector3.down, Vector3.down
-            };
-
-            Vector2[] uvs = new Vector2[24];
-            for (int f = 0; f < 6; f++)
-            {
-                int b = f * 4;
-                uvs[b + 0] = new Vector2(0f, 0f);
-                uvs[b + 1] = new Vector2(1f, 0f);
-                uvs[b + 2] = new Vector2(1f, 1f);
-                uvs[b + 3] = new Vector2(0f, 1f);
+                _defaultSlotSharedMaterial = ProceduralAssetFactory.CreateSolidMaterial(
+                    "IR_ItemSlotDefaultSharedMat", Color.gray, 0.5f, 0.5f, Color.black);
             }
-
-            int[] tris = new int[36];
-            for (int f = 0; f < 6; f++)
-            {
-                int v = f * 4;
-                int t = f * 6;
-                tris[t + 0] = v + 0;
-                tris[t + 1] = v + 2;
-                tris[t + 2] = v + 1;
-                tris[t + 3] = v + 0;
-                tris[t + 4] = v + 3;
-                tris[t + 5] = v + 2;
-            }
-
-            Mesh mesh = new Mesh();
-            mesh.name = "IR_GenericItemCrate";
-            mesh.vertices = verts;
-            mesh.normals = normals;
-            mesh.uv = uvs;
-            mesh.triangles = tris;
-            mesh.RecalculateBounds();
-            return mesh;
+            return _defaultSlotSharedMaterial;
         }
 
         /// <summary>
-        /// 创建一个通用可切换的 3D 物料展示槽位节点（供炉膛、冷却暂存区、传送带统一使用）。
+        /// 创建一个通用可切换的 3D 物料展示槽位节点（供炉膛、冷却暂存区、传送带、分拣器、漏斗统一使用）。
+        /// 保持原有 MeshRenderer 返回签名以 100% 兼容全部调用方。
         /// </summary>
         public static MeshRenderer CreateSlotVisual(string name, Transform parent, Vector3 localPos, Quaternion localRot, float scale)
         {
@@ -321,13 +196,14 @@ namespace IndustrialRaft.Utils
             go.transform.localScale = Vector3.one * scale;
             go.AddComponent<MeshFilter>();
             MeshRenderer mr = go.AddComponent<MeshRenderer>();
-            mr.sharedMaterial = ProceduralAssetFactory.CreateSolidMaterial("IR_ItemSlotMat_" + name, Color.gray, 0.5f, 0.5f, Color.black);
+            mr.sharedMaterial = GetDefaultSlotSharedMaterial();
+            go.AddComponent<IndustrialItemSlotController>();
             go.SetActive(false);
             return mr;
         }
 
         /// <summary>
-        /// 将通用展示槽位刷新为指定物品的独立 3D 模型与材质（支持热冷却自发光混合）。
+        /// 将通用展示槽位刷新为指定物品的独立 3D 模型与材质（支持原版模型复用、纸盒回退及热冷却自发光混合）。
         /// </summary>
         public static void ApplyItemToSlot(MeshRenderer slotRenderer, int itemIndex, float heatGlow01 = 0f)
         {
@@ -335,8 +211,57 @@ namespace IndustrialRaft.Utils
             {
                 return;
             }
+
+            IndustrialItemSlotController ctrl = slotRenderer.GetComponent<IndustrialItemSlotController>();
+            if (ctrl == null)
+            {
+                ctrl = slotRenderer.gameObject.AddComponent<IndustrialItemSlotController>();
+            }
+            ctrl.Apply(slotRenderer, itemIndex, heatGlow01);
+        }
+    }
+
+    /// <summary>
+    /// 挂在每个 3D 物料槽位节点上的轻量控制器：
+    /// 负责在“本 Mod 自建 OBJ 网格”与“原版 3D 建模 / 原版丢弃纸盒实例”之间无缝切换，
+    /// 并缓存当前物品、热冷却步进值与注册表版本，实现稳态每帧 O(1) 零分配刷新。
+    /// </summary>
+    public sealed class IndustrialItemSlotController : MonoBehaviour
+    {
+        private static readonly Color HotGlowColor = new Color(1.0f, 0.46f, 0.08f, 1f);
+
+        private int _appliedItemIndex = -1;
+        private int _appliedHeatStep = -1;
+        private int _appliedRegistryVersion = -1;
+        private bool _usingVanillaChild;
+
+        // 本 Mod 自建 OBJ 槽位专属材质（仅在显示矿粉/精矿浆/电解晶时按需创建）
+        private Material _customSlotMaterial;
+
+        // 克隆的原版 3D 模型子节点（同物品反复进出槽位时直接复用，避免高频 Instantiate/Destroy）
+        private GameObject _vanillaModelInstance;
+        private GameObject _vanillaSourceTemplate;
+        private int _vanillaInstanceItemIndex;
+        private int _vanillaInstanceRegistryVersion = -1;
+
+        // 原版模型热冷却自发光缓存（仅在 heatGlow01 > 0.01f 的电弧炉冷却槽上按需实例化材质，传送带全程保持共享材质）
+        private MeshRenderer[] _vanillaRenderers;
+        private Material[][] _vanillaOriginalSharedMaterials;
+        private Material[][] _vanillaHeatInstancedMaterials;
+        private Color[][] _vanillaOriginalColors;
+        private bool _vanillaHeatMaterialsActive;
+
+        public void Apply(MeshRenderer slotRenderer, int itemIndex, float heatGlow01)
+        {
+            if (slotRenderer == null)
+            {
+                return;
+            }
+
             if (itemIndex == 0)
             {
+                _appliedItemIndex = 0;
+                _appliedHeatStep = 0;
                 if (slotRenderer.gameObject.activeSelf)
                 {
                     slotRenderer.gameObject.SetActive(false);
@@ -344,21 +269,69 @@ namespace IndustrialRaft.Utils
                 return;
             }
 
-            IndustrialVisualMeshKind kind;
-            Color baseCol;
-            float metallic;
-            float smoothness;
-            bool isTrans;
-            ResolveItemAppearance(itemIndex, out kind, out baseCol, out metallic, out smoothness, out isTrans);
+            float clampedHeat = Mathf.Clamp01(heatGlow01);
+            int heatStep = clampedHeat > 0.01f ? Mathf.Max(1, Mathf.RoundToInt(clampedHeat * 50f)) : 0;
 
-            Mesh mesh = GetSharedMesh(kind);
+            // 先轻量探测原版来源是否已升级（就绪后为纯整数/布尔 O(1) 返回）
+            VanillaItemModelResolver.EnsureSourcesScanned();
+            int currentRegVer = VanillaItemModelResolver.RegistryVersion;
+
+            // 稳态快速路径：物品、热冷却步进、模型注册表版本均无变化且节点处于激活态
+            if (_appliedItemIndex == itemIndex
+                && _appliedHeatStep == heatStep
+                && (!_usingVanillaChild || _appliedRegistryVersion == currentRegVer)
+                && slotRenderer.gameObject.activeSelf)
+            {
+                return;
+            }
+
+            IndustrialVisualMeshKind modKind;
+            Color modBaseCol;
+            float modMetallic;
+            float modSmoothness;
+            if (IndustrialItemVisuals.TryResolveModCustomAppearance(
+                itemIndex, out modKind, out modBaseCol, out modMetallic, out modSmoothness))
+            {
+                ApplyModCustomVisual(
+                    slotRenderer,
+                    itemIndex,
+                    modKind,
+                    modBaseCol,
+                    modMetallic,
+                    modSmoothness,
+                    clampedHeat,
+                    heatStep);
+                return;
+            }
+
+            ApplyVanillaOrDropboxVisual(slotRenderer, itemIndex, clampedHeat, heatStep, currentRegVer);
+        }
+
+        private void ApplyModCustomVisual(
+            MeshRenderer slotRenderer,
+            int itemIndex,
+            IndustrialVisualMeshKind kind,
+            Color baseCol,
+            float metallic,
+            float smoothness,
+            float heatGlow01,
+            int heatStep)
+        {
+            Mesh mesh = IndustrialItemVisuals.GetSharedMesh(kind);
             if (mesh == null)
             {
+                _appliedItemIndex = 0;
+                _appliedHeatStep = 0;
                 if (slotRenderer.gameObject.activeSelf)
                 {
                     slotRenderer.gameObject.SetActive(false);
                 }
                 return;
+            }
+
+            if (_vanillaModelInstance != null && _vanillaModelInstance.activeSelf)
+            {
+                _vanillaModelInstance.SetActive(false);
             }
 
             MeshFilter mf = slotRenderer.GetComponent<MeshFilter>();
@@ -367,56 +340,298 @@ namespace IndustrialRaft.Utils
                 mf.sharedMesh = mesh;
             }
 
+            if (_customSlotMaterial == null)
+            {
+                _customSlotMaterial = ProceduralAssetFactory.CreateSolidMaterial(
+                    "IR_CustomItemSlotMat_" + slotRenderer.name, baseCol, metallic, smoothness, Color.black);
+            }
+            if (slotRenderer.sharedMaterial != _customSlotMaterial)
+            {
+                slotRenderer.sharedMaterial = _customSlotMaterial;
+            }
+
+            Color finalBase = heatGlow01 > 0.01f
+                ? Color.Lerp(baseCol, HotGlowColor, heatGlow01 * 0.85f)
+                : baseCol;
+            Color finalEmis = heatGlow01 > 0.01f
+                ? HotGlowColor * (heatGlow01 * heatGlow01 * 2.6f)
+                : Color.black;
+
+            if (_customSlotMaterial.HasProperty("_Color")) _customSlotMaterial.color = finalBase;
+            if (_customSlotMaterial.HasProperty("_Metallic")) _customSlotMaterial.SetFloat("_Metallic", metallic);
+            if (_customSlotMaterial.HasProperty("_Glossiness")) _customSlotMaterial.SetFloat("_Glossiness", smoothness);
+            if (_customSlotMaterial.HasProperty("_EmissionColor"))
+            {
+                if (heatGlow01 > 0.01f)
+                {
+                    _customSlotMaterial.EnableKeyword("_EMISSION");
+                }
+                else
+                {
+                    _customSlotMaterial.DisableKeyword("_EMISSION");
+                }
+                _customSlotMaterial.SetColor("_EmissionColor", finalEmis);
+            }
+
+            slotRenderer.enabled = true;
             if (!slotRenderer.gameObject.activeSelf)
             {
                 slotRenderer.gameObject.SetActive(true);
             }
 
-            Material mat = slotRenderer.material;
-            if (mat != null)
+            _usingVanillaChild = false;
+            _appliedItemIndex = itemIndex;
+            _appliedHeatStep = heatStep;
+        }
+
+        private void ApplyVanillaOrDropboxVisual(
+            MeshRenderer slotRenderer,
+            int itemIndex,
+            float heatGlow01,
+            int heatStep,
+            int currentRegVer)
+        {
+            // 若已实例化同物品且注册表未变更，零开销直接复用现有子节点
+            bool canReuseExisting = _vanillaModelInstance != null
+                && _vanillaInstanceItemIndex == itemIndex
+                && _vanillaInstanceRegistryVersion == currentRegVer;
+
+            if (!canReuseExisting)
             {
-                if (kind == IndustrialVisualMeshKind.GenericCrate)
+                bool usedFallbackBox;
+                GameObject template = VanillaItemModelResolver.GetOrBuildTemplate(itemIndex, out usedFallbackBox);
+                if (template == null)
                 {
-                    Item_Base item = ItemManager.GetItemByIndex(itemIndex);
-                    Sprite sp = (item != null && item.settings_Inventory != null) ? item.settings_Inventory.Sprite : null;
-                    if (sp != null && sp.texture != null && sp.texture.width > 0 && sp.texture.height > 0)
+                    // 极早期场景加载瞬间原版来源与纸盒均未就绪：暂时隐藏并在下一版注册表就绪时自动重绘
+                    _appliedItemIndex = -1;
+                    _appliedHeatStep = -1;
+                    _appliedRegistryVersion = -1;
+                    if (slotRenderer.gameObject.activeSelf)
                     {
-                        Rect r = sp.textureRect;
-                        mat.mainTexture = sp.texture;
-                        mat.mainTextureScale = new Vector2(r.width / sp.texture.width, r.height / sp.texture.height);
-                        mat.mainTextureOffset = new Vector2(r.x / sp.texture.width, r.y / sp.texture.height);
-                        baseCol = Color.white;
+                        slotRenderer.gameObject.SetActive(false);
                     }
-                    else
+                    return;
+                }
+
+                // 若注册表版本号递增但解析出的仍是同一个模板对象，只需刷新版本号，无需销毁重建
+                if (_vanillaModelInstance != null
+                    && _vanillaInstanceItemIndex == itemIndex
+                    && ReferenceEquals(_vanillaSourceTemplate, template))
+                {
+                    _vanillaInstanceRegistryVersion = currentRegVer;
+                    if (!_vanillaModelInstance.activeSelf)
                     {
-                        mat.mainTexture = null;
-                        mat.mainTextureScale = Vector2.one;
-                        mat.mainTextureOffset = Vector2.zero;
+                        _vanillaModelInstance.SetActive(true);
                     }
                 }
                 else
                 {
-                    mat.mainTexture = null;
-                    mat.mainTextureScale = Vector2.one;
-                    mat.mainTextureOffset = Vector2.zero;
+                    DestroyVanillaModelInstance();
+
+                    GameObject instance = UnityEngine.Object.Instantiate(template, slotRenderer.transform, false);
+                    instance.name = "IR_VanillaItemVisual";
+                    instance.transform.localPosition = Vector3.zero;
+                    instance.transform.localRotation = Quaternion.identity;
+                    instance.transform.localScale = Vector3.one;
+                    instance.SetActive(true);
+
+                    _vanillaModelInstance = instance;
+                    _vanillaSourceTemplate = template;
+                    _vanillaInstanceItemIndex = itemIndex;
+                    _vanillaInstanceRegistryVersion = currentRegVer;
+                    _vanillaRenderers = instance.GetComponentsInChildren<MeshRenderer>(true);
+                    _vanillaOriginalSharedMaterials = null;
+                    _vanillaHeatInstancedMaterials = null;
+                    _vanillaOriginalColors = null;
+                    _vanillaHeatMaterialsActive = false;
                 }
+            }
+            else if (!_vanillaModelInstance.activeSelf)
+            {
+                _vanillaModelInstance.SetActive(true);
+            }
 
-                Color hotCol = new Color(1.0f, 0.46f, 0.08f, 1f);
-                Color finalBase = heatGlow01 > 0.01f
-                    ? Color.Lerp(baseCol, hotCol, heatGlow01 * 0.85f)
-                    : baseCol;
-                Color finalEmis = heatGlow01 > 0.01f
-                    ? hotCol * (heatGlow01 * heatGlow01 * 2.6f)
-                    : Color.black;
+            // 隐藏宿主 MeshRenderer（但保持 slotRenderer.gameObject.activeSelf == true 以兼容过滤预览自旋等调用方）
+            if (slotRenderer.enabled)
+            {
+                slotRenderer.enabled = false;
+            }
 
-                if (mat.HasProperty("_Color")) mat.color = finalBase;
-                if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", metallic);
-                if (mat.HasProperty("_Glossiness")) mat.SetFloat("_Glossiness", smoothness);
-                if (mat.HasProperty("_EmissionColor"))
+            ApplyHeatGlowToVanillaInstance(heatGlow01, heatStep);
+
+            if (!slotRenderer.gameObject.activeSelf)
+            {
+                slotRenderer.gameObject.SetActive(true);
+            }
+
+            _usingVanillaChild = true;
+            _appliedItemIndex = itemIndex;
+            _appliedHeatStep = heatStep;
+            _appliedRegistryVersion = currentRegVer;
+        }
+
+        private void ApplyHeatGlowToVanillaInstance(float heatGlow01, int heatStep)
+        {
+            if (_vanillaRenderers == null || _vanillaRenderers.Length == 0)
+            {
+                return;
+            }
+
+            if (heatStep == 0)
+            {
+                if (_vanillaHeatMaterialsActive)
                 {
-                    mat.EnableKeyword("_EMISSION");
-                    mat.SetColor("_EmissionColor", finalEmis);
+                    RestoreVanillaSharedMaterials();
                 }
+                return;
+            }
+
+            EnsureVanillaHeatMaterials();
+            if (_vanillaHeatInstancedMaterials == null)
+            {
+                return;
+            }
+
+            float tintBlend = heatGlow01 * 0.72f;
+            Color emisCol = HotGlowColor * (heatGlow01 * heatGlow01 * 2.2f);
+
+            for (int r = 0; r < _vanillaRenderers.Length; r++)
+            {
+                MeshRenderer mr = _vanillaRenderers[r];
+                if (mr == null) continue;
+                Material[] mats = _vanillaHeatInstancedMaterials[r];
+                Color[] origCols = _vanillaOriginalColors[r];
+                if (mats == null || origCols == null) continue;
+
+                for (int m = 0; m < mats.Length; m++)
+                {
+                    Material mat = mats[m];
+                    if (mat == null) continue;
+                    if (mat.HasProperty("_Color"))
+                    {
+                        mat.color = Color.Lerp(origCols[m], HotGlowColor, tintBlend);
+                    }
+                    if (mat.HasProperty("_EmissionColor"))
+                    {
+                        mat.EnableKeyword("_EMISSION");
+                        mat.SetColor("_EmissionColor", emisCol);
+                    }
+                }
+
+                if (!_vanillaHeatMaterialsActive)
+                {
+                    mr.sharedMaterials = mats;
+                }
+            }
+
+            _vanillaHeatMaterialsActive = true;
+        }
+
+        private void EnsureVanillaHeatMaterials()
+        {
+            if (_vanillaHeatInstancedMaterials != null || _vanillaRenderers == null)
+            {
+                return;
+            }
+
+            int count = _vanillaRenderers.Length;
+            _vanillaOriginalSharedMaterials = new Material[count][];
+            _vanillaHeatInstancedMaterials = new Material[count][];
+            _vanillaOriginalColors = new Color[count][];
+
+            for (int r = 0; r < count; r++)
+            {
+                MeshRenderer mr = _vanillaRenderers[r];
+                if (mr == null) continue;
+                Material[] orig = mr.sharedMaterials;
+                if (orig == null || orig.Length == 0) continue;
+
+                _vanillaOriginalSharedMaterials[r] = orig;
+                Material[] copies = new Material[orig.Length];
+                Color[] cols = new Color[orig.Length];
+
+                for (int m = 0; m < orig.Length; m++)
+                {
+                    if (orig[m] != null)
+                    {
+                        Material copy = new Material(orig[m]);
+                        copies[m] = copy;
+                        cols[m] = copy.HasProperty("_Color") ? copy.color : Color.white;
+                    }
+                    else
+                    {
+                        cols[m] = Color.white;
+                    }
+                }
+
+                _vanillaHeatInstancedMaterials[r] = copies;
+                _vanillaOriginalColors[r] = cols;
+            }
+        }
+
+        private void RestoreVanillaSharedMaterials()
+        {
+            if (!_vanillaHeatMaterialsActive)
+            {
+                return;
+            }
+            if (_vanillaRenderers != null && _vanillaOriginalSharedMaterials != null)
+            {
+                for (int r = 0; r < _vanillaRenderers.Length; r++)
+                {
+                    if (_vanillaRenderers[r] != null && _vanillaOriginalSharedMaterials[r] != null)
+                    {
+                        _vanillaRenderers[r].sharedMaterials = _vanillaOriginalSharedMaterials[r];
+                    }
+                }
+            }
+            _vanillaHeatMaterialsActive = false;
+        }
+
+        private void DestroyVanillaHeatMaterials()
+        {
+            if (_vanillaHeatInstancedMaterials != null)
+            {
+                for (int r = 0; r < _vanillaHeatInstancedMaterials.Length; r++)
+                {
+                    Material[] mats = _vanillaHeatInstancedMaterials[r];
+                    if (mats == null) continue;
+                    for (int m = 0; m < mats.Length; m++)
+                    {
+                        if (mats[m] != null)
+                        {
+                            UnityEngine.Object.Destroy(mats[m]);
+                        }
+                    }
+                }
+                _vanillaHeatInstancedMaterials = null;
+            }
+            _vanillaOriginalSharedMaterials = null;
+            _vanillaOriginalColors = null;
+            _vanillaHeatMaterialsActive = false;
+        }
+
+        private void DestroyVanillaModelInstance()
+        {
+            DestroyVanillaHeatMaterials();
+            if (_vanillaModelInstance != null)
+            {
+                UnityEngine.Object.Destroy(_vanillaModelInstance);
+                _vanillaModelInstance = null;
+            }
+            _vanillaSourceTemplate = null;
+            _vanillaRenderers = null;
+            _vanillaInstanceItemIndex = 0;
+            _vanillaInstanceRegistryVersion = -1;
+        }
+
+        private void OnDestroy()
+        {
+            DestroyVanillaHeatMaterials();
+            if (_customSlotMaterial != null)
+            {
+                UnityEngine.Object.Destroy(_customSlotMaterial);
+                _customSlotMaterial = null;
             }
         }
     }

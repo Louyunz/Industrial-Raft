@@ -19,9 +19,18 @@ namespace IndustrialRaft.Machines
         public StorageHopperNode ownerNode;
         public HopperZoneMode zoneMode = HopperZoneMode.Main;
 
-        public void OnRayEnter() { if (ownerNode != null) ownerNode.HandleZoneRayEnter(zoneMode); }
-        public void OnIsRayed() { if (ownerNode != null) ownerNode.HandleZoneIsRayed(zoneMode); }
-        public void OnRayExit() { if (ownerNode != null) ownerNode.HandleZoneRayExit(zoneMode); }
+        private StorageHopperNode ResolveOwner()
+        {
+            if (ownerNode == null)
+            {
+                ownerNode = GetComponentInParent<StorageHopperNode>();
+            }
+            return ownerNode;
+        }
+
+        public void OnRayEnter() { StorageHopperNode n = ResolveOwner(); if (n != null) n.HandleZoneRayEnter(zoneMode); }
+        public void OnIsRayed() { StorageHopperNode n = ResolveOwner(); if (n != null) n.HandleZoneIsRayed(zoneMode); }
+        public void OnRayExit() { StorageHopperNode n = ResolveOwner(); if (n != null) n.HandleZoneRayExit(zoneMode); }
     }
 
     /// <summary>
@@ -137,6 +146,7 @@ namespace IndustrialRaft.Machines
             CacheLedMaterials();
             EnsureInteractLayers();
             BindPorts();
+            RefreshAttachedStorage(null);
             MachineStateRegistry.Register(this);
             ConveyorNetworkManager.RegisterHopper(this);
             RefreshLedVisuals();
@@ -146,10 +156,38 @@ namespace IndustrialRaft.Machines
 
         private void EnsureInteractLayers()
         {
+            if (mainInteractZoneObj == null)
+            {
+                Transform t = transform.Find("HopperInteractMain");
+                if (t != null) mainInteractZoneObj = t.gameObject;
+            }
+            if (filterInteractZoneObj == null)
+            {
+                Transform t = transform.Find("HopperInteractFilter");
+                if (t != null) filterInteractZoneObj = t.gameObject;
+            }
+
             int layer = RaftGameFacade.InteractLayer;
-            if (layer < 0) return;
-            if (mainInteractZoneObj != null) mainInteractZoneObj.layer = layer;
-            if (filterInteractZoneObj != null) filterInteractZoneObj.layer = layer;
+            ConfigureZoneObject(mainInteractZoneObj, HopperZoneMode.Main, layer);
+            ConfigureZoneObject(filterInteractZoneObj, HopperZoneMode.Filter, layer);
+        }
+
+        private void ConfigureZoneObject(GameObject zoneObj, HopperZoneMode mode, int interactLayer)
+        {
+            if (zoneObj == null) return;
+            if (interactLayer >= 0) zoneObj.layer = interactLayer;
+            HopperInteractZone zone = zoneObj.GetComponent<HopperInteractZone>();
+            if (zone != null)
+            {
+                zone.ownerNode = this;
+                zone.zoneMode = mode;
+            }
+            BoxCollider col = zoneObj.GetComponent<BoxCollider>();
+            if (col != null)
+            {
+                col.isTrigger = true;
+                col.enabled = true;
+            }
         }
 
         private void BindPorts()
@@ -205,10 +243,7 @@ namespace IndustrialRaft.Machines
             }
         }
 
-        internal void RefreshBindings(
-            List<Storage_Small> cachedStorages,
-            List<ConveyorBeltSpan> allSpans,
-            List<AutomationPortNode> allPorts)
+        internal void RefreshAttachedStorage(List<Storage_Small> cachedStorages)
         {
             if (!_isPlaced) return;
 
@@ -219,6 +254,16 @@ namespace IndustrialRaft.Machines
                 _storageAdapter = found != null ? VanillaStoragePortAdapter.FromStorage(found) : null;
                 RefreshLedVisuals();
             }
+        }
+
+        internal void RefreshBindings(
+            List<Storage_Small> cachedStorages,
+            List<ConveyorBeltSpan> allSpans,
+            List<AutomationPortNode> allPorts)
+        {
+            if (!_isPlaced) return;
+
+            RefreshAttachedStorage(cachedStorages);
 
             _outgoingSpan = null;
             _incomingSpan = null;
@@ -528,6 +573,10 @@ namespace IndustrialRaft.Machines
                 int idx = StateCodec.GetInt(args, "item", 0);
                 bool had = _logic.FilterItemIndex != 0;
                 _logic.FilterItemIndex = idx;
+                if (_logic.TryReturnUnmatchedBufferedItem(_storageAdapter))
+                {
+                    SyncBufferedItemVisual();
+                }
                 RefreshLedVisuals();
                 RefreshFilterPreviewSlot();
                 feedback = idx != 0
@@ -600,6 +649,11 @@ namespace IndustrialRaft.Machines
                 ? LocalizationStore.T("hud.hopper.prompt_start")
                 : LocalizationStore.T("hud.hopper.prompt_pause");
 
+            bool canQuickSetFilterOnMain = mode == HopperZoneMode.Main
+                && _logic.BufferedItemIndex == 0
+                && selectedItem != null
+                && selectedItem.UniqueName != PluginInfo.ItemNameWrench;
+
             if (!string.IsNullOrEmpty(_feedbackMessage))
             {
                 RaftGameFacade.ShowPlainPrompt(_feedbackMessage, localPlayer);
@@ -639,6 +693,16 @@ namespace IndustrialRaft.Machines
                     RaftGameFacade.GetRotateKey(),
                     localPlayer);
             }
+            else if (canQuickSetFilterOnMain)
+            {
+                string cur = _logic.FilterItemIndex != 0 ? GetItemDisplayName(_logic.FilterItemIndex) : LocalizationStore.T("hud.hopper.filter_unset");
+                RaftGameFacade.ShowDualPrompt(
+                    LocalizationStore.T("hud.hopper.prompt_filter_set", cur, GetItemDisplayName(selectedItem.UniqueIndex)),
+                    RaftGameFacade.GetInteractKey(),
+                    rPrompt,
+                    RaftGameFacade.GetRotateKey(),
+                    localPlayer);
+            }
             else
             {
                 RaftGameFacade.ShowKeyPrompt(rPrompt, RaftGameFacade.GetRotateKey(), localPlayer);
@@ -654,13 +718,19 @@ namespace IndustrialRaft.Machines
 
             if (MyInput.GetButtonDown("Interact"))
             {
-                if (mode == HopperZoneMode.Filter)
+                if (mode == HopperZoneMode.Filter || canQuickSetFilterOnMain)
                 {
                     int targetIdx = selectedItem != null ? selectedItem.UniqueIndex : 0;
                     Dictionary<string, string> args = new Dictionary<string, string>();
                     args["item"] = StateCodec.FormatInt(targetIdx);
                     string fb;
                     IndustrialNetworkSync.RequestMachineCommand(this, "set_filter", args, out fb);
+                    if (string.IsNullOrEmpty(fb) && !IndustrialNetworkSync.IsHostAuthority)
+                    {
+                        fb = targetIdx != 0
+                            ? LocalizationStore.T("hud.hopper.filter_set", GetItemDisplayName(targetIdx))
+                            : (_logic.FilterItemIndex != 0 ? LocalizationStore.T("hud.hopper.filter_cleared") : LocalizationStore.T("hud.hopper.filter_none"));
+                    }
                     if (!string.IsNullOrEmpty(fb)) { _feedbackMessage = fb; _feedbackTimer = 2.0f; }
                 }
                 else if (_logic.BufferedItemIndex != 0 && localPlayer.Inventory != null)

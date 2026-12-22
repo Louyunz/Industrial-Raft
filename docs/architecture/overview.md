@@ -2,7 +2,7 @@
 
 面向《Raft》的 BepInEx + Harmony 工业化 Mod（当前版本 `0.5.0`，插件 GUID `com.industrialraft.core`）。
 
-> **快速上手**：如果你要新增一台建筑/机器，请直接阅读 [新增建筑 / 机器接入速查表](adding-new-machines.md)（涵盖最小改动清单、分步接入、Prefab Helpers、Compat API 与避坑指南）。
+> **快速上手**：如果你要新增一台建筑/机器，请直接阅读 [新增建筑 / 机器接入速查表](adding-new-machines.md)（涵盖最小改动清单、分步接入、Prefab Helpers、Compat API 与避坑指南）；水管与流体供给体系详见 [水管与流体供给系统架构说明](water-pipe-system.md)。
 
 ## 1. 运行时与构建模型
 
@@ -35,6 +35,7 @@
 | `Systems/IndustrialNetworkSync.cs` | 房主权威联机同步层：指令转发、单机增量状态广播、3 秒周期全量快照收敛、末端接线与跳闸复位同步 |
 | `Systems/Config/*` | **零 Unity 依赖 JSON 数值配置子模块**（`GameConfigModels.cs`、`GameConfigStore.cs`）：统一解析 `assets/config/items.json`、`machines.json`、`recipes.json`（已纳入 `tests/` 单测）；缺失文件或畸形字段保持空值并去重记录错误日志 |
 | `Systems/Power/*` | **工业电网子模块**：含端点/连线模型 `PowerEndpoint.cs`、零 Unity 依赖纯数值求解器与拓扑几何判定 `PowerBalanceSolver.cs`（已纳入 `tests/` 单元测试）、电网注册/接线门面 `PowerGridManager.cs`、邻接图与 BFS 拓扑 `PowerGridManager.Topology.cs`、子网能量结算与跳闸 `PowerGridManager.Evaluation.cs`、功率换算基准 `PowerRatings.cs` 及 3D 电缆视觉 `PowerWireVisual.cs` |
+| `Systems/Fluids/*` | **原版水管直连与流体供给子模块**（详见 [water-pipe-system.md](water-pipe-system.md)）：零 Unity 依赖储罐逻辑与入水口几何 `FluidTankLogic.cs`、净室 3D 6 邻域管网 BFS 与 6 向弯管位掩码求解器 `WaterPipeNetworkSolver.cs`（均已纳入 `tests/` 单测），以及运行时适配器 `VanillaFluidSupplyAdapter.cs`（原版淡水管/储水箱/电动净水器拓扑扫描、视线遮挡校验、64 项 `SO_TileBitmaskAsset_Pipe_Water` 弯管视觉联动与 `LateUpdate` 守护、房主权威抽水及手持水杯/水瓶/水壶手动灌水） |
 | `Systems/Logistics/*` | **组合式自动化物流与连续传送带底座**：物理端口子物体 `AutomationPortNode.cs`、统一能力接口 `AutomationPortTypes.cs`、纯 C# 通用缓冲仓 `MachineItemBuffer.cs`、零 Unity 依赖 3D 样条路径规划器 `ConveyorPathMath.cs`（支持 `StraightFirst` 优先直线圆角与 `ShortestPath` 最短路径）与可变长度车道/分拣路由器 `ConveyorLaneSimulator.cs`（均已纳入 `tests/` 单测）、程序化连续样条传送带网格生成器 `ConveyorSplineMeshBuilder.cs`、原版储物箱适配器 `VanillaStoragePortAdapter.cs`、全局端口管理器 `LogisticsManager.cs` 及连续传送带网络总控 `ConveyorNetworkManager.cs` |
 | `Systems/OreProcessingRecipes.cs` | 现实世界矿物倍增配方表（粉碎 1→2 矿粉 + 伴生沙子、电弧炉免木板高速冶炼与砂烧玻璃） |
 | `Machines/DeckCableNode.cs` | 贴面甲板/墙面电缆节点：动态 6 向管段拉伸（支持电器全长贴合臂）、直通/弯头/接线盒形态切换与电网状态指示灯 |
@@ -300,5 +301,5 @@ flowchart TD
 ## 10. 当前边界与演进方向
 
 - **大木筏快照分包**：当前全量快照通过单条可靠 P2P 消息发送（Raft 底层 `FastBufferWriter` 自带 LZ4 压缩），可轻松覆盖数百台设备；若未来超大型工厂达到数千台机器，可在 `IndustrialNetworkSync` 传输层无缝增加分片重组（对上层 `IStatefulMachine` 零影响）。
-- **纯逻辑单元测试覆盖**：`tests/IndustrialRaft.Tests`（经 `scripts/test.ps1` 编译运行）已覆盖 **37 项**脱离 Unity 的纯逻辑单元测试，涵盖外置 JSON 配置校验、`LocalizationStore` 缺失文件/缺失条目/格式错误回退原始键名与去重日志、电网平衡求解与拓扑几何、物流缓冲仓/传送带路径与车道/分拣路由/漏斗逻辑以及分步出料器。
+- **纯逻辑单元测试覆盖**：`tests/IndustrialRaft.Tests`（经 `scripts/test.ps1` 编译运行）已覆盖 **47 项**脱离 Unity 的纯逻辑单元测试，涵盖外置 JSON 配置校验、`LocalizationStore` 缺失文件/缺失条目/格式错误回退原始键名与去重日志、流体储罐与净室 3D 水管拓扑/遮挡/6 向弯管位掩码、电网平衡求解与拓扑几何、物流缓冲仓/传送带路径与车道/分拣路由/漏斗过滤安全回退逻辑以及分步出料器。
 - **后续工业产线扩展**：依托已就绪的 `IStatefulMachine`、统一电网、组合式物流与单一本地化架构，后续可平滑接入更多加工产线、配电盘/断路器与多语言翻译表切换。

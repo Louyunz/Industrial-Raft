@@ -113,13 +113,6 @@ namespace IndustrialRaft.Compat
         public static readonly FieldInfo SprinklerWaterableLayer =
             typeof(Sprinkler).GetField("waterableLayer", InstancePrivate);
 
-        public static readonly FieldInfo PipeGroupManagerPipeGroups =
-            typeof(PipeGroupManager).GetField("pipeGroups", BindingFlags.Static | BindingFlags.NonPublic);
-        public static readonly FieldInfo PipeGroupPipes =
-            typeof(PipeGroup).GetField("pipes", InstancePrivate);
-        public static readonly FieldInfo PipeBitmaskTile =
-            typeof(Pipe).GetField("bitmaskTile", InstancePrivate);
-
         /// <summary>
         /// 启动期一次性自检：验证全部原版反射绑定是否就绪，缺失时打印明确告警。
         /// </summary>
@@ -177,9 +170,6 @@ namespace IndustrialRaft.Compat
             CheckMember(SprinklerUsesPerPlot, "Sprinkler.batteryUsesPerPlot", missing);
             CheckMember(SprinklerCenterPoint, "Sprinkler.findGrassPlotCenterPoint", missing);
             CheckMember(SprinklerWaterableLayer, "Sprinkler.waterableLayer", missing);
-            CheckMember(PipeGroupManagerPipeGroups, "PipeGroupManager.pipeGroups", missing);
-            CheckMember(PipeGroupPipes, "PipeGroup.pipes", missing);
-            CheckMember(PipeBitmaskTile, "Pipe.bitmaskTile", missing);
 
             if (IndustrialRaftPlugin.Log == null)
             {

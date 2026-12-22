@@ -156,32 +156,41 @@ def build_base_coolant_intake():
     bm_liq = bmesh.new()
     uv_liq = bm_liq.loops.layers.uv.new("UVMap")
 
-    # 1. Rear-Center Standard Water Pipe Intake Flange Port (y = +4.10 to +4.56, z = 0.46)
-    add_pipe_segment(bm_pipe, (0.0, 4.10, 0.46), (0.0, 4.54, 0.46), 0.088, segs=16)
-    add_hollow_ring_y(bm_iron, (0.0, 4.55, 0.46), 0.145, 0.084, 0.048, segs=18)
+    # 1. Rear Grid-Aligned Water Pipe Intake Flange Port
+    # Blender (-0.75, +4.50, +0.14) -> Unity (+0.75, 0.14, -4.50):
+    # exact vanilla Placeable_Pipe_Water horizontal centerline (Y = 0.14m),
+    # flush on rear 4x6 boundary (Z = -4.50m) and coaxial with adjacent pipe at (+0.75, 0.14, -5.25).
+    inlet_x = -0.75
+    add_pipe_segment(bm_pipe, (inlet_x, 4.10, 0.14), (inlet_x, 4.50, 0.14), 0.086, segs=16)
+    add_hollow_ring_y(bm_iron, (inlet_x, 4.50, 0.14), 0.135, 0.080, 0.048, segs=18)
     for k in range(8):
         ang = 2.0 * math.pi * k / 8.0
         add_bolt(
             bm_iron,
-            (math.cos(ang) * 0.118, 4.58, 0.46 + math.sin(ang) * 0.118),
-            radius=0.015, height=0.022,
+            (inlet_x + math.cos(ang) * 0.110, 4.528, 0.14 + math.sin(ang) * 0.110),
+            radius=0.014, height=0.022,
             rot_euler=(math.pi * 0.5, 0.0, 0.0),
         )
-    add_cyl(bm_blue, (0.0, 4.42, 0.46), 0.106, 0.106, 0.095, segs=16, rot_euler=(math.pi * 0.5, 0.0, 0.0))
-    add_cyl(bm_brass, (0.0, 4.30, 0.46), 0.112, 0.112, 0.065, segs=6, rot_euler=(math.pi * 0.5, 0.0, 0.0))
+    # Visible water-blue collar between rear flange (y=4.50) and lower plinth wall (y=4.38)
+    add_cyl(bm_blue, (inlet_x, 4.44, 0.14), 0.104, 0.104, 0.072, segs=16, rot_euler=(math.pi * 0.5, 0.0, 0.0))
+    # Brass hex bulkhead union nut seated flush at rear lower plinth wall (y=4.38)
+    add_cyl(bm_brass, (inlet_x, 4.39, 0.14), 0.112, 0.112, 0.050, segs=6, rot_euler=(math.pi * 0.5, 0.0, 0.0))
 
-    add_pipe_elbow(bm_iron, (0.0, 4.10, 0.46), 0.092, segs=12)
-    add_pipe_segment(bm_pipe, (0.0, 4.10, 0.46), (0.0, 4.10, 0.84), 0.080, segs=14)
-    add_pipe_elbow(bm_iron, (0.0, 4.10, 0.84), 0.088, segs=12)
-    add_pipe_segment(bm_pipe, (0.0, 4.10, 0.84), (0.0, 3.82, 0.84), 0.080, segs=14)
+    # Internal lower elbow + vertical riser up through rear deck into upper valve & buffer tank
+    add_pipe_elbow(bm_iron, (inlet_x, 4.10, 0.14), 0.092, segs=12)
+    add_pipe_segment(bm_pipe, (inlet_x, 4.10, 0.14), (inlet_x, 4.10, 0.84), 0.080, segs=14)
+    add_pipe_elbow(bm_iron, (inlet_x, 4.10, 0.84), 0.088, segs=12)
+    add_pipe_segment(bm_pipe, (inlet_x, 4.10, 0.84), (inlet_x, 3.42, 0.84), 0.080, segs=14)
+    add_pipe_elbow(bm_iron, (inlet_x, 3.42, 0.84), 0.088, segs=12)
+    add_pipe_segment(bm_pipe, (inlet_x, 3.42, 0.84), (-0.56, 3.42, 0.84), 0.080, segs=14)
 
     # 2. Industrial Red Handwheel Shutoff Valve
-    add_cyl(bm_brass, (0.0, 4.10, 0.96), 0.042, 0.042, 0.18, segs=12)
-    add_hollow_ring_z(bm_valve, (0.0, 4.10, 1.08), 0.165, 0.128, 0.036, segs=18)
-    add_cyl(bm_valve, (0.0, 4.10, 1.08), 0.046, 0.046, 0.044, segs=12)
+    add_cyl(bm_brass, (inlet_x, 4.10, 0.96), 0.042, 0.042, 0.18, segs=12)
+    add_hollow_ring_z(bm_valve, (inlet_x, 4.10, 1.08), 0.165, 0.128, 0.036, segs=18)
+    add_cyl(bm_valve, (inlet_x, 4.10, 1.08), 0.046, 0.046, 0.044, segs=12)
     for k in range(4):
         ang = k * math.pi * 0.5
-        add_box(bm_valve, (0.0, 4.10, 1.08), (0.28, 0.028, 0.026), rot_euler=(0.0, 0.0, ang))
+        add_box(bm_valve, (inlet_x, 4.10, 1.08), (0.28, 0.028, 0.026), rot_euler=(0.0, 0.0, ang))
 
     # 3. Rear Deck Pressurized Water Buffer / Strainer Tank with Transparent Glass Window & Inner Liquid
     add_cyl(bm_iron, (-0.42, 3.42, 0.92), 0.22, 0.22, 0.38, segs=20, rot_euler=(0.0, math.pi * 0.5, 0.0))

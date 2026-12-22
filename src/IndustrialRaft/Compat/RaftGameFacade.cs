@@ -69,9 +69,28 @@ namespace IndustrialRaft.Compat
         {
             get
             {
-                if (_cachedInteractLayer == -2)
+                if (_cachedInteractLayer < 0)
                 {
-                    _cachedInteractLayer = LayerMask.NameToLayer("RaycastInteractable");
+                    int byName = LayerMask.NameToLayer("RaycastInteractable");
+                    if (byName >= 0)
+                    {
+                        _cachedInteractLayer = byName;
+                    }
+                    else
+                    {
+                        int mask = LayerMasks.MASK_RaycastInteractable.value;
+                        if (mask != 0)
+                        {
+                            for (int bit = 0; bit < 32; bit++)
+                            {
+                                if ((mask & (1 << bit)) != 0)
+                                {
+                                    _cachedInteractLayer = bit;
+                                    break;
+                                }
+                            }
+                        }
+                    }
                 }
                 return _cachedInteractLayer;
             }

@@ -29,6 +29,14 @@ namespace IndustrialRaft.Machines
         public Transform hoistTravelPivot;
         public Transform cathodeLiftPivot;
         public Transform stripperJawsPivot;
+        public Transform bathLiquidPivot;
+        public Renderer bathLiquidRenderer;
+        public Transform sightGaugeLiquidPivot;
+        public Renderer sightGaugeLiquidRenderer;
+        public Transform sightGaugeMeniscusPivot;
+        public Renderer sightGaugeMeniscusRenderer;
+        public float sightGaugeBaseY = 0.02f;
+        public float sightGaugeUsableHeight = 0.56f;
         public Renderer cathodeCrystalsRenderer;
         public MeshRenderer inputSlotRenderer;
         public MeshRenderer[] stagingSlotRenderers;
@@ -38,6 +46,14 @@ namespace IndustrialRaft.Machines
         private HarvestStage _stage = HarvestStage.Idle;
         private float _stageTimer;
         private Material _cathodeCrystalsMat;
+        private Material _bathLiquidMat;
+        private Material _sightGaugeLiquidMat;
+        private Material _sightGaugeMeniscusMat;
+
+        protected override bool UseBaseChamberGlow
+        {
+            get { return false; }
+        }
 
         public override bool IsDischargeBusy
         {
@@ -54,6 +70,18 @@ namespace IndustrialRaft.Machines
             if (cathodeCrystalsRenderer != null)
             {
                 _cathodeCrystalsMat = cathodeCrystalsRenderer.material;
+            }
+            if (bathLiquidRenderer != null)
+            {
+                _bathLiquidMat = bathLiquidRenderer.material;
+            }
+            if (sightGaugeLiquidRenderer != null)
+            {
+                _sightGaugeLiquidMat = sightGaugeLiquidRenderer.material;
+            }
+            if (sightGaugeMeniscusRenderer != null)
+            {
+                _sightGaugeMeniscusMat = sightGaugeMeniscusRenderer.material;
             }
         }
 
@@ -82,6 +110,8 @@ namespace IndustrialRaft.Machines
             bool shouldMist = active || _stage == HarvestStage.LiftingCathodes;
             SetParticleEmission(mistPS, shouldMist, active ? 9.0f : 4.5f);
 
+            UpdateFluidLevelVisuals(node, dt, active, impendingExplosion);
+
             AdvanceHarvestStateMachine(node, dt);
             UpdateCraneAndCrystals(node, active);
 
@@ -99,6 +129,90 @@ namespace IndustrialRaft.Machines
                 0f,
                 node.HasConnectedOutputConveyor,
                 node.AutoOutletLocalPosition);
+        }
+
+        private void UpdateFluidLevelVisuals(
+            IndustrialProcessorNode node,
+            float dt,
+            bool active,
+            bool impendingExplosion)
+        {
+            float fillRatio = UpdateSmoothedFluidFill(node.FluidFillRatio, dt);
+            bool lowWater = node.RequiresFluid && !node.HasFluidForNextBatch;
+
+            Color deepCol = active
+                ? new Color(0.30f, 0.18f, 0.78f, 0.92f)
+                : (lowWater ? new Color(0.46f, 0.34f, 0.22f, 0.88f) : new Color(0.10f, 0.44f, 0.78f, 0.88f));
+            Color brightCol = active
+                ? new Color(0.48f, 0.66f, 1.00f, 0.96f)
+                : (lowWater ? new Color(0.84f, 0.58f, 0.22f, 0.92f) : new Color(0.24f, 0.78f, 0.96f, 0.94f));
+            Color bubbleCol = active
+                ? new Color(0.84f, 0.90f, 1.00f, 1f)
+                : new Color(0.66f, 0.92f, 1.00f, 1f);
+
+            Texture2D animTex = UpdateAnimatedFluidTexture(dt, active, lowWater, deepCol, brightCol, bubbleCol);
+
+            // 前右酸浸罐高对比度玻璃液位计（待机水蓝青色，通电电解紫青色，缺水琥珀脉动）
+            UpdateVerticalSightGauge(
+                sightGaugeLiquidPivot,
+                sightGaugeLiquidRenderer,
+                _sightGaugeLiquidMat,
+                sightGaugeMeniscusPivot,
+                sightGaugeMeniscusRenderer,
+                _sightGaugeMeniscusMat,
+                sightGaugeBaseY,
+                sightGaugeUsableHeight,
+                fillRatio,
+                active,
+                lowWater,
+                animTex,
+                new Color(0.16f, 0.64f, 0.88f, 0.90f),
+                new Color(0.56f, 0.42f, 1.00f, 0.95f),
+                new Color(0.92f, 0.60f, 0.16f, 0.90f));
+
+            // 中央电解主槽前置大观察窗液位（空槽隐藏以呈现空玻璃窗，有水时按液位平滑升降）
+            bool showBath = fillRatio > 0.005f;
+            if (bathLiquidRenderer != null && bathLiquidRenderer.gameObject.activeSelf != showBath)
+            {
+                bathLiquidRenderer.gameObject.SetActive(showBath);
+            }
+
+            if (showBath)
+            {
+                if (bathLiquidPivot != null)
+                {
+                    // 槽底 Y=0.48，观察窗下沿 Y=0.72（0.324），上沿 Y=1.18，满槽 Y=1.22
+                    float bathScaleY = Mathf.Lerp(0.34f, 1.0f, fillRatio);
+                    bathLiquidPivot.localScale = new Vector3(1f, bathScaleY, 1f);
+                }
+
+                if (_bathLiquidMat != null)
+                {
+                    if (impendingExplosion)
+                    {
+                        float strobe = Mathf.PingPong(Time.time * 28f, 1f);
+                        Color baseCol = Color.Lerp(new Color(1.0f, 0.20f, 0.04f, 1f), new Color(1.0f, 0.96f, 0.78f, 1f), strobe);
+                        SetMatColor(_bathLiquidMat, baseCol, baseCol * (3.2f + node.ProgressRatio * 2.5f));
+                    }
+                    else if (active)
+                    {
+                        float pulse = 0.85f + 0.30f * Mathf.Sin(Time.time * 18f);
+                        Color baseCol = new Color(0.58f, 0.34f, 1.00f, 1f);
+                        SetMatColor(_bathLiquidMat, baseCol, baseCol * (1.70f * pulse));
+                    }
+                    else if (lowWater)
+                    {
+                        float warn = 0.45f + 0.55f * Mathf.PingPong(Time.time * 3.0f, 1f);
+                        Color baseCol = new Color(0.36f, 0.28f, 0.44f, 1f);
+                        SetMatColor(_bathLiquidMat, baseCol, new Color(0.38f, 0.24f, 0.08f, 1f) * warn);
+                    }
+                    else
+                    {
+                        Color baseCol = new Color(0.26f, 0.24f, 0.68f, 1f);
+                        SetMatColor(_bathLiquidMat, baseCol, new Color(0.10f, 0.14f, 0.36f, 1f));
+                    }
+                }
+            }
         }
 
         private void AdvanceHarvestStateMachine(IndustrialProcessorNode node, float dt)

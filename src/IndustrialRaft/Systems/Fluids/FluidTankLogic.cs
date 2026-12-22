@@ -226,11 +226,23 @@ namespace IndustrialRaft.Systems.Fluids
     }
 
     /// <summary>
-    /// 零 Unity 依赖的偶数格大建筑吸附与阳离子炮后方入水口几何判定。
+    /// 零 Unity 依赖的偶数格大建筑吸附与工业设备入水口精确网格判定。
     /// </summary>
     public static class WaterInletGeometry
     {
         public const float RaftTileSize = 1.5f;
+
+        // 阳离子炮后方右中侧入水口（对应 4×6 炮座最末排右侧锚点 (+0.75, 0, -3.75)，朝 -Z 对接 (+0.75, 0.14, -5.25)）
+        public const float CationCannonInletAnchorX = 0.75f;
+        public const float CationCannonInletAnchorZ = -3.75f;
+        public const float CationCannonInletFlangeY = 0.14f;
+        public const float CationCannonInletFlangeZ = -4.50f;
+
+        // 湿法处理器（高压洗矿机 / 工业电解槽）后方中央入水口（锚点 (0, 0, -1.50)，朝 -Z 对接 (0, 0.14, -3.00)）
+        public const float WetProcessorInletAnchorX = 0f;
+        public const float WetProcessorInletAnchorZ = -1.50f;
+        public const float WetProcessorInletFlangeY = 0.14f;
+        public const float WetProcessorInletFlangeZ = -2.25f;
 
         /// <summary>
         /// Raft 地基中心位于 (n + 0.5) * 1.5m，地基边缘缝隙交点位于 n * 1.5m。
@@ -251,20 +263,25 @@ namespace IndustrialRaft.Systems.Fluids
         }
 
         /// <summary>
-        /// 判断一个原版水管节点（已转换到阳离子炮本地坐标系）是否位于后方入水口法兰 (0, 0.46, -4.55) 的直连判定区内。
-        /// 仅接受紧贴后方入水口中央两格甲板地基中心 (±0.75, 0, -5.25) 附近同层的水管，拒绝侧边、前侧、角落及二楼水管。
+        /// 判断一个原版水管节点（已转换到阳离子炮本地坐标系）是否位于后方精确单口直连格 (+0.75, 0, -5.25)。
+        /// 严格对齐原版网格步进：仅接受锚点 (+0.75, 0, -3.75) 沿 -Z 步进 1.5m 的同层水管。
         /// </summary>
         public static bool IsPipeAtCationCannonInlet(float localX, float localY, float localZ)
         {
-            if (Math.Abs(localY) > 0.85f)
-            {
-                return false;
-            }
-            if (Math.Abs(localX) > 1.25f)
-            {
-                return false;
-            }
-            return localZ >= -6.00f && localZ <= -4.40f;
+            GridVec3 anchor = GridVec3.SnapToRaftPipeGrid(CationCannonInletAnchorX, 0f, CationCannonInletAnchorZ);
+            GridVec3 pipePos = GridVec3.SnapToRaftPipeGrid(localX, localY, localZ);
+            return WaterPipeNetworkSolver.IsPortConnectedToPipe(anchor, 0, -1, pipePos);
+        }
+
+        /// <summary>
+        /// 判断一个原版水管节点（已转换到湿法处理器本地坐标系）是否位于后方精确单口直连格 (0, 0, -3.00)。
+        /// 严格对齐原版网格步进：仅接受锚点 (0, 0, -1.50) 沿 -Z 步进 1.5m 的同层水管。
+        /// </summary>
+        public static bool IsPipeAtWetProcessorInlet(float localX, float localY, float localZ)
+        {
+            GridVec3 anchor = GridVec3.SnapToRaftPipeGrid(WetProcessorInletAnchorX, 0f, WetProcessorInletAnchorZ);
+            GridVec3 pipePos = GridVec3.SnapToRaftPipeGrid(localX, localY, localZ);
+            return WaterPipeNetworkSolver.IsPortConnectedToPipe(anchor, 0, -1, pipePos);
         }
     }
 }

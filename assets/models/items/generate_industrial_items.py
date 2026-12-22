@@ -101,31 +101,9 @@ def add_ico(bm, center, radius, subdiv=1, scale=(1, 1, 1), rot_euler=(0, 0, 0)):
 
 
 def build_all_items():
-    # 1. Standard Single Industrial Ingot (bottom at Z=0, fits 0.64m conveyor cleanly!)
-    #    Dimensions: 0.22m (X) x 0.36m (Y) x 0.11m (Z)
-    clear_scene()
-    bm = bmesh.new()
-    add_trapezoid(bm, (0, 0, 0.055), (0.21, 0.35), (0.15, 0.29), 0.11)
-    # Recessed top stamp groove detail
-    add_box(bm, (0, 0, 0.106), (0.09, 0.19, 0.012))
-    finalize_and_export("Item_Ingot", bm, make_mat("Mat_Item", (0.76, 0.80, 0.85), 0.86, 0.26), "item_ingot.obj", smooth=False, bevel_width=0.008)
+    # Mod-only custom intermediate items (vanilla items reuse Raft's own 3D models or dropped cardboard box).
 
-    # 2. Standard Single Glass Block / Pane Stack (bottom at Z=0)
-    #    Dimensions: 0.26m x 0.26m x 0.10m
-    clear_scene()
-    bm = bmesh.new()
-    add_box(bm, (0, 0, 0.050), (0.25, 0.25, 0.10))
-    finalize_and_export("Item_Glass", bm, make_mat("Mat_Item", (0.58, 0.86, 0.94), 0.08, 0.12), "item_glass.obj", smooth=False, bevel_width=0.010)
-
-    # 3. Standard Raw Ore Cluster (bottom at Z=0, footprint ~ 0.34m)
-    clear_scene()
-    bm = bmesh.new()
-    add_ico(bm, (-0.06, -0.04, 0.095), 0.11, subdiv=1, scale=(1.15, 0.92, 0.86), rot_euler=(0.3, 0.5, 0.2))
-    add_ico(bm, ( 0.08,  0.04, 0.085), 0.10, subdiv=1, scale=(0.95, 1.12, 0.82), rot_euler=(0.8, 0.2, 0.9))
-    add_ico(bm, ( 0.01, -0.09, 0.075), 0.08, subdiv=1, scale=(1.05, 0.88, 0.92), rot_euler=(0.1, 1.1, 0.4))
-    finalize_and_export("Item_Ore", bm, make_mat("Mat_Item", (0.48, 0.50, 0.54), 0.45, 0.65), "item_ore.obj", smooth=False)
-
-    # 4. Standard Ore Dust / Sand Pile (bottom at Z=0, footprint ~ 0.36m)
+    # 1. Standard Ore Dust Pile (bottom at Z=0, footprint ~ 0.36m)
     clear_scene()
     bm = bmesh.new()
     add_cyl(bm, (0, 0, 0.08), 0.19, 0.04, 0.16, segs=14)
@@ -133,7 +111,7 @@ def build_all_items():
     add_ico(bm, (-0.06,  0.05, 0.06), 0.07, subdiv=1, scale=(1.2, 1.2, 0.60))
     finalize_and_export("Item_Dust", bm, make_mat("Mat_Item", (0.62, 0.58, 0.48), 0.20, 0.85), "item_dust.obj", smooth=False)
 
-    # 5. Standard Wet Slurry Clump (bottom at Z=0, footprint ~ 0.36m)
+    # 2. Standard Wet Slurry Clump (bottom at Z=0, footprint ~ 0.36m)
     clear_scene()
     bm = bmesh.new()
     add_cyl(bm, (0, 0, 0.045), 0.19, 0.16, 0.09, segs=16)
@@ -141,7 +119,7 @@ def build_all_items():
     add_ico(bm, ( 0.06, -0.04, 0.080), 0.075, subdiv=2, scale=(1.1, 1.25, 0.52))
     finalize_and_export("Item_Slurry", bm, make_mat("Mat_Item", (0.26, 0.30, 0.34), 0.15, 0.22), "item_slurry.obj", smooth=True)
 
-    # 6. Standard Electrolytic Crystal Cluster (bottom at Z=0, height ~ 0.26m)
+    # 3. Standard Electrolytic Crystal Cluster (bottom at Z=0, height ~ 0.26m)
     clear_scene()
     bm = bmesh.new()
     for pos, r1, r2, h, rot in [
@@ -154,7 +132,7 @@ def build_all_items():
         add_cyl(bm, pos, r1, r2, h, segs=6, rot_euler=rot)
     finalize_and_export("Item_Crystal", bm, make_mat("Mat_Item", (0.78, 0.84, 0.92), 0.78, 0.20), "item_crystal.obj", smooth=False)
 
-    print("[IndustrialItems] All 6 standalone item OBJs exported successfully.")
+    print("[IndustrialItems] All 3 mod-custom standalone item OBJs exported successfully.")
 
 
 if __name__ == "__main__":

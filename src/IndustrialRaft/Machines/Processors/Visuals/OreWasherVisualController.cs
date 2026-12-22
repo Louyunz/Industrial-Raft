@@ -25,6 +25,13 @@ namespace IndustrialRaft.Machines
         public Transform drumPivot;
         public Transform basinFillPivot;
         public Transform scraperPivot;
+        public Transform mixSlurryPivot;
+        public Transform sightGaugeLiquidPivot;
+        public Renderer sightGaugeLiquidRenderer;
+        public Transform sightGaugeMeniscusPivot;
+        public Renderer sightGaugeMeniscusRenderer;
+        public float sightGaugeBaseY = 0.02f;
+        public float sightGaugeUsableHeight = 0.68f;
         public Renderer mixSlurryRenderer;
         public Renderer slurryStreamRenderer;
         public Renderer basinFillRenderer;
@@ -38,6 +45,13 @@ namespace IndustrialRaft.Machines
         private Material _mixSlurryMat;
         private Material _slurryStreamMat;
         private Material _basinFillMat;
+        private Material _sightGaugeLiquidMat;
+        private Material _sightGaugeMeniscusMat;
+
+        protected override bool UseBaseChamberGlow
+        {
+            get { return false; }
+        }
 
         public override bool IsDischargeBusy
         {
@@ -49,6 +63,8 @@ namespace IndustrialRaft.Machines
             if (mixSlurryRenderer != null) _mixSlurryMat = mixSlurryRenderer.material;
             if (slurryStreamRenderer != null) _slurryStreamMat = slurryStreamRenderer.material;
             if (basinFillRenderer != null) _basinFillMat = basinFillRenderer.material;
+            if (sightGaugeLiquidRenderer != null) _sightGaugeLiquidMat = sightGaugeLiquidRenderer.material;
+            if (sightGaugeMeniscusRenderer != null) _sightGaugeMeniscusMat = sightGaugeMeniscusRenderer.material;
         }
 
         public override void OnBatchDischargeReady(IndustrialProcessorNode node)
@@ -89,19 +105,7 @@ namespace IndustrialRaft.Machines
 
             SetParticleEmission(steamPS, drumSpinning, null);
 
-            if (_mixSlurryMat != null)
-            {
-                if (active)
-                {
-                    float pulse = 0.85f + 0.25f * Mathf.Sin(Time.time * 12f);
-                    Color c = new Color(0.16f, 0.56f, 0.62f, 1f);
-                    SetMatColor(_mixSlurryMat, c, c * (0.45f * pulse));
-                }
-                else
-                {
-                    SetMatColor(_mixSlurryMat, new Color(0.12f, 0.30f, 0.34f, 1f), Color.black);
-                }
-            }
+            UpdateFluidLevelVisuals(node, dt, active, impendingExplosion);
 
             AdvanceDischargeStateMachine(node, dt);
             UpdateStreamAndBasinVisuals();
@@ -120,6 +124,87 @@ namespace IndustrialRaft.Machines
                 0f,
                 node.HasConnectedOutputConveyor,
                 node.AutoOutletLocalPosition);
+        }
+
+        private void UpdateFluidLevelVisuals(
+            IndustrialProcessorNode node,
+            float dt,
+            bool active,
+            bool impendingExplosion)
+        {
+            float fillRatio = UpdateSmoothedFluidFill(node.FluidFillRatio, dt);
+            bool lowWater = node.RequiresFluid && !node.HasFluidForNextBatch;
+
+            Color deepCol = active
+                ? new Color(0.08f, 0.52f, 0.70f, 0.92f)
+                : (lowWater ? new Color(0.42f, 0.38f, 0.16f, 0.88f) : new Color(0.07f, 0.42f, 0.58f, 0.88f));
+            Color brightCol = active
+                ? new Color(0.24f, 0.88f, 0.98f, 0.96f)
+                : (lowWater ? new Color(0.76f, 0.62f, 0.22f, 0.92f) : new Color(0.20f, 0.74f, 0.86f, 0.94f));
+            Color bubbleCol = active
+                ? new Color(0.78f, 0.98f, 1.00f, 1f)
+                : new Color(0.58f, 0.90f, 0.96f, 1f);
+
+            Texture2D animTex = UpdateAnimatedFluidTexture(dt, active, lowWater, deepCol, brightCol, bubbleCol);
+
+            UpdateVerticalSightGauge(
+                sightGaugeLiquidPivot,
+                sightGaugeLiquidRenderer,
+                _sightGaugeLiquidMat,
+                sightGaugeMeniscusPivot,
+                sightGaugeMeniscusRenderer,
+                _sightGaugeMeniscusMat,
+                sightGaugeBaseY,
+                sightGaugeUsableHeight,
+                fillRatio,
+                active,
+                lowWater,
+                animTex,
+                new Color(0.14f, 0.64f, 0.80f, 0.90f),
+                new Color(0.20f, 0.88f, 0.98f, 0.95f),
+                new Color(0.92f, 0.62f, 0.16f, 0.90f));
+
+            bool showSlurry = fillRatio > 0.005f;
+            if (mixSlurryRenderer != null && mixSlurryRenderer.gameObject.activeSelf != showSlurry)
+            {
+                mixSlurryRenderer.gameObject.SetActive(showSlurry);
+            }
+
+            if (showSlurry)
+            {
+                if (mixSlurryPivot != null)
+                {
+                    float slurryScaleY = Mathf.Lerp(0.04f, 1.0f, fillRatio);
+                    mixSlurryPivot.localScale = new Vector3(1f, slurryScaleY, 1f);
+                }
+
+                if (_mixSlurryMat != null)
+                {
+                    if (impendingExplosion)
+                    {
+                        float strobe = Mathf.PingPong(Time.time * 28f, 1f);
+                        Color baseCol = Color.Lerp(new Color(1.0f, 0.20f, 0.04f, 1f), new Color(1.0f, 0.96f, 0.78f, 1f), strobe);
+                        SetMatColor(_mixSlurryMat, baseCol, baseCol * (3.2f + node.ProgressRatio * 2.5f));
+                    }
+                    else if (active)
+                    {
+                        float pulse = 0.85f + 0.25f * Mathf.Sin(Time.time * 12f);
+                        Color c = new Color(0.16f, 0.62f, 0.70f, 1f);
+                        SetMatColor(_mixSlurryMat, c, c * (0.55f * pulse));
+                    }
+                    else if (lowWater)
+                    {
+                        float warn = 0.45f + 0.55f * Mathf.PingPong(Time.time * 3.0f, 1f);
+                        Color c = new Color(0.26f, 0.36f, 0.32f, 1f);
+                        SetMatColor(_mixSlurryMat, c, new Color(0.32f, 0.22f, 0.06f, 1f) * warn);
+                    }
+                    else
+                    {
+                        Color c = new Color(0.12f, 0.42f, 0.50f, 1f);
+                        SetMatColor(_mixSlurryMat, c, new Color(0.03f, 0.14f, 0.18f, 1f));
+                    }
+                }
+            }
         }
 
         private void AdvanceDischargeStateMachine(IndustrialProcessorNode node, float dt)

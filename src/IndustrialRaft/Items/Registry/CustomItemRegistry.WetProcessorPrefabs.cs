@@ -159,6 +159,11 @@ namespace IndustrialRaft.Items
                     "IR_Wash_ValveRed", new Color(0.66f, 0.16f, 0.13f, 1f), 0.18f, 0.54f,
                     ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.24f, 941, 1.30f),
                 washAoOverlay);
+            Material matWaterBlue = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Wash_WaterPipeBlue", new Color(0.10f, 0.48f, 0.76f, 1f), 0.18f, 0.56f,
+                    ProceduralAssetFactory.WeatheringStyle.ChemicalTank, 0.22f, 953, 1.30f),
+                washAoOverlay);
             Material matSightGlass = ProceduralAssetFactory.ApplyBakedAoOverlay(
                 ProceduralAssetFactory.CreateSolidMaterial("IR_Wash_SightGlass", new Color(0.20f, 0.62f, 0.68f, 1f), 0.10f, 0.86f, Color.black),
                 washAoOverlay);
@@ -196,6 +201,7 @@ namespace IndustrialRaft.Items
             matMap["Mat_Rubber"] = matRubber;
             matMap["Mat_DarkPanel"] = matDark;
             matMap["Mat_ValveRed"] = matValveRed;
+            matMap["Mat_WaterPipeBlue"] = matWaterBlue;
             matMap["Mat_SightGlass"] = matSightGlass;
             matMap["Mat_WarningHV"] = matWarnHV;
             matMap["Mat_WarningHot"] = matWarnHot;
@@ -270,6 +276,62 @@ namespace IndustrialRaft.Items
             if (parts.TryGetValue("Washer_SlurryStream", out slurryStreamRend) && slurryStreamRend != null)
             {
                 slurryStreamRend.gameObject.SetActive(false);
+            }
+
+            // 4B. 调浆筒内部液位底部锚点（Blender (+1.12, -0.20, 0.48) -> Unity (-1.12, 0.48, +0.20)）
+            GameObject mixSlurryPivot = new GameObject("WasherMixSlurryPivot");
+            mixSlurryPivot.transform.SetParent(visualRoot.transform, false);
+            mixSlurryPivot.transform.localPosition = new Vector3(-1.12f, 0.48f, 0.20f);
+            mixSlurryPivot.transform.localRotation = Quaternion.identity;
+            Renderer mixSlurryRend = null;
+            if (parts.TryGetValue("Washer_MixSlurry", out mixSlurryRend) && mixSlurryRend != null)
+            {
+                mixSlurryRend.transform.SetParent(mixSlurryPivot.transform, false);
+                mixSlurryRend.transform.localPosition = new Vector3(1.12f, -0.48f, -0.20f);
+            }
+
+            // 4C. 隐藏旧静态不透明玻璃管，替换为高对比度透明硼硅玻璃液位计（Unity (-1.220, Y:0.58..1.30, +0.925)）
+            if (parts.TryGetValue("Washer_TankSightGlass", out tmpRend) && tmpRend != null)
+            {
+                tmpRend.gameObject.SetActive(false);
+            }
+            Transform washerGaugeLiquidPivot;
+            Renderer washerGaugeLiquidRend;
+            Transform washerGaugeMeniscusPivot;
+            Renderer washerGaugeMeniscusRend;
+            float washerGaugeBaseY;
+            float washerGaugeUsableH;
+            BuildVerticalSightGauge(
+                visualRoot.transform,
+                "Washer_FluidSightGauge",
+                new Vector3(-1.220f, 0.58f, 0.925f),
+                new Vector3(-0.137f, 0f, 0.991f),
+                0.72f,
+                0.02f,
+                0.68f,
+                0.036f,
+                0.028f,
+                matBrass,
+                matDark,
+                new Color(0.14f, 0.64f, 0.80f, 0.90f),
+                out washerGaugeLiquidPivot,
+                out washerGaugeLiquidRend,
+                out washerGaugeMeniscusPivot,
+                out washerGaugeMeniscusRend,
+                out washerGaugeBaseY,
+                out washerGaugeUsableH);
+
+            // 4D. 后方中央标准化入水法兰、蓝色标识套、黄铜活接与红色截止手轮（Unity (0.00, 0.14, -2.25)，与 3x3 边界齐平）
+            if (!parts.ContainsKey("Washer_RearWaterInlet"))
+            {
+                BuildRearWaterInletAssembly(
+                    visualRoot.transform,
+                    false,
+                    matIron,
+                    matSteel,
+                    matBrass,
+                    matValveRed,
+                    matWaterBlue);
             }
 
             // 5. 通用独立物料槽位（IndustrialItemVisuals）：调浆筒原料槽 + 左侧 9 滚筒暂存区 6 格平铺槽
@@ -383,11 +445,18 @@ namespace IndustrialRaft.Items
 
             OreWasherVisualController vis = rootObj.AddComponent<OreWasherVisualController>();
             if (parts.TryGetValue("Washer_StatusLed", out tmpRend)) vis.statusLedRenderer = tmpRend;
-            if (parts.TryGetValue("Washer_MixSlurry", out tmpRend))
+            if (mixSlurryRend != null)
             {
-                vis.chamberGlowRenderer = tmpRend;
-                vis.mixSlurryRenderer = tmpRend;
+                vis.chamberGlowRenderer = mixSlurryRend;
+                vis.mixSlurryRenderer = mixSlurryRend;
             }
+            vis.mixSlurryPivot = mixSlurryPivot.transform;
+            vis.sightGaugeLiquidPivot = washerGaugeLiquidPivot;
+            vis.sightGaugeLiquidRenderer = washerGaugeLiquidRend;
+            vis.sightGaugeMeniscusPivot = washerGaugeMeniscusPivot;
+            vis.sightGaugeMeniscusRenderer = washerGaugeMeniscusRend;
+            vis.sightGaugeBaseY = washerGaugeBaseY;
+            vis.sightGaugeUsableHeight = washerGaugeUsableH;
             vis.progressBarRenderers = progressBars;
             vis.workLight = workLight;
             vis.agitatorPivot = agitatorPivot.transform;
@@ -656,6 +725,11 @@ namespace IndustrialRaft.Items
                     "IR_Elec_ValveRed", new Color(0.66f, 0.16f, 0.13f, 1f), 0.18f, 0.54f,
                     ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.24f, 967, 1.30f),
                 elecAoOverlay);
+            Material matWaterBlue = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Elec_WaterPipeBlue", new Color(0.10f, 0.48f, 0.76f, 1f), 0.18f, 0.56f,
+                    ProceduralAssetFactory.WeatheringStyle.ChemicalTank, 0.22f, 977, 1.30f),
+                elecAoOverlay);
             Material matSightGlass = ProceduralAssetFactory.ApplyBakedAoOverlay(
                 ProceduralAssetFactory.CreateSolidMaterial("IR_Elec_SightGlass", new Color(0.34f, 0.28f, 0.64f, 1f), 0.10f, 0.86f, Color.black),
                 elecAoOverlay);
@@ -696,6 +770,7 @@ namespace IndustrialRaft.Items
             matMap["Mat_Rubber"] = matRubber;
             matMap["Mat_DarkPanel"] = matDark;
             matMap["Mat_ValveRed"] = matValveRed;
+            matMap["Mat_WaterPipeBlue"] = matWaterBlue;
             matMap["Mat_SightGlass"] = matSightGlass;
             matMap["Mat_WarningHV"] = matWarnHV;
             matMap["Mat_WarningHot"] = matWarnHot;
@@ -756,6 +831,68 @@ namespace IndustrialRaft.Items
             {
                 tmpRend.transform.SetParent(stripperJawsPivot.transform, false);
                 tmpRend.transform.localPosition = Vector3.zero;
+            }
+
+            // 3B. 中央电解主槽液位底部锚点（Blender (-0.10, +0.18, 0.48) -> Unity (+0.10, 0.48, -0.18)）与前置观察窗透明玻璃板
+            GameObject bathLiquidPivot = new GameObject("ElecBathLiquidPivot");
+            bathLiquidPivot.transform.SetParent(visualRoot.transform, false);
+            bathLiquidPivot.transform.localPosition = new Vector3(0.10f, 0.48f, -0.18f);
+            bathLiquidPivot.transform.localRotation = Quaternion.identity;
+            Renderer bathLiquidRend = null;
+            if (parts.TryGetValue("Elec_ElectrolyteBath", out bathLiquidRend) && bathLiquidRend != null)
+            {
+                bathLiquidRend.transform.SetParent(bathLiquidPivot.transform, false);
+                bathLiquidRend.transform.localPosition = new Vector3(-0.10f, -0.48f, 0.18f);
+            }
+
+            Material matWindowGlass = CreateFluidGlassMaterial("IR_Elec_BathWindowGlass");
+            CreateVisualPart(
+                "ElecBathWindowGlass",
+                PrimitiveType.Cube,
+                visualRoot.transform,
+                new Vector3(0.10f, 0.95f, 0.435f),
+                new Vector3(0.84f, 0.46f, 0.012f),
+                Quaternion.identity,
+                matWindowGlass);
+
+            // 3C. 前右酸浸罐高对比度透明硼硅玻璃液位计（Unity (-1.655, Y:0.64..1.24, +0.755)；保留 Elec_SightGlass 因与其他观察窗合批）
+            Transform elecGaugeLiquidPivot;
+            Renderer elecGaugeLiquidRend;
+            Transform elecGaugeMeniscusPivot;
+            Renderer elecGaugeMeniscusRend;
+            float elecGaugeBaseY;
+            float elecGaugeUsableH;
+            BuildVerticalSightGauge(
+                visualRoot.transform,
+                "Elec_LeachFluidSightGauge",
+                new Vector3(-1.655f, 0.64f, 0.755f),
+                new Vector3(-0.480f, 0f, 0.877f),
+                0.60f,
+                0.02f,
+                0.56f,
+                0.034f,
+                0.026f,
+                matBrass,
+                matDark,
+                new Color(0.16f, 0.64f, 0.88f, 0.90f),
+                out elecGaugeLiquidPivot,
+                out elecGaugeLiquidRend,
+                out elecGaugeMeniscusPivot,
+                out elecGaugeMeniscusRend,
+                out elecGaugeBaseY,
+                out elecGaugeUsableH);
+
+            // 3D. 后方中央标准化入水法兰、蓝色标识套、黄铜活接与红色截止手轮（Unity (0.00, 0.14, -2.25)，与 3x3 边界齐平）
+            if (!parts.ContainsKey("Elec_RearWaterInlet"))
+            {
+                BuildRearWaterInletAssembly(
+                    visualRoot.transform,
+                    true,
+                    matIron,
+                    matSteel,
+                    matBrass,
+                    matValveRed,
+                    matWaterBlue);
             }
 
             // 4. 5 段前置加工进度灯条
@@ -868,7 +1005,18 @@ namespace IndustrialRaft.Items
 
             ChemicalElectrolyzerVisualController vis = rootObj.AddComponent<ChemicalElectrolyzerVisualController>();
             if (parts.TryGetValue("Elec_StatusLed", out tmpRend)) vis.statusLedRenderer = tmpRend;
-            if (parts.TryGetValue("Elec_ElectrolyteBath", out tmpRend)) vis.chamberGlowRenderer = tmpRend;
+            if (bathLiquidRend != null)
+            {
+                vis.chamberGlowRenderer = bathLiquidRend;
+                vis.bathLiquidRenderer = bathLiquidRend;
+            }
+            vis.bathLiquidPivot = bathLiquidPivot.transform;
+            vis.sightGaugeLiquidPivot = elecGaugeLiquidPivot;
+            vis.sightGaugeLiquidRenderer = elecGaugeLiquidRend;
+            vis.sightGaugeMeniscusPivot = elecGaugeMeniscusPivot;
+            vis.sightGaugeMeniscusRenderer = elecGaugeMeniscusRend;
+            vis.sightGaugeBaseY = elecGaugeBaseY;
+            vis.sightGaugeUsableHeight = elecGaugeUsableH;
             vis.progressBarRenderers = progressBars;
             vis.workLight = workLight;
             vis.hoistTravelPivot = hoistTravelPivot.transform;
@@ -979,6 +1127,432 @@ namespace IndustrialRaft.Items
             }
 
             return block;
+        }
+
+        // =========================================================================
+        // 湿法加工机共享 3D 后方中央入水口组件与高对比度玻璃液位计构建工具
+        // =========================================================================
+
+        private static Material CreateFluidGlassMaterial(string name)
+        {
+            Material mat = ProceduralAssetFactory.CreateTransparentMaterial(
+                name,
+                new Color(0.78f, 0.92f, 0.98f, 0.22f),
+                0.95f,
+                Color.black);
+            mat.renderQueue = 3010;
+            return mat;
+        }
+
+        private static void AddVisualPipeSegment(
+            Transform parent,
+            string name,
+            Vector3 pA,
+            Vector3 pB,
+            float radius,
+            Material mat)
+        {
+            Vector3 diff = pB - pA;
+            float len = diff.magnitude;
+            if (len < 0.002f)
+            {
+                return;
+            }
+            Quaternion rot = Quaternion.FromToRotation(Vector3.up, diff / len);
+            CreateVisualPart(
+                name,
+                PrimitiveType.Cylinder,
+                parent,
+                (pA + pB) * 0.5f,
+                new Vector3(radius * 2f, len * 0.5f, radius * 2f),
+                rot,
+                mat);
+        }
+
+        private static void BuildRearWaterInletAssembly(
+            Transform visualRoot,
+            bool isElectrolyzer,
+            Material matIron,
+            Material matSteel,
+            Material matBrass,
+            Material matValveRed,
+            Material matWaterBlue)
+        {
+            GameObject root = new GameObject(isElectrolyzer ? "Elec_RearWaterInlet" : "Washer_RearWaterInlet");
+            root.transform.SetParent(visualRoot, false);
+            root.transform.localPosition = Vector3.zero;
+            root.transform.localRotation = Quaternion.identity;
+
+            Material matBoltDark = ProceduralAssetFactory.CreateSolidMaterial(
+                "IR_WaterInletBoltDark",
+                new Color(0.11f, 0.12f, 0.14f, 1f),
+                0.76f,
+                0.42f,
+                Color.black);
+
+            Quaternion alongZ = Quaternion.Euler(90f, 0f, 0f);
+
+            // 1. 后向水平钢制入水短管 (0, 0.14, -1.78) -> (0, 0.14, -2.25), r = 0.084m
+            AddVisualPipeSegment(root.transform, "InletStub", new Vector3(0f, 0.14f, -1.78f), new Vector3(0f, 0.14f, -2.25f), 0.084f, matSteel);
+
+            // 2. 铸铁螺栓法兰盘 (0, 0.14, -2.25), r = 0.135m, 厚 0.046m (Z in [-2.273, -2.227]) + 6 颗深铁螺栓
+            CreateVisualPart(
+                "InletFlangeCollar",
+                PrimitiveType.Cylinder,
+                root.transform,
+                new Vector3(0f, 0.14f, -2.25f),
+                new Vector3(0.270f, 0.023f, 0.270f),
+                alongZ,
+                matIron);
+            CreateVisualPart(
+                "InletFlangeGasket",
+                PrimitiveType.Cylinder,
+                root.transform,
+                new Vector3(0f, 0.14f, -2.275f),
+                new Vector3(0.190f, 0.004f, 0.190f),
+                alongZ,
+                matBoltDark);
+            for (int k = 0; k < 6; k++)
+            {
+                float ang = (k * 60f) * Mathf.Deg2Rad;
+                float bx = Mathf.Cos(ang) * 0.112f;
+                float by = 0.14f + Mathf.Sin(ang) * 0.112f;
+                CreateVisualPart(
+                    "InletFlangeBolt_" + k,
+                    PrimitiveType.Cylinder,
+                    root.transform,
+                    new Vector3(bx, by, -2.272f),
+                    new Vector3(0.024f, 0.010f, 0.024f),
+                    alongZ,
+                    matBoltDark);
+            }
+
+            // 3. 蓝色淡水标识套 (0, 0.14, -2.14), r = 0.102m, 长 0.095m
+            CreateVisualPart(
+                "InletBlueSleeve",
+                PrimitiveType.Cylinder,
+                root.transform,
+                new Vector3(0f, 0.14f, -2.14f),
+                new Vector3(0.204f, 0.0475f, 0.204f),
+                alongZ,
+                matWaterBlue);
+
+            // 4. 黄铜六角活接螺母 (0, 0.14, -2.02), r = 0.108m, 长 0.06m
+            CreateVisualPart(
+                "InletBrassUnion",
+                PrimitiveType.Cylinder,
+                root.transform,
+                new Vector3(0f, 0.14f, -2.02f),
+                new Vector3(0.216f, 0.030f, 0.216f),
+                alongZ,
+                matBrass);
+            CreateVisualPart(
+                "InletBrassRingFront",
+                PrimitiveType.Cylinder,
+                root.transform,
+                new Vector3(0f, 0.14f, -1.992f),
+                new Vector3(0.224f, 0.006f, 0.224f),
+                alongZ,
+                matBrass);
+            CreateVisualPart(
+                "InletBrassRingBack",
+                PrimitiveType.Cylinder,
+                root.transform,
+                new Vector3(0f, 0.14f, -2.048f),
+                new Vector3(0.224f, 0.006f, 0.224f),
+                alongZ,
+                matBrass);
+
+            // 5. 底部支撑鞍座 + 90° 弯头 + 垂直立管 (0, 0.14, -1.78) -> (0, 0.52, -1.78)
+            CreateVisualPart(
+                "InletSkidSupport",
+                PrimitiveType.Cube,
+                root.transform,
+                new Vector3(0f, 0.07f, -1.86f),
+                new Vector3(0.22f, 0.14f, 0.18f),
+                Quaternion.identity,
+                matIron);
+            CreateVisualPart(
+                "InletLowerElbow",
+                PrimitiveType.Sphere,
+                root.transform,
+                new Vector3(0f, 0.14f, -1.78f),
+                Vector3.one * 0.188f,
+                Quaternion.identity,
+                matIron);
+            AddVisualPipeSegment(root.transform, "InletRiserPipe", new Vector3(0f, 0.14f, -1.78f), new Vector3(0f, 0.52f, -1.78f), 0.072f, matSteel);
+            CreateVisualPart(
+                "InletUpperElbow",
+                PrimitiveType.Sphere,
+                root.transform,
+                new Vector3(0f, 0.52f, -1.78f),
+                Vector3.one * 0.182f,
+                Quaternion.identity,
+                matIron);
+
+            // 6. 顶部红色工业截止手轮 (0, 0.66, -1.78) 与黄铜阀杆阀帽
+            CreateVisualPart(
+                "ValveBonnetNut",
+                PrimitiveType.Cylinder,
+                root.transform,
+                new Vector3(0f, 0.585f, -1.78f),
+                new Vector3(0.080f, 0.018f, 0.080f),
+                Quaternion.identity,
+                matBrass);
+            AddVisualPipeSegment(root.transform, "ValveStem", new Vector3(0f, 0.54f, -1.78f), new Vector3(0f, 0.665f, -1.78f), 0.016f, matBrass);
+            CreateVisualPart(
+                "ValveWheelHub",
+                PrimitiveType.Cylinder,
+                root.transform,
+                new Vector3(0f, 0.66f, -1.78f),
+                new Vector3(0.056f, 0.014f, 0.056f),
+                Quaternion.identity,
+                matValveRed);
+            CreateVisualPart(
+                "ValveSpokeA",
+                PrimitiveType.Cube,
+                root.transform,
+                new Vector3(0f, 0.66f, -1.78f),
+                new Vector3(0.186f, 0.016f, 0.018f),
+                Quaternion.identity,
+                matValveRed);
+            CreateVisualPart(
+                "ValveSpokeB",
+                PrimitiveType.Cube,
+                root.transform,
+                new Vector3(0f, 0.66f, -1.78f),
+                new Vector3(0.018f, 0.016f, 0.186f),
+                Quaternion.identity,
+                matValveRed);
+
+            int rimSegs = 8;
+            float wheelR = 0.095f;
+            float segLen = 2f * wheelR * Mathf.Sin(Mathf.PI / rimSegs) * 1.12f;
+            for (int r = 0; r < rimSegs; r++)
+            {
+                float aMid = (r + 0.5f) * (Mathf.PI * 2f / rimSegs);
+                Vector3 rimPos = new Vector3(Mathf.Cos(aMid) * wheelR, 0.66f, -1.78f + Mathf.Sin(aMid) * wheelR);
+                Quaternion rimRot = Quaternion.Euler(0f, -aMid * Mathf.Rad2Deg, 0f);
+                CreateVisualPart(
+                    "ValveRim_" + r,
+                    PrimitiveType.Cube,
+                    root.transform,
+                    rimPos,
+                    new Vector3(0.022f, 0.020f, segLen),
+                    rimRot,
+                    matValveRed);
+            }
+
+            // 7. 内部进水支管：洗矿机接入后右滤筒/泵组，电解槽直入中央电解主槽后壁
+            if (!isElectrolyzer)
+            {
+                Vector3 pStart = new Vector3(0f, 0.52f, -1.78f);
+                Vector3 pEnd = new Vector3(-0.68f, 0.52f, -1.42f);
+                AddVisualPipeSegment(root.transform, "WasherFeedBranch", pStart, pEnd, 0.058f, matSteel);
+
+                Vector3 dir = (pEnd - pStart).normalized;
+                Quaternion dirRot = Quaternion.FromToRotation(Vector3.up, dir);
+                CreateVisualPart(
+                    "WasherFeedBlueBand",
+                    PrimitiveType.Cylinder,
+                    root.transform,
+                    Vector3.Lerp(pStart, pEnd, 0.45f),
+                    new Vector3(0.136f, 0.048f, 0.136f),
+                    dirRot,
+                    matWaterBlue);
+                CreateVisualPart(
+                    "WasherFeedEntryFlange",
+                    PrimitiveType.Cylinder,
+                    root.transform,
+                    pEnd - dir * 0.06f,
+                    new Vector3(0.184f, 0.020f, 0.184f),
+                    dirRot,
+                    matIron);
+            }
+            else
+            {
+                Vector3 pStart = new Vector3(0f, 0.52f, -1.78f);
+                Vector3 pEnd = new Vector3(0f, 0.52f, -0.78f);
+                AddVisualPipeSegment(root.transform, "ElecFeedBranch", pStart, pEnd, 0.058f, matSteel);
+                CreateVisualPart(
+                    "ElecFeedBlueBand",
+                    PrimitiveType.Cylinder,
+                    root.transform,
+                    new Vector3(0f, 0.52f, -1.30f),
+                    new Vector3(0.140f, 0.065f, 0.140f),
+                    alongZ,
+                    matWaterBlue);
+                CreateVisualPart(
+                    "ElecFeedDeckStanchion",
+                    PrimitiveType.Cube,
+                    root.transform,
+                    new Vector3(0f, 0.43f, -1.30f),
+                    new Vector3(0.060f, 0.18f, 0.060f),
+                    Quaternion.identity,
+                    matIron);
+                CreateVisualPart(
+                    "ElecFeedBathFlange",
+                    PrimitiveType.Cylinder,
+                    root.transform,
+                    new Vector3(0f, 0.52f, -0.82f),
+                    new Vector3(0.192f, 0.022f, 0.192f),
+                    alongZ,
+                    matIron);
+            }
+        }
+
+        private static void BuildVerticalSightGauge(
+            Transform visualRoot,
+            string rootName,
+            Vector3 bottomCenterLocalPos,
+            Vector3 outwardDirXZ,
+            float totalHeight,
+            float liquidBaseOffsetY,
+            float usableHeight,
+            float outerGlassRadius,
+            float innerLiquidRadius,
+            Material matBrass,
+            Material matDarkBacking,
+            Color initialLiquidColor,
+            out Transform liquidPivot,
+            out Renderer liquidRenderer,
+            out Transform meniscusPivot,
+            out Renderer meniscusRenderer,
+            out float outBaseY,
+            out float outUsableHeight)
+        {
+            outBaseY = liquidBaseOffsetY;
+            outUsableHeight = usableHeight;
+
+            Vector3 flatDir = new Vector3(outwardDirXZ.x, 0f, outwardDirXZ.z);
+            if (flatDir.sqrMagnitude < 0.0001f) flatDir = Vector3.forward;
+            flatDir.Normalize();
+
+            GameObject gaugeRoot = new GameObject(rootName);
+            gaugeRoot.transform.SetParent(visualRoot, false);
+            gaugeRoot.transform.localPosition = bottomCenterLocalPos;
+            gaugeRoot.transform.localRotation = Quaternion.LookRotation(flatDir, Vector3.up);
+
+            // 1. 深色内凹刻度背板（位于玻璃管后侧，彻底遮挡旧静态圆柱并消除任何 Z-fighting）
+            CreateVisualPart(
+                "ScaleBackingBar",
+                PrimitiveType.Cube,
+                gaugeRoot.transform,
+                new Vector3(0f, totalHeight * 0.5f, -(outerGlassRadius + 0.012f)),
+                new Vector3(outerGlassRadius * 2.85f, totalHeight + 0.012f, 0.016f),
+                Quaternion.identity,
+                matDarkBacking);
+
+            // 2. 4 条高对比度亮黄铜刻度线（25% / 50% / 75% / 100% 清晰远距读数）
+            Material matTick = ProceduralAssetFactory.CreateSolidMaterial(
+                rootName + "_TickMat",
+                new Color(0.95f, 0.88f, 0.62f, 1f),
+                0.25f,
+                0.55f,
+                new Color(0.16f, 0.14f, 0.08f, 1f));
+            for (int t = 1; t <= 4; t++)
+            {
+                float frac = t * 0.25f;
+                float tickY = liquidBaseOffsetY + usableHeight * frac;
+                float tickW = (t == 2 || t == 4) ? (outerGlassRadius * 3.15f) : (outerGlassRadius * 2.75f);
+                CreateVisualPart(
+                    "ScaleTick_" + t,
+                    PrimitiveType.Cube,
+                    gaugeRoot.transform,
+                    new Vector3(0f, tickY, -(outerGlassRadius + 0.003f)),
+                    new Vector3(tickW, 0.009f, 0.007f),
+                    Quaternion.identity,
+                    matTick);
+            }
+
+            // 3. 上下黄铜活接头端盖、入壁连接短管及两侧防撞铜护杆
+            float capR = outerGlassRadius + 0.013f;
+            float[] capYs = new float[] { 0.014f, totalHeight - 0.014f };
+            for (int c = 0; c < capYs.Length; c++)
+            {
+                CreateVisualPart(
+                    "BrassEndCap_" + c,
+                    PrimitiveType.Cylinder,
+                    gaugeRoot.transform,
+                    new Vector3(0f, capYs[c], 0f),
+                    new Vector3(capR * 2f, 0.022f, capR * 2f),
+                    Quaternion.identity,
+                    matBrass);
+                AddVisualPipeSegment(
+                    gaugeRoot.transform,
+                    "BrassMountStub_" + c,
+                    new Vector3(0f, capYs[c], 0f),
+                    new Vector3(0f, capYs[c], -0.095f),
+                    0.018f,
+                    matBrass);
+            }
+            for (int s = -1; s <= 1; s += 2)
+            {
+                CreateVisualPart(
+                    s < 0 ? "GuardRodL" : "GuardRodR",
+                    PrimitiveType.Cylinder,
+                    gaugeRoot.transform,
+                    new Vector3(s * (outerGlassRadius + 0.011f), totalHeight * 0.5f, 0.004f),
+                    new Vector3(0.010f, totalHeight * 0.48f, 0.010f),
+                    Quaternion.identity,
+                    matBrass);
+            }
+
+            // 4. 底部锚点动态液柱（renderQueue = 3000）
+            Material matLiquid = ProceduralAssetFactory.CreateTransparentMaterial(
+                rootName + "_LiquidMat",
+                initialLiquidColor,
+                0.88f,
+                initialLiquidColor * 0.25f);
+            matLiquid.renderQueue = 3000;
+
+            GameObject liqPivotObj = new GameObject("LiquidColumnPivot");
+            liqPivotObj.transform.SetParent(gaugeRoot.transform, false);
+            liqPivotObj.transform.localPosition = new Vector3(0f, liquidBaseOffsetY, 0f);
+            liqPivotObj.transform.localRotation = Quaternion.identity;
+            liqPivotObj.transform.localScale = new Vector3(1f, 0.01f, 1f);
+
+            GameObject liqColObj = CreateVisualPart(
+                "LiquidColumnMesh",
+                PrimitiveType.Cylinder,
+                liqPivotObj.transform,
+                new Vector3(0f, usableHeight * 0.5f, 0f),
+                new Vector3(innerLiquidRadius * 2f, usableHeight * 0.5f, innerLiquidRadius * 2f),
+                Quaternion.identity,
+                matLiquid);
+
+            // 5. 独立不形变弯月面亮环（随液位沿 Y 平移，永不压扁）
+            Material matMeniscus = ProceduralAssetFactory.CreateTransparentMaterial(
+                rootName + "_MeniscusMat",
+                Color.Lerp(initialLiquidColor, Color.white, 0.50f),
+                0.95f,
+                initialLiquidColor * 0.55f);
+            matMeniscus.renderQueue = 3004;
+
+            GameObject meniscusObj = CreateVisualPart(
+                "LiquidMeniscusRing",
+                PrimitiveType.Cylinder,
+                gaugeRoot.transform,
+                new Vector3(0f, liquidBaseOffsetY, 0f),
+                new Vector3(innerLiquidRadius * 2.08f, 0.006f, innerLiquidRadius * 2.08f),
+                Quaternion.identity,
+                matMeniscus);
+
+            // 6. 外层透明硼硅玻璃管（renderQueue = 3010）
+            Material matGlass = CreateFluidGlassMaterial(rootName + "_BorosilicateGlass");
+            CreateVisualPart(
+                "OuterGlassTube",
+                PrimitiveType.Cylinder,
+                gaugeRoot.transform,
+                new Vector3(0f, totalHeight * 0.5f, 0f),
+                new Vector3(outerGlassRadius * 2f, (usableHeight + 0.016f) * 0.5f, outerGlassRadius * 2f),
+                Quaternion.identity,
+                matGlass);
+
+            liquidPivot = liqPivotObj.transform;
+            liquidRenderer = liqColObj.GetComponent<Renderer>();
+            meniscusPivot = meniscusObj.transform;
+            meniscusRenderer = meniscusObj.GetComponent<Renderer>();
         }
     }
 }

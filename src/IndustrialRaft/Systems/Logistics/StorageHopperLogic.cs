@@ -169,6 +169,10 @@ namespace IndustrialRaft.Systems.Logistics
             {
                 return 0;
             }
+            if (!MatchesFilter(_bufferedItemIndex))
+            {
+                return 0;
+            }
             if (_transferProgress < ReadyProgressThreshold)
             {
                 return 0;
@@ -204,6 +208,26 @@ namespace IndustrialRaft.Systems.Logistics
             _transferProgress = 0f;
             _cooldownTimer = GetPostTransferCooldown();
             return taken;
+        }
+
+        /// <summary>
+        /// 当提取模式下动态修改筛选条件且流道内已缓冲不匹配物料时，立即将其安全退回所附着储物箱，
+        /// 防止旧物料泄漏到下游传送带或阻塞新筛选目标的提取。
+        /// </summary>
+        public bool TryReturnUnmatchedBufferedItem(IItemPortHandler chestHandler)
+        {
+            if (_mode != HopperTransferMode.Extract || _bufferedItemIndex == 0 || MatchesFilter(_bufferedItemIndex))
+            {
+                return false;
+            }
+            if (chestHandler != null && chestHandler.CanAccept(_bufferedItemIndex) && chestHandler.TryPush(_bufferedItemIndex, 1) > 0)
+            {
+                _bufferedItemIndex = 0;
+                _transferProgress = 0f;
+                _cooldownTimer = 0f;
+                return true;
+            }
+            return false;
         }
 
         /// <summary>
@@ -251,6 +275,31 @@ namespace IndustrialRaft.Systems.Logistics
             if (_bufferedItemIndex != 0)
             {
                 float transitSec = _speedTier >= 2 ? TransitDuration2xSec : TransitDuration1xSec;
+
+                // 提取模式下若筛选条件变更导致已缓冲物料不再匹配：严禁推向下游，改为安全退回储物箱
+                if (_mode == HopperTransferMode.Extract && !MatchesFilter(_bufferedItemIndex))
+                {
+                    if (transitSec > 0.001f)
+                    {
+                        _transferProgress -= dt / transitSec;
+                    }
+                    if (_transferProgress < 0.05f) _transferProgress = 0.05f;
+
+                    if (isHostAuthority && chestHandler != null && _cooldownTimer <= 0f)
+                    {
+                        if (TryReturnUnmatchedBufferedItem(chestHandler))
+                        {
+                            chestModified = true;
+                            stateChanged = true;
+                        }
+                        else
+                        {
+                            _cooldownTimer = 0.25f;
+                        }
+                    }
+                    return stateChanged;
+                }
+
                 if (transitSec > 0.001f)
                 {
                     _transferProgress += dt / transitSec;
@@ -261,7 +310,7 @@ namespace IndustrialRaft.Systems.Logistics
                 {
                     if (_mode == HopperTransferMode.Extract)
                     {
-                        if (tryPushDownstream != null && tryPushDownstream(_bufferedItemIndex))
+                        if (MatchesFilter(_bufferedItemIndex) && tryPushDownstream != null && tryPushDownstream(_bufferedItemIndex))
                         {
                             _bufferedItemIndex = 0;
                             _transferProgress = 0f;

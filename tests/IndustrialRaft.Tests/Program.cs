@@ -31,6 +31,12 @@ namespace IndustrialRaft.Tests
             Run("Localization_MissingFileReturnsRawKeyAndLogsErrors", TestLocalizationMissingFileReturnsRawKeyAndLogsErrors);
             Run("Localization_MissingEntryAndFormatErrorReturnRawKeyAndLogOnce", TestLocalizationMissingEntryAndFormatErrorReturnRawKeyAndLogOnce);
             Run("Fluid_AnyWaterAndFreshWaterTankLogic", TestFluidTankLogicAndConfigs);
+            Run("FluidPipe_ItemNameAllowListStrictness", TestWaterPipeItemNameAllowList);
+            Run("FluidPipe_GridSnapAndOrthogonalNeighbors", TestWaterPipeGridSnapAndNeighbors);
+            Run("FluidPipe_InletDirectionAndOcclusion", TestWaterPipeInletDirectionAndOcclusion);
+            Run("FluidPipe_MultiHop3DBfsAndSourcePorts", TestWaterPipeMultiHop3DBfsAndSourcePorts);
+            Run("FluidPipe_CationCannonAndWetProcessorInletCoords", TestCationCannonAndWetProcessorInletCoords);
+            Run("FluidPipe_VisualBitmaskBendingAndRestore", TestWaterPipeVisualBitmaskBendingAndRestore);
 
             LoadRealConfigForTests();
 
@@ -63,6 +69,9 @@ namespace IndustrialRaft.Tests
             Run("Hopper_InsertBackpressureAndModeSwitch", TestHopperInsertBackpressureAndModeSwitch);
             Run("Hopper_InsertPullsFromUpstreamPort", TestHopperInsertPullsFromUpstreamPort);
             Run("Hopper_IdleDoesNotPullAndReturnsOrphanedItem", TestHopperIdleDoesNotPullAndReturnsOrphanedItem);
+            Run("Hopper_FilterChangeMidExtractReturnsUnmatchedAndBlocksPull", TestHopperFilterChangeMidExtractReturnsUnmatchedAndBlocksPull);
+            Run("Hopper_FilterChangeWhenChestFullHoldsSafelyWithoutLeak", TestHopperFilterChangeWhenChestFullHoldsSafelyWithoutLeak);
+            Run("Hopper_InsertFilterStrictOnExternalAndUpstream", TestHopperInsertFilterStrictOnExternalAndUpstream);
 
             Console.WriteLine(string.Format("=== Results: {0} passed, {1} failed ===", _passed, _failed));
             return _failed == 0 ? 0 : 1;
@@ -646,6 +655,164 @@ namespace IndustrialRaft.Tests
             AssertTrue(chestMod && hopper.BufferedItemIndex == 0 && chest.Count == 2 && chest[1] == 99, "orphaned item safely returned to chest");
         }
 
+        private static void TestHopperFilterChangeMidExtractReturnsUnmatchedAndBlocksPull()
+        {
+            List<int> chest = new List<int>(new int[] { 10, 20 });
+            IItemPortHandler chestHandler = new DelegateItemPortHandler(
+                canAccept: delegate(int idx) { return chest.Count < 8; },
+                tryPush: delegate(int idx, int max) { if (chest.Count >= 8) return 0; chest.Add(idx); return 1; },
+                peekAvailable: delegate(int filter)
+                {
+                    for (int i = 0; i < chest.Count; i++)
+                    {
+                        if (filter == 0 || chest[i] == filter) return chest[i];
+                    }
+                    return 0;
+                },
+                tryPull: delegate(int filter, out int idx, out int cnt)
+                {
+                    for (int i = 0; i < chest.Count; i++)
+                    {
+                        if (filter == 0 || chest[i] == filter)
+                        {
+                            idx = chest[i]; cnt = 1; chest.RemoveAt(i); return true;
+                        }
+                    }
+                    idx = 0; cnt = 0; return false;
+                });
+
+            StorageHopperLogic hopper = new StorageHopperLogic();
+            hopper.Mode = HopperTransferMode.Extract;
+
+            List<int> delivered = new List<int>();
+            bool chestMod;
+
+            // Pull unfiltered item 10 and advance almost to ready
+            AssertTrue(hopper.Step(0.05f, true, chestHandler, delegate(int idx) { delivered.Add(idx); return true; }, null, out chestMod), "pulled unfiltered item 10");
+            AssertTrue(hopper.BufferedItemIndex == 10, "buffered item 10");
+            hopper.TransferProgress = 0.98f;
+            AssertTrue(hopper.PeekExternalOutput(0) == 10, "ready for pull before filter change");
+
+            // Change filter to 20 while 10 is buffered and ready!
+            hopper.FilterItemIndex = 20;
+
+            // External pull MUST immediately reject unmatched buffered item 10
+            AssertTrue(hopper.PeekExternalOutput(0) == 0, "PeekExternalOutput blocks unmatched buffered item");
+            int pulledItem, pulledCount;
+            AssertFalse(hopper.TryPullExternalOutput(0, out pulledItem, out pulledCount), "TryPullExternalOutput refuses unmatched buffered item");
+
+            // Step MUST NOT push 10 downstream; instead returns 10 safely back into chest
+            AssertTrue(hopper.Step(0.05f, true, chestHandler, delegate(int idx) { delivered.Add(idx); return true; }, null, out chestMod), "Step returned unmatched item to chest");
+            AssertTrue(chestMod, "chest modified on return");
+            AssertTrue(delivered.Count == 0, "unmatched item 10 never leaked downstream");
+            AssertTrue(hopper.BufferedItemIndex == 0, "buffer cleared after return");
+            AssertTrue(chest.Count == 2 && chest.Contains(10) && chest.Contains(20), "both items intact in chest");
+
+            // Next step extracts ONLY filtered item 20 and delivers it downstream
+            AssertTrue(hopper.Step(0.05f, true, chestHandler, delegate(int idx) { delivered.Add(idx); return true; }, null, out chestMod), "extracted newly filtered item 20");
+            AssertTrue(hopper.BufferedItemIndex == 20, "buffered item is now 20");
+            AssertTrue(hopper.Step(0.60f, true, chestHandler, delegate(int idx) { delivered.Add(idx); return true; }, null, out chestMod), "delivered filtered item 20");
+            AssertTrue(delivered.Count == 1 && delivered[0] == 20, "downstream received only item 20");
+        }
+
+        private static void TestHopperFilterChangeWhenChestFullHoldsSafelyWithoutLeak()
+        {
+            List<int> chest = new List<int>(new int[] { 10, 20 });
+            int capacity = 1; // chest currently full once 1 item remains
+            IItemPortHandler chestHandler = new DelegateItemPortHandler(
+                canAccept: delegate(int idx) { return chest.Count < capacity; },
+                tryPush: delegate(int idx, int max) { if (chest.Count >= capacity) return 0; chest.Add(idx); return 1; },
+                peekAvailable: delegate(int filter)
+                {
+                    for (int i = 0; i < chest.Count; i++)
+                    {
+                        if (filter == 0 || chest[i] == filter) return chest[i];
+                    }
+                    return 0;
+                },
+                tryPull: delegate(int filter, out int idx, out int cnt)
+                {
+                    for (int i = 0; i < chest.Count; i++)
+                    {
+                        if (filter == 0 || chest[i] == filter)
+                        {
+                            idx = chest[i]; cnt = 1; chest.RemoveAt(i); return true;
+                        }
+                    }
+                    idx = 0; cnt = 0; return false;
+                });
+
+            StorageHopperLogic hopper = new StorageHopperLogic();
+            hopper.Mode = HopperTransferMode.Extract;
+
+            List<int> delivered = new List<int>();
+            bool chestMod;
+
+            // Pull item 10 while chest has [10, 20] -> chest now has [20] (at capacity=1)
+            AssertTrue(hopper.Step(0.05f, true, chestHandler, delegate(int idx) { delivered.Add(idx); return true; }, null, out chestMod), "pulled 10");
+            hopper.TransferProgress = 0.99f;
+            hopper.FilterItemIndex = 20;
+
+            // Chest is full -> TryReturnUnmatchedBufferedItem returns false, Step does NOT leak 10 downstream
+            AssertFalse(hopper.TryReturnUnmatchedBufferedItem(chestHandler), "cannot return to full chest");
+            AssertFalse(hopper.Step(0.10f, true, chestHandler, delegate(int idx) { delivered.Add(idx); return true; }, null, out chestMod), "Step holds item while chest full");
+            AssertTrue(delivered.Count == 0, "no leak when chest full");
+            AssertTrue(hopper.BufferedItemIndex == 10, "item 10 safely retained (no item loss)");
+
+            // Free chest space -> after cooldown, Step safely returns item 10 to chest
+            capacity = 4;
+            AssertTrue(hopper.Step(0.30f, true, chestHandler, delegate(int idx) { delivered.Add(idx); return true; }, null, out chestMod), "returned item once chest has space");
+            AssertTrue(chestMod && hopper.BufferedItemIndex == 0 && chest.Contains(10), "item 10 returned intact to chest");
+            AssertTrue(delivered.Count == 0, "still zero leaks");
+        }
+
+        private static void TestHopperInsertFilterStrictOnExternalAndUpstream()
+        {
+            List<int> chest = new List<int>();
+            List<int> upstream = new List<int>(new int[] { 10, 20 });
+            IItemPortHandler chestHandler = new DelegateItemPortHandler(
+                canAccept: delegate(int idx) { return chest.Count < 8; },
+                tryPush: delegate(int idx, int max) { chest.Add(idx); return 1; });
+            IItemPortHandler upstreamHandler = new DelegateItemPortHandler(
+                peekAvailable: delegate(int filter)
+                {
+                    for (int i = 0; i < upstream.Count; i++)
+                    {
+                        if (filter == 0 || upstream[i] == filter) return upstream[i];
+                    }
+                    return 0;
+                },
+                tryPull: delegate(int filter, out int idx, out int cnt)
+                {
+                    for (int i = 0; i < upstream.Count; i++)
+                    {
+                        if (filter == 0 || upstream[i] == filter)
+                        {
+                            idx = upstream[i]; cnt = 1; upstream.RemoveAt(i); return true;
+                        }
+                    }
+                    idx = 0; cnt = 0; return false;
+                });
+
+            StorageHopperLogic hopper = new StorageHopperLogic();
+            hopper.Mode = HopperTransferMode.Insert;
+            hopper.FilterItemIndex = 20;
+
+            AssertFalse(hopper.CanAcceptExternalInput(10, chestHandler), "Insert external rejects unmatched 10");
+            AssertTrue(hopper.TryAcceptExternalInput(10, 1, chestHandler) == 0, "TryAcceptExternalInput returns 0 for unmatched 10");
+
+            bool chestMod;
+            AssertTrue(hopper.Step(0.05f, true, chestHandler, null, upstreamHandler, out chestMod), "Insert pulled only matching 20 from upstream");
+            AssertTrue(hopper.BufferedItemIndex == 20, "buffered 20");
+            AssertTrue(upstream.Count == 1 && upstream[0] == 10, "unmatched 10 left in upstream");
+            AssertTrue(hopper.Step(0.60f, true, chestHandler, null, upstreamHandler, out chestMod), "deposited 20 into chest");
+            AssertTrue(chest.Count == 1 && chest[0] == 20, "chest has only 20");
+
+            // Subsequent step must NOT pull remaining unmatched 10
+            hopper.Step(0.30f, true, chestHandler, null, upstreamHandler, out chestMod);
+            AssertTrue(hopper.BufferedItemIndex == 0 && upstream.Count == 1 && upstream[0] == 10, "unmatched 10 still untouched");
+        }
+
         private static string ResolveConfigDir()
         {
             string exeDir = AppDomain.CurrentDomain.BaseDirectory;
@@ -914,14 +1081,272 @@ namespace IndustrialRaft.Tests
             AssertNear(WaterInletGeometry.SnapFoundationCenterCoord(-0.10f), -0.75f, 0.001f, "center snap -0.10 -> -0.75");
             AssertNear(WaterInletGeometry.SnapFoundationCenterCoord(-3.75f), -3.75f, 0.001f, "center snap -3.75 -> -3.75");
 
-            // 阳离子炮后方入水口直连判定：接受后方中央两格地基中心 (±0.75, 0, -5.25)，拒绝侧边/前侧/角落/二楼
-            AssertTrue(WaterInletGeometry.IsPipeAtCationCannonInlet(-0.75f, 0.0f, -5.25f), "accepts rear left inlet tile");
-            AssertTrue(WaterInletGeometry.IsPipeAtCationCannonInlet(0.75f, 0.0f, -5.25f), "accepts rear right inlet tile");
-            AssertFalse(WaterInletGeometry.IsPipeAtCationCannonInlet(2.25f, 0.0f, -5.25f), "rejects rear corner tile");
-            AssertFalse(WaterInletGeometry.IsPipeAtCationCannonInlet(3.75f, 0.0f, -2.25f), "rejects side deck tile");
-            AssertFalse(WaterInletGeometry.IsPipeAtCationCannonInlet(0.75f, 0.0f, 5.25f), "rejects front deck tile");
-            AssertFalse(WaterInletGeometry.IsPipeAtCationCannonInlet(0.75f, 0.0f, -6.75f), "rejects far rear tile");
+            // 阳离子炮后方单口入水口直连判定：仅接受后方右中侧格 (+0.75, 0.14, -5.25)，拒绝左侧/中央/角落/侧边/前侧/远端/二楼
+            AssertTrue(WaterInletGeometry.IsPipeAtCationCannonInlet(0.75f, 0.14f, -5.25f), "accepts rear right coaxial inlet tile");
+            AssertFalse(WaterInletGeometry.IsPipeAtCationCannonInlet(-0.75f, 0.14f, -5.25f), "rejects rear left tile");
+            AssertFalse(WaterInletGeometry.IsPipeAtCationCannonInlet(0.0f, 0.14f, -5.25f), "rejects rear center seam");
+            AssertFalse(WaterInletGeometry.IsPipeAtCationCannonInlet(2.25f, 0.14f, -5.25f), "rejects rear corner tile");
+            AssertFalse(WaterInletGeometry.IsPipeAtCationCannonInlet(3.75f, 0.14f, -2.25f), "rejects side deck tile");
+            AssertFalse(WaterInletGeometry.IsPipeAtCationCannonInlet(0.75f, 0.14f, 5.25f), "rejects front deck tile");
+            AssertFalse(WaterInletGeometry.IsPipeAtCationCannonInlet(0.75f, 0.14f, -6.75f), "rejects far rear tile");
             AssertFalse(WaterInletGeometry.IsPipeAtCationCannonInlet(0.75f, 2.42f, -5.25f), "rejects upper floor pipe");
+        }
+
+        private static void TestWaterPipeItemNameAllowList()
+        {
+            AssertTrue(WaterPipeNetworkSolver.IsVanillaWaterPipeItemName("Placeable_Pipe_Water"), "accepts exact vanilla water pipe");
+            AssertTrue(WaterPipeNetworkSolver.IsVanillaWaterPipeItemName("placeable_pipe_water"), "accepts case-insensitive vanilla water pipe");
+            AssertFalse(WaterPipeNetworkSolver.IsVanillaWaterPipeItemName("Placeable_Pipe_Fuel"), "rejects vanilla fuel pipe");
+            AssertFalse(WaterPipeNetworkSolver.IsVanillaWaterPipeItemName("Custom_Water_Pipe"), "rejects custom pipe containing Water");
+            AssertFalse(WaterPipeNetworkSolver.IsVanillaWaterPipeItemName("IR_WaterPipe"), "rejects modded water pipe");
+            AssertFalse(WaterPipeNetworkSolver.IsVanillaWaterPipeItemName(""), "rejects empty name");
+            AssertFalse(WaterPipeNetworkSolver.IsVanillaWaterPipeItemName(null), "rejects null name");
+
+            AssertTrue(WaterPipeNetworkSolver.IsVanillaWaterTankItemName("Placeable_WaterTank"), "accepts vanilla water tank");
+            AssertFalse(WaterPipeNetworkSolver.IsVanillaWaterTankItemName("Placeable_FuelTank"), "rejects fuel tank");
+            AssertTrue(WaterPipeNetworkSolver.IsVanillaElectricPurifierItemName("Placeable_Electric_Purifier"), "accepts vanilla electric purifier");
+            AssertFalse(WaterPipeNetworkSolver.IsVanillaElectricPurifierItemName("Placeable_Purifier"), "rejects non-electric purifier");
+            AssertTrue(WaterPipeNetworkSolver.IsVanillaSprinklerItemName("Placeable_Sprinkler"), "accepts vanilla sprinkler");
+            AssertFalse(WaterPipeNetworkSolver.IsVanillaSprinklerItemName("Placeable_Pipe_Water"), "rejects water pipe as sprinkler");
+        }
+
+        private static void TestWaterPipeGridSnapAndNeighbors()
+        {
+            GridVec3 groundPipe = GridVec3.SnapToRaftPipeGrid(0.74f, 0.14f, -5.26f);
+            AssertNear(groundPipe.X, 0.75f, 0.001f, "ground pipe X snaps to 0.75");
+            AssertNear(groundPipe.Y, 0.0f, 0.001f, "ground pipe Y=0.14 snaps to 0.0");
+            AssertNear(groundPipe.Z, -5.25f, 0.001f, "ground pipe Z snaps to -5.25");
+
+            GridVec3 upperPipe = GridVec3.SnapToRaftPipeGrid(0.75f, 1.35f, -5.25f);
+            AssertNear(upperPipe.Y, 1.2f, 0.001f, "upper pipe Y=1.35 snaps to 1.2");
+
+            GridVec3 secondFloor = GridVec3.SnapToRaftPipeGrid(0.75f, 2.56f, -5.25f);
+            AssertNear(secondFloor.Y, 2.4f, 0.001f, "second floor Y=2.56 snaps to 2.4");
+
+            // 6 cardinal neighbors accepted
+            GridVec3 center = GridVec3.SnapToRaftPipeGrid(0.75f, 0.14f, -5.25f);
+            AssertTrue(WaterPipeNetworkSolver.AreOrthogonalPipeNeighbors(center, GridVec3.SnapToRaftPipeGrid(2.25f, 0.14f, -5.25f)), "+X 1.5m neighbor");
+            AssertTrue(WaterPipeNetworkSolver.AreOrthogonalPipeNeighbors(center, GridVec3.SnapToRaftPipeGrid(-0.75f, 0.14f, -5.25f)), "-X 1.5m neighbor");
+            AssertTrue(WaterPipeNetworkSolver.AreOrthogonalPipeNeighbors(center, GridVec3.SnapToRaftPipeGrid(0.75f, 0.14f, -3.75f)), "+Z 1.5m neighbor");
+            AssertTrue(WaterPipeNetworkSolver.AreOrthogonalPipeNeighbors(center, GridVec3.SnapToRaftPipeGrid(0.75f, 0.14f, -6.75f)), "-Z 1.5m neighbor");
+            AssertTrue(WaterPipeNetworkSolver.AreOrthogonalPipeNeighbors(center, GridVec3.SnapToRaftPipeGrid(0.75f, 1.35f, -5.25f)), "+Y 1.21m neighbor");
+            AssertTrue(WaterPipeNetworkSolver.AreOrthogonalPipeNeighbors(upperPipe, secondFloor), "1.2 -> 2.4 vertical neighbor");
+            AssertTrue(WaterPipeNetworkSolver.AreOrthogonalPipeNeighbors(
+                GridVec3.SnapToRaftPipeGrid(0.75f, 6.05f, 0f),
+                GridVec3.SnapToRaftPipeGrid(0.75f, 7.26f, 0f)), "6.0 -> 7.3 vertical neighbor within 0.12 tolerance");
+
+            // Non-neighbors rejected
+            AssertFalse(WaterPipeNetworkSolver.AreOrthogonalPipeNeighbors(center, center), "same tile is not neighbor");
+            AssertFalse(WaterPipeNetworkSolver.AreOrthogonalPipeNeighbors(center, GridVec3.SnapToRaftPipeGrid(2.25f, 0.14f, -3.75f)), "diagonal XZ rejected");
+            AssertFalse(WaterPipeNetworkSolver.AreOrthogonalPipeNeighbors(center, GridVec3.SnapToRaftPipeGrid(3.75f, 0.14f, -5.25f)), "3.0m jump rejected");
+            AssertFalse(WaterPipeNetworkSolver.AreOrthogonalPipeNeighbors(center, GridVec3.SnapToRaftPipeGrid(1.50f, 0.14f, -5.25f)), "0.75m half-step rejected");
+            AssertFalse(WaterPipeNetworkSolver.AreOrthogonalPipeNeighbors(center, secondFloor), "2.42m vertical skip rejected");
+        }
+
+        private static void TestWaterPipeInletDirectionAndOcclusion()
+        {
+            MachineWaterInletSpec inlet = new MachineWaterInletSpec(
+                GridVec3.SnapToRaftPipeGrid(0.75f, 0f, -3.75f), 0, -1);
+
+            // Wrong side (+Z), wrong X (-0.75), wrong floor (1.35) must all fail to connect
+            List<WaterPipeNode> wrongPipes = new List<WaterPipeNode>();
+            wrongPipes.Add(new WaterPipeNode(1, GridVec3.SnapToRaftPipeGrid(0.75f, 0.14f, -2.25f)));   // +Z wrong side
+            wrongPipes.Add(new WaterPipeNode(2, GridVec3.SnapToRaftPipeGrid(-0.75f, 0.14f, -5.25f)));  // wrong X column
+            wrongPipes.Add(new WaterPipeNode(3, GridVec3.SnapToRaftPipeGrid(0.75f, 1.35f, -5.25f)));   // wrong floor
+
+            WaterPipeTopologyResult miss = WaterPipeNetworkSolver.SolveInlet(inlet, wrongPipes, null, null, null, null);
+            AssertFalse(miss.IsPipeConnected, "rejects pipes on wrong side, wrong X, or wrong floor");
+            AssertTrue(miss.EntryPipeId == -1, "EntryPipeId is -1 when disconnected");
+
+            // Exact entry pipe connected + downstream pipe + source
+            List<WaterPipeNode> chain = new List<WaterPipeNode>();
+            chain.Add(new WaterPipeNode(10, GridVec3.SnapToRaftPipeGrid(0.75f, 0.14f, -5.25f))); // idx 0 (entry)
+            chain.Add(new WaterPipeNode(11, GridVec3.SnapToRaftPipeGrid(0.75f, 0.14f, -6.75f))); // idx 1
+
+            List<WaterSourcePort> sources = new List<WaterSourcePort>();
+            // Electric purifier sitting at (2.25, 0, -6.75) facing -X -> connects to pipe idx 1 at (0.75, 0, -6.75)
+            sources.Add(new WaterSourcePort(100, GridVec3.SnapToRaftPipeGrid(2.25f, 0f, -6.75f), -1, 0));
+
+            // 1) Wall blocks inlet -> entry pipe
+            WaterPipeTopologyResult blockedAtInlet = WaterPipeNetworkSolver.SolveInlet(
+                inlet,
+                chain,
+                sources,
+                null,
+                delegate(int pipeIdx) { return false; },
+                null);
+            AssertFalse(blockedAtInlet.IsPipeConnected, "wall at inlet blocks connection");
+            AssertTrue(blockedAtInlet.ReachableSourceIds.Count == 0, "no source reachable when inlet blocked");
+
+            // 2) Wall blocks pipe 0 -> pipe 1
+            WaterPipeTopologyResult blockedMidPipe = WaterPipeNetworkSolver.SolveInlet(
+                inlet,
+                chain,
+                sources,
+                delegate(int a, int b) { return false; },
+                delegate(int pipeIdx) { return true; },
+                null);
+            AssertTrue(blockedMidPipe.IsPipeConnected, "entry pipe still connected when wall is downstream");
+            AssertTrue(blockedMidPipe.EntryPipeId == 10, "entry pipe id is 10");
+            AssertTrue(blockedMidPipe.VisitedPipeCount == 1, "BFS stops at wall between pipe 0 and pipe 1");
+            AssertTrue(blockedMidPipe.ReachableSourceIds.Count == 0, "downstream source blocked by wall");
+
+            // 3) Wall blocks pipe 1 -> source
+            WaterPipeTopologyResult blockedAtSource = WaterPipeNetworkSolver.SolveInlet(
+                inlet,
+                chain,
+                sources,
+                delegate(int a, int b) { return true; },
+                delegate(int pipeIdx) { return true; },
+                delegate(int pipeIdx, int portIdx) { return false; });
+            AssertTrue(blockedAtSource.IsPipeConnected && blockedAtSource.VisitedPipeCount == 2, "both pipes visited");
+            AssertTrue(blockedAtSource.ReachableSourceIds.Count == 0, "wall between pipe and source blocks water supply");
+        }
+
+        private static void TestWaterPipeMultiHop3DBfsAndSourcePorts()
+        {
+            // Machine inlet at (0, 0, -1.5) facing -Z -> entry pipe at (0, 0.14, -3.0)
+            MachineWaterInletSpec inlet = new MachineWaterInletSpec(
+                GridVec3.SnapToRaftPipeGrid(0f, 0f, -1.5f), 0, -1);
+
+            // Build a 3D pipe route:
+            // (0, 0.14, -3.0) -> (0, 1.35, -3.0) -> (0, 2.56, -3.0) -> (1.5, 2.56, -3.0) -> (3.0, 2.56, -3.0)
+            List<WaterPipeNode> pipes = new List<WaterPipeNode>();
+            pipes.Add(new WaterPipeNode(1, GridVec3.SnapToRaftPipeGrid(0f, 0.14f, -3.0f)));
+            pipes.Add(new WaterPipeNode(2, GridVec3.SnapToRaftPipeGrid(0f, 1.35f, -3.0f)));
+            pipes.Add(new WaterPipeNode(3, GridVec3.SnapToRaftPipeGrid(0f, 2.56f, -3.0f)));
+            pipes.Add(new WaterPipeNode(4, GridVec3.SnapToRaftPipeGrid(1.5f, 2.56f, -3.0f)));
+            pipes.Add(new WaterPipeNode(5, GridVec3.SnapToRaftPipeGrid(3.0f, 2.56f, -3.0f)));
+            // Disconnected island pipe
+            pipes.Add(new WaterPipeNode(99, GridVec3.SnapToRaftPipeGrid(9.0f, 0.14f, 0f)));
+
+            // Source 1: Electric_Purifier on upper floor at (4.5, 2.42, -3.0), output dir -X -> expects pipe at (3.0, 2.4, -3.0)
+            // Source 2: WaterTank A on upper floor with origin (3.0, 2.42, -4.5) facing +Z:
+            //   Output port at (1.5, 2.42, -4.5) dir +Z -> connects to pipe (1.5, 2.4, -3.0)
+            //   Input  port at (3.0, 2.42, -4.5) dir +Z -> connects to pipe (3.0, 2.4, -3.0)
+            //   (Both ports touch the network -> SourceId 2 must be deduplicated!)
+            // Source 3: WaterTank B connected ONLY via its Input port at (0.0, 2.42, -4.5) dir +Z -> connects to pipe (0.0, 2.4, -3.0)
+            // Source 4 (INVALID): WaterTank C sitting at (1.5, 2.42, -1.5) facing +Z (pipe is behind it at -Z!) -> MUST BE REJECTED!
+            // Source 5 (INVALID): Electric_Purifier sitting at (-1.5, 2.42, -3.0) facing -X (pipe is on +X side!) -> MUST BE REJECTED!
+            List<WaterSourcePort> ports = new List<WaterSourcePort>();
+            ports.Add(new WaterSourcePort(1, GridVec3.SnapToRaftPipeGrid(4.5f, 2.42f, -3.0f), -1, 0));
+            ports.Add(new WaterSourcePort(2, GridVec3.SnapToRaftPipeGrid(1.5f, 2.42f, -4.5f), 0, 1));
+            ports.Add(new WaterSourcePort(2, GridVec3.SnapToRaftPipeGrid(3.0f, 2.42f, -4.5f), 0, 1));
+            ports.Add(new WaterSourcePort(3, GridVec3.SnapToRaftPipeGrid(-1.5f, 2.42f, -4.5f), 0, 1)); // Tank B output unconnected
+            ports.Add(new WaterSourcePort(3, GridVec3.SnapToRaftPipeGrid(0.0f, 2.42f, -4.5f), 0, 1));  // Tank B input connected!
+            ports.Add(new WaterSourcePort(4, GridVec3.SnapToRaftPipeGrid(1.5f, 2.42f, -1.5f), 0, 1));  // Tank C facing away (+Z)
+            ports.Add(new WaterSourcePort(5, GridVec3.SnapToRaftPipeGrid(-1.5f, 2.42f, -3.0f), -1, 0)); // Purifier facing away (-X)
+
+            WaterPipeTopologyResult res = WaterPipeNetworkSolver.SolveInlet(inlet, pipes, ports, null, null, null);
+            AssertTrue(res.IsPipeConnected, "3D multi-hop network connected");
+            AssertTrue(res.VisitedPipeCount == 5, "visited exactly 5 connected pipes (excluding island), got " + res.VisitedPipeCount);
+            AssertTrue(res.ReachableSourceIds.Count == 3, "expected 3 unique reachable sources, got " + res.ReachableSourceIds.Count);
+            AssertTrue(res.ReachableSourceIds.Contains(1), "reached Electric_Purifier (-X port)");
+            AssertTrue(res.ReachableSourceIds.Contains(2), "reached WaterTank A (deduped across Output+Input ports)");
+            AssertTrue(res.ReachableSourceIds.Contains(3), "reached WaterTank B via Input port");
+            AssertFalse(res.ReachableSourceIds.Contains(4), "rejected WaterTank C approached from back (-Z)");
+            AssertFalse(res.ReachableSourceIds.Contains(5), "rejected Electric_Purifier approached from +X side");
+        }
+
+        private static void TestCationCannonAndWetProcessorInletCoords()
+        {
+            // CationCannon: anchor (+0.75, 0, -3.75), outDir (0, -1) -> exact neighbor (+0.75, 0.14, -5.25)
+            AssertTrue(WaterInletGeometry.IsPipeAtCationCannonInlet(0.75f, 0.14f, -5.25f), "CationCannon accepts (+0.75, 0.14, -5.25)");
+            AssertFalse(WaterInletGeometry.IsPipeAtCationCannonInlet(-0.75f, 0.14f, -5.25f), "CationCannon rejects (-0.75, 0.14, -5.25)");
+            AssertFalse(WaterInletGeometry.IsPipeAtCationCannonInlet(0f, 0.14f, -5.25f), "CationCannon rejects (0, 0.14, -5.25)");
+            AssertFalse(WaterInletGeometry.IsPipeAtCationCannonInlet(0.75f, 1.35f, -5.25f), "CationCannon rejects upper floor");
+
+            // WetProcessor: anchor (0, 0, -1.50), outDir (0, -1) -> exact neighbor (0, 0.14, -3.00)
+            AssertNear(WaterInletGeometry.WetProcessorInletFlangeZ, -2.25f, 0.001f, "WetProcessorInletFlangeZ aligns with 3x3 boundary -2.25");
+            AssertTrue(WaterInletGeometry.IsPipeAtWetProcessorInlet(0f, 0.14f, -3.00f), "WetProcessor accepts (0, 0.14, -3.00)");
+            AssertFalse(WaterInletGeometry.IsPipeAtWetProcessorInlet(1.5f, 0.14f, -3.00f), "WetProcessor rejects (+1.5, 0.14, -3.00)");
+            AssertFalse(WaterInletGeometry.IsPipeAtWetProcessorInlet(-1.5f, 0.14f, -3.00f), "WetProcessor rejects (-1.5, 0.14, -3.00)");
+            AssertFalse(WaterInletGeometry.IsPipeAtWetProcessorInlet(0f, 1.35f, -3.00f), "WetProcessor rejects upper floor");
+            AssertFalse(WaterInletGeometry.IsPipeAtWetProcessorInlet(0f, 0.14f, -1.50f), "WetProcessor rejects anchor tile itself");
+            AssertFalse(WaterInletGeometry.IsPipeAtWetProcessorInlet(0f, 0.14f, -4.50f), "WetProcessor rejects 2 tiles behind");
+        }
+
+        private static void TestWaterPipeVisualBitmaskBendingAndRestore()
+        {
+            GridVec3 center = GridVec3.SnapToRaftPipeGrid(0f, 0.14f, -3.00f);
+
+            // Verify 6-bit cardinal delta mapping directly
+            AssertTrue(WaterPipeNetworkSolver.GetCardinalBitFromDelta(center, GridVec3.SnapToRaftPipeGrid(0f, 0.14f, -1.50f)) == WaterPipeNetworkSolver.BitPosZ, "+Z -> BitPosZ (1)");
+            AssertTrue(WaterPipeNetworkSolver.GetCardinalBitFromDelta(center, GridVec3.SnapToRaftPipeGrid(-1.50f, 0.14f, -3.00f)) == WaterPipeNetworkSolver.BitNegX, "-X -> BitNegX (2)");
+            AssertTrue(WaterPipeNetworkSolver.GetCardinalBitFromDelta(center, GridVec3.SnapToRaftPipeGrid(1.50f, 0.14f, -3.00f)) == WaterPipeNetworkSolver.BitPosX, "+X -> BitPosX (4)");
+            AssertTrue(WaterPipeNetworkSolver.GetCardinalBitFromDelta(center, GridVec3.SnapToRaftPipeGrid(0f, 0.14f, -4.50f)) == WaterPipeNetworkSolver.BitNegZ, "-Z -> BitNegZ (8)");
+            AssertTrue(WaterPipeNetworkSolver.GetCardinalBitFromDelta(center, GridVec3.SnapToRaftPipeGrid(0f, 1.35f, -3.00f)) == WaterPipeNetworkSolver.BitPosY, "+Y -> BitPosY (16)");
+            AssertTrue(WaterPipeNetworkSolver.GetCardinalBitFromDelta(GridVec3.SnapToRaftPipeGrid(0f, 1.35f, -3.00f), center) == WaterPipeNetworkSolver.BitNegY, "-Y -> BitNegY (32)");
+            AssertTrue(WaterPipeNetworkSolver.GetCardinalBitFromDelta(center, GridVec3.SnapToRaftPipeGrid(1.50f, 0.14f, -1.50f)) == 0, "diagonal -> 0");
+
+            // Machine inlet at (0, 0, -1.50) facing -Z -> from pipe (0, 0, -3.00), machine flange is toward +Z (BitPosZ = 1)
+            WaterSourcePort machineInletPosZ = new WaterSourcePort(-1, GridVec3.SnapToRaftPipeGrid(0f, 0f, -1.50f), 0, -1);
+
+            // 1) Single pipe connected only to +Z machine inlet -> mask == BitPosZ (1)
+            List<WaterPipeNode> singlePipe = new List<WaterPipeNode>();
+            singlePipe.Add(new WaterPipeNode(0, center));
+            List<WaterSourcePort> portsOnlyMachine = new List<WaterSourcePort>();
+            portsOnlyMachine.Add(machineInletPosZ);
+
+            int maskSingle = WaterPipeNetworkSolver.ComputePipeVisualBitmask(0, singlePipe, portsOnlyMachine, null, null);
+            AssertTrue(maskSingle == WaterPipeNetworkSolver.BitPosZ && maskSingle == 1, "single pipe +Z inlet -> BitPosZ (1), got " + maskSingle);
+
+            // 2) Pipe from -X turning 90 degrees into +Z inlet -> mask == BitPosZ | BitNegX (3)
+            List<WaterPipeNode> elbowPipes = new List<WaterPipeNode>();
+            elbowPipes.Add(new WaterPipeNode(0, center));
+            elbowPipes.Add(new WaterPipeNode(1, GridVec3.SnapToRaftPipeGrid(-1.50f, 0.14f, -3.00f)));
+
+            int maskElbow = WaterPipeNetworkSolver.ComputePipeVisualBitmask(0, elbowPipes, portsOnlyMachine, null, null);
+            AssertTrue(maskElbow == (WaterPipeNetworkSolver.BitPosZ | WaterPipeNetworkSolver.BitNegX) && maskElbow == 3,
+                "elbow -X into +Z inlet -> BitPosZ|BitNegX (3), got " + maskElbow);
+
+            // 3) Pipe trunk -X + +X forming T-junction into +Z inlet -> mask == BitPosZ | BitNegX | BitPosX (7)
+            List<WaterPipeNode> teePipes = new List<WaterPipeNode>();
+            teePipes.Add(new WaterPipeNode(0, center));
+            teePipes.Add(new WaterPipeNode(1, GridVec3.SnapToRaftPipeGrid(-1.50f, 0.14f, -3.00f)));
+            teePipes.Add(new WaterPipeNode(2, GridVec3.SnapToRaftPipeGrid(1.50f, 0.14f, -3.00f)));
+
+            int maskTee = WaterPipeNetworkSolver.ComputePipeVisualBitmask(0, teePipes, portsOnlyMachine, null, null);
+            AssertTrue(maskTee == (WaterPipeNetworkSolver.BitPosZ | WaterPipeNetworkSolver.BitNegX | WaterPipeNetworkSolver.BitPosX) && maskTee == 7,
+                "T-junction -X/+X into +Z inlet -> 7, got " + maskTee);
+
+            // 4) Vertical riser from +Y bending into -Z inlet -> mask == BitPosY | BitNegZ (24)
+            List<WaterPipeNode> riserPipes = new List<WaterPipeNode>();
+            riserPipes.Add(new WaterPipeNode(0, center));
+            riserPipes.Add(new WaterPipeNode(1, GridVec3.SnapToRaftPipeGrid(0f, 1.35f, -3.00f)));
+            // Machine at (0, 0, -4.50) facing +Z -> from pipe (0, 0, -3.00), inlet is toward -Z (BitNegZ = 8)
+            List<WaterSourcePort> portsNegZ = new List<WaterSourcePort>();
+            portsNegZ.Add(new WaterSourcePort(-1, GridVec3.SnapToRaftPipeGrid(0f, 0f, -4.50f), 0, 1));
+
+            int maskRiser = WaterPipeNetworkSolver.ComputePipeVisualBitmask(0, riserPipes, portsNegZ, null, null);
+            AssertTrue(maskRiser == (WaterPipeNetworkSolver.BitPosY | WaterPipeNetworkSolver.BitNegZ) && maskRiser == 24,
+                "vertical riser +Y into -Z inlet -> BitPosY|BitNegZ (24), got " + maskRiser);
+
+            // 5) Wall occlusion blocking the inlet removes the inlet's bit cleanly (leaves -X | +X = 6)
+            int maskOccluded = WaterPipeNetworkSolver.ComputePipeVisualBitmask(
+                0,
+                teePipes,
+                portsOnlyMachine,
+                delegate(int a, int b) { return true; },
+                delegate(int pIdx, int portIdx) { return false; });
+            AssertTrue(maskOccluded == (WaterPipeNetworkSolver.BitNegX | WaterPipeNetworkSolver.BitPosX) && maskOccluded == 6,
+                "wall blocking inlet removes +Z bit -> 6, got " + maskOccluded);
+
+            // 6) Removing the machine inlet restores the exact neighbor-only bitmask (BitNegX | BitPosX = 6)
+            int maskRestored = WaterPipeNetworkSolver.ComputePipeVisualBitmask(0, teePipes, new List<WaterSourcePort>(), null, null);
+            AssertTrue(maskRestored == (WaterPipeNetworkSolver.BitNegX | WaterPipeNetworkSolver.BitPosX) && maskRestored == 6,
+                "removing machine inlet restores neighbor-only mask 6, got " + maskRestored);
+
+            // 7) Pipe simultaneously adjacent to a Placeable_Sprinkler (-Z side, facing +Z) and a machine inlet (+Z side, facing -Z) keeps both bits
+            // Sprinkler at (0, 0, -4.50) with outward -forward = (0, +1) connects to pipe (0, 0, -3.00) -> from pipe, sprinkler is at -Z (BitNegZ = 8)
+            // Machine inlet at (0, 0, -1.50) with outward = (0, -1) connects to pipe (0, 0, -3.00) -> from pipe, machine is at +Z (BitPosZ = 1)
+            List<WaterSourcePort> portsBoth = new List<WaterSourcePort>();
+            portsBoth.Add(new WaterSourcePort(-1, GridVec3.SnapToRaftPipeGrid(0f, 0f, -4.50f), 0, 1));
+            portsBoth.Add(machineInletPosZ);
+
+            int maskBoth = WaterPipeNetworkSolver.ComputePipeVisualBitmask(0, singlePipe, portsBoth, null, null);
+            AssertTrue(maskBoth == (WaterPipeNetworkSolver.BitPosZ | WaterPipeNetworkSolver.BitNegZ) && maskBoth == 9,
+                "pipe between sprinkler (-Z) and machine (+Z) keeps both bits -> 9, got " + maskBoth);
         }
     }
 }

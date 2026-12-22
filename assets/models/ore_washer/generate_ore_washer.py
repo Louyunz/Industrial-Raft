@@ -1002,6 +1002,8 @@ def build_ore_washer():
                                       style="metal", bump_strength=0.22, edge_wear_strength=0.82, rust_amount=0.26)
     mat_valve_red = make_stylized_bake_mat("Mat_ValveRed", (0.64, 0.16, 0.13), metallic=0.24, roughness=0.52,
                                            style="metal", bump_strength=0.22, edge_wear_strength=0.72, rust_amount=0.25)
+    mat_water_blue = make_stylized_bake_mat("Mat_WaterPipeBlue", (0.10, 0.48, 0.76), metallic=0.20, roughness=0.48,
+                                            style="metal", bump_strength=0.18, edge_wear_strength=0.60, rust_amount=0.18)
     mat_paint_red = make_stylized_bake_mat("Mat_InstrumentRed", (0.72, 0.16, 0.13), metallic=0.16, roughness=0.50,
                                            style="metal", bump_strength=0.14, edge_wear_strength=0.50, rust_amount=0.14, ao_only_local=True)
     mat_paint_green = make_stylized_bake_mat("Mat_InstrumentGreen", (0.18, 0.54, 0.24), metallic=0.16, roughness=0.52,
@@ -1014,7 +1016,7 @@ def build_ore_washer():
     source_bake_mats = [
         mat_iron, mat_steel, mat_teal, mat_stainless, mat_stainless_static,
         mat_wood, mat_copper, mat_brass, mat_ceramic, mat_hazard, mat_hazard_mov,
-        mat_rubber, mat_dark, mat_valve_red, mat_paint_red, mat_paint_green,
+        mat_rubber, mat_dark, mat_valve_red, mat_water_blue, mat_paint_red, mat_paint_green,
         mat_paint_yellow, mat_sight_glass,
     ]
 
@@ -1516,6 +1518,45 @@ def build_ore_washer():
     bm_dial = bmesh.new()
     add_cyl(bm_dial, (0.68, 1.084, 1.26), 0.066, 0.066, 0.014, segs=20, rot_euler=(math.pi * 0.5, 0, 0))
     bake_objs.append(create_mesh_obj("Washer_FilterGaugeDial", bm_dial, mat_ceramic, smooth=True, split_angle_deg=35.0))
+
+    # 3D. Rear-Center Standardized Water Inlet Flange & Feed Branch (Blender (0.00, +2.25, 0.14) -> Unity (0.00, 0.14, -2.25))
+    bm_inlet_steel = bmesh.new()
+    add_pipe_segment(bm_inlet_steel, (0.0, 1.78, 0.14), (0.0, 2.25, 0.14), 0.084, segs=18)
+    add_pipe_segment(bm_inlet_steel, (0.0, 1.78, 0.14), (0.0, 1.78, 0.52), 0.072, segs=16)
+    add_piping_run(
+        bm_inlet_steel,
+        [(0.0, 1.78, 0.52), (0.68, 1.42, 0.52)],
+        radius=0.058, segs=14, add_end_flanges=True,
+    )
+    bake_objs.append(create_mesh_obj("Washer_RearWaterInlet", bm_inlet_steel, mat_steel, smooth=True, split_angle_deg=36.0))
+
+    bm_inlet_iron = bmesh.new()
+    add_cyl(bm_inlet_iron, (0.0, 2.25, 0.14), 0.135, 0.135, 0.046, segs=22, rot_euler=(math.pi * 0.5, 0.0, 0.0))
+    for k in range(6):
+        ang = math.radians(k * 60.0)
+        add_bolt(bm_inlet_iron, (0.112 * math.cos(ang), 2.272, 0.14 + 0.112 * math.sin(ang)),
+                 radius=0.012, height=0.020, rot_euler=(math.pi * 0.5, 0.0, 0.0))
+    add_box(bm_inlet_iron, (0.0, 1.86, 0.07), (0.22, 0.18, 0.14))
+    add_cyl(bm_inlet_iron, (0.0, 1.78, 0.14), 0.094, 0.094, 0.14, segs=16)
+    add_cyl(bm_inlet_iron, (0.0, 1.78, 0.52), 0.090, 0.090, 0.12, segs=16)
+    bake_objs.append(create_mesh_obj("Washer_RearWaterInletHardware", bm_inlet_iron, mat_iron, smooth=True, split_angle_deg=36.0))
+
+    bm_inlet_blue = bmesh.new()
+    add_cyl(bm_inlet_blue, (0.0, 2.14, 0.14), 0.102, 0.102, 0.095, segs=20, rot_euler=(math.pi * 0.5, 0.0, 0.0))
+    bake_objs.append(create_mesh_obj("Washer_RearWaterInletSleeve", bm_inlet_blue, mat_water_blue, smooth=True, split_angle_deg=36.0))
+
+    bm_inlet_brass = bmesh.new()
+    add_cyl(bm_inlet_brass, (0.0, 2.02, 0.14), 0.108, 0.108, 0.060, segs=6, rot_euler=(math.pi * 0.5, 0.0, 0.0))
+    add_cyl(bm_inlet_brass, (0.0, 1.78, 0.585), 0.040, 0.040, 0.036, segs=6)
+    add_cyl(bm_inlet_brass, (0.0, 1.78, 0.605), 0.016, 0.016, 0.125, segs=12)
+    bake_objs.append(create_mesh_obj("Washer_RearWaterInletBrass", bm_inlet_brass, mat_brass, smooth=True, split_angle_deg=36.0))
+
+    bm_inlet_wheel = bmesh.new()
+    add_hollow_ring(bm_inlet_wheel, (0.0, 1.78, 0.66), 0.106, 0.084, 0.022, segs=24)
+    add_cyl(bm_inlet_wheel, (0.0, 1.78, 0.66), 0.028, 0.028, 0.028, segs=14)
+    add_box(bm_inlet_wheel, (0.0, 1.78, 0.66), (0.186, 0.018, 0.016))
+    add_box(bm_inlet_wheel, (0.0, 1.78, 0.66), (0.018, 0.186, 0.016))
+    bake_objs.append(create_mesh_obj("Washer_RearWaterInletWheel", bm_inlet_wheel, mat_valve_red, smooth=True, split_angle_deg=38.0))
 
     # =========================================================================
     # 4. Stage 2: Elevated Wet Drum Magnetic Separator (center: -0.10, +0.32, 1.88)

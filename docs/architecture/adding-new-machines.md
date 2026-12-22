@@ -239,6 +239,7 @@ public sealed class MyMachineNode : MonoBehaviour,
 | `IMachineDisplayName` | `Machines/IMachineDisplayName.cs` | `MachineDisplayName`；自动为传送带连接提示与调试工具提供可读名称 |
 | `IControllableMachine` | `Machines/IControllableMachine.cs` | `GetTelemetry()` 与拉闸/急停/切档/启停回调；配合 `IndustrialInstrumentAnimator` 驱动模块化控制面板 |
 | `AutomationPortNode` + `IItemPortHandler` | `Systems/Logistics/AutomationPortNode.cs` & `AutomationPortTypes.cs` | `AttachTo(...)` + `BindAndActivate(this, handler)`；自动接入传送带吸附、`LogisticsManager` 与 `DelegateItemPortHandler` |
+| `FluidTankLogic` + `VanillaFluidSupplyAdapter` | `Systems/Fluids/FluidTankLogic.cs` & `VanillaFluidSupplyAdapter.cs` | `RegisterMachineInlet(...)`、`EvaluateWaterInletConnection(...)`、`ApplyPipeConnectionVisual(...)` 与 `EnsureConnectedPipeVisual(...)`；接入原版淡水管网供水、6 向弯管联动与手动水容器灌水（详见 [water-pipe-system.md](water-pipe-system.md)） |
 
 ### 3.3 Prefab Helpers（`CustomItemRegistry.PrefabHelpers.cs`）
 

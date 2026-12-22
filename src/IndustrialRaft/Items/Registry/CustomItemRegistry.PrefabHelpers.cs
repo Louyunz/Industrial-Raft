@@ -633,6 +633,16 @@ namespace IndustrialRaft.Items
 
             int overlapLayer;
             StripTemplateColliders(rootObj, block, out overlapLayer);
+            RaycastInteractable[] oldRootRays = rootObj.GetComponents<RaycastInteractable>();
+            for (int i = 0; i < oldRootRays.Length; i++)
+            {
+                if (oldRootRays[i] != null) UnityEngine.Object.DestroyImmediate(oldRootRays[i]);
+            }
+            RaycastInteractable_Redirect[] oldRootRedirs = rootObj.GetComponents<RaycastInteractable_Redirect>();
+            for (int i = 0; i < oldRootRedirs.Length; i++)
+            {
+                if (oldRootRedirs[i] != null) UnityEngine.Object.DestroyImmediate(oldRootRedirs[i]);
+            }
             if (useFallbackFloorStability)
             {
                 EnsureFallbackStability(rootObj, block, rootObj.transform);
@@ -718,7 +728,7 @@ namespace IndustrialRaft.Items
         {
             GameObject zoneObj = new GameObject(name);
             zoneObj.transform.SetParent(parent, false);
-            int interactLayer = LayerMask.NameToLayer("RaycastInteractable");
+            int interactLayer = RaftGameFacade.InteractLayer;
             if (interactLayer >= 0) zoneObj.layer = interactLayer;
 
             zoneComponent = zoneObj.AddComponent<T>();

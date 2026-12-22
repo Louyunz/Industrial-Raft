@@ -1075,6 +1075,8 @@ def build_chemical_electrolyzer():
                                       style="metal", bump_strength=0.22, edge_wear_strength=0.80, rust_amount=0.24)
     mat_valve_red = make_stylized_bake_mat("Mat_ValveRed", (0.66, 0.16, 0.13), metallic=0.24, roughness=0.50,
                                            style="metal", bump_strength=0.22, edge_wear_strength=0.72, rust_amount=0.24)
+    mat_water_blue = make_stylized_bake_mat("Mat_WaterPipeBlue", (0.10, 0.48, 0.76), metallic=0.20, roughness=0.48,
+                                            style="metal", bump_strength=0.18, edge_wear_strength=0.60, rust_amount=0.18)
     mat_paint_red = make_stylized_bake_mat("Mat_InstrumentRed", (0.72, 0.16, 0.13), metallic=0.16, roughness=0.50,
                                            style="metal", bump_strength=0.14, edge_wear_strength=0.50, rust_amount=0.14, ao_only_local=True)
     mat_paint_green = make_stylized_bake_mat("Mat_InstrumentGreen", (0.18, 0.54, 0.24), metallic=0.16, roughness=0.52,
@@ -1088,7 +1090,7 @@ def build_chemical_electrolyzer():
         mat_iron, mat_iron_mov, mat_steel, mat_steel_mov, mat_cobalt,
         mat_stainless_static, mat_stainless_mov, mat_graphite, mat_wood,
         mat_copper, mat_copper_mov, mat_brass, mat_ceramic, mat_hazard,
-        mat_hazard_mov, mat_rubber, mat_dark, mat_valve_red, mat_paint_red,
+        mat_hazard_mov, mat_rubber, mat_dark, mat_valve_red, mat_water_blue, mat_paint_red,
         mat_paint_green, mat_paint_yellow, mat_sight_glass,
     ]
 
@@ -1892,6 +1894,38 @@ def build_chemical_electrolyzer():
     bake_objs.append(create_mesh_obj("Elec_BrassFittings", bm_brass, mat_brass, smooth=True, split_angle_deg=36.0))
     bake_objs.append(create_mesh_obj("Elec_SightGlass", bm_sglass, mat_sight_glass, smooth=True, split_angle_deg=40.0))
     bake_objs.append(create_mesh_obj("Elec_ValveHandwheels", bm_vred, mat_valve_red, smooth=True, split_angle_deg=40.0))
+
+    # 5C. Rear-Center Standardized Water Inlet Flange & Feed Branch (Blender (0.00, +2.25, 0.14) -> Unity (0.00, 0.14, -2.25))
+    bm_inlet_steel = bmesh.new()
+    add_pipe_segment(bm_inlet_steel, (0.0, 1.78, 0.14), (0.0, 2.25, 0.14), 0.084, segs=18)
+    add_pipe_segment(bm_inlet_steel, (0.0, 1.78, 0.14), (0.0, 1.78, 0.52), 0.072, segs=16)
+    add_pipe_segment(bm_inlet_steel, (0.0, 1.78, 0.52), (0.0, 0.78, 0.52), 0.058, segs=14)
+    bake_objs.append(create_mesh_obj("Elec_RearWaterInlet", bm_inlet_steel, mat_steel, smooth=True, split_angle_deg=36.0))
+
+    bm_inlet_iron = bmesh.new()
+    add_cyl(bm_inlet_iron, (0.0, 2.25, 0.14), 0.135, 0.135, 0.046, segs=22, rot_euler=(math.pi * 0.5, 0.0, 0.0))
+    for k in range(6):
+        ang = math.radians(k * 60.0)
+        add_bolt(bm_inlet_iron, (0.112 * math.cos(ang), 2.272, 0.14 + 0.112 * math.sin(ang)),
+                 radius=0.012, height=0.020, rot_euler=(math.pi * 0.5, 0.0, 0.0))
+    add_box(bm_inlet_iron, (0.0, 1.86, 0.07), (0.22, 0.18, 0.14))
+    add_cyl(bm_inlet_iron, (0.0, 1.78, 0.14), 0.094, 0.094, 0.14, segs=16)
+    add_cyl(bm_inlet_iron, (0.0, 1.78, 0.52), 0.090, 0.090, 0.12, segs=16)
+    add_box(bm_inlet_iron, (0.0, 1.30, 0.43), (0.06, 0.06, 0.18))
+    add_cyl(bm_inlet_iron, (0.0, 0.82, 0.52), 0.096, 0.096, 0.044, segs=18, rot_euler=(math.pi * 0.5, 0.0, 0.0))
+    bake_objs.append(create_mesh_obj("Elec_RearWaterInletHardware", bm_inlet_iron, mat_iron, smooth=True, split_angle_deg=36.0))
+
+    bm_inlet_blue = bmesh.new()
+    add_cyl(bm_inlet_blue, (0.0, 2.14, 0.14), 0.102, 0.102, 0.095, segs=20, rot_euler=(math.pi * 0.5, 0.0, 0.0))
+    add_cyl(bm_inlet_blue, (0.0, 1.30, 0.52), 0.070, 0.070, 0.130, segs=16, rot_euler=(math.pi * 0.5, 0.0, 0.0))
+    bake_objs.append(create_mesh_obj("Elec_RearWaterInletSleeve", bm_inlet_blue, mat_water_blue, smooth=True, split_angle_deg=36.0))
+
+    bm_inlet_brass = bmesh.new()
+    add_cyl(bm_inlet_brass, (0.0, 2.02, 0.14), 0.108, 0.108, 0.060, segs=6, rot_euler=(math.pi * 0.5, 0.0, 0.0))
+    bm_inlet_wheel = bmesh.new()
+    add_spoked_handwheel(bm_inlet_wheel, bm_inlet_brass, (0.0, 1.78, 0.66), (0.0, 0.0, 0.0), wheel_r=0.095, stem_len=0.115)
+    bake_objs.append(create_mesh_obj("Elec_RearWaterInletBrass", bm_inlet_brass, mat_brass, smooth=True, split_angle_deg=36.0))
+    bake_objs.append(create_mesh_obj("Elec_RearWaterInletWheel", bm_inlet_wheel, mat_valve_red, smooth=True, split_angle_deg=38.0))
 
     # =========================================================================
     # 6. Stage 3: Front Cathode Stripping Station + 9-Roller Left Discharge Bed

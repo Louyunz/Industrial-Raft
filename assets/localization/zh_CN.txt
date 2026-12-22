@@ -414,7 +414,13 @@ hud.common.item_default=物品
 hud.fluid.prompt_pour=注入 {0}
 hud.fluid.poured=已注入流体 ({0}%)
 hud.fluid.tank_full=流体储罐已满
-hud.fluid.fresh_only=仅限淡水，无法注入海水
+hud.fluid.fresh_only=仅限淡水
+hud.fluid.status_pipe_ok= 水 {0}%
+hud.fluid.status_pipe_dry= 水 {0}%
+hud.fluid.status_unconnected= 水 {0}%
+hud.fluid.status_low_pipe_ok= 水 {0}%
+hud.fluid.status_low_pipe_dry=水 {0}%
+hud.fluid.status_low_unconnected= 水 {0}%
 
 hud.port.generic=接口
 hud.port.split_straight=直通出口

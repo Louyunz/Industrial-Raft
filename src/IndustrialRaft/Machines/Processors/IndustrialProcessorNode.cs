@@ -65,10 +65,20 @@ namespace IndustrialRaft.Machines
         public IndustrialInstrumentAnimator instrumentAnimator;
         public ProcessorVisualBase visualController;
 
+        // 3x3 湿法加工机（洗矿机 / 电解槽）统一后方中央入水口几何：
+        // 锚定后方中央地基 (0, 0, -1.50) 沿机尾 -Z 方向共轴直连外侧原版蓝色水管 (0, 0.14, -3.00)
+        public static readonly Vector3 WaterInletAnchorTileLocalPos = new Vector3(0f, 0f, -1.50f);
+        public static readonly Vector3 WaterInletOutwardDirLocal = Vector3.back;
+        public static readonly Vector3 WaterInletLocalPos = new Vector3(0f, 0.14f, -2.25f);
+
         private IProcessorPipeline _pipeline;
         private ProcessorLogisticsAdapter _logistics;
         private FluidTankLogic _fluidTank;
         private float _pipeDrawTimer;
+        private bool _isWaterPipeConnected;
+        private bool _hasWaterPipeSource;
+        private WaterInletConnectionStatus _waterInletStatus;
+        private Block _connectedWaterPipeBlock;
 
         private bool _isPlaced;
         private bool _isGridPowered;
@@ -210,6 +220,16 @@ namespace IndustrialRaft.Machines
         public bool HasFluidForNextBatch
         {
             get { return !RequiresFluid || FluidTank.HasEnough(FluidPerBatch); }
+        }
+
+        public bool IsWaterPipeConnected
+        {
+            get { return _isWaterPipeConnected; }
+        }
+
+        public bool HasWaterPipeSource
+        {
+            get { return _hasWaterPipeSource; }
         }
 
         internal bool ConsumeFluidForBatch()
@@ -359,6 +379,15 @@ namespace IndustrialRaft.Machines
             PowerGridManager.RegisterProcessor(this);
             MachineStateRegistry.Register(this);
             Logistics.Bind();
+            if (RequiresFluid)
+            {
+                VanillaFluidSupplyAdapter.RegisterMachineInlet(
+                    transform,
+                    WaterInletAnchorTileLocalPos,
+                    WaterInletOutwardDirLocal,
+                    WaterInletLocalPos);
+                RefreshWaterPipeConnectionAndSupply();
+            }
             ApplyVisuals(0f);
 
             if (IndustrialRaftPlugin.Log != null)
@@ -371,6 +400,16 @@ namespace IndustrialRaft.Machines
 
         private void OnDestroy()
         {
+            if (RequiresFluid)
+            {
+                VanillaFluidSupplyAdapter.UnregisterMachineInlet(transform);
+            }
+            if (_connectedWaterPipeBlock != null)
+            {
+                VanillaFluidSupplyAdapter.RestorePipeVisualOnDisconnect(_connectedWaterPipeBlock, transform);
+                _connectedWaterPipeBlock = null;
+            }
+            _waterInletStatus = null;
             if (visualController != null)
             {
                 visualController.OnMachineDestroyed();
@@ -404,24 +443,13 @@ namespace IndustrialRaft.Machines
                 }
             }
 
-            if (RaftGameFacade.IsHost && RequiresFluid && !FluidTank.IsFull)
+            if (RequiresFluid)
             {
                 _pipeDrawTimer += dt;
                 if (_pipeDrawTimer >= 0.5f)
                 {
                     _pipeDrawTimer = 0f;
-                    float drawn = VanillaFluidSupplyAdapter.TryDrawFromNearbyWaterPipes(
-                        transform.position, 3.2f, FluidTank.RemainingSpace);
-                    if (drawn > 0.01f)
-                    {
-                        bool hadEnoughBefore = HasFluidForNextBatch;
-                        FluidTank.TryAdd(FluidKind.FreshWater, drawn);
-                        IndustrialNetworkSync.BroadcastMachineState(this);
-                        if (!hadEnoughBefore && HasFluidForNextBatch)
-                        {
-                            PowerGridManager.RecalculatePowerGrid(0f);
-                        }
-                    }
+                    RefreshWaterPipeConnectionAndSupply();
                 }
             }
 
@@ -439,6 +467,60 @@ namespace IndustrialRaft.Machines
             if (instrumentAnimator != null)
             {
                 instrumentAnimator.UpdateInstruments(GetTelemetry(), dt);
+            }
+        }
+
+        private void LateUpdate()
+        {
+            if (_isPlaced && _waterInletStatus != null && _waterInletStatus.IsPipeConnected)
+            {
+                VanillaFluidSupplyAdapter.EnsureConnectedPipeVisual(_waterInletStatus);
+            }
+        }
+
+        private void RefreshWaterPipeConnectionAndSupply()
+        {
+            if (!_isPlaced || !RequiresFluid)
+            {
+                if (_connectedWaterPipeBlock != null)
+                {
+                    VanillaFluidSupplyAdapter.RestorePipeVisualOnDisconnect(_connectedWaterPipeBlock, transform);
+                    _connectedWaterPipeBlock = null;
+                }
+                _waterInletStatus = null;
+                _isWaterPipeConnected = false;
+                _hasWaterPipeSource = false;
+                return;
+            }
+
+            WaterInletConnectionStatus status = VanillaFluidSupplyAdapter.EvaluateWaterInletConnection(
+                transform,
+                WaterInletAnchorTileLocalPos,
+                WaterInletOutwardDirLocal,
+                WaterInletLocalPos);
+
+            _waterInletStatus = status;
+            _isWaterPipeConnected = status.IsPipeConnected;
+            _hasWaterPipeSource = status.HasWaterSource;
+
+            VanillaFluidSupplyAdapter.ApplyPipeConnectionVisual(
+                ref _connectedWaterPipeBlock,
+                transform,
+                status);
+
+            if (RaftGameFacade.IsHost && status.IsPipeConnected && !FluidTank.IsFull)
+            {
+                float drawn = status.TryDrawFreshWater(FluidTank.RemainingSpace);
+                if (drawn > 0.01f)
+                {
+                    bool hadEnoughBefore = HasFluidForNextBatch;
+                    FluidTank.TryAdd(FluidKind.FreshWater, drawn);
+                    IndustrialNetworkSync.BroadcastMachineState(this);
+                    if (!hadEnoughBefore && HasFluidForNextBatch)
+                    {
+                        PowerGridManager.RecalculatePowerGrid(0f);
+                    }
+                }
             }
         }
 
