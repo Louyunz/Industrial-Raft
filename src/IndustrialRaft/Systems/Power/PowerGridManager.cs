@@ -38,6 +38,8 @@ namespace IndustrialRaft.Systems
         private static readonly List<CationCannonNode> CationCannons = new List<CationCannonNode>();
         private static readonly List<RadarTerminalNode> RadarTerminals = new List<RadarTerminalNode>();
         private static readonly List<SmallSprinklerNode> SmallSprinklers = new List<SmallSprinklerNode>();
+        private static readonly List<InductionCookerNode> InductionCookers = new List<InductionCookerNode>();
+        private static readonly List<Battery> ConnectedBatteries = new List<Battery>();
         private static readonly List<PowerWireLink> Links = new List<PowerWireLink>();
 
         private static readonly HashSet<Battery> PoweredBatteries = new HashSet<Battery>();
@@ -124,6 +126,11 @@ namespace IndustrialRaft.Systems
             return new List<SmallSprinklerNode>(SmallSprinklers);
         }
 
+        internal static List<InductionCookerNode> GetInductionCookersSnapshot()
+        {
+            return new List<InductionCookerNode>(InductionCookers);
+        }
+
         internal static List<PowerWireLink> GetLinksSnapshot()
         {
             return new List<PowerWireLink>(Links);
@@ -155,7 +162,9 @@ namespace IndustrialRaft.Systems
                 parent = SingletonGeneric<GameManager>.Singleton.lockedPivot;
             }
 
-            PowerWireVisual visual = PowerWireVisual.CreatePermanent(parent, a, b);
+            PowerWireVisual visual = RuntimeServices.HasClient
+                ? PowerWireVisual.CreatePermanent(parent, a, b)
+                : null;
             PowerWireLink link = new PowerWireLink();
             link.EndpointA = a;
             link.EndpointB = b;
@@ -526,6 +535,56 @@ namespace IndustrialRaft.Systems
             RecalculatePowerGrid(0f);
         }
 
+        public static void RegisterInductionCooker(InductionCookerNode cooker)
+        {
+            if (cooker == null || InductionCookers.Contains(cooker))
+            {
+                return;
+            }
+            InductionCookers.Add(cooker);
+            RefreshAllCableVisuals();
+            RecalculatePowerGrid(0f);
+        }
+
+        public static void UnregisterInductionCooker(InductionCookerNode cooker)
+        {
+            if (cooker == null)
+            {
+                return;
+            }
+            InductionCookers.Remove(cooker);
+            PowerEndpoint ep = PowerEndpoint.FromInductionCooker(cooker);
+            TrippedEndpoints.Remove(ep);
+            DisconnectAllFrom(ep);
+            RefreshAllCableVisuals();
+            RecalculatePowerGrid(0f);
+        }
+
+        public static void RegisterConnectedBattery(Battery battery)
+        {
+            if (battery == null || ConnectedBatteries.Contains(battery))
+            {
+                return;
+            }
+            ConnectedBatteries.Add(battery);
+            RefreshAllCableVisuals();
+            RecalculatePowerGrid(0f);
+        }
+
+        public static void UnregisterConnectedBattery(Battery battery)
+        {
+            if (battery == null)
+            {
+                return;
+            }
+            ConnectedBatteries.Remove(battery);
+            PowerEndpoint ep = PowerEndpoint.FromBattery(battery);
+            TrippedEndpoints.Remove(ep);
+            DisconnectAllFrom(ep);
+            RefreshAllCableVisuals();
+            RecalculatePowerGrid(0f);
+        }
+
         public static bool IsBatteryPowered(Battery battery)
         {
             return battery != null && PoweredBatteries.Contains(battery);
@@ -562,6 +621,13 @@ namespace IndustrialRaft.Systems
                 return false;
             }
 
+            if ((a.Kind == PowerEndpointKind.Battery && !IndustrialRaft.Patches.BatteryPowerPatches.IsConnectorInstalled(a.Battery))
+                || (b.Kind == PowerEndpointKind.Battery && !IndustrialRaft.Patches.BatteryPowerPatches.IsConnectorInstalled(b.Battery)))
+            {
+                message = IndustrialRaft.Utils.LocalizationStore.T("hud.power.connect_err_need_connector");
+                return false;
+            }
+
             float dist = Vector3.Distance(a.GetWorldCenter(), b.GetWorldCenter());
             if (dist > MaxConnectorLength)
             {
@@ -584,7 +650,9 @@ namespace IndustrialRaft.Systems
                 parent = SingletonGeneric<GameManager>.Singleton.lockedPivot;
             }
 
-            PowerWireVisual visual = PowerWireVisual.CreatePermanent(parent, a, b);
+            PowerWireVisual visual = RuntimeServices.HasClient
+                ? PowerWireVisual.CreatePermanent(parent, a, b)
+                : null;
             PowerWireLink link = new PowerWireLink();
             link.EndpointA = a;
             link.EndpointB = b;
@@ -713,6 +781,8 @@ namespace IndustrialRaft.Systems
             CationCannons.Clear();
             RadarTerminals.Clear();
             SmallSprinklers.Clear();
+            InductionCookers.Clear();
+            ConnectedBatteries.Clear();
             PoweredBatteries.Clear();
             TrippedBatteries.Clear();
             PreviouslyLitBatteries.Clear();
@@ -836,9 +906,29 @@ namespace IndustrialRaft.Systems
                     pruned = true;
                 }
             }
+            for (int i = InductionCookers.Count - 1; i >= 0; i--)
+            {
+                if (InductionCookers[i] == null)
+                {
+                    InductionCookers.RemoveAt(i);
+                    pruned = true;
+                }
+            }
+            for (int i = ConnectedBatteries.Count - 1; i >= 0; i--)
+            {
+                if (ConnectedBatteries[i] == null || !IndustrialRaft.Patches.BatteryPowerPatches.IsConnectorInstalled(ConnectedBatteries[i]))
+                {
+                    ConnectedBatteries.RemoveAt(i);
+                    pruned = true;
+                }
+            }
             for (int i = Links.Count - 1; i >= 0; i--)
             {
-                if (!Links[i].EndpointA.IsValid || !Links[i].EndpointB.IsValid)
+                bool invalidBatteryA = Links[i].EndpointA.Kind == PowerEndpointKind.Battery
+                    && !IndustrialRaft.Patches.BatteryPowerPatches.IsConnectorInstalled(Links[i].EndpointA.Battery);
+                bool invalidBatteryB = Links[i].EndpointB.Kind == PowerEndpointKind.Battery
+                    && !IndustrialRaft.Patches.BatteryPowerPatches.IsConnectorInstalled(Links[i].EndpointB.Battery);
+                if (!Links[i].EndpointA.IsValid || !Links[i].EndpointB.IsValid || invalidBatteryA || invalidBatteryB)
                 {
                     if (Links[i].Visual != null)
                     {

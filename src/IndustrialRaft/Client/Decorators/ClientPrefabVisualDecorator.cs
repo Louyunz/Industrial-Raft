@@ -313,19 +313,19 @@ namespace IndustrialRaft.Client.Decorators
             visualRoot.transform.localRotation = localRot;
             visualRoot.transform.localScale = Vector3.one;
 
-            Material blackMat = ProceduralAssetFactory.CreateSolidMaterial("IR_WireHand_Black", new Color(0.10f, 0.11f, 0.13f, 1f), 0.15f, 0.35f, Color.black);
-            Material copperMat = ProceduralAssetFactory.CreateSolidMaterial("IR_WireHand_Copper", new Color(0.88f, 0.50f, 0.22f, 1f), 0.85f, 0.70f, Color.black);
-            Material redMat = ProceduralAssetFactory.CreateSolidMaterial("IR_WireHand_Red", new Color(0.92f, 0.18f, 0.18f, 1f), 0.10f, 0.45f, Color.black);
-            Material blueMat = ProceduralAssetFactory.CreateSolidMaterial("IR_WireHand_Blue", new Color(0.18f, 0.48f, 0.96f, 1f), 0.10f, 0.45f, Color.black);
+            GameObject modelHolder = new GameObject("ConnectorHandModel");
+            modelHolder.transform.SetParent(visualRoot.transform, false);
+            modelHolder.transform.localPosition = new Vector3(0f, 0.04f, 0.02f);
+            modelHolder.transform.localRotation = Quaternion.Euler(22f, 160f, -12f);
+            modelHolder.transform.localScale = Vector3.one * 0.92f;
 
-            CreateVisualPart("SpoolCore", PrimitiveType.Cylinder, visualRoot.transform,
-                Vector3.zero, new Vector3(0.12f, 0.04f, 0.12f), Quaternion.Euler(90f, 0f, 0f), blackMat);
-            CreateVisualPart("CopperRing", PrimitiveType.Cylinder, visualRoot.transform,
-                Vector3.zero, new Vector3(0.08f, 0.045f, 0.08f), Quaternion.Euler(90f, 0f, 0f), copperMat);
-            CreateVisualPart("RedLead", PrimitiveType.Cube, visualRoot.transform,
-                new Vector3(-0.03f, 0.09f, 0f), new Vector3(0.016f, 0.10f, 0.016f), Quaternion.Euler(0f, 0f, 18f), redMat);
-            CreateVisualPart("BlueLead", PrimitiveType.Cube, visualRoot.transform,
-                new Vector3(0.03f, 0.09f, 0f), new Vector3(0.016f, 0.10f, 0.016f), Quaternion.Euler(0f, 0f, -18f), blueMat);
+            EnsureCableConnectorMaterials();
+            ObjMeshLoader.InstantiateParts(
+                "IndustrialRaft.Assets.cable_connector.obj",
+                modelHolder.transform,
+                _cableConnectorMaterials,
+                _cableConnectorFallbackMat,
+                true);
 
             ProceduralAssetFactory.SetLayerRecursively(visualRoot, layer);
             visualRoot.SetActive(false);

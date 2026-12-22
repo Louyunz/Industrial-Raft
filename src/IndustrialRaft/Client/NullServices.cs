@@ -40,6 +40,10 @@ namespace IndustrialRaft.Client
         {
         }
 
+        public void DecorateCableConnectorSlotModel(GameObject slotModelRoot)
+        {
+        }
+
         public void AttachHeldToolVisual(UseItemController controller, Transform handBone)
         {
         }

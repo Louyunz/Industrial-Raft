@@ -12,6 +12,7 @@ namespace IndustrialRaft.Core
     {
         Sprite LoadItemIcon(string uniqueName);
         void DecoratePrefab(int itemIndex, GameObject prefabRoot, List<Item_Base> allItems);
+        void DecorateCableConnectorSlotModel(GameObject slotModelRoot);
         void AttachHeldToolVisual(UseItemController controller, Transform handBone);
     }
 

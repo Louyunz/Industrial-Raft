@@ -667,6 +667,81 @@ namespace IndustrialRaft.Client.Decorators
             if (parts.TryGetValue("Engine_IndicatorLed", out tmpRend)) engineNode.indicatorRenderer = tmpRend;
         }
 
+        private static Dictionary<string, Material> _cableConnectorMaterials;
+        private static Material _cableConnectorFallbackMat;
+
+        private static void EnsureCableConnectorMaterials()
+        {
+            if (_cableConnectorMaterials != null && _cableConnectorFallbackMat != null)
+            {
+                return;
+            }
+
+            Texture2D aoOverlay = ProceduralAssetFactory.LoadBakedAoDetailTexture(
+                "IndustrialRaft.Assets.cable_connector_ao.png",
+                "IR_CableConn_ContactAO_Overlay",
+                0.76f);
+
+            Material matWood = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_CableConn_WoodBoard", new Color(0.46f, 0.31f, 0.18f, 1f), 0.00f, 0.22f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredWood, 0.88f, 1601, 2.20f),
+                aoOverlay);
+            Material matIron = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_CableConn_CastIron", new Color(0.21f, 0.23f, 0.26f, 1f), 0.74f, 0.48f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.44f, 1607, 2.00f),
+                aoOverlay);
+            Material matCeramic = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_CableConn_Ceramic", new Color(0.87f, 0.84f, 0.78f, 1f), 0.04f, 0.72f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredCeramic, 0.14f, 1609, 2.00f),
+                aoOverlay);
+            Material matBrass = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_CableConn_Brass", new Color(0.82f, 0.64f, 0.24f, 1f), 0.86f, 0.70f,
+                    ProceduralAssetFactory.WeatheringStyle.OxidizedCopper, 0.16f, 1613, 2.20f),
+                aoOverlay);
+            Material matCopper = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_CableConn_CopperWire", new Color(0.84f, 0.45f, 0.20f, 1f), 0.88f, 0.72f,
+                    ProceduralAssetFactory.WeatheringStyle.OxidizedCopper, 0.16f, 1619, 2.20f),
+                aoOverlay);
+            Material matRed = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateSolidMaterial(
+                    "IR_CableConn_RedTerminal", new Color(0.86f, 0.17f, 0.14f, 1f), 0.24f, 0.56f, Color.black),
+                aoOverlay);
+            Material matBlue = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateSolidMaterial(
+                    "IR_CableConn_BlueTerminal", new Color(0.15f, 0.44f, 0.88f, 1f), 0.24f, 0.56f, Color.black),
+                aoOverlay);
+
+            _cableConnectorMaterials = new Dictionary<string, Material>(StringComparer.OrdinalIgnoreCase);
+            _cableConnectorMaterials["Mat_WoodBoard"] = matWood;
+            _cableConnectorMaterials["Mat_CastIron"] = matIron;
+            _cableConnectorMaterials["Mat_Ceramic"] = matCeramic;
+            _cableConnectorMaterials["Mat_Brass"] = matBrass;
+            _cableConnectorMaterials["Mat_CopperWire"] = matCopper;
+            _cableConnectorMaterials["Mat_RedTerminal"] = matRed;
+            _cableConnectorMaterials["Mat_BlueTerminal"] = matBlue;
+            _cableConnectorFallbackMat = matWood;
+        }
+
+        public void DecorateCableConnectorSlotModel(GameObject slotModelRoot)
+        {
+            if (slotModelRoot == null)
+            {
+                return;
+            }
+            EnsureCableConnectorMaterials();
+            ObjMeshLoader.InstantiateParts(
+                "IndustrialRaft.Assets.cable_connector.obj",
+                slotModelRoot.transform,
+                _cableConnectorMaterials,
+                _cableConnectorFallbackMat,
+                true);
+        }
+
         private static void CreateEngineDirectionArrow(Transform parent, Vector3 localPos, Material arrowMat)
         {
             GameObject arrowRoot = new GameObject("ForwardDirectionArrow");

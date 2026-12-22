@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Reflection;
 using IndustrialRaft.Core;
 using IndustrialRaft.Machines;
+using IndustrialRaft.Patches;
 using IndustrialRaft.Utils;
 using UnityEngine;
 
@@ -37,6 +38,7 @@ namespace IndustrialRaft.Systems
             HashSet<CationCannonNode> handledCannons = new HashSet<CationCannonNode>();
             HashSet<RadarTerminalNode> handledTerminals = new HashSet<RadarTerminalNode>();
             HashSet<SmallSprinklerNode> handledSprinklers = new HashSet<SmallSprinklerNode>();
+            HashSet<InductionCookerNode> handledCookers = new HashSet<InductionCookerNode>();
 
             foreach (PowerEndpoint root in adj.Keys)
             {
@@ -67,7 +69,7 @@ namespace IndustrialRaft.Systems
                     }
                 }
 
-                EvaluateSubnetwork(comp, dt, handledGenerators, handledBanks, handledLamps, handledEngines, handledStations, handledProcessors, handledRadars, handledCannons, handledTerminals, handledSprinklers);
+                EvaluateSubnetwork(comp, dt, handledGenerators, handledBanks, handledLamps, handledEngines, handledStations, handledProcessors, handledRadars, handledCannons, handledTerminals, handledSprinklers, handledCookers);
             }
 
             // 未连接任何电网的独立发电机，恢复单机遥测
@@ -170,10 +172,20 @@ namespace IndustrialRaft.Systems
                 }
             }
 
-            // 若某个之前由电网供电的空电池槽现在失去供电（断电或跳闸），立即强制关停其开关状态
+            // 未连接任何电网的独立电磁炉，保持无电状态
+            for (int i = 0; i < InductionCookers.Count; i++)
+            {
+                InductionCookerNode cooker = InductionCookers[i];
+                if (cooker != null && !handledCookers.Contains(cooker))
+                {
+                    cooker.SetGridState(false, false);
+                }
+            }
+
+            // 若某个之前由电网供电的电池槽现在失去供电（断电或跳闸），立即强制关停其开关状态
             foreach (Battery bat in prevPowered)
             {
-                if (bat != null && !PoweredBatteries.Contains(bat) && bat.BatterySlotIsEmpty && bat.On)
+                if (bat != null && !PoweredBatteries.Contains(bat) && (bat.BatterySlotIsEmpty || BatteryPowerPatches.IsConnectorInstalled(bat)) && bat.On)
                 {
                     bat.On = false;
                 }
@@ -194,7 +206,8 @@ namespace IndustrialRaft.Systems
             HashSet<PhasedArrayRadarNode> handledRadars,
             HashSet<CationCannonNode> handledCannons,
             HashSet<RadarTerminalNode> handledTerminals,
-            HashSet<SmallSprinklerNode> handledSprinklers)
+            HashSet<SmallSprinklerNode> handledSprinklers,
+            HashSet<InductionCookerNode> handledCookers)
         {
             PowerGridNetworkState state = new PowerGridNetworkState();
             List<PowerEndpoint> generatorEndpoints = new List<PowerEndpoint>();
@@ -210,6 +223,7 @@ namespace IndustrialRaft.Systems
             List<CationCannonNode> cannons = new List<CationCannonNode>();
             List<RadarTerminalNode> terminals = new List<RadarTerminalNode>();
             List<SmallSprinklerNode> smallSprinklers = new List<SmallSprinklerNode>();
+            List<InductionCookerNode> inductionCookers = new List<InductionCookerNode>();
 
             float totalMaxDischargeW = 0f;
             float totalMaxChargeW = 0f;
@@ -344,6 +358,19 @@ namespace IndustrialRaft.Systems
                     continue;
                 }
 
+                if (ep.Kind == PowerEndpointKind.InductionCooker && ep.InductionCooker != null && ep.InductionCooker.IsPlaced && ep.InductionCooker.IsInstalled)
+                {
+                    InductionCookerNode cooker = ep.InductionCooker;
+                    inductionCookers.Add(cooker);
+                    state.TotalConsumerCount++;
+                    if (cooker.IsDemandingPower)
+                    {
+                        state.DemandW += cooker.EffectiveDemandPowerW;
+                        state.ActiveConsumerCount++;
+                    }
+                    continue;
+                }
+
                 if (PowerRatings.IsGeneratorEndpoint(ep))
                 {
                     state.HasAnyGenerator = true;
@@ -405,7 +432,7 @@ namespace IndustrialRaft.Systems
                     if (bat != null)
                     {
                         TrippedBatteries.Add(bat);
-                        if (bat.BatterySlotIsEmpty && bat.On)
+                        if ((bat.BatterySlotIsEmpty || BatteryPowerPatches.IsConnectorInstalled(bat)) && bat.On)
                         {
                             bat.On = false;
                         }
@@ -444,7 +471,8 @@ namespace IndustrialRaft.Systems
                     radars, handledRadars,
                     cannons, handledCannons,
                     terminals, handledTerminals,
-                    smallSprinklers, handledSprinklers);
+                    smallSprinklers, handledSprinklers,
+                    inductionCookers, handledCookers);
 
                 if (balance.NewlyTripped)
                 {
@@ -530,7 +558,8 @@ namespace IndustrialRaft.Systems
                     radars, handledRadars,
                     cannons, handledCannons,
                     terminals, handledTerminals,
-                    smallSprinklers, handledSprinklers);
+                    smallSprinklers, handledSprinklers,
+                    inductionCookers, handledCookers);
             }
             else
             {
@@ -566,7 +595,8 @@ namespace IndustrialRaft.Systems
                     radars, handledRadars,
                     cannons, handledCannons,
                     terminals, handledTerminals,
-                    smallSprinklers, handledSprinklers);
+                    smallSprinklers, handledSprinklers,
+                    inductionCookers, handledCookers);
             }
         }
 
@@ -588,7 +618,9 @@ namespace IndustrialRaft.Systems
             List<RadarTerminalNode> terminals,
             HashSet<RadarTerminalNode> handledTerminals,
             List<SmallSprinklerNode> smallSprinklers,
-            HashSet<SmallSprinklerNode> handledSprinklers)
+            HashSet<SmallSprinklerNode> handledSprinklers,
+            List<InductionCookerNode> inductionCookers,
+            HashSet<InductionCookerNode> handledCookers)
         {
             for (int i = 0; i < industrialLamps.Count; i++)
             {
@@ -644,6 +676,13 @@ namespace IndustrialRaft.Systems
                 SmallSprinklerNode spr = smallSprinklers[i];
                 handledSprinklers.Add(spr);
                 spr.SetGridState(powered, tripped);
+            }
+
+            for (int i = 0; i < inductionCookers.Count; i++)
+            {
+                InductionCookerNode cooker = inductionCookers[i];
+                handledCookers.Add(cooker);
+                cooker.SetGridState(powered, tripped);
             }
         }
 
@@ -729,11 +768,16 @@ namespace IndustrialRaft.Systems
 
         private static void SyncBatteryIndicatorLights()
         {
+            if (!RuntimeServices.HasClient)
+            {
+                return;
+            }
+
             bool tripFlashOn = Mathf.Sin(Time.time * 14f) > 0f;
 
             foreach (Battery bat in PoweredBatteries)
             {
-                if (bat != null && bat.BatterySlotIsEmpty)
+                if (bat != null && (bat.BatterySlotIsEmpty || BatteryPowerPatches.IsConnectorInstalled(bat)))
                 {
                     SetBatteryHolderEmission(bat, new Color(0.10f, 0.95f, 0.72f, 1f));
                     PreviouslyLitBatteries.Add(bat);
@@ -742,7 +786,7 @@ namespace IndustrialRaft.Systems
 
             foreach (Battery bat in TrippedBatteries)
             {
-                if (bat != null && bat.BatterySlotIsEmpty)
+                if (bat != null && (bat.BatterySlotIsEmpty || BatteryPowerPatches.IsConnectorInstalled(bat)))
                 {
                     Color warnColor = tripFlashOn ? new Color(1.0f, 0.14f, 0.06f, 1f) : new Color(0.20f, 0.02f, 0.01f, 1f);
                     SetBatteryHolderEmission(bat, warnColor);
@@ -761,7 +805,7 @@ namespace IndustrialRaft.Systems
                 }
                 if (!PoweredBatteries.Contains(bat) && !TrippedBatteries.Contains(bat))
                 {
-                    if (bat.BatterySlotIsEmpty)
+                    if (bat.BatterySlotIsEmpty || BatteryPowerPatches.IsConnectorInstalled(bat))
                     {
                         SetBatteryHolderEmission(bat, Color.black);
                     }

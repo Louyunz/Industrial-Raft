@@ -24,7 +24,7 @@
 | `Items/IndustrialWrenchBehaviour.cs` | 工业扳手：左键调速/换向/查电网/合闸复位/开关电灯，右键拆除端点连接头并返还（所有变更均经 `IndustrialNetworkSync` 路由） |
 | `Items/WireToolBehaviour.cs` | 电缆连接头工具：两端点选取、实时预览线渲染、经 `IndustrialNetworkSync` 建链/拆链并扣返物品 |
 | `Patches/ItemRegistrationPatches.cs` | `ItemManager` 生命周期与旧号段 `GetItemByIndex` 兼容映射、唯一 `Helper.OnLeaveGame` 清理广播、`Settings.LocalizeItemsDirectly`、建筑放置规则代理（`SO_BlockQuadType` / `SO_BlockCollisionMask`）、`UseItemController.Awake` 手持挂点注入 |
-| `Patches/BatteryPowerPatches.cs` | 让空电池槽在电网供电期间直接工作、免扣耐久并避免空引用 |
+| `Patches/BatteryPowerPatches.cs` | **电池槽电缆连接头挂载与电网供电（S-C 分离）**：向原版 `Battery.itemEnabler.itemConnections` 注入 `IR_CableConnector`（与普通电池互斥，一槽一接头，原生 `RGD_Battery` 持久化），客户端经 `RuntimeServices.VisualDecorator.DecorateCableConnectorSlotModel` 挂载木板双极 3D 模型（`ServerOnly` 零视觉开销），在插入连接头且电网供电期间免扣耐久驱动设备并屏蔽 `BatteryCharger` 对连接头充电 |
 | `Patches/PropulsionPatches.cs` | 拦截 `RaftVelocityManager.RecalculateMotors`、`EngineControls`（启停/换向一键联动）及 `BlockCreator`（1.5m 网格吸附与中央镂空水池放置校验） |
 | `Patches/RadarCompatPatches.cs` | 兼容原版天线/接收器体系（运行中的相控阵雷达辅助原版 `Reciever.CheckSignal` / `Update` 维持信号）与偶数宽度大建筑（4×4 / 4×6）0.75m 半格网格吸附 |
 | `Patches/SaveLoadPatches.cs` | 拦截 `SaveAndLoad.SaveWorld` / `RestoreRGDGame`，挂载世界存档 Sidecar 读写与读档前状态重置 |
@@ -100,7 +100,7 @@ flowchart TD
 | `29001` | `IR_IndustrialWrench` | 工业扳手 | 手持工具 | 木板 x1 + 塑料 x1 | 左键操作/复位，右键拆接头 |
 | `29002` | `IR_Placeable_PrototypeGenerator` | 工业原型电机 | `DPS.Floor` | 木板 x2 + 塑料 x2 | `1x=120W / 2x=240W / 3x=360W`，燃料上限 `180s`（生物燃料 `+90s` / 木板 `+30s`） |
 | `29003` | `IR_Placeable_PowerCable` | 甲板电缆 | `DPS.Floor` + `DPS.Wall` | 树叶 x2 + 铜锭 x1 | 贴面高 `1.7cm`，直径 `3.2cm`，最多 6 条动态邻接臂 |
-| `29004` | `IR_CableConnector` | 电缆连接头 | 手持工具 | 树叶 x1 + 铜锭 x1 | 最大拉线距离 `5.0m` |
+| `29004` | `IR_CableConnector` | 电缆连接头 | 电池槽放置 + 手持拉线 | 树叶 x1 + 铜锭 x1 | 像电池一样按 `E` 放入原版电池槽（一槽一接头、与电池互斥、贴合原版 `BatteryHolder.001` 充电线），支持就近甲板电缆自动并网或手持左键拉线（最大 `5.0m`），使用 `cable_connector.obj` + `cable_connector_ao.png` |
 | `29005` | `IR_Placeable_BatteryBank` | 工业储电模块 | `DPS.Floor` | 塑料 x4 + 铜锭 x4 | 容量 `3600Wh`，最大充/放 `240W / 360W`，基准自放电 `0.15W` |
 | `29006` | `IR_Placeable_IndustrialLamp` | 航海工业电灯 | `DPS.Floor` | 木板 x2 + 塑料 x1 + 铜锭 x1 + 玻璃 x1 | 额定耗电 `25W`，暖金点光源（`range=14`，`intensity=2.4`） |
 | `29007` | `IR_Placeable_ElectricEngine` | 重型电动推进引擎 | `DPS.Floor` | 木板 x12 + 塑料 x8 + 铜锭 x8 | 3×3 中央大明轮，额定 `320W`，承重 `250` 地基（冗余至 `300` 半速），支持前进/倒船与原版引擎叠加推力 |

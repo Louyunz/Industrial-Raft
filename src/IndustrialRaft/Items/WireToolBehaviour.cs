@@ -1,5 +1,6 @@
 using IndustrialRaft.Core;
 using IndustrialRaft.Machines;
+using IndustrialRaft.Patches;
 using IndustrialRaft.Systems;
 using IndustrialRaft.Utils;
 using UnityEngine;
@@ -99,6 +100,11 @@ namespace IndustrialRaft.Items
 
             if (!_hasStartEndpoint)
             {
+                if (aimed.Kind == PowerEndpointKind.Battery && !BatteryPowerPatches.IsConnectorInstalled(aimed.Battery))
+                {
+                    ShowToast(LocalizationStore.T("hud.power.connect_err_need_connector"));
+                    return;
+                }
                 _startEndpoint = aimed;
                 _hasStartEndpoint = true;
                 EnsurePreviewWire();
@@ -195,7 +201,10 @@ namespace IndustrialRaft.Items
                         ? cam.transform.position + cam.transform.forward * 2.2f
                         : _startEndpoint.GetWorldCenter();
 
+                    bool aimedBatteryReady = aimed.Kind != PowerEndpointKind.Battery
+                        || BatteryPowerPatches.IsConnectorInstalled(aimed.Battery);
                     bool canConnect = hasAimed && !aimed.Equals(_startEndpoint)
+                        && aimedBatteryReady
                         && Vector3.Distance(_startEndpoint.GetWorldCenter(), aimed.GetWorldCenter()) <= PowerGridManager.MaxConnectorLength;
 
                     _previewWire.UpdatePreview(
@@ -242,6 +251,13 @@ namespace IndustrialRaft.Items
 
             if (hasAimed)
             {
+                // 未放入连接头的原版电池槽交由原版 Battery.OnIsRayed() 显示 [E] 放置 电缆连接头 提示，不覆盖其 HUD
+                if (aimed.Kind == PowerEndpointKind.Battery && !BatteryPowerPatches.IsConnectorInstalled(aimed.Battery))
+                {
+                    _showingHoverPrompt = false;
+                    return;
+                }
+
                 string extra = PowerGridManager.HasAnyWire(aimed)
                     ? LocalizationStore.T("hud.tool.wire.prompt_rmb_remove_suffix")
                     : string.Empty;

@@ -255,8 +255,8 @@ namespace IndustrialRaft.Systems
             _hasBuiltOnce = true;
 
             BuildFullCableGeometry(
-                _endpointA.HasDualLeads, redA, blueA, juncA, exitA,
-                true, _endpointB.HasDualLeads, redB, blueB, juncB, exitB);
+                _endpointA.HasDualLeads, _endpointA.Kind != PowerEndpointKind.Battery, redA, blueA, juncA, exitA,
+                true, _endpointB.HasDualLeads, _endpointB.Kind != PowerEndpointKind.Battery, redB, blueB, juncB, exitB);
         }
 
         public void UpdatePreview(PowerEndpoint startEndpoint, PowerEndpoint? hoverEndpoint, Vector3 fallbackWorldPoint, bool validTarget)
@@ -292,16 +292,16 @@ namespace IndustrialRaft.Systems
                 Vector3 exitB = transform.InverseTransformDirection(wExitB).normalized;
 
                 BuildFullCableGeometry(
-                    startEndpoint.HasDualLeads, redA, blueA, juncA, exitA,
-                    true, hoverEndpoint.Value.HasDualLeads, redB, blueB, juncB, exitB);
+                    startEndpoint.HasDualLeads, startEndpoint.Kind != PowerEndpointKind.Battery, redA, blueA, juncA, exitA,
+                    true, hoverEndpoint.Value.HasDualLeads, hoverEndpoint.Value.Kind != PowerEndpointKind.Battery, redB, blueB, juncB, exitB);
             }
             else
             {
                 Vector3 targetLocal = transform.InverseTransformPoint(fallbackWorldPoint);
                 Vector3 fallbackDir = (juncA - targetLocal).sqrMagnitude > 0.0001f ? (juncA - targetLocal).normalized : Vector3.up;
                 BuildFullCableGeometry(
-                    startEndpoint.HasDualLeads, redA, blueA, juncA, exitA,
-                    false, false, targetLocal, targetLocal, targetLocal, fallbackDir);
+                    startEndpoint.HasDualLeads, startEndpoint.Kind != PowerEndpointKind.Battery, redA, blueA, juncA, exitA,
+                    false, false, false, targetLocal, targetLocal, targetLocal, fallbackDir);
             }
         }
 
@@ -321,16 +321,19 @@ namespace IndustrialRaft.Systems
         }
 
         private void BuildFullCableGeometry(
-            bool dualLeadsA, Vector3 redA, Vector3 blueA, Vector3 juncA, Vector3 exitA,
-            bool hasEndB, bool dualLeadsB, Vector3 redB, Vector3 blueB, Vector3 juncB, Vector3 exitB)
+            bool dualLeadsA, bool showLugsA, Vector3 redA, Vector3 blueA, Vector3 juncA, Vector3 exitA,
+            bool hasEndB, bool dualLeadsB, bool showLugsB, Vector3 redB, Vector3 blueB, Vector3 juncB, Vector3 exitB)
         {
             // A 端
             PlaceCylinder(_sleeveA, juncA, exitA);
-            SetDualEndVisible(true, dualLeadsA);
+            SetDualEndVisible(true, dualLeadsA, showLugsA);
             if (dualLeadsA)
             {
-                PlaceCylinder(_lugRedA, redA, Vector3.up);
-                PlaceCylinder(_lugBlueA, blueA, Vector3.up);
+                if (showLugsA)
+                {
+                    PlaceCylinder(_lugRedA, redA, Vector3.up);
+                    PlaceCylinder(_lugBlueA, blueA, Vector3.up);
+                }
 
                 Vector3 mergeA = juncA + exitA * 0.015f;
                 BuildTubeMesh(_redLeadAFilter.sharedMesh, SampleLeadCurve(redA, mergeA, exitA, LeadCurveSegments), LeadRadius, TubeRadialSegments);
@@ -339,14 +342,17 @@ namespace IndustrialRaft.Systems
 
             // B 端
             if (_sleeveB != null) _sleeveB.gameObject.SetActive(hasEndB);
-            SetDualEndVisible(false, hasEndB && dualLeadsB);
+            SetDualEndVisible(false, hasEndB && dualLeadsB, hasEndB && dualLeadsB && showLugsB);
             if (hasEndB)
             {
                 PlaceCylinder(_sleeveB, juncB, exitB);
                 if (dualLeadsB)
                 {
-                    PlaceCylinder(_lugRedB, redB, Vector3.up);
-                    PlaceCylinder(_lugBlueB, blueB, Vector3.up);
+                    if (showLugsB)
+                    {
+                        PlaceCylinder(_lugRedB, redB, Vector3.up);
+                        PlaceCylinder(_lugBlueB, blueB, Vector3.up);
+                    }
 
                     Vector3 mergeB = juncB + exitB * 0.015f;
                     BuildTubeMesh(_redLeadBFilter.sharedMesh, SampleLeadCurve(redB, mergeB, exitB, LeadCurveSegments), LeadRadius, TubeRadialSegments);
@@ -359,21 +365,21 @@ namespace IndustrialRaft.Systems
             BuildTubeMesh(_mainCableFilter.sharedMesh, mainPts, MainCableRadius, TubeRadialSegments);
         }
 
-        private void SetDualEndVisible(bool isEndA, bool visible)
+        private void SetDualEndVisible(bool isEndA, bool visible, bool showLugs)
         {
             if (isEndA)
             {
                 if (_redLeadARend != null) _redLeadARend.enabled = visible;
                 if (_blueLeadARend != null) _blueLeadARend.enabled = visible;
-                if (_lugRedA != null) _lugRedA.gameObject.SetActive(visible);
-                if (_lugBlueA != null) _lugBlueA.gameObject.SetActive(visible);
+                if (_lugRedA != null) _lugRedA.gameObject.SetActive(visible && showLugs);
+                if (_lugBlueA != null) _lugBlueA.gameObject.SetActive(visible && showLugs);
             }
             else
             {
                 if (_redLeadBRend != null) _redLeadBRend.enabled = visible;
                 if (_blueLeadBRend != null) _blueLeadBRend.enabled = visible;
-                if (_lugRedB != null) _lugRedB.gameObject.SetActive(visible);
-                if (_lugBlueB != null) _lugBlueB.gameObject.SetActive(visible);
+                if (_lugRedB != null) _lugRedB.gameObject.SetActive(visible && showLugs);
+                if (_lugBlueB != null) _lugBlueB.gameObject.SetActive(visible && showLugs);
             }
         }
 

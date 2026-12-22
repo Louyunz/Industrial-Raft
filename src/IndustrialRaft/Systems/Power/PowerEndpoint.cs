@@ -285,6 +285,10 @@ namespace IndustrialRaft.Systems
         {
             if (Kind == PowerEndpointKind.Battery && Battery != null)
             {
+                if (IndustrialRaft.Patches.BatteryPowerPatches.IsConnectorInstalled(Battery))
+                {
+                    return Battery.transform.TransformPoint(new Vector3(0f, 0.014f, 0.025f));
+                }
                 bool usedRenderer;
                 Bounds b = PowerGridManager.GetBatteryVisualBounds(Battery, out usedRenderer);
                 return b.center;
@@ -348,35 +352,19 @@ namespace IndustrialRaft.Systems
         {
             if (Kind == PowerEndpointKind.Battery && Battery != null)
             {
-                bool usedRenderer;
-                Bounds bounds = PowerGridManager.GetBatteryVisualBounds(Battery, out usedRenderer);
+                Transform bt = Battery.transform;
+                // 精准对齐 3D 木板电缆连接头（cable_connector.obj）顶面的红(+)/蓝(-)黄铜接线柱
+                posRed = bt.TransformPoint(new Vector3(-0.048f, 0.014f, 0.025f));
+                posBlue = bt.TransformPoint(new Vector3(0.048f, 0.014f, 0.025f));
 
-                float contactY = usedRenderer
-                    ? (bounds.min.y + bounds.size.y * 0.45f)
-                    : (bounds.min.y + bounds.size.y * 0.22f);
+                Vector3 mid = bt.TransformPoint(new Vector3(0f, 0.014f, 0.025f));
+                Vector3 up = bt.up.sqrMagnitude > 0.0001f ? bt.up.normalized : Vector3.up;
+                Vector3 toTarget = towardWorldPoint - mid;
+                Vector3 horiz = Vector3.ProjectOnPlane(toTarget, up);
+                Vector3 forwardDir = horiz.sqrMagnitude > 0.0001f ? horiz.normalized : bt.forward;
 
-                Vector3 slotCenter = new Vector3(bounds.center.x, contactY, bounds.center.z);
-
-                Vector3 toTarget = towardWorldPoint - slotCenter;
-                toTarget.y = 0f;
-                Vector3 forwardDir = toTarget.sqrMagnitude > 0.0001f ? toTarget.normalized : Battery.transform.forward;
-                forwardDir.y = 0f;
-                if (forwardDir.sqrMagnitude < 0.0001f)
-                {
-                    forwardDir = Vector3.forward;
-                }
-                forwardDir.Normalize();
-
-                Vector3 sideDir = Vector3.Cross(Vector3.up, forwardDir).normalized;
-
-                float halfSpread = Mathf.Clamp(Mathf.Min(bounds.extents.x, bounds.extents.z) * 0.55f, 0.036f, 0.062f);
-                float edgeForward = Mathf.Clamp(Mathf.Max(bounds.extents.x, bounds.extents.z) * 0.48f, 0.035f, 0.075f);
-
-                posRed = slotCenter - sideDir * halfSpread + forwardDir * edgeForward;
-                posBlue = slotCenter + sideDir * halfSpread + forwardDir * edgeForward;
-
-                posJunction = slotCenter + forwardDir * (edgeForward + 0.085f) - Vector3.up * 0.015f;
-                exitDir = (forwardDir - Vector3.up * 0.22f).normalized;
+                posJunction = mid + forwardDir * 0.095f + up * 0.012f;
+                exitDir = (forwardDir + up * 0.10f).normalized;
                 return;
             }
 

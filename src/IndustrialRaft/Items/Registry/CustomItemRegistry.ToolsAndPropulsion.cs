@@ -49,7 +49,7 @@ namespace IndustrialRaft.Items
             Sprite icon = RuntimeServices.VisualDecorator.LoadItemIcon(PluginInfo.ItemNameCableConnector);
             item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/CableConnector", ResolveConfiguredStackSize(PluginInfo.ItemNameCableConnector));
             item.settings_Inventory.DisplayName = "电缆连接头";
-            item.settings_Inventory.Description = "末端双极接线头。手持后左键依次点击甲板电缆接线盒和附近的电池充电座即可接入供电，右键取消或拆除。";
+            item.settings_Inventory.Description = "像电池一样按 E 放入原版设备电池槽即可接入电网，也可左键拉线连接远处电缆。";
 
             item.settings_usable = new ItemInstance_Usable(
                 "LMB",

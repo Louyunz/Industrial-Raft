@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Reflection;
 using IndustrialRaft.Core;
 using IndustrialRaft.Machines;
+using IndustrialRaft.Patches;
 using UnityEngine;
 
 namespace IndustrialRaft.Systems
@@ -194,6 +195,27 @@ namespace IndustrialRaft.Systems
                 }
                 Vector3 spBasePos = SmallSprinklers[sp].GetCableBaseWorldPosition();
                 AddApplianceArmTarget(applianceArmsByCable, FindNearestCableNodeForAppliance(spBasePos), spBasePos);
+            }
+
+            for (int ic = 0; ic < InductionCookers.Count; ic++)
+            {
+                if (InductionCookers[ic] == null || !InductionCookers[ic].IsPlaced || !InductionCookers[ic].IsInstalled)
+                {
+                    continue;
+                }
+                Vector3 icBasePos = InductionCookers[ic].GetCableBaseWorldPosition();
+                AddApplianceArmTarget(applianceArmsByCable, FindNearestCableNodeForAppliance(icBasePos), icBasePos);
+            }
+
+            for (int cb = 0; cb < ConnectedBatteries.Count; cb++)
+            {
+                Battery bat = ConnectedBatteries[cb];
+                if (bat == null || !BatteryPowerPatches.IsConnectorInstalled(bat))
+                {
+                    continue;
+                }
+                Vector3 batAnchorPos = bat.transform.TransformPoint(new Vector3(0f, 0.014f, 0.025f));
+                AddApplianceArmTarget(applianceArmsByCable, FindNearestCableNodeForAppliance(batAnchorPos), batAnchorPos);
             }
 
             for (int i = 0; i < CableNodes.Count; i++)
@@ -396,10 +418,47 @@ namespace IndustrialRaft.Systems
                 }
             }
 
+            for (int ic = 0; ic < InductionCookers.Count; ic++)
+            {
+                InductionCookerNode cooker = InductionCookers[ic];
+                if (cooker == null || !cooker.IsPlaced || !cooker.IsInstalled) continue;
+                DeckCableNode nearest = FindNearestCableNodeForAppliance(cooker.GetCableBaseWorldPosition());
+                if (nearest != null)
+                {
+                    PowerEndpoint epCable = PowerEndpoint.FromCableNode(nearest);
+                    PowerEndpoint epCooker = PowerEndpoint.FromInductionCooker(cooker);
+                    AddEdge(adj, epCable, epCooker);
+                    AddEdge(adj, epCooker, epCable);
+                }
+            }
+
+            for (int cb = 0; cb < ConnectedBatteries.Count; cb++)
+            {
+                Battery bat = ConnectedBatteries[cb];
+                if (bat == null || !BatteryPowerPatches.IsConnectorInstalled(bat)) continue;
+                Vector3 batAnchorPos = bat.transform.TransformPoint(new Vector3(0f, 0.014f, 0.025f));
+                DeckCableNode nearest = FindNearestCableNodeForAppliance(batAnchorPos);
+                if (nearest != null)
+                {
+                    PowerEndpoint epCable = PowerEndpoint.FromCableNode(nearest);
+                    PowerEndpoint epBat = PowerEndpoint.FromBattery(bat);
+                    AddEdge(adj, epCable, epBat);
+                    AddEdge(adj, epBat, epCable);
+                }
+            }
+
             for (int i = 0; i < Links.Count; i++)
             {
                 PowerWireLink l = Links[i];
                 if (!l.EndpointA.IsValid || !l.EndpointB.IsValid)
+                {
+                    continue;
+                }
+                if (l.EndpointA.Kind == PowerEndpointKind.Battery && !BatteryPowerPatches.IsConnectorInstalled(l.EndpointA.Battery))
+                {
+                    continue;
+                }
+                if (l.EndpointB.Kind == PowerEndpointKind.Battery && !BatteryPowerPatches.IsConnectorInstalled(l.EndpointB.Battery))
                 {
                     continue;
                 }
