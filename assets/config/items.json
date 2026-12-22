@@ -129,7 +129,7 @@
           { "item": "TitaniumIngot", "amount": 6 },
           { "item": "Bolt", "amount": 1 },
           { "item": "CircuitBoard", "amount": 1 },
-          { "item": "BatteryAdvanced", "amount": 1 }
+          { "item": "Battery_Advanced", "amount": 1 }
         ]
       },
       "electricTool": {
@@ -153,7 +153,7 @@
           { "item": "TitaniumIngot", "amount": 6 },
           { "item": "Bolt", "amount": 2 },
           { "item": "CircuitBoard", "amount": 1 },
-          { "item": "BatteryAdvanced", "amount": 1 }
+          { "item": "Battery_Advanced", "amount": 1 }
         ]
       },
       "electricTool": {
@@ -176,7 +176,7 @@
           { "item": "TitaniumIngot", "amount": 4 },
           { "item": "Bolt", "amount": 2 },
           { "item": "CircuitBoard", "amount": 1 },
-          { "item": "BatteryAdvanced", "amount": 1 }
+          { "item": "Battery_Advanced", "amount": 1 }
         ]
       },
       "electricTool": {
@@ -198,7 +198,7 @@
           { "item": "TitaniumIngot", "amount": 4 },
           { "item": "Bolt", "amount": 2 },
           { "item": "CircuitBoard", "amount": 1 },
-          { "item": "BatteryAdvanced", "amount": 1 }
+          { "item": "Battery_Advanced", "amount": 1 }
         ]
       },
       "electricTool": {
@@ -382,7 +382,7 @@
           { "item": "TitaniumIngot", "amount": 16 },
           { "item": "CircuitBoard", "amount": 12 },
           { "item": "Glass", "amount": 8 },
-          { "item": "BatteryAdvanced", "amount": 2 }
+          { "item": "Battery_Advanced", "amount": 2 }
         ]
       }
     },
@@ -400,7 +400,7 @@
           { "item": "CopperIngot", "amount": 32 },
           { "item": "CircuitBoard", "amount": 16 },
           { "item": "Glass", "amount": 12 },
-          { "item": "BatteryAdvanced", "amount": 4 }
+          { "item": "Battery_Advanced", "amount": 4 }
         ]
       }
     },

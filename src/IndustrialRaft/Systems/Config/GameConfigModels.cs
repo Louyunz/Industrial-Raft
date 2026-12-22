@@ -140,6 +140,9 @@ namespace IndustrialRaft.Systems.Config
         public int MaxOutputBuffer;
         public int MaxByproductBuffer;
         public float FeedDurationSeconds;
+        public string FluidRequirement;
+        public float FluidCapacity;
+        public float FluidPerBatch;
     }
 
     public sealed class ProcessorsConfig
@@ -173,6 +176,8 @@ namespace IndustrialRaft.Systems.Config
         public float DirectDamage;
         public float SplashDamage;
         public float SplashRadiusMeters;
+        public float FreshWaterCapacity;
+        public float FreshWaterPerShot;
     }
 
     public sealed class ConveyorBeltConfig

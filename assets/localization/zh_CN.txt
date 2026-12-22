@@ -99,6 +99,8 @@ mfd.right.fire.bio_cnt=周边生物回波: {0}
 mfd.right.fire.guns_sel=舰炮 ({0}) 指定:#{1}
 mfd.right.fire.guns_auto=舰炮 ({0}) 自动分配
 mfd.right.gun_rdy=就绪
+mfd.right.gun_nopipe=未接水
+mfd.right.gun_nowater=缺淡水
 mfd.right.gun_off=关闭
 mfd.right.no_cannon=未部署舰载阳离子炮
 mfd.right.sts=状态: {0}
@@ -148,6 +150,8 @@ mfd.sts.no_target=未锁目标
 mfd.sts.no_guns=无炮可用
 mfd.sts.salvo=全舰齐射
 mfd.sts.fire=单炮开火
+mfd.sts.no_pipe=后方未接水管
+mfd.sts.no_water=冷却淡水不足
 mfd.sts.charging=电容充能中
 mfd.sts.ok=系统正常
 mfd.sts.scanned=扫描完成
@@ -313,6 +317,8 @@ ctrl.fb.fire_no_link=火控离线：终端 (40W) 与相控阵雷达 (160W) 均�
 ctrl.fb.fire_no_target=开火取消：请先按目标切换键、轨迹球或直点主 PPI 屏锁定目标！
 ctrl.fb.fire_no_cannons=木筏上尚未部署舰载阳离子炮！
 ctrl.fb.fire_executed=已下达打击指令：{0} 门舰载阳离子炮进入发射序列！
+ctrl.fb.fire_no_pipe=阳离子炮后方入水口未接入淡水管，请接水管或手动注入淡水
+ctrl.fb.fire_no_water=冷却淡水不足，请接入水管或手动注入淡水
 ctrl.fb.fire_charging=当前没有充能就绪的阳离子炮
 ctrl.target.bio=生物: {0}
 ctrl.target.none=未锁定目标
@@ -404,6 +410,11 @@ item.storage_hopper.desc=安装在原版小/中/大储物箱侧面的自动化�
 hud.common.machine_default=工业设备
 hud.common.none=无
 hud.common.item_default=物品
+
+hud.fluid.prompt_pour=注入 {0}
+hud.fluid.poured=已注入流体 ({0}%)
+hud.fluid.tank_full=流体储罐已满
+hud.fluid.fresh_only=仅限淡水，无法注入海水
 
 hud.port.generic=接口
 hud.port.split_straight=直通出口
@@ -657,6 +668,8 @@ radar.bio.bird=海鸟
 hud.cannon.compact_tripped=电网跳闸
 hud.cannon.compact_off=已关机
 hud.cannon.compact_no_power=缺电
+hud.cannon.compact_no_pipe=未接水管
+hud.cannon.compact_no_water=缺淡水
 hud.cannon.compact_tracking=伺服瞄准中
 hud.cannon.compact_firing=阳离子聚能发射
 hud.cannon.compact_charging=充能中 {0:0}%
@@ -683,6 +696,8 @@ hud.cannon.err_off=阳离子炮处于关机状态
 hud.cannon.err_no_power=电网供电不足，无法发射
 hud.cannon.err_busy=阳离子炮正在执行当前打击任务
 hud.cannon.err_charging=高能电容充能未完成（{0:0}%）
+hud.cannon.err_no_pipe=后方入水口未接入淡水管，请接水管或手动注入淡水
+hud.cannon.err_no_water=冷却淡水不足，请检查供水净水器或手动注入淡水
 
 # =========================================================================
 # 10. 工业加工机与面板仪表 HUD (hud.proc.* / hud.instrument.*)

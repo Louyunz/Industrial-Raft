@@ -5,6 +5,7 @@ using IndustrialRaft.Compat;
 using IndustrialRaft.Core;
 using IndustrialRaft.Systems;
 using IndustrialRaft.Systems.Config;
+using IndustrialRaft.Systems.Fluids;
 using IndustrialRaft.Utils;
 using UnityEngine;
 
@@ -93,10 +94,30 @@ namespace IndustrialRaft.Machines
             }
         }
 
+        public static float FreshWaterCapacity
+        {
+            get
+            {
+                CationCannonConfig cfg = GameConfigStore.GetCationCannonConfig();
+                return cfg != null ? cfg.FreshWaterCapacity : 0f;
+            }
+        }
+
+        public static float FreshWaterPerShot
+        {
+            get
+            {
+                CationCannonConfig cfg = GameConfigStore.GetCationCannonConfig();
+                return cfg != null ? cfg.FreshWaterPerShot : 0f;
+            }
+        }
+
         // 4x6 甲板 (6.0m x 9.0m)，2 层高 (4.84m)
         public const float FootprintWidth = 6.0f;
         public const float FootprintDepth = 9.0f;
         public const float StructureHeight = 4.84f;
+        // 后方中央实体冷却入水法兰局部坐标（对应 cation_cannon.obj 的 Base_Coolant_FittingsIron 后缘）
+        public static readonly Vector3 WaterInletLocalPos = new Vector3(0f, 0.46f, -4.55f);
 
         private static readonly List<CationCannonNode> ActiveCannons = new List<CationCannonNode>();
 
@@ -183,6 +204,54 @@ namespace IndustrialRaft.Machines
         private bool _isHovered;
         private string _feedbackMessage;
         private float _feedbackTimer;
+        private FluidTankLogic _freshWaterTank;
+        private float _pipeDrawTimer;
+        private bool _isWaterPipeConnected;
+        private bool _hasWaterPipeSource;
+        private GameObject _waterBridgeRoot;
+        private Material _waterBridgeBlueMat;
+        private Material _waterBridgeBrassMat;
+        private Vector3 _lastBridgePipeLocalPos;
+        private bool _hasBridgePipePos;
+
+        public FluidTankLogic FreshWaterTank
+        {
+            get
+            {
+                if (_freshWaterTank == null)
+                {
+                    float cap = FreshWaterCapacity;
+                    FluidRequirementKind req = cap > 0.001f ? FluidRequirementKind.FreshWater : FluidRequirementKind.None;
+                    _freshWaterTank = new FluidTankLogic(req, cap);
+                }
+                return _freshWaterTank;
+            }
+        }
+
+        public bool RequiresFreshWater
+        {
+            get { return FreshWaterTank.IsEnabled && FreshWaterPerShot > 0.001f; }
+        }
+
+        public bool HasFreshWaterForShot
+        {
+            get { return !RequiresFreshWater || FreshWaterTank.HasEnough(FreshWaterPerShot); }
+        }
+
+        public float FreshWaterFillRatio
+        {
+            get { return FreshWaterTank.FillRatio; }
+        }
+
+        public bool IsWaterPipeConnected
+        {
+            get { return _isWaterPipeConnected; }
+        }
+
+        public bool HasWaterPipeSource
+        {
+            get { return _hasWaterPipeSource; }
+        }
 
         // 供联机同步触发视觉/音效的序列号
         private int _chargeSequence;
@@ -242,6 +311,7 @@ namespace IndustrialRaft.Machines
                     && _isPowered
                     && !_isGridTripped
                     && _capacitorCharge >= 0.999f
+                    && HasFreshWaterForShot
                     && _phase == CationCannonPhase.Idle;
             }
         }
@@ -384,6 +454,7 @@ namespace IndustrialRaft.Machines
 
             PowerGridManager.RegisterCationCannon(this);
             MachineStateRegistry.Register(this);
+            RefreshWaterPipeConnectionAndSupply();
             UpdateVisuals(0f);
 
             if (IndustrialRaftPlugin.Log != null)
@@ -394,6 +465,11 @@ namespace IndustrialRaft.Machines
 
         private void OnDestroy()
         {
+            if (_waterBridgeRoot != null)
+            {
+                Destroy(_waterBridgeRoot);
+                _waterBridgeRoot = null;
+            }
             ActiveCannons.Remove(this);
             if (_isPlaced)
             {
@@ -422,6 +498,12 @@ namespace IndustrialRaft.Machines
             if (_isGridTripped) return LocalizationStore.T("hud.cannon.compact_tripped");
             if (!_switchOn) return LocalizationStore.T("hud.cannon.compact_off");
             if (!_isPowered) return LocalizationStore.T("hud.cannon.compact_no_power");
+            if (RequiresFreshWater && !HasFreshWaterForShot)
+            {
+                return _isWaterPipeConnected
+                    ? LocalizationStore.T("hud.cannon.compact_no_water")
+                    : LocalizationStore.T("hud.cannon.compact_no_pipe");
+            }
             if (_phase == CationCannonPhase.Tracking) return LocalizationStore.T("hud.cannon.compact_tracking");
             if (_phase == CationCannonPhase.ChargingFire) return LocalizationStore.T("hud.cannon.compact_firing");
             if (_capacitorCharge < 0.999f)
@@ -528,6 +610,10 @@ namespace IndustrialRaft.Machines
         {
             data["on"] = _switchOn ? "1" : "0";
             data["chg"] = _capacitorCharge.ToString("F3", CultureInfo.InvariantCulture);
+            if (RequiresFreshWater)
+            {
+                data["water"] = StateCodec.FormatFloat(FreshWaterTank.CurrentAmount);
+            }
             data["yaw"] = _currentYawDeg.ToString("F1", CultureInfo.InvariantCulture);
             data["pit"] = _currentPitchDeg.ToString("F1", CultureInfo.InvariantCulture);
             data["tmode"] = _hasTargetEntity ? "1" : (_hasTargetPosition ? "2" : "0");
@@ -552,6 +638,10 @@ namespace IndustrialRaft.Machines
             }
             _switchOn = StateCodec.GetBool(data, "on", _switchOn);
             _capacitorCharge = Mathf.Clamp01(StateCodec.GetFloat(data, "chg", _capacitorCharge));
+            if (RequiresFreshWater)
+            {
+                FreshWaterTank.SetAmount(StateCodec.GetFloat(data, "water", FreshWaterTank.CurrentAmount));
+            }
 
             int tmode = StateCodec.GetInt(data, "tmode", 0);
             if (!RaftGameFacade.IsHost)
@@ -638,6 +728,24 @@ namespace IndustrialRaft.Machines
                 feedback = _switchOn
                     ? LocalizationStore.T("hud.cannon.turned_on")
                     : LocalizationStore.T("hud.cannon.turned_off");
+                return true;
+            }
+
+            if (command == "add_water")
+            {
+                if (!RequiresFreshWater)
+                {
+                    return false;
+                }
+                float amt = StateCodec.GetFloat(args, "amt", 10f);
+                float added = FreshWaterTank.TryAdd(FluidKind.FreshWater, amt);
+                if (added <= 0.001f)
+                {
+                    feedback = LocalizationStore.T("hud.fluid.tank_full");
+                    return false;
+                }
+                UpdateVisuals(0f);
+                feedback = LocalizationStore.T("hud.fluid.poured", Mathf.RoundToInt(FreshWaterTank.FillRatio * 100f));
                 return true;
             }
 
@@ -804,6 +912,13 @@ namespace IndustrialRaft.Machines
                 reason = LocalizationStore.T("hud.cannon.err_charging", _capacitorCharge * 100f);
                 return false;
             }
+            if (RequiresFreshWater && !HasFreshWaterForShot)
+            {
+                reason = _isWaterPipeConnected
+                    ? LocalizationStore.T("hud.cannon.err_no_water")
+                    : LocalizationStore.T("hud.cannon.err_no_pipe");
+                return false;
+            }
             reason = string.Empty;
             return true;
         }
@@ -878,6 +993,16 @@ namespace IndustrialRaft.Machines
                 _capacitorCharge = Mathf.Min(1f, _capacitorCharge + dt / chargeDur);
             }
 
+            if (RequiresFreshWater)
+            {
+                _pipeDrawTimer += dt;
+                if (_pipeDrawTimer >= 0.5f)
+                {
+                    _pipeDrawTimer = 0f;
+                    RefreshWaterPipeConnectionAndSupply();
+                }
+            }
+
             // 2. 重型舰炮持续伺服追踪（开机且供电正常时，选定目标后立即带惯性平滑追踪；断电或无目标时自然减速停稳）
             float yawErr = 999f;
             float pitchErr = 999f;
@@ -895,6 +1020,190 @@ namespace IndustrialRaft.Machines
             }
 
             UpdateVisuals(dt);
+        }
+
+        private static bool IsPipeAtInletLocal(Vector3 localPos)
+        {
+            return WaterInletGeometry.IsPipeAtCationCannonInlet(localPos.x, localPos.y, localPos.z);
+        }
+
+        private void RefreshWaterPipeConnectionAndSupply()
+        {
+            if (!_isPlaced || !RequiresFreshWater)
+            {
+                _isWaterPipeConnected = false;
+                _hasWaterPipeSource = false;
+                UpdateWaterPipeBridgeVisual(false, Vector3.zero);
+                return;
+            }
+
+            Pipe connectedPipe;
+            PipeGroup connectedGroup;
+            bool hasSource;
+            bool found = VanillaFluidSupplyAdapter.FindConnectedWaterPipeAtInlet(
+                transform,
+                WaterInletLocalPos,
+                IsPipeAtInletLocal,
+                out connectedPipe,
+                out connectedGroup,
+                out hasSource);
+
+            _isWaterPipeConnected = found;
+            _hasWaterPipeSource = hasSource;
+
+            if (found && connectedPipe != null)
+            {
+                Vector3 pipeLocal = transform.InverseTransformPoint(connectedPipe.transform.position);
+                UpdateWaterPipeBridgeVisual(true, pipeLocal);
+
+                if (RaftGameFacade.IsHost && !FreshWaterTank.IsFull && connectedGroup != null)
+                {
+                    float drawn = VanillaFluidSupplyAdapter.TryDrawFromPipeGroup(
+                        connectedGroup, FreshWaterTank.RemainingSpace);
+                    if (drawn > 0.01f)
+                    {
+                        FreshWaterTank.TryAdd(FluidKind.FreshWater, drawn);
+                        IndustrialNetworkSync.BroadcastMachineState(this);
+                    }
+                }
+            }
+            else
+            {
+                UpdateWaterPipeBridgeVisual(false, Vector3.zero);
+            }
+        }
+
+        private void UpdateWaterPipeBridgeVisual(bool connected, Vector3 pipeLocalPos)
+        {
+            if (!connected)
+            {
+                if (_waterBridgeRoot != null && _waterBridgeRoot.activeSelf)
+                {
+                    _waterBridgeRoot.SetActive(false);
+                }
+                _hasBridgePipePos = false;
+                return;
+            }
+
+            if (_waterBridgeBlueMat == null)
+            {
+                _waterBridgeBlueMat = ProceduralAssetFactory.CreateSolidMaterial(
+                    "IR_Cannon_WaterBridgeBlue",
+                    new Color(0.12f, 0.48f, 0.76f, 1f),
+                    0.22f,
+                    0.58f,
+                    Color.black);
+            }
+            if (_waterBridgeBrassMat == null)
+            {
+                _waterBridgeBrassMat = ProceduralAssetFactory.CreateSolidMaterial(
+                    "IR_Cannon_WaterBridgeBrass",
+                    new Color(0.78f, 0.44f, 0.18f, 1f),
+                    0.85f,
+                    0.68f,
+                    Color.black);
+            }
+
+            if (_waterBridgeBlueMat != null && _waterBridgeBlueMat.HasProperty("_EmissionColor"))
+            {
+                if (_hasWaterPipeSource)
+                {
+                    _waterBridgeBlueMat.EnableKeyword("_EMISSION");
+                    _waterBridgeBlueMat.SetColor("_EmissionColor", new Color(0.03f, 0.16f, 0.24f, 1f));
+                }
+                else
+                {
+                    _waterBridgeBlueMat.SetColor("_EmissionColor", Color.black);
+                }
+            }
+
+            if (_waterBridgeRoot != null && _hasBridgePipePos
+                && (_lastBridgePipeLocalPos - pipeLocalPos).sqrMagnitude < 0.0004f)
+            {
+                if (!_waterBridgeRoot.activeSelf)
+                {
+                    _waterBridgeRoot.SetActive(true);
+                }
+                return;
+            }
+
+            if (_waterBridgeRoot != null)
+            {
+                Destroy(_waterBridgeRoot);
+            }
+
+            _waterBridgeRoot = new GameObject("WaterInletPipeBridge");
+            _waterBridgeRoot.transform.SetParent(transform, false);
+            _waterBridgeRoot.transform.localPosition = Vector3.zero;
+            _waterBridgeRoot.transform.localRotation = Quaternion.identity;
+
+            Vector3 p0 = WaterInletLocalPos;
+            float zRun = Mathf.Min(pipeLocalPos.z, -4.82f);
+            float yDrop = Mathf.Clamp(pipeLocalPos.y + 0.14f, 0.10f, 0.85f);
+            Vector3 p1 = new Vector3(p0.x, p0.y, zRun);
+            Vector3 p2 = new Vector3(pipeLocalPos.x, p0.y, zRun);
+            Vector3 p3 = new Vector3(pipeLocalPos.x, yDrop, pipeLocalPos.z);
+
+            AddBridgeCylinder(_waterBridgeRoot.transform, "StubOut", p0, p1, 0.068f, _waterBridgeBlueMat);
+            AddBridgeSphere(_waterBridgeRoot.transform, "Elbow1", p1, 0.088f, _waterBridgeBlueMat);
+            if ((p2 - p1).sqrMagnitude > 0.0004f)
+            {
+                AddBridgeCylinder(_waterBridgeRoot.transform, "RunX", p1, p2, 0.068f, _waterBridgeBlueMat);
+                AddBridgeSphere(_waterBridgeRoot.transform, "Elbow2", p2, 0.088f, _waterBridgeBlueMat);
+            }
+            AddBridgeCylinder(_waterBridgeRoot.transform, "DropPipe", p2, p3, 0.068f, _waterBridgeBlueMat);
+
+            // 两端黄铜活接头法兰（紧贴炮体后方法兰与原版蓝色水管顶部）
+            AddBridgeCylinder(_waterBridgeRoot.transform, "UnionInlet", p0, p0 + Vector3.back * 0.08f, 0.096f, _waterBridgeBrassMat);
+            AddBridgeCylinder(_waterBridgeRoot.transform, "UnionPipe", p3 + Vector3.up * 0.07f, p3 - Vector3.up * 0.02f, 0.096f, _waterBridgeBrassMat);
+
+            _lastBridgePipeLocalPos = pipeLocalPos;
+            _hasBridgePipePos = true;
+        }
+
+        private static void AddBridgeCylinder(Transform parent, string name, Vector3 pA, Vector3 pB, float radius, Material mat)
+        {
+            Vector3 diff = pB - pA;
+            float len = diff.magnitude;
+            if (len < 0.002f)
+            {
+                return;
+            }
+            GameObject go = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            go.name = name;
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = (pA + pB) * 0.5f;
+            go.transform.localRotation = Quaternion.FromToRotation(Vector3.up, diff / len);
+            go.transform.localScale = new Vector3(radius * 2f, len * 0.5f, radius * 2f);
+            Collider col = go.GetComponent<Collider>();
+            if (col != null)
+            {
+                Destroy(col);
+            }
+            Renderer rend = go.GetComponent<Renderer>();
+            if (rend != null && mat != null)
+            {
+                rend.sharedMaterial = mat;
+            }
+        }
+
+        private static void AddBridgeSphere(Transform parent, string name, Vector3 center, float radius, Material mat)
+        {
+            GameObject go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            go.name = name;
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = center;
+            go.transform.localScale = Vector3.one * (radius * 2f);
+            Collider col = go.GetComponent<Collider>();
+            if (col != null)
+            {
+                Destroy(col);
+            }
+            Renderer rend = go.GetComponent<Renderer>();
+            if (rend != null && mat != null)
+            {
+                rend.sharedMaterial = mat;
+            }
         }
 
         private static float StepHeavyAxis(
@@ -1010,6 +1319,10 @@ namespace IndustrialRaft.Machines
             {
                 if (_phaseTimer >= 0.52f)
                 {
+                    if (RequiresFreshWater)
+                    {
+                        FreshWaterTank.TryConsume(FreshWaterPerShot);
+                    }
                     ExecuteCationStrikeHost();
                     _capacitorCharge = 0f;
                     _phase = CationCannonPhase.Cooldown;
@@ -1429,7 +1742,7 @@ namespace IndustrialRaft.Machines
                 }
                 else
                 {
-                    fillLevel = Mathf.Clamp01(_capacitorCharge);
+                    fillLevel = RequiresFreshWater ? FreshWaterFillRatio : Mathf.Clamp01(_capacitorCharge);
                     boilAmount = _phase == CationCannonPhase.ChargingFire ? 0.55f : 0.08f;
                 }
 
@@ -1618,19 +1931,62 @@ namespace IndustrialRaft.Machines
 
             _isHovered = true;
 
+            Network_Player localPlayer = RaftGameFacade.LocalPlayer;
+            FluidContainerSpec waterSpec = null;
+            Slot waterSlot = null;
+            string waterDisplayName = string.Empty;
+            bool canPourWater = false;
+            bool rejectedSaltWater = false;
+            if (RequiresFreshWater && localPlayer != null)
+            {
+                VanillaFluidSupplyAdapter.InspectHeldWaterContainer(
+                    localPlayer, FreshWaterTank, out waterSpec, out waterSlot, out waterDisplayName, out canPourWater, out rejectedSaltWater);
+            }
+
             if (MyInput.GetButtonDown("Interact"))
             {
-                string fb;
-                IndustrialNetworkSync.RequestMachineCommand(this, "toggle", null, out fb);
-                _feedbackMessage = !string.IsNullOrEmpty(fb)
-                    ? fb
-                    : (_switchOn ? LocalizationStore.T("hud.cannon.turned_on") : LocalizationStore.T("hud.cannon.turned_off"));
-                _feedbackTimer = 1.6f;
+                if (canPourWater)
+                {
+                    bool pourAll = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
+                    FluidKind pouredKind;
+                    string containerName;
+                    float units = VanillaFluidSupplyAdapter.ConsumeHeldWaterContainer(
+                        localPlayer, FreshWaterTank, pourAll, out pouredKind, out containerName);
+                    if (units > 0.01f)
+                    {
+                        Dictionary<string, string> args = new Dictionary<string, string>();
+                        args["amt"] = StateCodec.FormatFloat(units);
+                        string fb;
+                        IndustrialNetworkSync.RequestMachineCommand(this, "add_water", args, out fb);
+                        _feedbackMessage = !string.IsNullOrEmpty(fb)
+                            ? fb
+                            : LocalizationStore.T("hud.fluid.poured", Mathf.RoundToInt(FreshWaterTank.FillRatio * 100f));
+                        _feedbackTimer = 1.6f;
+                    }
+                }
+                else if (rejectedSaltWater)
+                {
+                    _feedbackMessage = LocalizationStore.T("hud.fluid.fresh_only");
+                    _feedbackTimer = 1.6f;
+                }
+                else
+                {
+                    string fb;
+                    IndustrialNetworkSync.RequestMachineCommand(this, "toggle", null, out fb);
+                    _feedbackMessage = !string.IsNullOrEmpty(fb)
+                        ? fb
+                        : (_switchOn ? LocalizationStore.T("hud.cannon.turned_on") : LocalizationStore.T("hud.cannon.turned_off"));
+                    _feedbackTimer = 1.6f;
+                }
             }
 
             if (!string.IsNullOrEmpty(_feedbackMessage))
             {
                 RaftGameFacade.ShowPlainPrompt(_feedbackMessage);
+            }
+            else if (canPourWater)
+            {
+                RaftGameFacade.ShowInteractPrompt(LocalizationStore.T("hud.fluid.prompt_pour", waterDisplayName));
             }
             else
             {

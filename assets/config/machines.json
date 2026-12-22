@@ -58,13 +58,19 @@
         "ratedPowerW": 100.0,
         "maxInputQueue": 20,
         "maxOutputBuffer": 40,
-        "maxByproductBuffer": 20
+        "maxByproductBuffer": 20,
+        "fluidRequirement": "AnyWater",
+        "fluidCapacity": 100.0,
+        "fluidPerBatch": 10.0
       },
       "ChemicalElectrolyzer": {
         "ratedPowerW": 180.0,
         "maxInputQueue": 20,
         "maxOutputBuffer": 40,
-        "maxByproductBuffer": 20
+        "maxByproductBuffer": 20,
+        "fluidRequirement": "AnyWater",
+        "fluidCapacity": 120.0,
+        "fluidPerBatch": 15.0
       }
     }
   },
@@ -86,7 +92,9 @@
     "maxRangeMeters": 500.0,
     "directDamage": 500.0,
     "splashDamage": 220.0,
-    "splashRadiusMeters": 12.0
+    "splashRadiusMeters": 12.0,
+    "freshWaterCapacity": 120.0,
+    "freshWaterPerShot": 120.0
   },
   "logistics": {
     "conveyorBelt": {

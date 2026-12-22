@@ -75,6 +75,10 @@ namespace IndustrialRaft.Machines
                 {
                     return true;
                 }
+                if (!_owner.HasFluidForNextBatch)
+                {
+                    return false;
+                }
                 int outIdx = recipe.ResolvedOutputIndex;
                 if (outIdx == 0)
                 {
@@ -116,6 +120,7 @@ namespace IndustrialRaft.Machines
 
             _owner.ResetProgress();
             _owner.ConsumeInput(recipe.InputCount);
+            _owner.ConsumeFluidForBatch();
 
             int outIdx = recipe.ResolvedOutputIndex;
             if (outIdx != 0)

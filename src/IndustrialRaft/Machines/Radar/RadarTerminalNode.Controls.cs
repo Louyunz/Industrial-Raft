@@ -1215,6 +1215,42 @@ namespace IndustrialRaft.Machines
                 return LocalizationStore.Format("ctrl.fb.fire_executed", "已下达打击指令：{0} 门舰载阳离子炮进入发射序列！（{1}）", fired, lastFb);
             }
 
+            bool hasNoWaterCannon = false;
+            bool hasNoPipeCannon = false;
+            if (!salvoAll && selIdx >= 0 && selIdx < cannons.Count)
+            {
+                CationCannonNode chosen = cannons[selIdx];
+                if (chosen != null && chosen.IsSwitchOn && chosen.IsPowered && !chosen.IsGridTripped
+                    && chosen.CapacitorCharge >= 0.999f && !chosen.HasFreshWaterForShot)
+                {
+                    hasNoWaterCannon = true;
+                    if (!chosen.IsWaterPipeConnected) hasNoPipeCannon = true;
+                }
+            }
+            else
+            {
+                for (int i = 0; i < cannons.Count; i++)
+                {
+                    CationCannonNode c = cannons[i];
+                    if (c != null && c.IsSwitchOn && c.IsPowered && !c.IsGridTripped
+                        && c.CapacitorCharge >= 0.999f && !c.HasFreshWaterForShot)
+                    {
+                        hasNoWaterCannon = true;
+                        if (!c.IsWaterPipeConnected) hasNoPipeCannon = true;
+                    }
+                }
+            }
+
+            if (hasNoWaterCannon)
+            {
+                SetFireShortStatus(hasNoPipeCannon ? "NO PIPE" : "NO WATER");
+                RedrawRightFireTexture();
+                if (!string.IsNullOrEmpty(lastFb)) return lastFb;
+                return hasNoPipeCannon
+                    ? LocalizationStore.Get("ctrl.fb.fire_no_pipe", "阳离子炮后方入水口未接入淡水管，请接水管或手动注入淡水")
+                    : LocalizationStore.Get("ctrl.fb.fire_no_water", "冷却淡水不足，请接入水管或手动注入淡水");
+            }
+
             SetFireShortStatus("CHARGING");
             RedrawRightFireTexture();
             return string.IsNullOrEmpty(lastFb)

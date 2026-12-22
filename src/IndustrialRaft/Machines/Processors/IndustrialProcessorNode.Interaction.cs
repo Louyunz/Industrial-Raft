@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using IndustrialRaft.Compat;
 using IndustrialRaft.Core;
 using IndustrialRaft.Systems;
+using IndustrialRaft.Systems.Fluids;
 using IndustrialRaft.Utils;
 using UnityEngine;
 
@@ -28,6 +30,10 @@ namespace IndustrialRaft.Machines
             data["estop"] = _eStopEngaged ? "1" : "0";
             data["pause"] = _manualPaused ? "1" : "0";
             data["mode"] = _operatingMode.ToString();
+            if (RequiresFluid)
+            {
+                data["fluid"] = StateCodec.FormatFloat(FluidTank.CurrentAmount);
+            }
         }
 
         public void ApplyState(Dictionary<string, string> data)
@@ -47,6 +53,10 @@ namespace IndustrialRaft.Machines
             _eStopEngaged = StateCodec.GetInt(data, "estop", _eStopEngaged ? 1 : 0) != 0;
             _manualPaused = StateCodec.GetInt(data, "pause", _manualPaused ? 1 : 0) != 0;
             _operatingMode = Mathf.Clamp(StateCodec.GetInt(data, "mode", _operatingMode), 0, 2);
+            if (RequiresFluid)
+            {
+                FluidTank.SetAmount(StateCodec.GetFloat(data, "fluid", FluidTank.CurrentAmount));
+            }
             if (_inputCount <= 0) _inputItemIndex = 0;
             if (_moltenCount <= 0) _moltenItemIndex = 0;
             if (_outputCount <= 0) _outputItemIndex = 0;
@@ -168,6 +178,30 @@ namespace IndustrialRaft.Machines
                 feedback = LocalizationStore.T("hud.proc.stopped");
                 return true;
             }
+            if (command == "add_fluid")
+            {
+                if (!RequiresFluid)
+                {
+                    return false;
+                }
+                int kindInt = StateCodec.GetInt(args, "kind", (int)FluidKind.FreshWater);
+                FluidKind kind = (FluidKind)kindInt;
+                float amt = StateCodec.GetFloat(args, "amt", 10f);
+                if (!FluidTank.Accepts(kind))
+                {
+                    feedback = LocalizationStore.T("hud.fluid.fresh_only");
+                    return false;
+                }
+                float added = FluidTank.TryAdd(kind, amt);
+                if (added <= 0.001f)
+                {
+                    feedback = LocalizationStore.T("hud.fluid.tank_full");
+                    return false;
+                }
+                PowerGridManager.RecalculatePowerGrid(0f);
+                feedback = LocalizationStore.T("hud.fluid.poured", Mathf.RoundToInt(FluidTank.FillRatio * 100f));
+                return true;
+            }
             return false;
         }
 
@@ -282,9 +316,45 @@ namespace IndustrialRaft.Machines
                 && (TotalQueuedInputCount == 0 || activeQueuedItem == 0 || activeQueuedItem == held.baseItem.UniqueIndex)
                 && TotalQueuedInputCount < MaxInputQueue;
 
+            FluidContainerSpec waterSpec = null;
+            Slot waterSlot = null;
+            string waterDisplayName = string.Empty;
+            bool canPourWater = false;
+            bool rejectedSaltWater = false;
+            if (RequiresFluid)
+            {
+                VanillaFluidSupplyAdapter.InspectHeldWaterContainer(
+                    localPlayer, FluidTank, out waterSpec, out waterSlot, out waterDisplayName, out canPourWater, out rejectedSaltWater);
+            }
+
             if (MyInput.GetButtonDown("Interact"))
             {
-                if (canInsertHeld)
+                if (canPourWater)
+                {
+                    bool pourAll = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
+                    FluidKind pouredKind;
+                    string containerName;
+                    float units = VanillaFluidSupplyAdapter.ConsumeHeldWaterContainer(
+                        localPlayer, FluidTank, pourAll, out pouredKind, out containerName);
+                    if (units > 0.01f)
+                    {
+                        Dictionary<string, string> args = new Dictionary<string, string>();
+                        args["kind"] = ((int)pouredKind).ToString();
+                        args["amt"] = StateCodec.FormatFloat(units);
+                        string fb;
+                        IndustrialNetworkSync.RequestMachineCommand(this, "add_fluid", args, out fb);
+                        _feedbackMessage = !string.IsNullOrEmpty(fb)
+                            ? fb
+                            : LocalizationStore.T("hud.fluid.poured", Mathf.RoundToInt(FluidTank.FillRatio * 100f));
+                        _feedbackTimer = 1.6f;
+                    }
+                }
+                else if (rejectedSaltWater)
+                {
+                    _feedbackMessage = LocalizationStore.T("hud.fluid.fresh_only");
+                    _feedbackTimer = 1.6f;
+                }
+                else if (canInsertHeld)
                 {
                     bool batch = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
                     int want = batch ? Mathf.Min(5, held.Amount) : 1;
@@ -316,6 +386,11 @@ namespace IndustrialRaft.Machines
             if (!string.IsNullOrEmpty(_feedbackMessage))
             {
                 IndustrialRaft.Compat.RaftGameFacade.ShowPlainPrompt(_feedbackMessage, localPlayer);
+            }
+            else if (canPourWater)
+            {
+                IndustrialRaft.Compat.RaftGameFacade.ShowInteractPrompt(
+                    LocalizationStore.T("hud.fluid.prompt_pour", waterDisplayName), localPlayer);
             }
             else
             {

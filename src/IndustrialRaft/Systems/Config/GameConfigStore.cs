@@ -721,6 +721,9 @@ namespace IndustrialRaft.Systems.Config
                         TryGetRequiredInt(pd, "maxOutputBuffer", pCtx, out pm.MaxOutputBuffer);
                         TryGetRequiredInt(pd, "maxByproductBuffer", pCtx, out pm.MaxByproductBuffer);
                         TryGetOptionalFloat(pd, "feedDurationSeconds", pCtx, out pm.FeedDurationSeconds);
+                        TryGetOptionalString(pd, "fluidRequirement", pCtx, out pm.FluidRequirement);
+                        TryGetOptionalFloat(pd, "fluidCapacity", pCtx, out pm.FluidCapacity);
+                        TryGetOptionalFloat(pd, "fluidPerBatch", pCtx, out pm.FluidPerBatch);
                         procs.Machines[kv.Key] = pm;
                     }
                 }
@@ -757,6 +760,8 @@ namespace IndustrialRaft.Systems.Config
                 TryGetRequiredFloat(sec, "directDamage", "machines.json -> cationCannon", out c.DirectDamage);
                 TryGetRequiredFloat(sec, "splashDamage", "machines.json -> cationCannon", out c.SplashDamage);
                 TryGetRequiredFloat(sec, "splashRadiusMeters", "machines.json -> cationCannon", out c.SplashRadiusMeters);
+                TryGetOptionalFloat(sec, "freshWaterCapacity", "machines.json -> cationCannon", out c.FreshWaterCapacity);
+                TryGetOptionalFloat(sec, "freshWaterPerShot", "machines.json -> cationCannon", out c.FreshWaterPerShot);
                 root.CationCannon = c;
             }
 

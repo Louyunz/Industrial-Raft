@@ -199,13 +199,13 @@ namespace IndustrialRaft.Patches
                 return;
             }
 
-            // 锚点位于引擎一侧支撑甲板：对齐木筏 1.5m 地基网格中心，按 R 可围绕该地基旋转使中央明轮对准水池
+            // 锚点位于引擎一侧支撑甲板：对齐木筏 1.5m 地基网格中心 (n + 0.5) * 1.5m，按 R 可围绕该地基旋转使中央明轮对准水池
             Transform pivot = gm.lockedPivot;
             Vector3 localPos = pivot.InverseTransformPoint(selected.transform.position);
             Vector3 snappedLocal = new Vector3(
-                Mathf.Round(localPos.x / 1.5f) * 1.5f,
+                IndustrialRaft.Systems.Fluids.WaterInletGeometry.SnapFoundationCenterCoord(localPos.x),
                 localPos.y,
-                Mathf.Round(localPos.z / 1.5f) * 1.5f);
+                IndustrialRaft.Systems.Fluids.WaterInletGeometry.SnapFoundationCenterCoord(localPos.z));
             selected.transform.position = pivot.TransformPoint(snappedLocal);
         }
 

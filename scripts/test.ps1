@@ -21,6 +21,7 @@ $sources = @(
     (Join-Path $repoRoot 'src\IndustrialRaft\Systems\Logistics\ConveyorPathMath.cs'),
     (Join-Path $repoRoot 'src\IndustrialRaft\Systems\Logistics\ConveyorLaneSimulator.cs'),
     (Join-Path $repoRoot 'src\IndustrialRaft\Systems\Logistics\StorageHopperLogic.cs'),
+    (Join-Path $repoRoot 'src\IndustrialRaft\Systems\Fluids\FluidTankLogic.cs'),
     (Join-Path $repoRoot 'src\IndustrialRaft\Machines\Processors\BatchDischargeStepper.cs'),
     (Join-Path $repoRoot 'tests\IndustrialRaft.Tests\Program.cs')
 )

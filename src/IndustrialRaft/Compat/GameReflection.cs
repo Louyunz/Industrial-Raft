@@ -13,6 +13,7 @@ namespace IndustrialRaft.Compat
     public static class GameReflection
     {
         private const BindingFlags InstancePrivate = BindingFlags.Instance | BindingFlags.NonPublic;
+        private const BindingFlags InstanceAny = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
         private const BindingFlags StaticPrivate = BindingFlags.Static | BindingFlags.NonPublic;
 
         private static bool _validated;
@@ -65,7 +66,7 @@ namespace IndustrialRaft.Compat
         public static readonly MethodInfo RaftVelocityRecalculateMotors =
             typeof(RaftVelocityManager).GetMethod("RecalculateMotors", StaticPrivate);
         public static readonly FieldInfo BlockCreatorSelectedBlock =
-            typeof(BlockCreator).GetField("selectedBlock", InstancePrivate);
+            typeof(BlockCreator).GetField("selectedBlock", InstanceAny);
         public static readonly FieldInfo SOBlockQuadTypeAcceptableBlocks =
             typeof(SO_BlockQuadType).GetField("acceptableBlockTypes", InstancePrivate);
         public static readonly FieldInfo BlockQuadCollider =
@@ -111,6 +112,13 @@ namespace IndustrialRaft.Compat
             typeof(Sprinkler).GetField("findGrassPlotCenterPoint", InstancePrivate);
         public static readonly FieldInfo SprinklerWaterableLayer =
             typeof(Sprinkler).GetField("waterableLayer", InstancePrivate);
+
+        public static readonly FieldInfo PipeGroupManagerPipeGroups =
+            typeof(PipeGroupManager).GetField("pipeGroups", BindingFlags.Static | BindingFlags.NonPublic);
+        public static readonly FieldInfo PipeGroupPipes =
+            typeof(PipeGroup).GetField("pipes", InstancePrivate);
+        public static readonly FieldInfo PipeBitmaskTile =
+            typeof(Pipe).GetField("bitmaskTile", InstancePrivate);
 
         /// <summary>
         /// 启动期一次性自检：验证全部原版反射绑定是否就绪，缺失时打印明确告警。
@@ -169,6 +177,9 @@ namespace IndustrialRaft.Compat
             CheckMember(SprinklerUsesPerPlot, "Sprinkler.batteryUsesPerPlot", missing);
             CheckMember(SprinklerCenterPoint, "Sprinkler.findGrassPlotCenterPoint", missing);
             CheckMember(SprinklerWaterableLayer, "Sprinkler.waterableLayer", missing);
+            CheckMember(PipeGroupManagerPipeGroups, "PipeGroupManager.pipeGroups", missing);
+            CheckMember(PipeGroupPipes, "PipeGroup.pipes", missing);
+            CheckMember(PipeBitmaskTile, "Pipe.bitmaskTile", missing);
 
             if (IndustrialRaftPlugin.Log == null)
             {
@@ -183,7 +194,7 @@ namespace IndustrialRaft.Compat
             }
             else
             {
-                IndustrialRaftPlugin.Log.LogInfo("[IndustrialRaft.Compat] Reflection self-check passed (42/42 vanilla bindings verified).");//你妈的怎么又是硬编码
+                IndustrialRaftPlugin.Log.LogInfo("[IndustrialRaft.Compat] Reflection self-check passed (all vanilla bindings verified).");
             }
         }
 

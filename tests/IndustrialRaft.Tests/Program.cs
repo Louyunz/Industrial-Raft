@@ -5,6 +5,7 @@ using System.Text;
 using IndustrialRaft.Machines;
 using IndustrialRaft.Systems;
 using IndustrialRaft.Systems.Config;
+using IndustrialRaft.Systems.Fluids;
 using IndustrialRaft.Systems.Logistics;
 using IndustrialRaft.Utils;
 
@@ -29,6 +30,7 @@ namespace IndustrialRaft.Tests
             Run("Localization_RealFileLoadsCleanlyAndFormats", TestLocalizationRealFileLoadsCleanlyAndFormats);
             Run("Localization_MissingFileReturnsRawKeyAndLogsErrors", TestLocalizationMissingFileReturnsRawKeyAndLogsErrors);
             Run("Localization_MissingEntryAndFormatErrorReturnRawKeyAndLogOnce", TestLocalizationMissingEntryAndFormatErrorReturnRawKeyAndLogOnce);
+            Run("Fluid_AnyWaterAndFreshWaterTankLogic", TestFluidTankLogicAndConfigs);
 
             LoadRealConfigForTests();
 
@@ -860,6 +862,66 @@ namespace IndustrialRaft.Tests
             AssertTrue(LocalizationStore.T("sample.bad_fmt", "only_one") == "sample.bad_fmt", "repeated format error returns raw key");
             // 1 deduped missing key + 1 deduped format error
             AssertTrue(errors.Count == 2, "expected 2 deduped errors, got " + errors.Count);
+        }
+
+        private static void TestFluidTankLogicAndConfigs()
+        {
+            FluidTankLogic anyTank = new FluidTankLogic(FluidRequirementKind.AnyWater, 100f);
+            AssertTrue(anyTank.IsEnabled, "AnyWater tank enabled");
+            AssertTrue(anyTank.Accepts(FluidKind.SaltWater), "AnyWater accepts salt water");
+            AssertTrue(anyTank.Accepts(FluidKind.FreshWater), "AnyWater accepts fresh water");
+            AssertFalse(anyTank.HasEnough(10f), "empty tank lacks 10 units");
+            AssertNear(anyTank.TryAdd(FluidKind.SaltWater, 60f), 60f, 0.001f, "adds 60 salt water");
+            AssertNear(anyTank.TryAdd(FluidKind.FreshWater, 80f), 40f, 0.001f, "clamps at 100 capacity");
+            AssertTrue(anyTank.IsFull, "tank is full");
+            AssertTrue(anyTank.TryConsume(15f), "consumes 15");
+            AssertNear(anyTank.CurrentAmount, 85f, 0.001f, "85 remaining");
+
+            FluidTankLogic freshTank = new FluidTankLogic(FluidRequirementKind.FreshWater, 120f);
+            AssertFalse(freshTank.Accepts(FluidKind.SaltWater), "FreshWater rejects salt water");
+            AssertNear(freshTank.TryAdd(FluidKind.SaltWater, 20f), 0f, 0.001f, "salt water adds 0");
+            AssertTrue(freshTank.Accepts(FluidKind.FreshWater), "FreshWater accepts fresh water");
+            AssertNear(freshTank.TryAdd(FluidKind.FreshWater, 30f), 30f, 0.001f, "adds 30 fresh water");
+            AssertTrue(freshTank.HasEnough(30f), "enough for 1 shot");
+            AssertTrue(freshTank.TryConsume(30f), "consumes 1 shot");
+            AssertFalse(freshTank.HasEnough(30f), "empty after shot");
+
+            FluidContainerSpec cupFresh;
+            AssertTrue(FluidContainerCatalog.TryGetSpec("PlasticCup_Water", out cupFresh) && cupFresh.Kind == FluidKind.FreshWater, "cup fresh spec");
+            FluidContainerSpec canteenSalt;
+            AssertTrue(FluidContainerCatalog.TryGetSpec("Canteen_SaltWater", out canteenSalt) && canteenSalt.Kind == FluidKind.SaltWater, "canteen salt spec");
+
+            LoadRealConfigForTests();
+            ProcessorMachineConfig washer = GameConfigStore.GetProcessorMachineConfig("OreWasher");
+            ProcessorMachineConfig elec = GameConfigStore.GetProcessorMachineConfig("ChemicalElectrolyzer");
+            CationCannonConfig cannon = GameConfigStore.GetCationCannonConfig();
+            AssertTrue(washer != null && FluidContainerCatalog.ParseRequirement(washer.FluidRequirement) == FluidRequirementKind.AnyWater && washer.FluidPerBatch > 0f, "OreWasher fluid config");
+            AssertTrue(elec != null && FluidContainerCatalog.ParseRequirement(elec.FluidRequirement) == FluidRequirementKind.AnyWater && elec.FluidPerBatch > 0f, "ChemicalElectrolyzer fluid config");
+            AssertTrue(cannon != null && cannon.FreshWaterCapacity > 0f && cannon.FreshWaterPerShot > 0f, "CationCannon fresh water config");
+
+            // 偶数格大建筑吸附到 n * 1.5m 地基缝隙交点（连续地基中心逐格一一映射，不跳格、不偏移半格）
+            AssertNear(WaterInletGeometry.SnapEvenFootprintCoord(0.10f), 0.0f, 0.001f, "snap near 0 -> 0.0");
+            AssertNear(WaterInletGeometry.SnapEvenFootprintCoord(1.40f), 1.5f, 0.001f, "snap near 1.5 -> 1.5");
+            AssertNear(WaterInletGeometry.SnapEvenFootprintCoord(-2.25f), -1.5f, 0.001f, "foundation -2.25 -> -1.5");
+            AssertNear(WaterInletGeometry.SnapEvenFootprintCoord(-0.75f), 0.0f, 0.001f, "foundation -0.75 -> 0.0");
+            AssertNear(WaterInletGeometry.SnapEvenFootprintCoord(0.75f), 1.5f, 0.001f, "foundation 0.75 -> 1.5");
+            AssertNear(WaterInletGeometry.SnapEvenFootprintCoord(2.25f), 3.0f, 0.001f, "foundation 2.25 -> 3.0");
+            AssertNear(WaterInletGeometry.SnapEvenFootprintCoord(3.75f), 4.5f, 0.001f, "foundation 3.75 -> 4.5");
+            AssertNear(WaterInletGeometry.SnapEvenFootprintCoord(5.25f), 6.0f, 0.001f, "foundation 5.25 -> 6.0");
+
+            // 奇数格建筑（如 3×3 电动引擎）锚点对齐地基中心 (n + 0.5) * 1.5m
+            AssertNear(WaterInletGeometry.SnapFoundationCenterCoord(0.10f), 0.75f, 0.001f, "center snap 0.10 -> 0.75");
+            AssertNear(WaterInletGeometry.SnapFoundationCenterCoord(-0.10f), -0.75f, 0.001f, "center snap -0.10 -> -0.75");
+            AssertNear(WaterInletGeometry.SnapFoundationCenterCoord(-3.75f), -3.75f, 0.001f, "center snap -3.75 -> -3.75");
+
+            // 阳离子炮后方入水口直连判定：接受后方中央两格地基中心 (±0.75, 0, -5.25)，拒绝侧边/前侧/角落/二楼
+            AssertTrue(WaterInletGeometry.IsPipeAtCationCannonInlet(-0.75f, 0.0f, -5.25f), "accepts rear left inlet tile");
+            AssertTrue(WaterInletGeometry.IsPipeAtCationCannonInlet(0.75f, 0.0f, -5.25f), "accepts rear right inlet tile");
+            AssertFalse(WaterInletGeometry.IsPipeAtCationCannonInlet(2.25f, 0.0f, -5.25f), "rejects rear corner tile");
+            AssertFalse(WaterInletGeometry.IsPipeAtCationCannonInlet(3.75f, 0.0f, -2.25f), "rejects side deck tile");
+            AssertFalse(WaterInletGeometry.IsPipeAtCationCannonInlet(0.75f, 0.0f, 5.25f), "rejects front deck tile");
+            AssertFalse(WaterInletGeometry.IsPipeAtCationCannonInlet(0.75f, 0.0f, -6.75f), "rejects far rear tile");
+            AssertFalse(WaterInletGeometry.IsPipeAtCationCannonInlet(0.75f, 2.42f, -5.25f), "rejects upper floor pipe");
         }
     }
 }

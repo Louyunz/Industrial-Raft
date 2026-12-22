@@ -3,6 +3,7 @@ using HarmonyLib;
 using IndustrialRaft.Compat;
 using IndustrialRaft.Core;
 using IndustrialRaft.Machines;
+using IndustrialRaft.Systems.Fluids;
 using UnityEngine;
 
 namespace IndustrialRaft.Patches
@@ -72,12 +73,13 @@ namespace IndustrialRaft.Patches
                 return;
             }
 
-            // 4x4 与 4x6 均为偶数格宽/深，吸附到 0.75m 半格点即可使外框四边精准对齐 1.5m 地基网格边缘
+            // 4x4 与 4x6 均为偶数格宽/深：Raft 地基中心位于 (n + 0.5) * 1.5m，地基缝隙交点位于 n * 1.5m。
+            // 必须严格吸附到 n * 1.5m 地基缝隙交点，四条外边才会严丝合缝对齐整格地基，不侵占相邻半格甲板。
             Vector3 localPos = pivot.InverseTransformPoint(selected.transform.position);
             Vector3 snappedLocal = new Vector3(
-                Mathf.Round(localPos.x / 0.75f) * 0.75f,
+                WaterInletGeometry.SnapEvenFootprintCoord(localPos.x),
                 localPos.y,
-                Mathf.Round(localPos.z / 0.75f) * 0.75f);
+                WaterInletGeometry.SnapEvenFootprintCoord(localPos.z));
             selected.transform.position = pivot.TransformPoint(snappedLocal);
         }
     }

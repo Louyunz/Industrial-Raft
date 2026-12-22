@@ -1,6 +1,8 @@
+using IndustrialRaft.Compat;
 using IndustrialRaft.Core;
 using IndustrialRaft.Systems;
 using IndustrialRaft.Systems.Config;
+using IndustrialRaft.Systems.Fluids;
 using IndustrialRaft.Systems.Logistics;
 using UnityEngine;
 
@@ -65,6 +67,8 @@ namespace IndustrialRaft.Machines
 
         private IProcessorPipeline _pipeline;
         private ProcessorLogisticsAdapter _logistics;
+        private FluidTankLogic _fluidTank;
+        private float _pipeDrawTimer;
 
         private bool _isPlaced;
         private bool _isGridPowered;
@@ -165,6 +169,56 @@ namespace IndustrialRaft.Machines
         public OreProcessingRecipe ActiveRecipe
         {
             get { return OreProcessingRecipes.FindRecipeByInputIndex(machineKind, Pipeline.ActiveRecipeInputItemIndex); }
+        }
+
+        public float FluidPerBatch
+        {
+            get
+            {
+                ProcessorMachineConfig cfg = MachineConfig;
+                return cfg != null ? cfg.FluidPerBatch : 0f;
+            }
+        }
+
+        public FluidTankLogic FluidTank
+        {
+            get
+            {
+                if (_fluidTank == null)
+                {
+                    ProcessorMachineConfig cfg = MachineConfig;
+                    FluidRequirementKind req = cfg != null
+                        ? FluidContainerCatalog.ParseRequirement(cfg.FluidRequirement)
+                        : FluidRequirementKind.None;
+                    float cap = cfg != null ? cfg.FluidCapacity : 0f;
+                    _fluidTank = new FluidTankLogic(req, cap);
+                }
+                return _fluidTank;
+            }
+        }
+
+        public bool RequiresFluid
+        {
+            get { return FluidTank.IsEnabled && FluidPerBatch > 0.001f; }
+        }
+
+        public float FluidFillRatio
+        {
+            get { return FluidTank.FillRatio; }
+        }
+
+        public bool HasFluidForNextBatch
+        {
+            get { return !RequiresFluid || FluidTank.HasEnough(FluidPerBatch); }
+        }
+
+        internal bool ConsumeFluidForBatch()
+        {
+            if (!RequiresFluid)
+            {
+                return true;
+            }
+            return FluidTank.TryConsume(FluidPerBatch);
         }
 
         public bool CanProcessNextBatch
@@ -347,6 +401,27 @@ namespace IndustrialRaft.Machines
                 if (_feedbackTimer <= 0f)
                 {
                     _feedbackMessage = null;
+                }
+            }
+
+            if (RaftGameFacade.IsHost && RequiresFluid && !FluidTank.IsFull)
+            {
+                _pipeDrawTimer += dt;
+                if (_pipeDrawTimer >= 0.5f)
+                {
+                    _pipeDrawTimer = 0f;
+                    float drawn = VanillaFluidSupplyAdapter.TryDrawFromNearbyWaterPipes(
+                        transform.position, 3.2f, FluidTank.RemainingSpace);
+                    if (drawn > 0.01f)
+                    {
+                        bool hadEnoughBefore = HasFluidForNextBatch;
+                        FluidTank.TryAdd(FluidKind.FreshWater, drawn);
+                        IndustrialNetworkSync.BroadcastMachineState(this);
+                        if (!hadEnoughBefore && HasFluidForNextBatch)
+                        {
+                            PowerGridManager.RecalculatePowerGrid(0f);
+                        }
+                    }
                 }
             }
 

@@ -599,11 +599,17 @@ namespace IndustrialRaft.Machines
                     DrawText(_rightPx, AuxW, AuxH, 14, y, string.Format("#{0}", i + 1), isSel ? yellow : orange, 1);
                     FillRect(_rightPx, AuxW, AuxH, barX, y, gunBarW, 12, new Color32(42, 24, 18, 255));
                     int fillW = Mathf.RoundToInt(gunBarW * Mathf.Clamp01(c.CapacitorCharge));
-                    Color32 barCol = c.IsReadyToFire ? green : (c.IsPowered ? cyan : dim);
+                    bool lackWater = c.IsSwitchOn && c.IsPowered && !c.IsGridTripped && c.RequiresFreshWater && !c.HasFreshWaterForShot;
+                    bool lackPipe = lackWater && !c.IsWaterPipeConnected;
+                    Color32 barCol = c.IsReadyToFire ? green : (lackWater ? orange : (c.IsPowered ? cyan : dim));
                     FillRect(_rightPx, AuxW, AuxH, barX, y, fillW, 12, barCol);
                     string st = c.IsReadyToFire
                         ? LocalizationStore.Get("mfd.right.gun_rdy", "就绪")
-                        : (c.IsPowered ? string.Format("{0:00}%", c.CapacitorCharge * 100f) : LocalizationStore.Get("mfd.right.gun_off", "关闭"));
+                        : (lackPipe
+                            ? LocalizationStore.Get("mfd.right.gun_nopipe", "未接水")
+                            : (lackWater
+                                ? LocalizationStore.Get("mfd.right.gun_nowater", "缺淡水")
+                                : (c.IsPowered ? string.Format("{0:00}%", c.CapacitorCharge * 100f) : LocalizationStore.Get("mfd.right.gun_off", "关闭"))));
                     DrawTextRight(_rightPx, AuxW, AuxH, AuxW - 14, y, st, barCol, 1);
                 }
                 if (showGuns == 0)
@@ -801,6 +807,8 @@ namespace IndustrialRaft.Machines
                 case "NO GUNS": return LocalizationStore.Get("mfd.sts.no_guns", "无炮可用");
                 case "SALVO!": return LocalizationStore.Get("mfd.sts.salvo", "全舰齐射!");
                 case "FIRE!": return LocalizationStore.Get("mfd.sts.fire", "单炮开火!");
+                case "NO PIPE": return LocalizationStore.Get("mfd.sts.no_pipe", "后方未接水管");
+                case "NO WATER": return LocalizationStore.Get("mfd.sts.no_water", "冷却淡水不足");
                 case "CHARGING": return LocalizationStore.Get("mfd.sts.charging", "电容充能中");
                 case "OK": return LocalizationStore.Get("mfd.sts.ok", "系统正常");
                 case "SCANNED": return LocalizationStore.Get("mfd.sts.scanned", "扫描完成");
