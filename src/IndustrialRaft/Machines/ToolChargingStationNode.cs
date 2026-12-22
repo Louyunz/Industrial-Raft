@@ -61,8 +61,6 @@ namespace IndustrialRaft.Machines
         private Material _chargePadMat;
         private Material[] _chargeBarMats;
 
-        private string _feedbackMessage;
-        private float _feedbackTimer;
 
         public string MachineTypeId
         {
@@ -219,16 +217,7 @@ namespace IndustrialRaft.Machines
                 return;
             }
 
-            if (_feedbackTimer > 0f)
-            {
-                _feedbackTimer -= Time.deltaTime;
-                if (_feedbackTimer <= 0f)
-                {
-                    _feedbackMessage = null;
-                }
-            }
-
-            if (IsActivelyCharging && ChargeRateFractionPerSec > 0f)
+if (IsActivelyCharging && ChargeRateFractionPerSec > 0f)
             {
                 bool wasFull = IsDockedToolFull;
                 float rateUsesPerSec = Mathf.Max(0.01f, (_dockedMaxUses - 1) * ChargeRateFractionPerSec);
@@ -353,7 +342,6 @@ namespace IndustrialRaft.Machines
             {
                 if (HasDockedTool)
                 {
-                    feedback = LocalizationStore.T("hud.charger.slot_occupied");
                     return false;
                 }
                 int toolIdx = StateCodec.GetInt(args, "tool", 0);
@@ -361,22 +349,17 @@ namespace IndustrialRaft.Machines
                 SetDockedToolInternal(toolIdx, uses);
                 PowerGridManager.RecalculatePowerGrid(0f);
                 ApplyVisuals(Time.time);
-                feedback = LocalizationStore.T("hud.charger.docked", _dockedDisplayName, DockedChargePercent);
                 return true;
             }
             if (command == "undock")
             {
                 if (!HasDockedTool)
                 {
-                    feedback = LocalizationStore.T("hud.charger.slot_empty");
                     return false;
                 }
-                string name = _dockedDisplayName;
-                int pct = DockedChargePercent;
                 SetDockedToolInternal(0, 0);
                 PowerGridManager.RecalculatePowerGrid(0f);
                 ApplyVisuals(Time.time);
-                feedback = LocalizationStore.T("hud.charger.undocked", name, pct);
                 return true;
             }
             return false;
@@ -557,59 +540,23 @@ namespace IndustrialRaft.Machines
             Slot heldSlot;
             ItemInstance heldTool = ElectricToolSystem.GetHeldElectricTool(localPlayer, out heldSlot);
 
-            if (!string.IsNullOrEmpty(_feedbackMessage))
+            if (HasDockedTool)
             {
-                IndustrialRaft.Compat.RaftGameFacade.ShowPlainPrompt(_feedbackMessage, localPlayer);
-            }
-            else if (HasDockedTool)
-            {
-                string stateText;
-                if (IsDockedToolFull)
-                {
-                    stateText = LocalizationStore.T("hud.charger.state_full");
-                }
-                else if (_isGridTripped)
-                {
-                    stateText = LocalizationStore.T("hud.charger.state_tripped");
-                }
-                else if (_isGridPowered)
-                {
-                    stateText = LocalizationStore.T("hud.charger.state_charging", RatedPowerW);
-                }
-                else
-                {
-                    stateText = LocalizationStore.T("hud.charger.state_unpowered");
-                }
-                string prompt = LocalizationStore.T("hud.charger.prompt_docked", _dockedDisplayName, DockedChargePercent, stateText);
-                IndustrialRaft.Compat.RaftGameFacade.ShowInteractPrompt(prompt, localPlayer);
+                string dockedName = !string.IsNullOrEmpty(_dockedDisplayName)
+                    ? _dockedDisplayName
+                    : IndustrialRaft.Compat.RaftGameFacade.GetItemDisplayName(_dockedItemIndex);
+                IndustrialRaft.Compat.RaftGameFacade.ShowInteractPrompt(
+                    LocalizationStore.T("hud.charger.prompt_docked", dockedName), localPlayer);
             }
             else if (heldTool != null && ElectricToolSystem.NeedsCharge(heldTool))
             {
-                string powerTag = _isGridPowered
-                    ? LocalizationStore.T("hud.charger.power_on")
-                    : LocalizationStore.T("hud.charger.power_off");
-                string toolName = heldTool.baseItem.settings_Inventory != null ? heldTool.baseItem.settings_Inventory.DisplayName : heldTool.baseItem.UniqueName;
-                string prompt = LocalizationStore.T("hud.charger.prompt_insert",
-                    powerTag, toolName, ElectricToolSystem.GetChargePercent(heldTool));
-                IndustrialRaft.Compat.RaftGameFacade.ShowInteractPrompt(prompt, localPlayer);
-            }
-            else if (_isGridTripped)
-            {
-                IndustrialRaft.Compat.RaftGameFacade.ShowPlainPrompt(LocalizationStore.T("hud.charger.prompt_tripped"), localPlayer);
-            }
-            else if (heldTool != null)
-            {
-                string prompt = LocalizationStore.T("hud.charger.prompt_held_full",
-                    heldTool.baseItem.settings_Inventory != null ? heldTool.baseItem.settings_Inventory.DisplayName : heldTool.baseItem.UniqueName);
-                IndustrialRaft.Compat.RaftGameFacade.ShowPlainPrompt(prompt, localPlayer);
+                string heldName = IndustrialRaft.Compat.RaftGameFacade.GetItemDisplayName(heldTool.baseItem);
+                IndustrialRaft.Compat.RaftGameFacade.ShowInteractPrompt(
+                    LocalizationStore.T("hud.charger.prompt_insert", heldName), localPlayer);
             }
             else
             {
-                string powerTag = _isGridPowered
-                    ? LocalizationStore.T("hud.charger.power_standby")
-                    : LocalizationStore.T("hud.charger.power_off");
-                string prompt = LocalizationStore.T("hud.charger.prompt_empty", powerTag, RatedPowerW);
-                IndustrialRaft.Compat.RaftGameFacade.ShowPlainPrompt(prompt, localPlayer);
+                IndustrialRaft.Compat.RaftGameFacade.HideHud(localPlayer);
             }
 
             if (MyInput.GetButtonDown("Interact"))
@@ -627,8 +574,6 @@ namespace IndustrialRaft.Machines
                         ItemInstance inst = new ItemInstance(item, 1, uses);
                         localPlayer.Inventory.AddItem(inst, true);
                     }
-                    _feedbackMessage = !string.IsNullOrEmpty(fb) ? fb : LocalizationStore.T("hud.charger.undocked_short");
-                    _feedbackTimer = 2.0f;
                 }
                 else if (heldTool != null && ElectricToolSystem.NeedsCharge(heldTool))
                 {
@@ -647,9 +592,6 @@ namespace IndustrialRaft.Machines
                     {
                         localPlayer.Inventory.hotbar.ReselectCurrentSlot();
                     }
-
-                    _feedbackMessage = !string.IsNullOrEmpty(fb) ? fb : LocalizationStore.T("hud.charger.docked_short");
-                    _feedbackTimer = 2.0f;
                 }
             }
         }

@@ -1253,7 +1253,6 @@ namespace IndustrialRaft.Items
             }
             if (!NeedsCharge(tool))
             {
-                feedback = LocalizationStore.T("hud.electric_tool.full");
                 return true;
             }
 
@@ -1263,7 +1262,6 @@ namespace IndustrialRaft.Items
                 GameConfigStore.ReportErrorOnce(
                     "invalid_tool_recharge",
                     "items.json -> electricToolRecharge 配置缺失或无效，无法使用背包电池充能。");
-                feedback = LocalizationStore.T("hud.electric_tool.config_missing");
                 return false;
             }
 
@@ -1283,7 +1281,6 @@ namespace IndustrialRaft.Items
 
             if (bestBatterySlot == null)
             {
-                feedback = LocalizationStore.T("hud.electric_tool.no_battery");
                 return false;
             }
 
@@ -1295,9 +1292,6 @@ namespace IndustrialRaft.Items
 
             bestBatterySlot.IncrementUses(-takenBatteryUses);
             toolSlot.IncrementUses(addedToolUses);
-
-            int pct = GetChargePercent(tool);
-            feedback = LocalizationStore.T("hud.electric_tool.recharged", pct);
             return true;
         }
     }

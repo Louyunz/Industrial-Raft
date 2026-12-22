@@ -157,8 +157,6 @@ namespace IndustrialRaft.Machines
         private Material _localLedMat;
         private Material _arrayTrimMat;
         private bool _isHovered;
-        private string _feedbackMessage;
-        private float _feedbackTimer;
 
         public static List<PhasedArrayRadarNode> GetActiveRadarsSnapshot()
         {
@@ -473,33 +471,6 @@ namespace IndustrialRaft.Machines
                 && NoteBook.unlockedChunkPointType.Contains(matched.chunkPointType);
         }
 
-        public string GetStatusLabel()
-        {
-            if (_isGridTripped)
-            {
-                return LocalizationStore.T("hud.radar.status_tripped",
-                    _switchOn ? LocalizationStore.T("hud.cannon.state_on") : LocalizationStore.T("hud.cannon.state_off"),
-                    _switchOn ? LocalizationStore.T("ctrl.common.power_off") : LocalizationStore.T("ctrl.common.power_on"));
-            }
-            if (!_switchOn)
-            {
-                return LocalizationStore.T("hud.radar.status_off");
-            }
-            if (!_isPowered)
-            {
-                return LocalizationStore.T("hud.radar.status_no_power", RatedPowerW);
-            }
-
-            int termCount = RadarTerminalNode.GetActiveTerminalCount();
-            string termHint = termCount > 0
-                ? LocalizationStore.T("hud.radar.terminal_linked", termCount)
-                : LocalizationStore.T("hud.radar.terminal_needed");
-
-            return LocalizationStore.T(
-                "hud.radar.status_online",
-                RatedPowerW, GetFrequencyString(), _islandContacts.Count, _bioContacts.Count, termHint);
-        }
-
         // =========================================================================
         // IStatefulMachine 实现
         // =========================================================================
@@ -568,9 +539,6 @@ namespace IndustrialRaft.Machines
                 PowerGridManager.RecalculatePowerGrid(0f);
                 UpdateVisuals(0f);
                 RadarTerminalNode.NotifyRadarStateChanged(this);
-                feedback = _switchOn
-                    ? LocalizationStore.T("hud.radar.turned_on")
-                    : LocalizationStore.T("hud.radar.turned_off");
                 return true;
             }
             if (command == "set_freq" && args != null)
@@ -583,7 +551,6 @@ namespace IndustrialRaft.Machines
                 EnsureMatchedStoryChunkSpawned();
                 ScanIslands();
                 RadarTerminalNode.NotifyRadarStateChanged(this);
-                feedback = LocalizationStore.T("hud.radar.freq_tuned", GetFrequencyString());
                 return true;
             }
             if (command == "set_mode" && args != null)
@@ -591,7 +558,6 @@ namespace IndustrialRaft.Machines
                 int m = Mathf.Clamp(StateCodec.GetInt(args, "mode", (int)_displayMode), 0, 3);
                 _displayMode = (RadarDisplayMode)m;
                 RadarTerminalNode.NotifyRadarStateChanged(this);
-                feedback = LocalizationStore.T("hud.radar.mode_switched");
                 return true;
             }
             if (command == "set_range" && args != null)
@@ -602,7 +568,6 @@ namespace IndustrialRaft.Machines
                     _displayRange = Mathf.Clamp(r, 150f, 3000f);
                 }
                 RadarTerminalNode.NotifyRadarStateChanged(this);
-                feedback = LocalizationStore.T("ctrl.fb.radar_range", _displayRange);
                 return true;
             }
             if (command == "set_terrain_range" && args != null)
@@ -613,7 +578,6 @@ namespace IndustrialRaft.Machines
                     TerrainScanRadius = tr;
                 }
                 RadarTerminalNode.NotifyRadarStateChanged(this);
-                feedback = LocalizationStore.T("ctrl.fb.terrain_range", _terrainScanRadius);
                 return true;
             }
             if (command == "rescan_terrain")
@@ -621,7 +585,6 @@ namespace IndustrialRaft.Machines
                 _terrainRescanSeq++;
                 ResetTerrainGrid();
                 RadarTerminalNode.NotifyRadarStateChanged(this);
-                feedback = LocalizationStore.T("ctrl.fb.terrain_rescan");
                 return true;
             }
             return false;
@@ -648,16 +611,7 @@ namespace IndustrialRaft.Machines
                 return;
             }
 
-            if (_feedbackTimer > 0f)
-            {
-                _feedbackTimer -= Time.deltaTime;
-                if (_feedbackTimer <= 0f)
-                {
-                    _feedbackMessage = null;
-                }
-            }
-
-            if (RuntimeServices.HasClient)
+if (RuntimeServices.HasClient)
             {
                 UpdateVisuals(Time.deltaTime);
             }
@@ -1155,20 +1109,11 @@ namespace IndustrialRaft.Machines
             {
                 string fb;
                 IndustrialNetworkSync.RequestMachineCommand(this, "toggle", null, out fb);
-                _feedbackMessage = !string.IsNullOrEmpty(fb)
-                    ? fb
-                    : (_switchOn ? LocalizationStore.T("hud.radar.turned_on") : LocalizationStore.T("hud.radar.turned_off"));
-                _feedbackTimer = 1.6f;
             }
 
-            if (!string.IsNullOrEmpty(_feedbackMessage))
-            {
-                RaftGameFacade.ShowPlainPrompt(_feedbackMessage);
-            }
-            else
-            {
-                RaftGameFacade.ShowInteractPrompt(GetStatusLabel());
-            }
+            RaftGameFacade.ShowInteractPrompt(_switchOn
+                ? LocalizationStore.T("hud.radar.prompt_off")
+                : LocalizationStore.T("hud.radar.prompt_on"));
         }
 
         public void OnRayEnter()
@@ -1311,7 +1256,7 @@ namespace IndustrialRaft.Machines
         {
             string fb;
             IndustrialNetworkSync.RequestMachineCommand(this, "toggle", null, out fb);
-            toastMessage = !string.IsNullOrEmpty(fb) ? fb : GetStatusLabel();
+            toastMessage = null;
             return true;
         }
     }

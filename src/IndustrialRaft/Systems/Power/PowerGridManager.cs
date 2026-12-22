@@ -610,28 +610,20 @@ namespace IndustrialRaft.Systems
         public static bool Connect(PowerEndpoint a, PowerEndpoint b, out string message)
         {
             message = string.Empty;
-            if (!a.IsValid || !b.IsValid)
+            if (!a.IsValid || !b.IsValid || a.Equals(b))
             {
-                message = IndustrialRaft.Utils.LocalizationStore.T("hud.power.connect_err_invalid");
-                return false;
-            }
-            if (a.Equals(b))
-            {
-                message = IndustrialRaft.Utils.LocalizationStore.T("hud.power.connect_err_same");
                 return false;
             }
 
             if ((a.Kind == PowerEndpointKind.Battery && !IndustrialRaft.Patches.BatteryPowerPatches.IsConnectorInstalled(a.Battery))
                 || (b.Kind == PowerEndpointKind.Battery && !IndustrialRaft.Patches.BatteryPowerPatches.IsConnectorInstalled(b.Battery)))
             {
-                message = IndustrialRaft.Utils.LocalizationStore.T("hud.power.connect_err_need_connector");
                 return false;
             }
 
             float dist = Vector3.Distance(a.GetWorldCenter(), b.GetWorldCenter());
             if (dist > MaxConnectorLength)
             {
-                message = IndustrialRaft.Utils.LocalizationStore.T("hud.power.connect_err_too_far", dist, MaxConnectorLength);
                 return false;
             }
 
@@ -639,7 +631,6 @@ namespace IndustrialRaft.Systems
             {
                 if (Links[i].Connects(a, b))
                 {
-                    message = IndustrialRaft.Utils.LocalizationStore.T("hud.power.connect_err_duplicate");
                     return false;
                 }
             }
@@ -661,12 +652,6 @@ namespace IndustrialRaft.Systems
 
             RefreshAllCableVisuals();
             RecalculatePowerGrid(0f);
-
-            message = IndustrialRaft.Utils.LocalizationStore.T("hud.power.connect_ok_host", a.GetDisplayName(), b.GetDisplayName());
-            if (IndustrialRaftPlugin.Log != null)
-            {
-                IndustrialRaftPlugin.Log.LogInfo("[IndustrialRaft] " + message);
-            }
             return true;
         }
 
@@ -701,60 +686,26 @@ namespace IndustrialRaft.Systems
         public static bool TryResetBreaker(PowerEndpoint endpoint, out string message)
         {
             message = string.Empty;
-            if (!endpoint.IsValid)
+            if (!endpoint.IsValid || !endpoint.CanResetBreaker)
             {
-                message = IndustrialRaft.Utils.LocalizationStore.T("hud.power.err_invalid_node");
-                return false;
-            }
-            if (!endpoint.CanResetBreaker)
-            {
-                message = IndustrialRaft.Utils.LocalizationStore.T("hud.power.err_consumer_cannot_reset");
                 return false;
             }
 
             Dictionary<PowerEndpoint, List<PowerEndpoint>> adj = BuildAdjacencyGraph();
             List<PowerEndpoint> component = CollectComponent(adj, endpoint);
 
-            bool wasTripped = false;
             for (int i = 0; i < component.Count; i++)
             {
-                if (TrippedEndpoints.Remove(component[i]))
-                {
-                    wasTripped = true;
-                }
+                TrippedEndpoints.Remove(component[i]);
             }
-            if (TrippedEndpoints.Remove(endpoint))
-            {
-                wasTripped = true;
-            }
+            TrippedEndpoints.Remove(endpoint);
 
             RecalculatePowerGrid(0f);
 
             PowerGridNetworkState state = GetNetworkState(endpoint);
             if (state != null && state.IsTripped)
             {
-                message = IndustrialRaft.Utils.LocalizationStore.T("hud.power.reset_failed_overload",
-                    state.DemandW, state.GenerationW);
                 return false;
-            }
-
-            if (state != null)
-            {
-                if (wasTripped)
-                {
-                    message = IndustrialRaft.Utils.LocalizationStore.T("hud.power.reset_ok",
-                        state.GenerationW, state.ConsumedW);
-                }
-                else
-                {
-                    int pct = state.GenerationW > 0f ? Mathf.RoundToInt(Mathf.Clamp01(state.LoadRatio) * 100f) : 0;
-                    message = IndustrialRaft.Utils.LocalizationStore.T("hud.power.grid_normal",
-                        state.GenerationW, state.ConsumedW, pct, state.ActiveConsumerCount, state.TotalConsumerCount);
-                }
-            }
-            else
-            {
-                message = IndustrialRaft.Utils.LocalizationStore.T("hud.power.err_unconnected");
             }
 
             return true;

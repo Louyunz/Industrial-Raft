@@ -205,8 +205,6 @@ namespace IndustrialRaft.Machines
         private float _ventOpenAmount;
 
         private bool _isHovered;
-        private string _feedbackMessage;
-        private float _feedbackTimer;
         private FluidTankLogic _freshWaterTank;
         private float _pipeDrawTimer;
         private bool _isWaterPipeConnected;
@@ -510,51 +508,6 @@ namespace IndustrialRaft.Machines
             }
         }
 
-        public string GetCompactStatusText()
-        {
-            if (_isGridTripped) return LocalizationStore.T("hud.cannon.compact_tripped");
-            if (!_switchOn) return LocalizationStore.T("hud.cannon.compact_off");
-            if (!_isPowered) return LocalizationStore.T("hud.cannon.compact_no_power");
-            if (RequiresFreshWater && !HasFreshWaterForShot)
-            {
-                return _isWaterPipeConnected
-                    ? LocalizationStore.T("hud.cannon.compact_no_water")
-                    : LocalizationStore.T("hud.cannon.compact_no_pipe");
-            }
-            if (_phase == CationCannonPhase.Tracking) return LocalizationStore.T("hud.cannon.compact_tracking");
-            if (_phase == CationCannonPhase.ChargingFire) return LocalizationStore.T("hud.cannon.compact_firing");
-            if (_capacitorCharge < 0.999f)
-            {
-                return LocalizationStore.T("hud.cannon.compact_charging", _capacitorCharge * 100f);
-            }
-            if (_hasTargetEntity || _hasTargetPosition)
-            {
-                return LocalizationStore.T("hud.cannon.compact_ready_tracking");
-            }
-            return LocalizationStore.T("hud.cannon.compact_ready");
-        }
-
-        public string GetStatusLabel()
-        {
-            if (_isGridTripped)
-            {
-                return LocalizationStore.T("hud.cannon.status_tripped",
-                    _switchOn ? LocalizationStore.T("hud.cannon.state_on") : LocalizationStore.T("hud.cannon.state_off"),
-                    _switchOn ? LocalizationStore.T("ctrl.common.power_off") : LocalizationStore.T("ctrl.common.power_on"));
-            }
-            if (!_switchOn)
-            {
-                return LocalizationStore.T("hud.cannon.status_off", _capacitorCharge * 100f);
-            }
-            if (!_isPowered)
-            {
-                return LocalizationStore.T("hud.cannon.status_no_power", EffectiveDemandPowerW, _capacitorCharge * 100f);
-            }
-            return LocalizationStore.T(
-                "hud.cannon.status_online",
-                GetCompactStatusText(), EffectiveDemandPowerW, DirectDamage, SplashDamage);
-        }
-
         /// <summary>
         /// 供雷达终端调用：选定生物目标后立即通知炮塔持续追踪瞄准（不触发开火）。
         /// </summary>
@@ -742,9 +695,6 @@ namespace IndustrialRaft.Machines
                 }
                 PowerGridManager.RecalculatePowerGrid(0f);
                 UpdateVisuals(0f);
-                feedback = _switchOn
-                    ? LocalizationStore.T("hud.cannon.turned_on")
-                    : LocalizationStore.T("hud.cannon.turned_off");
                 return true;
             }
 
@@ -758,11 +708,9 @@ namespace IndustrialRaft.Machines
                 float added = FreshWaterTank.TryAdd(FluidKind.FreshWater, amt);
                 if (added <= 0.001f)
                 {
-                    feedback = LocalizationStore.T("hud.fluid.tank_full");
                     return false;
                 }
                 UpdateVisuals(0f);
-                feedback = LocalizationStore.T("hud.fluid.poured", Mathf.RoundToInt(FreshWaterTank.FillRatio * 100f));
                 return true;
             }
 
@@ -836,14 +784,12 @@ namespace IndustrialRaft.Machines
                 Network_Entity target = FindNetworkEntityByIndex(eid);
                 if (target == null || target.IsDead)
                 {
-                    feedback = LocalizationStore.T("hud.cannon.fire_target_dead");
                     return false;
                 }
 
                 float dist = Vector3.Distance(transform.position, target.transform.position);
                 if (dist > MaxRangeMeters + 25f)
                 {
-                    feedback = LocalizationStore.T("hud.cannon.fire_out_of_range", dist, MaxRangeMeters);
                     return false;
                 }
 
@@ -857,7 +803,6 @@ namespace IndustrialRaft.Machines
                 _phase = CationCannonPhase.Tracking;
                 _phaseTimer = 0f;
                 IndustrialNetworkSync.BroadcastMachineState(this);
-                feedback = LocalizationStore.T("hud.cannon.fire_locked_bio", _targetLabel, dist);
                 return true;
             }
 
@@ -876,7 +821,6 @@ namespace IndustrialRaft.Machines
                 float dist = Vector3.Distance(transform.position, worldPos);
                 if (dist > MaxRangeMeters + 25f)
                 {
-                    feedback = LocalizationStore.T("hud.cannon.fire_coord_out_of_range", dist, MaxRangeMeters);
                     return false;
                 }
 
@@ -890,7 +834,6 @@ namespace IndustrialRaft.Machines
                 _phase = CationCannonPhase.Tracking;
                 _phaseTimer = 0f;
                 IndustrialNetworkSync.BroadcastMachineState(this);
-                feedback = LocalizationStore.T("hud.cannon.fire_locked_coord", _targetLabel, dist);
                 return true;
             }
 
@@ -899,44 +842,15 @@ namespace IndustrialRaft.Machines
 
         private bool CanAcceptFireOrder(out string reason)
         {
-            if (!_isPlaced)
+            reason = string.Empty;
+            if (!_isPlaced || _isGridTripped || !_switchOn || !_isPowered || _phase != CationCannonPhase.Idle || _capacitorCharge < 0.999f)
             {
-                reason = LocalizationStore.T("hud.cannon.err_not_placed");
-                return false;
-            }
-            if (_isGridTripped)
-            {
-                reason = LocalizationStore.T("hud.cannon.err_tripped");
-                return false;
-            }
-            if (!_switchOn)
-            {
-                reason = LocalizationStore.T("hud.cannon.err_off");
-                return false;
-            }
-            if (!_isPowered)
-            {
-                reason = LocalizationStore.T("hud.cannon.err_no_power");
-                return false;
-            }
-            if (_phase != CationCannonPhase.Idle)
-            {
-                reason = LocalizationStore.T("hud.cannon.err_busy");
-                return false;
-            }
-            if (_capacitorCharge < 0.999f)
-            {
-                reason = LocalizationStore.T("hud.cannon.err_charging", _capacitorCharge * 100f);
                 return false;
             }
             if (RequiresFreshWater && !HasFreshWaterForShot)
             {
-                reason = _isWaterPipeConnected
-                    ? LocalizationStore.T("hud.cannon.err_no_water")
-                    : LocalizationStore.T("hud.cannon.err_no_pipe");
                 return false;
             }
-            reason = string.Empty;
             return true;
         }
 
@@ -994,16 +908,7 @@ namespace IndustrialRaft.Machines
             }
 
             float dt = Time.deltaTime;
-            if (_feedbackTimer > 0f)
-            {
-                _feedbackTimer -= dt;
-                if (_feedbackTimer <= 0f)
-                {
-                    _feedbackMessage = null;
-                }
-            }
-
-            // 1. 电网充能逻辑（房主推进权威充能，客机平滑预测并由周期快照收敛）
+// 1. 电网充能逻辑（房主推进权威充能，客机平滑预测并由周期快照收敛）
             float chargeDur = ChargeDurationSeconds;
             if (_switchOn && _isPowered && !_isGridTripped && _phase == CationCannonPhase.Idle && _capacitorCharge < 1f && chargeDur > 0.001f)
             {
@@ -1838,39 +1743,27 @@ namespace IndustrialRaft.Machines
                         args["amt"] = StateCodec.FormatFloat(units);
                         string fb;
                         IndustrialNetworkSync.RequestMachineCommand(this, "add_water", args, out fb);
-                        _feedbackMessage = !string.IsNullOrEmpty(fb)
-                            ? fb
-                            : LocalizationStore.T("hud.fluid.poured", Mathf.RoundToInt(FreshWaterTank.FillRatio * 100f));
-                        _feedbackTimer = 1.6f;
                     }
                 }
                 else if (rejectedSaltWater)
                 {
-                    _feedbackMessage = LocalizationStore.T("hud.fluid.fresh_only");
-                    _feedbackTimer = 1.6f;
                 }
                 else
                 {
                     string fb;
                     IndustrialNetworkSync.RequestMachineCommand(this, "toggle", null, out fb);
-                    _feedbackMessage = !string.IsNullOrEmpty(fb)
-                        ? fb
-                        : (_switchOn ? LocalizationStore.T("hud.cannon.turned_on") : LocalizationStore.T("hud.cannon.turned_off"));
-                    _feedbackTimer = 1.6f;
                 }
             }
 
-            if (!string.IsNullOrEmpty(_feedbackMessage))
+            if (canPourWater)
             {
-                RaftGameFacade.ShowPlainPrompt(_feedbackMessage);
-            }
-            else if (canPourWater)
-            {
-                RaftGameFacade.ShowInteractPrompt(LocalizationStore.T("hud.fluid.prompt_pour", waterDisplayName));
+                RaftGameFacade.ShowInteractPrompt(LocalizationStore.T("hud.fluid.prompt_pour"));
             }
             else
             {
-                RaftGameFacade.ShowInteractPrompt(GetStatusLabel());
+                RaftGameFacade.ShowInteractPrompt(_switchOn
+                    ? LocalizationStore.T("hud.cannon.prompt_off")
+                    : LocalizationStore.T("hud.cannon.prompt_on"));
             }
         }
 
@@ -1888,7 +1781,7 @@ namespace IndustrialRaft.Machines
         {
             string fb;
             IndustrialNetworkSync.RequestMachineCommand(this, "toggle", null, out fb);
-            toastMessage = !string.IsNullOrEmpty(fb) ? fb : GetStatusLabel();
+            toastMessage = null;
             return true;
         }
 

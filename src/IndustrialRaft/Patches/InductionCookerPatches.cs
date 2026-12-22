@@ -147,7 +147,7 @@ namespace IndustrialRaft.Patches
 
             if (cooker.IsInstalled)
             {
-                string prompt = LocalizationStore.T("hud.induction_cooker.prompt_uninstall", cooker.GetStatusSummary());
+                string prompt = LocalizationStore.T("hud.induction_cooker.prompt_uninstall");
                 RuntimeServices.Hud.ShowInteractPrompt(localPlayer, prompt);
 
                 if (MyInput.GetButtonDown("Interact"))
@@ -158,10 +158,6 @@ namespace IndustrialRaft.Patches
                         if (!Cheat.UseGodMode && localPlayer.Inventory != null)
                         {
                             localPlayer.Inventory.AddItem(PluginInfo.ItemNameInductionCooker, 1);
-                        }
-                        if (!string.IsNullOrEmpty(feedback))
-                        {
-                            RuntimeServices.Hud.ShowToast(feedback, 2, localPlayer);
                         }
                     }
                 }
@@ -182,10 +178,6 @@ namespace IndustrialRaft.Patches
                         if (!Cheat.UseGodMode && localPlayer.Inventory != null)
                         {
                             localPlayer.Inventory.RemoveItem(PluginInfo.ItemNameInductionCooker, 1);
-                        }
-                        if (!string.IsNullOrEmpty(feedback))
-                        {
-                            RuntimeServices.Hud.ShowToast(feedback, 2, localPlayer);
                         }
                     }
                 }

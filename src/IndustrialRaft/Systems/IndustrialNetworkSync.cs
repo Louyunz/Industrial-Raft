@@ -187,20 +187,13 @@ namespace IndustrialRaft.Systems
             }
 
             message = string.Empty;
-            if (!a.IsValid || !b.IsValid)
+            if (!a.IsValid || !b.IsValid || a.Equals(b))
             {
-                message = LocalizationStore.T("hud.power.connect_err_invalid");
-                return false;
-            }
-            if (a.Equals(b))
-            {
-                message = LocalizationStore.T("hud.power.connect_err_same");
                 return false;
             }
             float dist = Vector3.Distance(a.GetWorldCenter(), b.GetWorldCenter());
             if (dist > PowerGridManager.MaxConnectorLength)
             {
-                message = LocalizationStore.T("hud.power.connect_err_too_far", dist, PowerGridManager.MaxConnectorLength);
                 return false;
             }
             List<PowerWireLink> existing = PowerGridManager.GetLinksSnapshot();
@@ -208,7 +201,6 @@ namespace IndustrialRaft.Systems
             {
                 if (existing[i].Connects(a, b))
                 {
-                    message = LocalizationStore.T("hud.power.connect_err_duplicate");
                     return false;
                 }
             }
@@ -217,12 +209,10 @@ namespace IndustrialRaft.Systems
             string tokenB = PowerGridPersistence.EncodeEndpointToken(b);
             if (string.IsNullOrEmpty(tokenA) || string.IsNullOrEmpty(tokenB))
             {
-                message = LocalizationStore.T("hud.power.connect_err_encode");
                 return false;
             }
 
             SendToHost("LINK_ADD|" + tokenA + "|" + tokenB);
-            message = LocalizationStore.T("hud.power.connect_ok_client", a.GetDisplayName(), b.GetDisplayName());
             return true;
         }
 
@@ -281,13 +271,12 @@ namespace IndustrialRaft.Systems
             }
 
             string token = PowerGridPersistence.EncodeEndpointToken(endpoint);
+            message = string.Empty;
             if (!string.IsNullOrEmpty(token))
             {
                 SendToHost("BREAKER_RESET|" + token);
-                message = LocalizationStore.T("hud.power.breaker_reset_requested");
                 return true;
             }
-            message = LocalizationStore.T("hud.power.err_invalid_node");
             return false;
         }
 
@@ -320,7 +309,7 @@ namespace IndustrialRaft.Systems
                 endSpec.EncodeToken(),
                 (int)routeMode);
             SendToHost(payload);
-            message = LocalizationStore.T("hud.conveyor_mgr.create_requested");
+            message = string.Empty;
             return true;
         }
 

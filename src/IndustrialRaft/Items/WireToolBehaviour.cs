@@ -19,8 +19,6 @@ namespace IndustrialRaft.Items
         private PowerEndpoint _startEndpoint;
         private PowerWireVisual _previewWire;
 
-        private string _toastMessage;
-        private float _toastTimer;
         private bool _showingHoverPrompt;
 
         private void Awake()
@@ -41,8 +39,6 @@ namespace IndustrialRaft.Items
         public void OnDeSelect()
         {
             CancelSelection();
-            _toastTimer = 0f;
-            _toastMessage = null;
             ClearPrompt();
         }
 
@@ -87,14 +83,6 @@ namespace IndustrialRaft.Items
             PowerEndpoint aimed;
             if (!TryRaycastEndpoint(out aimed))
             {
-                if (_hasStartEndpoint)
-                {
-                    ShowToast(LocalizationStore.T("hud.tool.wire.aim_end"));
-                }
-                else
-                {
-                    ShowToast(LocalizationStore.T("hud.tool.wire.aim_start"));
-                }
                 return;
             }
 
@@ -102,13 +90,11 @@ namespace IndustrialRaft.Items
             {
                 if (aimed.Kind == PowerEndpointKind.Battery && !BatteryPowerPatches.IsConnectorInstalled(aimed.Battery))
                 {
-                    ShowToast(LocalizationStore.T("hud.power.connect_err_need_connector"));
                     return;
                 }
                 _startEndpoint = aimed;
                 _hasStartEndpoint = true;
                 EnsurePreviewWire();
-                ShowToast(LocalizationStore.T("hud.tool.wire.start_selected", aimed.GetDisplayName()));
                 return;
             }
 
@@ -126,11 +112,6 @@ namespace IndustrialRaft.Items
                     _playerNetwork.Inventory.RemoveItem(PluginInfo.ItemNameCableConnector, 1);
                 }
                 CancelSelection();
-                ShowToast(msg);
-            }
-            else
-            {
-                ShowToast(msg);
             }
         }
 
@@ -139,15 +120,6 @@ namespace IndustrialRaft.Items
             if (_playerNetwork == null || !_playerNetwork.IsLocalPlayer)
             {
                 return;
-            }
-
-            if (_toastTimer > 0f)
-            {
-                _toastTimer -= Time.deltaTime;
-                if (_toastTimer <= 0f)
-                {
-                    _toastMessage = null;
-                }
             }
 
             if (CanvasHelper.ActiveMenu != MenuType.None)
@@ -167,22 +139,13 @@ namespace IndustrialRaft.Items
                 if (_hasStartEndpoint)
                 {
                     CancelSelection();
-                    ShowToast(LocalizationStore.T("hud.tool.wire.cancelled"));
                 }
                 else if (hasAimed)
                 {
                     int removed = IndustrialNetworkSync.RequestDisconnectAll(aimed);
-                    if (removed > 0)
+                    if (removed > 0 && !Cheat.UseGodMode && _playerNetwork.Inventory != null)
                     {
-                        if (!Cheat.UseGodMode && _playerNetwork.Inventory != null)
-                        {
-                            _playerNetwork.Inventory.AddItem(PluginInfo.ItemNameCableConnector, removed);
-                        }
-                        ShowToast(LocalizationStore.T("hud.tool.wire.connectors_removed", removed));
-                    }
-                    else
-                    {
-                        ShowToast(LocalizationStore.T("hud.tool.wire.no_connector"));
+                        _playerNetwork.Inventory.AddItem(PluginInfo.ItemNameCableConnector, removed);
                     }
                 }
             }
@@ -225,25 +188,11 @@ namespace IndustrialRaft.Items
                 return;
             }
 
-            if (!string.IsNullOrEmpty(_toastMessage))
-            {
-                _playerNetwork.canvas.displayTextManager.ShowText(_toastMessage, 2, false, 0);
-                _showingHoverPrompt = true;
-                return;
-            }
-
             if (_hasStartEndpoint)
             {
-                string prompt;
-                if (hasAimed && !aimed.Equals(_startEndpoint))
-                {
-                    float dist = Vector3.Distance(_startEndpoint.GetWorldCenter(), aimed.GetWorldCenter());
-                    prompt = LocalizationStore.T("hud.tool.wire.prompt_connect", aimed.GetDisplayName(), dist, PowerGridManager.MaxConnectorLength);
-                }
-                else
-                {
-                    prompt = LocalizationStore.T("hud.tool.wire.prompt_aim_end", _startEndpoint.GetDisplayName());
-                }
+                string prompt = (hasAimed && !aimed.Equals(_startEndpoint))
+                    ? LocalizationStore.T("hud.tool.wire.prompt_connect")
+                    : LocalizationStore.T("hud.tool.wire.prompt_aim_end");
                 _playerNetwork.canvas.displayTextManager.ShowText(prompt, 2, false, 0);
                 _showingHoverPrompt = true;
                 return;
@@ -261,7 +210,7 @@ namespace IndustrialRaft.Items
                 string extra = PowerGridManager.HasAnyWire(aimed)
                     ? LocalizationStore.T("hud.tool.wire.prompt_rmb_remove_suffix")
                     : string.Empty;
-                string prompt = LocalizationStore.T("hud.tool.wire.prompt_select_start", aimed.GetDisplayName(), extra);
+                string prompt = LocalizationStore.T("hud.tool.wire.prompt_select_start", extra);
                 _playerNetwork.canvas.displayTextManager.ShowText(prompt, 2, false, 0);
                 _showingHoverPrompt = true;
                 return;
@@ -282,13 +231,7 @@ namespace IndustrialRaft.Items
             }
         }
 
-        private void ShowToast(string text)
-        {
-            _toastMessage = text;
-            _toastTimer = 2.4f;
-        }
-
-        private bool TryRaycastEndpoint(out PowerEndpoint endpoint)
+private bool TryRaycastEndpoint(out PowerEndpoint endpoint)
         {
             endpoint = default(PowerEndpoint);
             Camera cam = _playerNetwork != null && _playerNetwork.Camera != null ? _playerNetwork.Camera : Helper.MainCamera;

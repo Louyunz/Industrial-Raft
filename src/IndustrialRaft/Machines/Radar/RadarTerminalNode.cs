@@ -395,7 +395,7 @@ namespace IndustrialRaft.Machines
             float flatDist = Vector2.Distance(
                 new Vector2(refPos.x, refPos.z),
                 new Vector2(_markedWorldPos.x, _markedWorldPos.z));
-            _markedCoordLabel = LocalizationStore.T("ctrl.fb.coord_label", flatDist, _markedWorldPos.y);
+            _markedCoordLabel = string.Format("{0:0}m", flatDist);
         }
 
         private void EnsureInteractLayers()
@@ -676,8 +676,8 @@ namespace IndustrialRaft.Machines
                     UpdateVisuals(0f);
                 }
                 feedback = _switchOn
-                    ? LocalizationStore.T("term.cmd.power_on")
-                    : LocalizationStore.T("term.cmd.power_off");
+                    ? string.Empty
+                    : string.Empty;
                 return true;
             }
             if (command == "toggle_arm")
@@ -691,7 +691,7 @@ namespace IndustrialRaft.Machines
                         RedrawAllScreensNow();
                         UpdateVisuals(0f);
                     }
-                    feedback = LocalizationStore.T("term.cmd.arm_offline");
+                    feedback = string.Empty;
                     return true;
                 }
                 _weaponsArmed = !_weaponsArmed;
@@ -703,8 +703,8 @@ namespace IndustrialRaft.Machines
                     UpdateVisuals(0f);
                 }
                 feedback = _weaponsArmed
-                    ? LocalizationStore.T("term.cmd.arm_on")
-                    : LocalizationStore.T("term.cmd.arm_off");
+                    ? string.Empty
+                    : string.Empty;
                 return true;
             }
 
@@ -761,7 +761,7 @@ namespace IndustrialRaft.Machines
                     RedrawRightFireTexture();
                     UpdateVisuals(0f);
                 }
-                feedback = LocalizationStore.T("ctrl.fb.bio_filter_changed", GetBioFilterCnName());
+                feedback = string.Empty;
                 return true;
             }
 
@@ -771,7 +771,7 @@ namespace IndustrialRaft.Machines
                 List<PhasedArrayRadarNode> list = PhasedArrayRadarNode.GetActiveRadarsSnapshot();
                 if (list.Count == 0)
                 {
-                    feedback = LocalizationStore.T("ctrl.fb.no_radar_deployed");
+                    feedback = string.Empty;
                     return false;
                 }
                 int idx = _linkedRadar != null ? list.IndexOf(_linkedRadar) : -1;
@@ -783,7 +783,7 @@ namespace IndustrialRaft.Machines
                     RedrawAllScreensNow();
                     UpdateVisuals(0f);
                 }
-                feedback = LocalizationStore.T("ctrl.fb.radar_switched", list.IndexOf(_linkedRadar) + 1, list.Count);
+                feedback = string.Empty;
                 return true;
             }
 
@@ -792,7 +792,7 @@ namespace IndustrialRaft.Machines
                 EnsureLinkedRadar();
                 if (_linkedRadar == null || !_linkedRadar.IsRunning)
                 {
-                    feedback = LocalizationStore.T("ctrl.fb.radar_offline_scan");
+                    feedback = string.Empty;
                     return false;
                 }
                 _linkedRadar.ForceRefreshScans();
@@ -802,7 +802,7 @@ namespace IndustrialRaft.Machines
                     RedrawAllScreensNow();
                     UpdateVisuals(0f);
                 }
-                feedback = LocalizationStore.T("ctrl.fb.radar_rescanned");
+                feedback = string.Empty;
                 return true;
             }
 
@@ -813,7 +813,7 @@ namespace IndustrialRaft.Machines
                 {
                     _selectedCannonIndex = -1;
                     _selectedCannonObjectIndex = 0u;
-                    feedback = LocalizationStore.T("ctrl.fb.no_cannon_deployed");
+                    feedback = string.Empty;
                     return true;
                 }
                 int cur = ResolveSelectedCannonIndex(cannons);
@@ -835,8 +835,8 @@ namespace IndustrialRaft.Machines
                     UpdateVisuals(0f);
                 }
                 feedback = _selectedCannonIndex < 0
-                    ? LocalizationStore.T("ctrl.fb.cannon_auto")
-                    : LocalizationStore.T("ctrl.fb.cannon_select", _selectedCannonIndex + 1);
+                    ? string.Empty
+                    : string.Empty;
                 return true;
             }
 
@@ -847,7 +847,7 @@ namespace IndustrialRaft.Machines
                 {
                     _selectedCannonIndex = -1;
                     _selectedCannonObjectIndex = 0u;
-                    feedback = LocalizationStore.T("ctrl.fb.no_cannon_deployed");
+                    feedback = string.Empty;
                     return true;
                 }
 
@@ -890,15 +890,15 @@ namespace IndustrialRaft.Machines
                     string cfb;
                     IndustrialNetworkSync.RequestMachineCommand(chosen, "toggle", null, out cfb);
                     SetFireShortStatus(chosen.IsSwitchOn ? "GUN ON" : "GUN OFF");
-                    feedback = LocalizationStore.T("ctrl.fb.cannon_remote_fb", _selectedCannonIndex + 1, !string.IsNullOrEmpty(cfb) ? cfb : LocalizationStore.T("ctrl.fb.cannon_pwr_switched"));
+                    feedback = string.Empty;
                 }
                 else if (_selectedCannonIndex >= 0 && _selectedCannonIndex < cannons.Count && cannons[_selectedCannonIndex] != null)
                 {
-                    feedback = LocalizationStore.T("ctrl.fb.cannon_fire_assign", _selectedCannonIndex + 1, cannons[_selectedCannonIndex].GetCompactStatusText());
+                    feedback = string.Empty;
                 }
                 else
                 {
-                    feedback = LocalizationStore.T("ctrl.fb.cannon_auto");
+                    feedback = string.Empty;
                 }
 
                 if (_isPlaced)
@@ -936,7 +936,7 @@ namespace IndustrialRaft.Machines
                     RedrawRightFireTexture();
                     UpdateVisuals(0f);
                 }
-                feedback = LocalizationStore.T("ctrl.target.bio", _selectedEntityName);
+                feedback = string.Empty;
                 return true;
             }
 
@@ -966,7 +966,7 @@ namespace IndustrialRaft.Machines
                     RedrawRightFireTexture();
                     UpdateVisuals(0f);
                 }
-                feedback = LocalizationStore.T("ctrl.fb.ppi_coord_marked", _markedCoordLabel);
+                feedback = string.Empty;
                 return true;
             }
 
@@ -987,7 +987,7 @@ namespace IndustrialRaft.Machines
                     RedrawRightFireTexture();
                     UpdateVisuals(0f);
                 }
-                feedback = LocalizationStore.T("ctrl.fb.lock_cleared");
+                feedback = string.Empty;
                 return true;
             }
 
@@ -1064,51 +1064,23 @@ namespace IndustrialRaft.Machines
 
         private static string GetLeftPageFeedback(LeftMfdPage page)
         {
-            if (page == LeftMfdPage.Nav) return LocalizationStore.T("ctrl.fb.left_nav");
-            if (page == LeftMfdPage.Grid) return LocalizationStore.T("ctrl.fb.left_grid");
-            return LocalizationStore.T("ctrl.fb.left_ship");
+            if (page == LeftMfdPage.Nav) return string.Empty;
+            if (page == LeftMfdPage.Grid) return string.Empty;
+            return string.Empty;
         }
 
         private static string GetRightPageFeedback(RightMfdPage page)
         {
-            if (page == RightMfdPage.Fire) return LocalizationStore.T("ctrl.fb.right_fire");
-            if (page == RightMfdPage.BioList) return LocalizationStore.T("ctrl.fb.right_bio");
-            return LocalizationStore.T("ctrl.fb.right_guns");
+            if (page == RightMfdPage.Fire) return string.Empty;
+            if (page == RightMfdPage.BioList) return string.Empty;
+            return string.Empty;
         }
 
         // =========================================================================
         // 物理军用控件交互逻辑（22 组实体键 + 主 PPI 屏幕直点）
         // =========================================================================
 
-        public string GetStatusLabel()
-        {
-            if (_isGridTripped)
-            {
-                return LocalizationStore.T("term.status.tripped");
-            }
-            if (!_switchOn)
-            {
-                return LocalizationStore.T("term.status.off");
-            }
-            if (!_isPowered)
-            {
-                return LocalizationStore.T("term.status.no_power", RatedPowerW);
-            }
-
-            EnsureLinkedRadar();
-            if (_linkedRadar == null)
-            {
-                return LocalizationStore.T("term.status.no_radar");
-            }
-            if (!_linkedRadar.IsRunning)
-            {
-                return LocalizationStore.T("term.status.radar_offline");
-            }
-            return LocalizationStore.T("term.status.online", _linkedRadar.GetFrequencyString(), _linkedRadar.IslandContacts.Count, _linkedRadar.BioContacts.Count);
-        }
-
-
-        // =========================================================================
+// =========================================================================
         // 帧更新：仅维护逻辑状态计时与雷达数据链绑定（三联屏光栅化与物理动画由客户端 RadarTerminalMfdPresenter 驱动）
         // =========================================================================
 
@@ -1191,7 +1163,7 @@ namespace IndustrialRaft.Machines
         {
             string fb;
             IndustrialNetworkSync.RequestMachineCommand(this, "toggle", null, out fb);
-            toastMessage = !string.IsNullOrEmpty(fb) ? fb : GetStatusLabel();
+            toastMessage = null;
             return true;
         }
 

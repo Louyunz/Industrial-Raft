@@ -52,8 +52,6 @@ namespace IndustrialRaft.Machines
         private bool _isGridTripped;
 
         private bool _isHovered;
-        private string _feedbackMessage;
-        private float _feedbackTimer;
 
         public event Action OnVisualStateChanged;
 
@@ -194,41 +192,9 @@ namespace IndustrialRaft.Machines
             if (command == "toggle")
             {
                 ToggleSwitch();
-                feedback = _switchOn
-                    ? LocalizationStore.T("hud.lamp.turned_on")
-                    : LocalizationStore.T("hud.lamp.turned_off");
                 return true;
             }
             return false;
-        }
-
-        public string GetStatusLabel()
-        {
-            if (_isGridTripped)
-            {
-                return LocalizationStore.T("hud.lamp.status_tripped");
-            }
-            if (!_switchOn)
-            {
-                return LocalizationStore.T("hud.lamp.status_off");
-            }
-            if (_isPowered)
-            {
-                return LocalizationStore.T("hud.lamp.status_lit", RatedPowerW);
-            }
-            return LocalizationStore.T("hud.lamp.status_unpowered", RatedPowerW);
-        }
-
-        private void Update()
-        {
-            if (_feedbackTimer > 0f)
-            {
-                _feedbackTimer -= Time.deltaTime;
-                if (_feedbackTimer <= 0f)
-                {
-                    _feedbackMessage = null;
-                }
-            }
         }
 
         private void EnsureInteractTriggerLayer()
@@ -278,33 +244,15 @@ namespace IndustrialRaft.Machines
                 }
             }
 
-            if (!string.IsNullOrEmpty(_feedbackMessage))
-            {
-                IndustrialRaft.Compat.RaftGameFacade.ShowPlainPrompt(_feedbackMessage, localPlayer);
-            }
-            else if (_isGridTripped)
-            {
-                string prompt = _switchOn
-                    ? LocalizationStore.T("hud.lamp.prompt_tripped_off", GetStatusLabel())
-                    : LocalizationStore.T("hud.lamp.prompt_tripped_on", GetStatusLabel());
-                IndustrialRaft.Compat.RaftGameFacade.ShowInteractPrompt(prompt, localPlayer);
-            }
-            else
-            {
-                string prompt = _switchOn
-                    ? LocalizationStore.T("hud.lamp.prompt_off", GetStatusLabel())
-                    : LocalizationStore.T("hud.lamp.prompt_on", GetStatusLabel());
-                IndustrialRaft.Compat.RaftGameFacade.ShowInteractPrompt(prompt, localPlayer);
-            }
+            string prompt = _switchOn
+                ? LocalizationStore.T("hud.lamp.prompt_off")
+                : LocalizationStore.T("hud.lamp.prompt_on");
+            IndustrialRaft.Compat.RaftGameFacade.ShowInteractPrompt(prompt, localPlayer);
 
             if (MyInput.GetButtonDown("Interact"))
             {
                 string fb;
                 IndustrialNetworkSync.RequestMachineCommand(this, "toggle", null, out fb);
-                _feedbackMessage = !string.IsNullOrEmpty(fb)
-                    ? fb
-                    : (_switchOn ? LocalizationStore.T("hud.lamp.request_off") : LocalizationStore.T("hud.lamp.request_on"));
-                _feedbackTimer = 1.6f;
             }
         }
 
@@ -317,7 +265,7 @@ namespace IndustrialRaft.Machines
         {
             string fb;
             IndustrialNetworkSync.RequestMachineCommand(this, "toggle", null, out fb);
-            toastMessage = !string.IsNullOrEmpty(fb) ? fb : GetStatusLabel();
+            toastMessage = null;
             return true;
         }
 

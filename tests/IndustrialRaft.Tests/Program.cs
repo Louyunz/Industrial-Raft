@@ -995,10 +995,10 @@ namespace IndustrialRaft.Tests
             LocalizationStore.Reload();
 
             AssertTrue(!LocalizationStore.IsFileMissing, "real localization file loaded");
-            AssertTrue(LocalizationStore.EntryCount > 700, "expected >700 entries, got " + LocalizationStore.EntryCount);
+            AssertTrue(LocalizationStore.EntryCount > 250, "expected >250 entries, got " + LocalizationStore.EntryCount);
             AssertTrue(errors.Count == 0, "expected 0 errors, got " + errors.Count);
-            AssertTrue(LocalizationStore.T("hud.tool.conveyor.cancelled") == "已取消当前传送带铺设", "T(key) resolves text");
-            AssertTrue(LocalizationStore.T("hud.conveyor.item_placed", 3) == "已放上传送带 x3", "T(key, args) formats text");
+            AssertTrue(LocalizationStore.T("hud.battery.prompt_cycle") == "切模式", "T(key) resolves text");
+            AssertTrue(LocalizationStore.T("hud.tool.wire.prompt_select_start", " / 右键拆除") == "左键选起点 / 右键拆除", "T(key, args) formats text");
         }
 
         private static void TestLocalizationMissingFileReturnsRawKeyAndLogsErrors()

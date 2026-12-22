@@ -78,33 +78,28 @@ namespace IndustrialRaft.Machines
                 int count = StateCodec.GetInt(args, "count", 1);
                 if (itemIdx == 0 || count <= 0)
                 {
-                    feedback = LocalizationStore.T("hud.proc.err_invalid_input");
                     return false;
                 }
                 int activeItem = EffectiveQueuedInputItemIndex;
                 if (TotalQueuedInputCount > 0 && activeItem != 0 && activeItem != itemIdx)
                 {
-                    feedback = LocalizationStore.T("hud.proc.err_batch_busy");
                     return false;
                 }
                 int space = MaxInputQueue - TotalQueuedInputCount;
                 int add = Mathf.Min(space, count);
                 if (add <= 0)
                 {
-                    feedback = LocalizationStore.T("hud.proc.err_input_full");
                     return false;
                 }
                 _inputItemIndex = itemIdx;
                 _inputCount += add;
                 PowerGridManager.RecalculatePowerGrid(0f);
-                feedback = LocalizationStore.T("hud.proc.inserted", OreProcessingRecipes.GetDisplayName(itemIdx), add);
                 return true;
             }
             if (command == "collect")
             {
                 if (!HasOutputReady)
                 {
-                    feedback = LocalizationStore.T("hud.proc.err_no_output");
                     return false;
                 }
                 _outputItemIndex = 0;
@@ -112,70 +107,52 @@ namespace IndustrialRaft.Machines
                 _byproductItemIndex = 0;
                 _byproductCount = 0;
                 PowerGridManager.RecalculatePowerGrid(0f);
-                feedback = LocalizationStore.T("hud.proc.collected");
                 return true;
             }
             if (command == "eject")
             {
                 if (_inputCount <= 0)
                 {
-                    feedback = LocalizationStore.T("hud.proc.err_input_empty");
                     return false;
                 }
                 _inputItemIndex = 0;
                 _inputCount = 0;
                 _progressSeconds = 0f;
                 PowerGridManager.RecalculatePowerGrid(0f);
-                feedback = LocalizationStore.T("hud.proc.ejected");
                 return true;
             }
             if (command == "breaker")
             {
                 _breakerClosed = !_breakerClosed;
                 PowerGridManager.RecalculatePowerGrid(0f);
-                feedback = _breakerClosed
-                    ? LocalizationStore.T("hud.proc.breaker_closed")
-                    : LocalizationStore.T("hud.proc.breaker_open");
                 return true;
             }
             if (command == "estop")
             {
                 _eStopEngaged = !_eStopEngaged;
                 PowerGridManager.RecalculatePowerGrid(0f);
-                feedback = _eStopEngaged
-                    ? LocalizationStore.T("hud.proc.estop_engaged")
-                    : LocalizationStore.T("hud.proc.estop_reset");
                 return true;
             }
             if (command == "mode")
             {
                 _operatingMode = (_operatingMode + 1) % 3;
                 PowerGridManager.RecalculatePowerGrid(0f);
-                feedback = LocalizationStore.T("hud.proc.mode_switched", OperatingModeName, ratedPowerW * ModePowerMultiplier);
                 return true;
             }
             if (command == "start")
             {
-                if (_eStopEngaged)
+                if (_eStopEngaged || !_breakerClosed)
                 {
-                    feedback = LocalizationStore.T("hud.proc.err_estop_locked");
-                    return false;
-                }
-                if (!_breakerClosed)
-                {
-                    feedback = LocalizationStore.T("hud.proc.err_breaker_open");
                     return false;
                 }
                 _manualPaused = false;
                 PowerGridManager.RecalculatePowerGrid(0f);
-                feedback = LocalizationStore.T("hud.proc.started");
                 return true;
             }
             if (command == "stop")
             {
                 _manualPaused = true;
                 PowerGridManager.RecalculatePowerGrid(0f);
-                feedback = LocalizationStore.T("hud.proc.stopped");
                 return true;
             }
             if (command == "add_fluid")
@@ -189,17 +166,14 @@ namespace IndustrialRaft.Machines
                 float amt = StateCodec.GetFloat(args, "amt", 10f);
                 if (!FluidTank.Accepts(kind))
                 {
-                    feedback = LocalizationStore.T("hud.fluid.fresh_only");
                     return false;
                 }
                 float added = FluidTank.TryAdd(kind, amt);
                 if (added <= 0.001f)
                 {
-                    feedback = LocalizationStore.T("hud.fluid.tank_full");
                     return false;
                 }
                 PowerGridManager.RecalculatePowerGrid(0f);
-                feedback = LocalizationStore.T("hud.fluid.poured", Mathf.RoundToInt(FluidTank.FillRatio * 100f));
                 return true;
             }
             return false;
@@ -236,9 +210,7 @@ namespace IndustrialRaft.Machines
             t.RatedPowerW = ratedPowerW;
             t.CurrentPowerW = working ? (ratedPowerW * ModePowerMultiplier) : 0f;
             t.LoadRatio = load;
-            t.GaugeLabel = machineKind == ProcessorMachineKind.OreCrusher
-                ? LocalizationStore.T("hud.proc.gauge_spindle")
-                : LocalizationStore.T("hud.proc.gauge_workload");
+            t.GaugeLabel = string.Empty;
             t.GaugeReadingText = string.Format("{0}%", Mathf.RoundToInt(load * 100f));
             return t;
         }
@@ -343,16 +315,10 @@ namespace IndustrialRaft.Machines
                         args["amt"] = StateCodec.FormatFloat(units);
                         string fb;
                         IndustrialNetworkSync.RequestMachineCommand(this, "add_fluid", args, out fb);
-                        _feedbackMessage = !string.IsNullOrEmpty(fb)
-                            ? fb
-                            : LocalizationStore.T("hud.fluid.poured", Mathf.RoundToInt(FluidTank.FillRatio * 100f));
-                        _feedbackTimer = 1.6f;
                     }
                 }
                 else if (rejectedSaltWater)
                 {
-                    _feedbackMessage = LocalizationStore.T("hud.fluid.fresh_only");
-                    _feedbackTimer = 1.6f;
                 }
                 else if (canInsertHeld)
                 {
@@ -371,10 +337,6 @@ namespace IndustrialRaft.Machines
                         args["count"] = toInsert.ToString();
                         string fb;
                         IndustrialNetworkSync.RequestMachineCommand(this, "insert", args, out fb);
-                        _feedbackMessage = !string.IsNullOrEmpty(fb)
-                            ? fb
-                            : LocalizationStore.T("hud.proc.inserted", OreProcessingRecipes.GetDisplayName(itemIdx), toInsert);
-                        _feedbackTimer = 1.6f;
                     }
                 }
                 else if (allowOutput && HasOutputReady)
@@ -383,14 +345,10 @@ namespace IndustrialRaft.Machines
                 }
             }
 
-            if (!string.IsNullOrEmpty(_feedbackMessage))
-            {
-                IndustrialRaft.Compat.RaftGameFacade.ShowPlainPrompt(_feedbackMessage, localPlayer);
-            }
-            else if (canPourWater)
+            if (canPourWater)
             {
                 IndustrialRaft.Compat.RaftGameFacade.ShowInteractPrompt(
-                    LocalizationStore.T("hud.fluid.prompt_pour", waterDisplayName), localPlayer);
+                    LocalizationStore.T("hud.fluid.prompt_pour"), localPlayer);
             }
             else
             {
@@ -410,79 +368,45 @@ namespace IndustrialRaft.Machines
 
             GiveItemToInventory(inv, outIdx, outCnt);
             GiveItemToInventory(inv, byIdx, byCnt);
-
-            string summary = string.Empty;
-            if (outCnt > 0)
-            {
-                summary = string.Format("{0} ×{1}", OreProcessingRecipes.GetDisplayName(outIdx), outCnt);
-            }
-            if (byCnt > 0)
-            {
-                string byText = string.Format("{0} ×{1}", OreProcessingRecipes.GetDisplayName(byIdx), byCnt);
-                summary = string.IsNullOrEmpty(summary) ? byText : (summary + " + " + byText);
-            }
-            _feedbackMessage = LocalizationStore.T("hud.proc.collected_summary", summary);
-            _feedbackTimer = 1.8f;
         }
 
         private void ShowZonePrompt(ItemInstance held, bool canInsertHeld, FurnaceInteractZoneMode zoneMode, Network_Player localPlayer)
         {
-            string zoneTitle = displayName;
-            if (zoneMode == FurnaceInteractZoneMode.InputOnly)
-            {
-                zoneTitle = LocalizationStore.T("hud.proc.zone_input", displayName);
-            }
-            else if (zoneMode == FurnaceInteractZoneMode.OutputOnly)
-            {
-                zoneTitle = LocalizationStore.T("hud.proc.zone_output", displayName);
-            }
-
-            if (RequiresFluid)
-            {
-                zoneTitle = zoneTitle + BuildFluidStatusSuffix();
-            }
-
             if (canInsertHeld && held != null && held.Valid && held.baseItem != null)
             {
-                string itemName = OreProcessingRecipes.GetDisplayName(held.baseItem.UniqueIndex);
+                bool batch = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
+                int space = MaxInputQueue - TotalQueuedInputCount;
+                int count = Mathf.Min(batch ? Mathf.Min(5, held.Amount) : 1, space);
+                string itemLabel = IndustrialRaft.Compat.RaftGameFacade.FormatItemAmount(
+                    IndustrialRaft.Compat.RaftGameFacade.GetItemDisplayName(held.baseItem), count);
                 IndustrialRaft.Compat.RaftGameFacade.ShowInteractPrompt(
-                    LocalizationStore.T("hud.proc.prompt_insert", itemName), localPlayer);
+                    LocalizationStore.T("hud.proc.prompt_insert", itemLabel), localPlayer);
                 return;
             }
 
             if (zoneMode != FurnaceInteractZoneMode.InputOnly && HasOutputReady)
             {
-                int outIdx = _outputCount > 0 ? _outputItemIndex : _byproductItemIndex;
-                string outName = OreProcessingRecipes.GetDisplayName(outIdx);
+                string outLabel = _outputCount > 0
+                    ? IndustrialRaft.Compat.RaftGameFacade.FormatItemAmount(_outputItemIndex, _outputCount)
+                    : string.Empty;
+                string byLabel = _byproductCount > 0
+                    ? IndustrialRaft.Compat.RaftGameFacade.FormatItemAmount(_byproductItemIndex, _byproductCount)
+                    : string.Empty;
+                string collectLabel;
+                if (!string.IsNullOrEmpty(outLabel) && !string.IsNullOrEmpty(byLabel))
+                {
+                    collectLabel = outLabel + " / " + byLabel;
+                }
+                else
+                {
+                    collectLabel = !string.IsNullOrEmpty(outLabel) ? outLabel : byLabel;
+                }
                 IndustrialRaft.Compat.RaftGameFacade.ShowInteractPrompt(
-                    LocalizationStore.T("hud.proc.prompt_collect", outName), localPlayer);
+                    LocalizationStore.T("hud.proc.prompt_collect", collectLabel), localPlayer);
                 return;
             }
 
-            IndustrialRaft.Compat.RaftGameFacade.ShowPlainPrompt(zoneTitle, localPlayer);
-        }
-
-        private string BuildFluidStatusSuffix()
-        {
-            int pct = Mathf.RoundToInt(FluidFillRatio * 100f);
-            if (!HasFluidForNextBatch)
-            {
-                if (_isWaterPipeConnected)
-                {
-                    return _hasWaterPipeSource
-                        ? LocalizationStore.T("hud.fluid.status_low_pipe_ok", pct)
-                        : LocalizationStore.T("hud.fluid.status_low_pipe_dry", pct);
-                }
-                return LocalizationStore.T("hud.fluid.status_low_unconnected", pct);
-            }
-
-            if (_isWaterPipeConnected)
-            {
-                return _hasWaterPipeSource
-                    ? LocalizationStore.T("hud.fluid.status_pipe_ok", pct)
-                    : LocalizationStore.T("hud.fluid.status_pipe_dry", pct);
-            }
-            return LocalizationStore.T("hud.fluid.status_unconnected", pct);
+            IndustrialRaft.Compat.RaftGameFacade.HideHud(localPlayer);
         }
 
         internal void TriggerSteamExplosion()
@@ -523,8 +447,6 @@ namespace IndustrialRaft.Machines
                             localPlayer.Stats.Damage(damage, localPlayer.transform.position, dir, EntityType.Environment, true, null);
                         }
                     }
-
-                    RuntimeServices.Hud.ShowToast(LocalizationStore.T("hud.proc.steam_explosion"), 3, localPlayer);
                 }
             }
 

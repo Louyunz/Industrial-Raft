@@ -118,8 +118,6 @@ namespace IndustrialRaft.Machines
         private int _speedTier = 1; // 1 = 1x, 2 = 2x
         private float _pullCooldown;
         private bool _isHovered;
-        private string _feedbackMessage;
-        private float _feedbackTimer;
 
         private ConveyorBeltVisualPresenter _visualPresenter;
 
@@ -385,13 +383,13 @@ namespace IndustrialRaft.Machines
             _sourceMachinePort = sourceMachinePort;
             _sourceStorage = sourceStorage;
             _sourceStorageAdapter = sourceStorage != null ? VanillaStoragePortAdapter.FromStorage(sourceStorage) : null;
-            _sourceLabel = !string.IsNullOrEmpty(sourceLabel) ? sourceLabel : LocalizationStore.T("hud.conveyor.default_start");
+            _sourceLabel = sourceLabel ?? string.Empty;
 
             _targetMachinePort = targetMachinePort;
             _targetStorage = targetStorage;
             _targetStorageAdapter = targetStorage != null ? VanillaStoragePortAdapter.FromStorage(targetStorage) : null;
             _downstreamSpan = downstreamSpan;
-            _targetLabel = !string.IsNullOrEmpty(targetLabel) ? targetLabel : LocalizationStore.T("hud.conveyor.default_end");
+            _targetLabel = targetLabel ?? string.Empty;
 
             if (_sourceMachinePort != null && _selfInputPort != null)
             {
@@ -413,13 +411,7 @@ namespace IndustrialRaft.Machines
 
         public bool StepSimulation(float dt, bool isHostAuthority)
         {
-            if (_feedbackTimer > 0f)
-            {
-                _feedbackTimer -= dt;
-                if (_feedbackTimer <= 0f) _feedbackMessage = null;
-            }
-
-            if (_isPaused)
+if (_isPaused)
             {
                 return false;
             }
@@ -544,9 +536,6 @@ namespace IndustrialRaft.Machines
             {
                 _isPaused = !_isPaused;
                 RefreshTrackMaterial();
-                feedback = _isPaused
-                    ? LocalizationStore.T("hud.conveyor.paused")
-                    : LocalizationStore.T("hud.conveyor.started", _speedTier);
                 return true;
             }
             if (command == "cycle_speed")
@@ -555,7 +544,6 @@ namespace IndustrialRaft.Machines
                 else if (_speedTier == 1) { _speedTier = 2; }
                 else { _isPaused = true; }
                 RefreshTrackMaterial();
-                feedback = GetStatusLabel();
                 return true;
             }
             if (command == "put_item")
@@ -569,9 +557,6 @@ namespace IndustrialRaft.Machines
                     else break;
                 }
                 SyncItemVisuals();
-                feedback = added > 0
-                    ? LocalizationStore.T("hud.conveyor.item_placed", added)
-                    : LocalizationStore.T("hud.conveyor.start_full");
                 return added > 0;
             }
             if (command == "take_one")
@@ -580,7 +565,6 @@ namespace IndustrialRaft.Machines
                 if (_lane.TryTakeFrontmost(out taken))
                 {
                     SyncItemVisuals();
-                    feedback = LocalizationStore.T("hud.conveyor.took_one");
                     return true;
                 }
                 return false;
@@ -589,7 +573,6 @@ namespace IndustrialRaft.Machines
             {
                 int n = _lane.TakeAll(null);
                 SyncItemVisuals();
-                feedback = n > 0 ? LocalizationStore.T("hud.conveyor.took_all_count", n) : string.Empty;
                 return n > 0;
             }
             return false;
@@ -600,20 +583,6 @@ namespace IndustrialRaft.Machines
             int n = _lane.TakeAll(outItems);
             SyncItemVisuals();
             return n;
-        }
-
-        public string GetStatusLabel()
-        {
-            string modeName = _routeMode == ConveyorRouteMode.StraightFirst
-                ? LocalizationStore.T("hud.conveyor.route_straight_short")
-                : LocalizationStore.T("hud.conveyor.route_shortest_short");
-            string spdName = _isPaused
-                ? LocalizationStore.T("hud.logistics.speed_paused")
-                : (_speedTier >= 2 ? LocalizationStore.T("hud.logistics.speed_2x") : LocalizationStore.T("hud.logistics.speed_1x"));
-            string src = !string.IsNullOrEmpty(_sourceLabel) ? _sourceLabel : LocalizationStore.T("hud.conveyor.default_start");
-            string dst = !string.IsNullOrEmpty(_targetLabel) ? _targetLabel : LocalizationStore.T("hud.conveyor.default_end");
-            return LocalizationStore.T("hud.conveyor.status",
-                src, dst, TotalLengthMeters, modeName, spdName, _lane.Count, _lane.MaxSlots);
         }
 
         private void OnDestroy()
@@ -647,19 +616,26 @@ namespace IndustrialRaft.Machines
                 ? LocalizationStore.T("hud.conveyor.prompt_start")
                 : LocalizationStore.T("hud.conveyor.prompt_pause");
 
-            if (!string.IsNullOrEmpty(_feedbackMessage))
-            {
-                RaftGameFacade.ShowPlainPrompt(_feedbackMessage, localPlayer);
-            }
-            else if (!_lane.IsEmpty && (!canPut || inHand == null))
+            if (!_lane.IsEmpty && (!canPut || inHand == null))
             {
                 int frontIdx = _lane.GetItem(0).ItemIndex;
-                Item_Base frontItem = ItemManager.GetItemByIndex(frontIdx);
-                string frontName = (frontItem != null && frontItem.settings_Inventory != null && !string.IsNullOrEmpty(frontItem.settings_Inventory.DisplayName))
-                    ? frontItem.settings_Inventory.DisplayName
-                    : (frontItem != null ? frontItem.UniqueName : LocalizationStore.T("hud.common.item_default"));
+                int takeCount = 1;
+                if (shift && _lane.Count > 1)
+                {
+                    bool allSame = true;
+                    for (int i = 1; i < _lane.Count; i++)
+                    {
+                        if (_lane.GetItem(i).ItemIndex != frontIdx)
+                        {
+                            allSame = false;
+                            break;
+                        }
+                    }
+                    takeCount = allSame ? _lane.Count : 1;
+                }
+                string takeLabel = RaftGameFacade.FormatItemAmount(frontIdx, takeCount);
                 RaftGameFacade.ShowDualPrompt(
-                    LocalizationStore.T("hud.conveyor.prompt_take", frontName),
+                    LocalizationStore.T("hud.conveyor.prompt_take", takeLabel),
                     RaftGameFacade.GetInteractKey(),
                     rPrompt,
                     RaftGameFacade.GetRotateKey(),
@@ -667,11 +643,11 @@ namespace IndustrialRaft.Machines
             }
             else if (canPut)
             {
-                string itemName = (inHand.settings_Inventory != null && !string.IsNullOrEmpty(inHand.settings_Inventory.DisplayName))
-                    ? inHand.settings_Inventory.DisplayName
-                    : inHand.UniqueName;
+                int avail = localPlayer.Inventory != null ? VanillaInventoryCompat.CountRealItems(localPlayer.Inventory, inHand.UniqueIndex) : 1;
+                int putCount = shift ? Mathf.Min(avail, Mathf.Min(5, _lane.MaxSlots - _lane.Count)) : Mathf.Min(avail, 1);
+                string putLabel = RaftGameFacade.FormatItemAmount(RaftGameFacade.GetItemDisplayName(inHand), putCount);
                 RaftGameFacade.ShowDualPrompt(
-                    LocalizationStore.T("hud.conveyor.prompt_put_item", itemName),
+                    LocalizationStore.T("hud.conveyor.prompt_put_item", putLabel),
                     RaftGameFacade.GetInteractKey(),
                     rPrompt,
                     RaftGameFacade.GetRotateKey(),
@@ -686,7 +662,6 @@ namespace IndustrialRaft.Machines
             {
                 string fb;
                 IndustrialNetworkSync.RequestConveyorSpanCommand(_spanId, "toggle_pause", null, out fb);
-                if (!string.IsNullOrEmpty(fb)) { _feedbackMessage = fb; _feedbackTimer = 1.6f; }
                 return;
             }
 
@@ -705,8 +680,6 @@ namespace IndustrialRaft.Machines
                         if (IndustrialNetworkSync.RequestConveyorSpanCommand(_spanId, "put_item", args, out fb))
                         {
                             localPlayer.Inventory.RemoveItem(inHand.UniqueName, want);
-                            _feedbackMessage = !string.IsNullOrEmpty(fb) ? fb : LocalizationStore.T("hud.conveyor.item_placed", want);
-                            _feedbackTimer = 1.5f;
                         }
                     }
                 }
@@ -724,8 +697,6 @@ namespace IndustrialRaft.Machines
                                 Item_Base it = ItemManager.GetItemByIndex(items[i]);
                                 if (it != null) localPlayer.Inventory.AddItem(it.UniqueName, 1);
                             }
-                            _feedbackMessage = LocalizationStore.T("hud.conveyor.took_all");
-                            _feedbackTimer = 1.5f;
                         }
                     }
                     else
@@ -736,8 +707,6 @@ namespace IndustrialRaft.Machines
                         {
                             Item_Base it = ItemManager.GetItemByIndex(frontIdx);
                             if (it != null) localPlayer.Inventory.AddItem(it.UniqueName, 1);
-                            _feedbackMessage = LocalizationStore.T("hud.conveyor.took_one");
-                            _feedbackTimer = 1.4f;
                         }
                     }
                 }
@@ -770,7 +739,7 @@ namespace IndustrialRaft.Machines
         {
             string fb;
             IndustrialNetworkSync.RequestConveyorSpanCommand(SpanId, "cycle_speed", null, out fb);
-            toastMessage = !string.IsNullOrEmpty(fb) ? fb : GetStatusLabel();
+            toastMessage = null;
             return true;
         }
 

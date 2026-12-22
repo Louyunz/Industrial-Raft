@@ -362,11 +362,9 @@ namespace IndustrialRaft.Machines
             {
                 if (_isInstalled)
                 {
-                    feedback = LocalizationStore.T("hud.induction_cooker.already_installed");
                     return false;
                 }
                 SetInstalledInternal(true);
-                feedback = LocalizationStore.T("hud.induction_cooker.installed");
                 return true;
             }
 
@@ -374,38 +372,13 @@ namespace IndustrialRaft.Machines
             {
                 if (!_isInstalled)
                 {
-                    feedback = LocalizationStore.T("hud.induction_cooker.not_installed");
                     return false;
                 }
                 SetInstalledInternal(false);
-                feedback = LocalizationStore.T("hud.induction_cooker.uninstalled");
                 return true;
             }
 
             return false;
-        }
-
-        public string GetStatusSummary()
-        {
-            string statePart;
-            if (_isGridTripped)
-            {
-                statePart = LocalizationStore.T("hud.induction_cooker.state_tripped");
-            }
-            else if (!_isPowered)
-            {
-                statePart = LocalizationStore.T("hud.induction_cooker.state_no_power", InductionCookerLogic.ActivePowerW);
-            }
-            else if (IsPotCooking)
-            {
-                statePart = LocalizationStore.T("hud.induction_cooker.state_heating", InductionCookerLogic.ActivePowerW);
-            }
-            else
-            {
-                statePart = LocalizationStore.T("hud.induction_cooker.state_standby", InductionCookerLogic.StandbyPowerW);
-            }
-
-            return LocalizationStore.T("hud.induction_cooker.status_line", statePart);
         }
 
         private void NotifyVisualStateChanged()

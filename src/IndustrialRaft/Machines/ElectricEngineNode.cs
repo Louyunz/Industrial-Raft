@@ -76,8 +76,6 @@ namespace IndustrialRaft.Machines
         private Material _indicatorMat;
 
         private bool _isHovered;
-        private string _feedbackMessage;
-        private float _feedbackTimer;
 
         public bool IsPlaced
         {
@@ -255,45 +253,6 @@ namespace IndustrialRaft.Machines
             }
         }
 
-        public string GetStatusLabel()
-        {
-            string dirStr = _forward
-                ? LocalizationStore.T("hud.engine.dir_forward_detail")
-                : LocalizationStore.T("hud.engine.dir_reverse_detail");
-            if (_isGridTripped)
-            {
-                return LocalizationStore.T("hud.engine.status_tripped",
-                    _switchOn ? LocalizationStore.T("hud.engine.state_switch_on") : LocalizationStore.T("hud.engine.state_stopped"),
-                    _switchOn ? LocalizationStore.T("hud.engine.action_stop") : LocalizationStore.T("hud.engine.action_start"));
-            }
-            if (!_switchOn)
-            {
-                return LocalizationStore.T("hud.engine.status_stopped", dirStr);
-            }
-            if (!_isPowered)
-            {
-                return LocalizationStore.T("hud.engine.status_no_power", RatedPowerW, dirStr);
-            }
-
-            string thrustNote = LocalizationStore.T("hud.engine.thrust_full");
-            Raft raft = ComponentManager<Raft>.Value;
-            if (raft != null && raft.IsAnchored)
-            {
-                thrustNote = LocalizationStore.T("hud.engine.thrust_anchored");
-            }
-            else if (RaftVelocityManager.MotorWheelWeightStrength == MotorWheel.WeightStrength.Weak)
-            {
-                thrustNote = LocalizationStore.T("hud.engine.thrust_weak");
-            }
-            else if (RaftVelocityManager.MotorWheelWeightStrength == MotorWheel.WeightStrength.NotStrongEnough)
-            {
-                thrustNote = LocalizationStore.T("hud.engine.thrust_overweight");
-            }
-
-            return LocalizationStore.T("hud.engine.status_running",
-                dirStr, thrustNote, RatedPowerW);
-        }
-
         // =========================================================================
         // IStatefulMachine 实现（统一持久化 + 多人联机房主权威同步）
         // =========================================================================
@@ -332,17 +291,11 @@ namespace IndustrialRaft.Machines
             if (command == "toggle")
             {
                 TogglePower();
-                feedback = _switchOn
-                    ? LocalizationStore.T("hud.engine.started")
-                    : LocalizationStore.T("hud.engine.stopped");
                 return true;
             }
             if (command == "reverse")
             {
                 ToggleDirection();
-                feedback = _forward
-                    ? LocalizationStore.T("hud.engine.dir_switched_fwd")
-                    : LocalizationStore.T("hud.engine.dir_switched_rev");
                 return true;
             }
             return false;
@@ -369,16 +322,7 @@ namespace IndustrialRaft.Machines
                 return;
             }
 
-            if (_feedbackTimer > 0f)
-            {
-                _feedbackTimer -= Time.deltaTime;
-                if (_feedbackTimer <= 0f)
-                {
-                    _feedbackMessage = null;
-                }
-            }
-
-            RuntimeServices.Audio.UpdateElectricEngineAudio(this, IsRunning, false);
+RuntimeServices.Audio.UpdateElectricEngineAudio(this, IsRunning, false);
 
             UpdateVisuals(Time.deltaTime);
         }
@@ -509,38 +453,19 @@ namespace IndustrialRaft.Machines
             {
                 string fb;
                 IndustrialNetworkSync.RequestMachineCommand(this, "toggle", null, out fb);
-                _feedbackMessage = !string.IsNullOrEmpty(fb)
-                    ? fb
-                    : (_switchOn ? LocalizationStore.T("hud.engine.started") : LocalizationStore.T("hud.engine.stopped"));
-                _feedbackTimer = 1.6f;
             }
             else if (Input.GetKeyDown(KeyCode.R))
             {
                 string fb;
                 IndustrialNetworkSync.RequestMachineCommand(this, "reverse", null, out fb);
-                _feedbackMessage = !string.IsNullOrEmpty(fb)
-                    ? fb
-                    : (_forward ? LocalizationStore.T("hud.engine.dir_short_fwd") : LocalizationStore.T("hud.engine.dir_short_rev"));
-                _feedbackTimer = 1.6f;
             }
 
-            if (!string.IsNullOrEmpty(_feedbackMessage))
-            {
-                IndustrialRaft.Compat.RaftGameFacade.ShowPlainPrompt(_feedbackMessage, localPlayer);
-            }
-            else if (_isGridTripped)
-            {
-                IndustrialRaft.Compat.RaftGameFacade.ShowInteractPrompt(GetStatusLabel(), localPlayer);
-            }
-            else
-            {
-                IndustrialRaft.Compat.RaftGameFacade.ShowDualPrompt(
-                    GetStatusLabel(),
-                    IndustrialRaft.Compat.RaftGameFacade.GetInteractKey(),
-                    LocalizationStore.T("hud.engine.prompt_reverse"),
-                    IndustrialRaft.Compat.RaftGameFacade.GetRotateKey(),
-                    localPlayer);
-            }
+            IndustrialRaft.Compat.RaftGameFacade.ShowDualPrompt(
+                _switchOn ? LocalizationStore.T("hud.engine.action_stop") : LocalizationStore.T("hud.engine.action_start"),
+                IndustrialRaft.Compat.RaftGameFacade.GetInteractKey(),
+                LocalizationStore.T("hud.engine.prompt_reverse"),
+                IndustrialRaft.Compat.RaftGameFacade.GetRotateKey(),
+                localPlayer);
         }
 
         public void OnRayEnter()
@@ -557,7 +482,7 @@ namespace IndustrialRaft.Machines
         {
             string fb;
             IndustrialNetworkSync.RequestMachineCommand(this, "reverse", null, out fb);
-            toastMessage = !string.IsNullOrEmpty(fb) ? fb : GetStatusLabel();
+            toastMessage = null;
             return true;
         }
 

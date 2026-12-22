@@ -47,8 +47,6 @@ namespace IndustrialRaft.Machines
         private bool _pistonPosCaptured;
         private Material _indicatorMatInstance;
         private bool _isHovered;
-        private string _feedbackMessage;
-        private float _feedbackTimer;
 
         // 电网实时负载遥测
         private bool _isConnectedToGrid;
@@ -233,7 +231,6 @@ namespace IndustrialRaft.Machines
 
             if (_fuelSeconds >= maxFuelSeconds - 0.5f)
             {
-                resultMessage = LocalizationStore.T("hud.generator.fuel_full");
                 return false;
             }
 
@@ -244,7 +241,6 @@ namespace IndustrialRaft.Machines
                 GameConfigStore.ReportErrorOnce(
                     "missing_gen_fuels",
                     "machines.json -> prototypeGenerator.fuels 为空，原型电机无法识别可用燃料。");
-                resultMessage = LocalizationStore.T("hud.generator.fuel_config_missing");
                 return false;
             }
 
@@ -269,7 +265,6 @@ namespace IndustrialRaft.Machines
 
             if (addedSec <= 0f)
             {
-                resultMessage = LocalizationStore.T("hud.generator.no_fuel_in_inv");
                 return false;
             }
 
@@ -278,9 +273,6 @@ namespace IndustrialRaft.Machines
             args["name"] = fuelName;
             string fb;
             IndustrialNetworkSync.RequestMachineCommand(this, "add_fuel", args, out fb);
-            resultMessage = !string.IsNullOrEmpty(fb)
-                ? fb
-                : LocalizationStore.T("hud.generator.fuel_sent_host", fuelName, addedSec);
             return true;
         }
 
@@ -347,21 +339,16 @@ namespace IndustrialRaft.Machines
             if (command == "add_fuel")
             {
                 float sec = StateCodec.GetFloat(args, "sec", 30f);
-                string fuelName = (args != null && args.ContainsKey("name")) ? args["name"] : LocalizationStore.T("hud.generator.fuel_default");
                 AddFuelAuthoritative(sec);
-                feedback = LocalizationStore.T("hud.generator.fuel_added",
-                    fuelName, sec, Mathf.CeilToInt(_fuelSeconds), Mathf.RoundToInt(maxFuelSeconds));
                 return true;
             }
             if (command == "cycle_gear")
             {
                 if (!HasFuel)
                 {
-                    feedback = LocalizationStore.T("hud.generator.no_fuel_hint");
                     return false;
                 }
                 CycleSpeedGear();
-                feedback = GetStatusLabel();
                 return true;
             }
             return false;
@@ -477,43 +464,8 @@ namespace IndustrialRaft.Machines
             return consumed;
         }
 
-        public string GetStatusLabel()
-        {
-            int curFuel = Mathf.CeilToInt(_fuelSeconds);
-            int maxFuel = Mathf.RoundToInt(maxFuelSeconds);
-
-            if (!HasFuel)
-            {
-                return LocalizationStore.T("hud.generator.status_no_fuel", curFuel, maxFuel);
-            }
-            if (_speedGear == 0)
-            {
-                return LocalizationStore.T("hud.generator.status_paused", curFuel, maxFuel);
-            }
-            if (_gridTripped)
-            {
-                return LocalizationStore.T("hud.generator.status_tripped", RatedOutputW, curFuel, maxFuel);
-            }
-            if (_isConnectedToGrid)
-            {
-                return LocalizationStore.T("hud.generator.status_running",
-                    _speedGear, _assignedOutputW, RatedOutputW, curFuel, maxFuel);
-            }
-            return LocalizationStore.T("hud.generator.status_idle",
-                _speedGear, RatedOutputW, curFuel, maxFuel);
-        }
-
         private void Update()
         {
-            if (_feedbackTimer > 0f)
-            {
-                _feedbackTimer -= Time.deltaTime;
-                if (_feedbackTimer <= 0f)
-                {
-                    _feedbackMessage = null;
-                }
-            }
-
             if (!_isPlaced)
             {
                 return;
@@ -623,21 +575,17 @@ namespace IndustrialRaft.Machines
                 return;
             }
 
-            if (!string.IsNullOrEmpty(_feedbackMessage))
+            if (_gridTripped && HasFuel)
             {
-                RaftGameFacade.ShowPlainPrompt(_feedbackMessage, localPlayer);
+                RaftGameFacade.ShowInteractPrompt(LocalizationStore.T("hud.generator.prompt_tripped"), localPlayer);
             }
-            else if (_gridTripped)
+            else if (_fuelSeconds < maxFuelSeconds - 0.5f)
             {
-                RaftGameFacade.ShowInteractPrompt(LocalizationStore.T("hud.generator.prompt_tripped", GetStatusLabel()), localPlayer);
-            }
-            else if (!HasFuel)
-            {
-                RaftGameFacade.ShowInteractPrompt(LocalizationStore.T("hud.generator.prompt_no_fuel", GetStatusLabel()), localPlayer);
+                RaftGameFacade.ShowInteractPrompt(LocalizationStore.T("hud.generator.prompt_normal"), localPlayer);
             }
             else
             {
-                RaftGameFacade.ShowInteractPrompt(LocalizationStore.T("hud.generator.prompt_normal", GetStatusLabel()), localPlayer);
+                RaftGameFacade.HideHud(localPlayer);
             }
 
             if (MyInput.GetButtonDown("Interact"))
@@ -650,12 +598,6 @@ namespace IndustrialRaft.Machines
                 else
                 {
                     TryAddFuelFromPlayer(localPlayer, out msg);
-                }
-
-                if (!string.IsNullOrEmpty(msg))
-                {
-                    _feedbackMessage = msg;
-                    _feedbackTimer = 2.2f;
                 }
             }
         }
@@ -672,19 +614,14 @@ namespace IndustrialRaft.Machines
 
         public bool HandleWrenchLeftClick(out string toastMessage)
         {
+            toastMessage = null;
             if (!HasFuel)
             {
-                toastMessage = LocalizationStore.T("hud.generator.no_fuel_hint");
                 return true;
             }
 
             string fb;
             IndustrialNetworkSync.RequestMachineCommand(this, "cycle_gear", null, out fb);
-            toastMessage = !string.IsNullOrEmpty(fb) ? fb : GetStatusLabel();
-            if (IndustrialRaftPlugin.Log != null)
-            {
-                IndustrialRaftPlugin.Log.LogInfo("[IndustrialRaft] Wrench toggled machine: " + GetStatusLabel());
-            }
             return true;
         }
 

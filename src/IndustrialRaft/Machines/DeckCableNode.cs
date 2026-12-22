@@ -51,8 +51,6 @@ namespace IndustrialRaft.Machines
         private CablePowerState _powerState = CablePowerState.Unpowered;
         private Material _indicatorMatInstance;
         private bool _isHovered;
-        private string _feedbackMessage;
-        private float _feedbackTimer;
 
         private readonly List<Transform> _armRoots = new List<Transform>();
         private readonly List<Transform> _armTubes = new List<Transform>();
@@ -125,16 +123,7 @@ namespace IndustrialRaft.Machines
 
         private void Update()
         {
-            if (_feedbackTimer > 0f)
-            {
-                _feedbackTimer -= Time.deltaTime;
-                if (_feedbackTimer <= 0f)
-                {
-                    _feedbackMessage = null;
-                }
-            }
-
-            if (_isPlaced && (_powerState == CablePowerState.Tripped || _powerState == CablePowerState.HighLoad))
+if (_isPlaced && (_powerState == CablePowerState.Tripped || _powerState == CablePowerState.HighLoad))
             {
                 UpdateIndicatorVisual(Time.time);
             }
@@ -398,55 +387,18 @@ namespace IndustrialRaft.Machines
             PowerEndpoint ep = PowerEndpoint.FromCableNode(this);
             PowerGridNetworkState state = PowerGridManager.GetNetworkState(ep);
 
-            if (!string.IsNullOrEmpty(_feedbackMessage))
+            if (state != null && state.IsTripped)
             {
-                IndustrialRaft.Compat.RaftGameFacade.ShowPlainPrompt(_feedbackMessage, localPlayer);
-            }
-            else if (state != null && state.IsTripped)
-            {
-                string prompt = LocalizationStore.T(
-                    "hud.cable.tripped",
-                    state.DemandW, state.GenerationW);
-                IndustrialRaft.Compat.RaftGameFacade.ShowInteractPrompt(prompt, localPlayer);
-            }
-            else if (state != null && (state.GenerationW > 0f || state.StorageDischargeW > 0.5f || state.TotalStoredWh > 0.5f))
-            {
-                int loadPct = Mathf.RoundToInt(Mathf.Clamp01(state.LoadRatio) * 100f);
-                string storagePart = string.Empty;
-                if (state.TotalCapacityWh > 0.1f)
+                IndustrialRaft.Compat.RaftGameFacade.ShowInteractPrompt(LocalizationStore.T("hud.cable.tripped"), localPlayer);
+                if (MyInput.GetButtonDown("Interact"))
                 {
-                    int socPct = Mathf.RoundToInt(Mathf.Clamp01(state.TotalStoredWh / state.TotalCapacityWh) * 100f);
-                    if (state.StorageChargeW > 0.5f)
-                    {
-                        storagePart = LocalizationStore.T("hud.cable.storage_charging", socPct, state.StorageChargeW);
-                    }
-                    else if (state.StorageDischargeW > 0.5f)
-                    {
-                        storagePart = LocalizationStore.T("hud.cable.storage_discharging", socPct, state.StorageDischargeW);
-                    }
-                    else
-                    {
-                        storagePart = LocalizationStore.T("hud.cable.storage_idle", socPct);
-                    }
+                    string resetMsg;
+                    IndustrialNetworkSync.RequestBreakerReset(ep, out resetMsg);
                 }
-                string prompt = LocalizationStore.T(
-                    "hud.cable.normal",
-                    state.GenerationW, state.ConsumedW, loadPct, storagePart);
-                IndustrialRaft.Compat.RaftGameFacade.ShowPlainPrompt(prompt, localPlayer);
             }
             else
             {
-                float demand = state != null ? state.DemandW : 0f;
-                string prompt = LocalizationStore.T("hud.cable.unpowered", demand);
-                IndustrialRaft.Compat.RaftGameFacade.ShowPlainPrompt(prompt, localPlayer);
-            }
-
-            if (state != null && state.IsTripped && MyInput.GetButtonDown("Interact"))
-            {
-                string resetMsg;
-                IndustrialNetworkSync.RequestBreakerReset(ep, out resetMsg);
-                _feedbackMessage = resetMsg;
-                _feedbackTimer = 2.5f;
+                IndustrialRaft.Compat.RaftGameFacade.HideHud(localPlayer);
             }
         }
 
@@ -459,7 +411,7 @@ namespace IndustrialRaft.Machines
         {
             string msg;
             IndustrialNetworkSync.RequestBreakerReset(PowerEndpoint.FromCableNode(this), out msg);
-            toastMessage = msg;
+            toastMessage = null;
             return true;
         }
 

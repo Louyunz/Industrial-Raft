@@ -17,8 +17,6 @@ namespace IndustrialRaft.Items
         private Network_Player _playerNetwork;
         private float _swingTimer;
         private const float SwingDuration = 0.22f;
-        private float _toastTimer;
-        private string _toastText;
 
         private void Awake()
         {
@@ -40,7 +38,6 @@ namespace IndustrialRaft.Items
 
         public void OnDeSelect()
         {
-            _toastTimer = 0f;
             if (_playerNetwork != null && _playerNetwork.IsLocalPlayer && _playerNetwork.canvas != null && _playerNetwork.canvas.displayTextManager != null)
             {
                 _playerNetwork.canvas.displayTextManager.HideDisplayTexts();
@@ -109,40 +106,9 @@ namespace IndustrialRaft.Items
                 string toast;
                 if (nearestTarget.HandleWrenchLeftClick(out toast))
                 {
-                    if (!string.IsNullOrEmpty(toast))
-                    {
-                        ShowToast(toast);
-                    }
                     return;
                 }
             }
-
-            if (nearestBattery != null)
-            {
-                PowerEndpoint batEp = PowerEndpoint.FromBattery(nearestBattery);
-                PowerGridNetworkState state = PowerGridManager.GetNetworkState(batEp);
-                if (state != null)
-                {
-                    if (state.IsTripped)
-                    {
-                        ShowToast(LocalizationStore.T("hud.tool.wrench.grid_tripped",
-                            batEp.GetDisplayName(), state.DemandW, state.GenerationW));
-                    }
-                    else
-                    {
-                        int pct = state.GenerationW > 0f ? Mathf.RoundToInt(Mathf.Clamp01(state.LoadRatio) * 100f) : 0;
-                        ShowToast(LocalizationStore.T("hud.tool.wrench.grid_ok",
-                            batEp.GetDisplayName(), state.GenerationW, state.ConsumedW, pct));
-                    }
-                }
-                else
-                {
-                    ShowToast(LocalizationStore.T("hud.tool.wrench.grid_unconnected", batEp.GetDisplayName()));
-                }
-                return;
-            }
-
-            ShowToast(LocalizationStore.T("hud.tool.wrench.idle_hint"));
         }
 
         private void TryDisconnectWiresAtCursor()
@@ -316,9 +282,6 @@ namespace IndustrialRaft.Items
                             if (it != null) _playerNetwork.Inventory.AddItem(it.UniqueName, 1);
                         }
                     }
-                    ShowToast(refunded.Count > 0
-                        ? LocalizationStore.T("hud.tool.wrench.conveyor_removed_with_items", refunded.Count)
-                        : LocalizationStore.T("hud.tool.wrench.conveyor_removed"));
                 }
                 return;
             }
@@ -333,18 +296,7 @@ namespace IndustrialRaft.Items
                     {
                         _playerNetwork.Inventory.AddItem(PluginInfo.ItemNameCableConnector, removed);
                     }
-                    ShowToast(LocalizationStore.T("hud.tool.wrench.connectors_removed", removed));
                 }
-            }
-        }
-
-        private void ShowToast(string text)
-        {
-            _toastText = text;
-            _toastTimer = 2.2f;
-            if (_playerNetwork != null && _playerNetwork.canvas != null && _playerNetwork.canvas.displayTextManager != null)
-            {
-                _playerNetwork.canvas.displayTextManager.ShowText(_toastText, 2, false, 0);
             }
         }
 
@@ -366,15 +318,6 @@ namespace IndustrialRaft.Items
                 else if (visualRoot.localRotation != Quaternion.identity)
                 {
                     visualRoot.localRotation = Quaternion.identity;
-                }
-            }
-
-            if (_toastTimer > 0f)
-            {
-                _toastTimer -= Time.deltaTime;
-                if (_toastTimer <= 0f && _playerNetwork != null && _playerNetwork.IsLocalPlayer && _playerNetwork.canvas != null && _playerNetwork.canvas.displayTextManager != null)
-                {
-                    _playerNetwork.canvas.displayTextManager.HideDisplayTexts();
                 }
             }
         }

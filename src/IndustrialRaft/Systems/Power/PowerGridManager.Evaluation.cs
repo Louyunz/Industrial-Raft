@@ -734,12 +734,6 @@ namespace IndustrialRaft.Systems
             {
                 IndustrialRaftPlugin.Log.LogWarning("[IndustrialRaft] " + msg);
             }
-
-            if (_tripToastCooldown <= 0f)
-            {
-                _tripToastCooldown = 2.0f;
-                IndustrialRaft.Compat.RaftGameFacade.ShowToast(msg, 2);
-            }
         }
 
         private static void PruneInvalidTrippedEndpoints()

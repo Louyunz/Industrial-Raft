@@ -74,8 +74,6 @@ namespace IndustrialRaft.Machines
         private Material _filterLedMat;
 
         private bool _isHovered;
-        private string _feedbackMessage;
-        private float _feedbackTimer;
 
         public string MachineTypeId { get { return TypeId; } }
         public Transform MachineTransform { get { return transform; } }
@@ -356,13 +354,7 @@ namespace IndustrialRaft.Machines
         {
             if (!_isPlaced) return;
 
-            if (_feedbackTimer > 0f)
-            {
-                _feedbackTimer -= dt;
-                if (_feedbackTimer <= 0f) _feedbackMessage = null;
-            }
-
-            if (filterPreviewSlot != null && filterPreviewSlot.gameObject.activeSelf)
+if (filterPreviewSlot != null && filterPreviewSlot.gameObject.activeSelf)
             {
                 filterPreviewSlot.transform.Rotate(Vector3.up, 44f * dt, Space.Self);
             }
@@ -556,9 +548,6 @@ namespace IndustrialRaft.Machines
             {
                 _logic.IsPaused = !_logic.IsPaused;
                 RefreshLedVisuals();
-                feedback = _logic.IsPaused
-                    ? LocalizationStore.T("hud.hopper.paused")
-                    : LocalizationStore.T("hud.hopper.started", _logic.SpeedTier);
                 return true;
             }
 
@@ -568,14 +557,12 @@ namespace IndustrialRaft.Machines
                 else if (_logic.SpeedTier == 1) { _logic.SpeedTier = 2; }
                 else { _logic.IsPaused = true; }
                 RefreshLedVisuals();
-                feedback = GetStatusLabel();
                 return true;
             }
 
             if (command == "set_filter")
             {
                 int idx = StateCodec.GetInt(args, "item", 0);
-                bool had = _logic.FilterItemIndex != 0;
                 _logic.FilterItemIndex = idx;
                 if (_logic.TryReturnUnmatchedBufferedItem(_storageAdapter))
                 {
@@ -583,9 +570,6 @@ namespace IndustrialRaft.Machines
                 }
                 RefreshLedVisuals();
                 RefreshFilterPreviewSlot();
-                feedback = idx != 0
-                    ? LocalizationStore.T("hud.hopper.filter_set", GetItemDisplayName(idx))
-                    : (had ? LocalizationStore.T("hud.hopper.filter_cleared") : LocalizationStore.T("hud.hopper.filter_none"));
                 return true;
             }
 
@@ -593,42 +577,14 @@ namespace IndustrialRaft.Machines
             {
                 if (_logic.BufferedItemIndex != 0)
                 {
-                    int taken = _logic.TakeBufferedItem();
+                    _logic.TakeBufferedItem();
                     SyncBufferedItemVisual();
-                    feedback = LocalizationStore.T("hud.hopper.took_buffered", GetItemDisplayName(taken));
                     return true;
                 }
                 return false;
             }
 
             return false;
-        }
-
-        public string GetStatusLabel()
-        {
-            string modeStr;
-            if (_logic.Mode == HopperTransferMode.Extract) modeStr = LocalizationStore.T("hud.port.hopper_extract");
-            else if (_logic.Mode == HopperTransferMode.Insert) modeStr = LocalizationStore.T("hud.port.hopper_insert");
-            else modeStr = LocalizationStore.T("hud.hopper.mode_idle");
-
-            string spdStr = _logic.IsPaused
-                ? LocalizationStore.T("hud.logistics.speed_paused")
-                : (_logic.SpeedTier >= 2 ? LocalizationStore.T("hud.logistics.speed_2x") : LocalizationStore.T("hud.logistics.speed_1x"));
-            string fltStr = _logic.FilterItemIndex != 0 ? GetItemDisplayName(_logic.FilterItemIndex) : LocalizationStore.T("hud.hopper.filter_all");
-            string chestStr = _attachedStorage != null
-                ? LocalizationStore.T("hud.hopper.chest_attached")
-                : LocalizationStore.T("hud.hopper.chest_missing");
-            return LocalizationStore.T("hud.hopper.status", modeStr, spdStr, fltStr, chestStr);
-        }
-
-        private static string GetItemDisplayName(int itemIndex)
-        {
-            if (itemIndex == 0) return LocalizationStore.T("hud.common.none");
-            Item_Base item = ItemManager.GetItemByIndex(itemIndex);
-            if (item == null) return "#" + itemIndex;
-            if (item.settings_Inventory != null && !string.IsNullOrEmpty(item.settings_Inventory.DisplayName))
-                return item.settings_Inventory.DisplayName;
-            return item.UniqueName;
         }
 
         public void OnRayEnter() { HandleZoneRayEnter(HopperZoneMode.Main); }
@@ -658,17 +614,12 @@ namespace IndustrialRaft.Machines
                 && selectedItem != null
                 && selectedItem.UniqueName != PluginInfo.ItemNameWrench;
 
-            if (!string.IsNullOrEmpty(_feedbackMessage))
+            if (mode == HopperZoneMode.Filter)
             {
-                RaftGameFacade.ShowPlainPrompt(_feedbackMessage, localPlayer);
-            }
-            else if (mode == HopperZoneMode.Filter)
-            {
-                string cur = _logic.FilterItemIndex != 0 ? GetItemDisplayName(_logic.FilterItemIndex) : LocalizationStore.T("hud.hopper.filter_unset");
                 if (selectedItem != null)
                 {
                     RaftGameFacade.ShowDualPrompt(
-                        LocalizationStore.T("hud.hopper.prompt_filter_set", cur, GetItemDisplayName(selectedItem.UniqueIndex)),
+                        LocalizationStore.T("hud.hopper.prompt_filter_set"),
                         RaftGameFacade.GetInteractKey(),
                         rPrompt,
                         RaftGameFacade.GetRotateKey(),
@@ -677,7 +628,7 @@ namespace IndustrialRaft.Machines
                 else if (_logic.FilterItemIndex != 0)
                 {
                     RaftGameFacade.ShowDualPrompt(
-                        LocalizationStore.T("hud.hopper.prompt_filter_clear", cur),
+                        LocalizationStore.T("hud.hopper.prompt_filter_clear"),
                         RaftGameFacade.GetInteractKey(),
                         rPrompt,
                         RaftGameFacade.GetRotateKey(),
@@ -691,7 +642,7 @@ namespace IndustrialRaft.Machines
             else if (_logic.BufferedItemIndex != 0)
             {
                 RaftGameFacade.ShowDualPrompt(
-                    LocalizationStore.T("hud.hopper.prompt_main_take", GetItemDisplayName(_logic.BufferedItemIndex)),
+                    LocalizationStore.T("hud.hopper.prompt_main_take", RaftGameFacade.GetItemDisplayName(_logic.BufferedItemIndex)),
                     RaftGameFacade.GetInteractKey(),
                     rPrompt,
                     RaftGameFacade.GetRotateKey(),
@@ -699,9 +650,8 @@ namespace IndustrialRaft.Machines
             }
             else if (canQuickSetFilterOnMain)
             {
-                string cur = _logic.FilterItemIndex != 0 ? GetItemDisplayName(_logic.FilterItemIndex) : LocalizationStore.T("hud.hopper.filter_unset");
                 RaftGameFacade.ShowDualPrompt(
-                    LocalizationStore.T("hud.hopper.prompt_filter_set", cur, GetItemDisplayName(selectedItem.UniqueIndex)),
+                    LocalizationStore.T("hud.hopper.prompt_filter_set"),
                     RaftGameFacade.GetInteractKey(),
                     rPrompt,
                     RaftGameFacade.GetRotateKey(),
@@ -716,7 +666,6 @@ namespace IndustrialRaft.Machines
             {
                 string fb;
                 IndustrialNetworkSync.RequestMachineCommand(this, "toggle_pause", null, out fb);
-                if (!string.IsNullOrEmpty(fb)) { _feedbackMessage = fb; _feedbackTimer = 1.8f; }
                 return;
             }
 
@@ -729,13 +678,6 @@ namespace IndustrialRaft.Machines
                     args["item"] = StateCodec.FormatInt(targetIdx);
                     string fb;
                     IndustrialNetworkSync.RequestMachineCommand(this, "set_filter", args, out fb);
-                    if (string.IsNullOrEmpty(fb) && !IndustrialNetworkSync.IsHostAuthority)
-                    {
-                        fb = targetIdx != 0
-                            ? LocalizationStore.T("hud.hopper.filter_set", GetItemDisplayName(targetIdx))
-                            : (_logic.FilterItemIndex != 0 ? LocalizationStore.T("hud.hopper.filter_cleared") : LocalizationStore.T("hud.hopper.filter_none"));
-                    }
-                    if (!string.IsNullOrEmpty(fb)) { _feedbackMessage = fb; _feedbackTimer = 2.0f; }
                 }
                 else if (_logic.BufferedItemIndex != 0 && localPlayer.Inventory != null)
                 {
@@ -745,8 +687,6 @@ namespace IndustrialRaft.Machines
                     {
                         Item_Base it = ItemManager.GetItemByIndex(idx);
                         if (it != null) localPlayer.Inventory.AddItem(it.UniqueName, 1);
-                        _feedbackMessage = !string.IsNullOrEmpty(fb) ? fb : LocalizationStore.T("hud.logistics.took_item");
-                        _feedbackTimer = 1.5f;
                     }
                 }
             }
@@ -766,7 +706,7 @@ namespace IndustrialRaft.Machines
         {
             string fb;
             IndustrialNetworkSync.RequestMachineCommand(this, "cycle_speed", null, out fb);
-            toastMessage = !string.IsNullOrEmpty(fb) ? fb : GetStatusLabel();
+            toastMessage = null;
             return true;
         }
 

@@ -79,8 +79,6 @@ namespace IndustrialRaft.Machines
 
         private Material _statusLedMat;
         private bool _isHovered;
-        private string _feedbackMessage;
-        private float _feedbackTimer;
 
         public string MachineTypeId { get { return TypeId; } }
 
@@ -203,16 +201,7 @@ namespace IndustrialRaft.Machines
 
         private void Update()
         {
-            if (_feedbackTimer > 0f)
-            {
-                _feedbackTimer -= Time.deltaTime;
-                if (_feedbackTimer <= 0f)
-                {
-                    _feedbackMessage = null;
-                }
-            }
-
-            if (!_isPlaced)
+if (!_isPlaced)
             {
                 return;
             }
@@ -578,9 +567,6 @@ namespace IndustrialRaft.Machines
                 }
                 PowerGridManager.RecalculatePowerGrid(0f);
                 UpdateVisuals(Time.time);
-                feedback = _switchOn
-                    ? LocalizationStore.T("hud.small_sprinkler.turned_on")
-                    : LocalizationStore.T("hud.small_sprinkler.turned_off");
                 return true;
             }
 
@@ -592,92 +578,20 @@ namespace IndustrialRaft.Machines
 
                 if (!_waterTank.Accepts(kind))
                 {
-                    feedback = LocalizationStore.T("hud.small_sprinkler.fresh_water_only");
                     return false;
                 }
 
                 float added = _waterTank.TryAdd(kind, amount);
                 if (added <= 0.01f)
                 {
-                    feedback = LocalizationStore.T("hud.small_sprinkler.tank_full");
                     return false;
                 }
 
                 UpdateVisuals(Time.time);
-                feedback = LocalizationStore.T(
-                    "hud.small_sprinkler.water_added",
-                    added,
-                    _waterTank.CurrentAmount,
-                    _waterTank.Capacity);
                 return true;
             }
 
             return false;
-        }
-
-        public string GetStatusSummary()
-        {
-            EnsureWaterTank();
-            string powerPart;
-            if (_isGridTripped)
-            {
-                powerPart = LocalizationStore.T("hud.small_sprinkler.state_tripped");
-            }
-            else if (!_switchOn)
-            {
-                powerPart = LocalizationStore.T("hud.small_sprinkler.state_off");
-            }
-            else if (!_isPowered)
-            {
-                powerPart = LocalizationStore.T("hud.small_sprinkler.state_no_power", ActivePowerW);
-            }
-            else if (_sprayVisualTimer > 0f)
-            {
-                powerPart = LocalizationStore.T("hud.small_sprinkler.state_watering", ActivePowerW);
-            }
-            else
-            {
-                powerPart = LocalizationStore.T("hud.small_sprinkler.state_standby", StandbyPowerW);
-            }
-
-            string waterPart = BuildWaterStatusPart();
-            return LocalizationStore.T("hud.small_sprinkler.status_line", powerPart, waterPart);
-        }
-
-        private string BuildWaterStatusPart()
-        {
-            bool pipeConnected = _waterInletStatus != null && _waterInletStatus.IsPipeConnected;
-            bool hasSource = _waterInletStatus != null && _waterInletStatus.HasWaterSource;
-            bool hasEnough = _waterTank.HasEnough(FreshWaterPerPlot);
-
-            string pipeTag;
-            if (!pipeConnected)
-            {
-                pipeTag = LocalizationStore.T("hud.small_sprinkler.pipe_unconnected");
-            }
-            else if (!hasSource)
-            {
-                pipeTag = LocalizationStore.T("hud.small_sprinkler.pipe_no_source");
-            }
-            else
-            {
-                pipeTag = LocalizationStore.T("hud.small_sprinkler.pipe_connected");
-            }
-
-            if (!hasEnough)
-            {
-                return LocalizationStore.T(
-                    "hud.small_sprinkler.water_empty",
-                    _waterTank.CurrentAmount,
-                    _waterTank.Capacity,
-                    pipeTag);
-            }
-
-            return LocalizationStore.T(
-                "hud.small_sprinkler.water_level",
-                _waterTank.CurrentAmount,
-                _waterTank.Capacity,
-                pipeTag);
         }
 
         private void EnsureInteractTriggerLayer()
@@ -743,39 +657,26 @@ namespace IndustrialRaft.Machines
                 out canPour,
                 out rejectedSalt);
 
-            if (!string.IsNullOrEmpty(_feedbackMessage))
+            if (holdingWaterContainer && canPour)
             {
-                RaftGameFacade.ShowPlainPrompt(_feedbackMessage, localPlayer);
+                RaftGameFacade.ShowInteractPrompt(LocalizationStore.T("hud.small_sprinkler.prompt_pour"), localPlayer);
             }
-            else if (holdingWaterContainer && rejectedSalt)
+            else if (holdingWaterContainer && (rejectedSalt || _waterTank.IsFull))
             {
-                string prompt = LocalizationStore.T("hud.small_sprinkler.prompt_reject_salt", GetStatusSummary());
-                RaftGameFacade.ShowPlainPrompt(prompt, localPlayer);
-            }
-            else if (holdingWaterContainer && canPour)
-            {
-                string prompt = LocalizationStore.T("hud.small_sprinkler.prompt_pour", GetStatusSummary(), containerName);
-                RaftGameFacade.ShowInteractPrompt(prompt, localPlayer);
-            }
-            else if (holdingWaterContainer && _waterTank.IsFull)
-            {
-                string prompt = LocalizationStore.T("hud.small_sprinkler.prompt_full", GetStatusSummary());
-                RaftGameFacade.ShowPlainPrompt(prompt, localPlayer);
+                RaftGameFacade.HideHud(localPlayer);
             }
             else
             {
                 string prompt = _switchOn
-                    ? LocalizationStore.T("hud.small_sprinkler.prompt_off", GetStatusSummary())
-                    : LocalizationStore.T("hud.small_sprinkler.prompt_on", GetStatusSummary());
+                    ? LocalizationStore.T("hud.small_sprinkler.prompt_off")
+                    : LocalizationStore.T("hud.small_sprinkler.prompt_on");
                 RaftGameFacade.ShowInteractPrompt(prompt, localPlayer);
             }
 
             if (MyInput.GetButtonDown("Interact"))
             {
-                if (holdingWaterContainer && rejectedSalt)
+                if (holdingWaterContainer && (rejectedSalt || _waterTank.IsFull))
                 {
-                    _feedbackMessage = LocalizationStore.T("hud.small_sprinkler.fresh_water_only");
-                    _feedbackTimer = 2.0f;
                     return;
                 }
 
@@ -797,27 +698,12 @@ namespace IndustrialRaft.Machines
                         args["kind"] = StateCodec.FormatInt((int)pouredKind);
                         string fb;
                         IndustrialNetworkSync.RequestMachineCommand(this, "add_water", args, out fb);
-                        _feedbackMessage = !string.IsNullOrEmpty(fb)
-                            ? fb
-                            : LocalizationStore.T("hud.small_sprinkler.water_requested", units);
-                        _feedbackTimer = 1.8f;
                     }
-                    return;
-                }
-
-                if (holdingWaterContainer && _waterTank.IsFull)
-                {
-                    _feedbackMessage = LocalizationStore.T("hud.small_sprinkler.tank_full");
-                    _feedbackTimer = 1.6f;
                     return;
                 }
 
                 string toggleFb;
                 IndustrialNetworkSync.RequestMachineCommand(this, "toggle", null, out toggleFb);
-                _feedbackMessage = !string.IsNullOrEmpty(toggleFb)
-                    ? toggleFb
-                    : (_switchOn ? LocalizationStore.T("hud.small_sprinkler.turned_off") : LocalizationStore.T("hud.small_sprinkler.turned_on"));
-                _feedbackTimer = 1.6f;
             }
         }
 
@@ -825,7 +711,7 @@ namespace IndustrialRaft.Machines
         {
             string fb;
             IndustrialNetworkSync.RequestMachineCommand(this, "toggle", null, out fb);
-            toastMessage = !string.IsNullOrEmpty(fb) ? fb : GetStatusSummary();
+            toastMessage = null;
             return true;
         }
 

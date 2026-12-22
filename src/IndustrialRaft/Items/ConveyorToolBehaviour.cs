@@ -32,8 +32,6 @@ namespace IndustrialRaft.Items
         private GameObject _startMarker;
         private GameObject _endMarker;
 
-        private string _toastMessage;
-        private float _toastTimer;
         private bool _showingHoverPrompt;
 
         private void Awake()
@@ -55,8 +53,6 @@ namespace IndustrialRaft.Items
         {
             CancelSelection();
             HideAllMarkers();
-            _toastTimer = 0f;
-            _toastMessage = null;
             ClearPrompt();
         }
 
@@ -147,9 +143,6 @@ namespace IndustrialRaft.Items
             string aimedLabel;
             if (!TryRaycastAnchor(!_hasStart, out aimed, out aimedLabel))
             {
-                ShowToast(_hasStart
-                    ? LocalizationStore.T("hud.tool.conveyor.aim_end")
-                    : LocalizationStore.T("hud.tool.conveyor.aim_start"));
                 return;
             }
 
@@ -158,7 +151,6 @@ namespace IndustrialRaft.Items
                 _startSpec = aimed;
                 _startLabel = aimedLabel;
                 _hasStart = true;
-                ShowToast(LocalizationStore.T("hud.tool.conveyor.start_selected", _startLabel));
                 return;
             }
 
@@ -182,23 +174,12 @@ namespace IndustrialRaft.Items
                     _playerNetwork.Inventory.RemoveItem(PluginInfo.ItemNameConveyorBelt, 1);
                 }
                 CancelSelection();
-                ShowToast(msg);
-            }
-            else
-            {
-                ShowToast(msg);
             }
         }
 
         private void Update()
         {
             if (_playerNetwork == null || !_playerNetwork.IsLocalPlayer) return;
-
-            if (_toastTimer > 0f)
-            {
-                _toastTimer -= Time.deltaTime;
-                if (_toastTimer <= 0f) _toastMessage = null;
-            }
 
             if (CanvasHelper.ActiveMenu != MenuType.None)
             {
@@ -214,7 +195,6 @@ namespace IndustrialRaft.Items
                 _routeMode = (_routeMode == ConveyorRouteMode.StraightFirst)
                     ? ConveyorRouteMode.ShortestPath
                     : ConveyorRouteMode.StraightFirst;
-                ShowToast(LocalizationStore.T("hud.tool.conveyor.mode_switched", GetRouteModeName(_routeMode)));
             }
 
             // 右键：铺设中取消；空闲时对准已有传送带直接拆除并返还传送带 + 带上全部物料
@@ -223,7 +203,6 @@ namespace IndustrialRaft.Items
                 if (_hasStart)
                 {
                     CancelSelection();
-                    ShowToast(LocalizationStore.T("hud.tool.conveyor.cancelled"));
                 }
                 else
                 {
@@ -245,9 +224,6 @@ namespace IndustrialRaft.Items
                                     if (it != null) _playerNetwork.Inventory.AddItem(it.UniqueName, 1);
                                 }
                             }
-                            ShowToast(refundedItems.Count > 0
-                                ? LocalizationStore.T("hud.tool.conveyor.removed_with_items", refundedItems.Count)
-                                : LocalizationStore.T("hud.tool.conveyor.removed"));
                         }
                     }
                 }
@@ -346,41 +322,11 @@ namespace IndustrialRaft.Items
         {
             if (_playerNetwork == null || _playerNetwork.canvas == null || _playerNetwork.canvas.displayTextManager == null) return;
 
-            if (!string.IsNullOrEmpty(_toastMessage))
-            {
-                _playerNetwork.canvas.displayTextManager.ShowText(_toastMessage, 2, false, 0);
-                _showingHoverPrompt = true;
-                return;
-            }
-
-            string modeStr = GetRouteModeName(_routeMode);
-
             if (_hasStart)
             {
-                string prompt;
-                if (hasAimed)
-                {
-                    if (validLen)
-                    {
-                        prompt = LocalizationStore.T(
-                            "hud.tool.conveyor.prompt_valid",
-                            _startLabel, aimedLabel, previewLength, ConveyorPathMath.MaxSingleItemLengthMeters, modeStr);
-                    }
-                    else if (previewLength > ConveyorPathMath.MaxSingleItemLengthMeters)
-                    {
-                        prompt = LocalizationStore.T(
-                            "hud.tool.conveyor.prompt_too_long",
-                            previewLength, ConveyorPathMath.MaxSingleItemLengthMeters, modeStr);
-                    }
-                    else
-                    {
-                        prompt = LocalizationStore.T("hud.tool.conveyor.prompt_too_short", previewLength, modeStr);
-                    }
-                }
-                else
-                {
-                    prompt = LocalizationStore.T("hud.tool.conveyor.prompt_aim_end", _startLabel, modeStr);
-                }
+                string prompt = (hasAimed && validLen)
+                    ? LocalizationStore.T("hud.tool.conveyor.prompt_valid")
+                    : LocalizationStore.T("hud.tool.conveyor.prompt_aim_end");
                 _playerNetwork.canvas.displayTextManager.ShowText(prompt, 2, false, 0);
                 _showingHoverPrompt = true;
                 return;
@@ -389,7 +335,7 @@ namespace IndustrialRaft.Items
             ConveyorBeltSpan hoveredSpan = TryRaycastExistingSpan();
             if (hoveredSpan != null)
             {
-                string prompt = LocalizationStore.T("hud.tool.conveyor.prompt_hover_span", modeStr);
+                string prompt = LocalizationStore.T("hud.tool.conveyor.prompt_hover_span");
                 _playerNetwork.canvas.displayTextManager.ShowText(prompt, 2, false, 0);
                 _showingHoverPrompt = true;
                 return;
@@ -397,7 +343,7 @@ namespace IndustrialRaft.Items
 
             if (hasAimed)
             {
-                string prompt = LocalizationStore.T("hud.tool.conveyor.prompt_hover_start", modeStr, aimedLabel);
+                string prompt = LocalizationStore.T("hud.tool.conveyor.prompt_hover_start");
                 _playerNetwork.canvas.displayTextManager.ShowText(prompt, 2, false, 0);
                 _showingHoverPrompt = true;
                 return;
@@ -419,14 +365,7 @@ namespace IndustrialRaft.Items
             return dir.z >= 0f ? Vector3.forward : Vector3.back;
         }
 
-        private static string GetRouteModeName(ConveyorRouteMode mode)
-        {
-            return mode == ConveyorRouteMode.StraightFirst
-                ? LocalizationStore.T("hud.tool.conveyor.route_straight")
-                : LocalizationStore.T("hud.tool.conveyor.route_shortest");
-        }
-
-        private ConveyorBeltSpan TryRaycastExistingSpan()
+private ConveyorBeltSpan TryRaycastExistingSpan()
         {
             Camera cam = _playerNetwork != null && _playerNetwork.Camera != null ? _playerNetwork.Camera : Helper.MainCamera;
             if (cam == null) return null;
@@ -477,7 +416,7 @@ namespace IndustrialRaft.Items
                 spec.RaftLocalDir = selectingStart ? outDirLocal : -outDirLocal;
 
                 string ownerName = ConveyorNetworkManager.ResolvePortOwnerDisplayName(bestPort.OwnerMachine);
-                string portLabel = ResolvePortFriendlyName(bestPort, selectingStart);
+                string portLabel = string.Empty;
                 label = string.Format("{0}·{1}", ownerName, portLabel);
                 return true;
             }
@@ -489,9 +428,7 @@ namespace IndustrialRaft.Items
                 spec.Kind = ConveyorAnchorKind.DeckPoint;
                 spec.RaftLocalPos = selectingStart ? bestChainSpan.EndRaftLocalPos : bestChainSpan.StartRaftLocalPos;
                 spec.RaftLocalDir = selectingStart ? bestChainSpan.EndRaftLocalDir : bestChainSpan.StartRaftLocalDir;
-                label = selectingStart
-                    ? LocalizationStore.T("hud.tool.conveyor.anchor_chain_end")
-                    : LocalizationStore.T("hud.tool.conveyor.anchor_chain_start");
+                label = string.Empty;
                 return true;
             }
 
@@ -544,7 +481,7 @@ namespace IndustrialRaft.Items
                         if (hpOutLocal.sqrMagnitude < 0.001f) hpOutLocal = cardinal;
                         hpOutLocal.Normalize();
                         spec.RaftLocalDir = selectingStart ? hpOutLocal : -hpOutLocal;
-                        label = LocalizationStore.T("hud.tool.conveyor.anchor_hopper_port", ResolvePortFriendlyName(hpPort, selectingStart));
+                        label = string.Empty;
                         return true;
                     }
 
@@ -556,9 +493,7 @@ namespace IndustrialRaft.Items
                         stLocal.y + IndustrialItemVisuals.StandardConveyorSurfaceY,
                         stLocal.z + cardinal.z * 0.48f);
                     spec.RaftLocalDir = selectingStart ? cardinal : -cardinal;
-                    label = selectingStart
-                        ? LocalizationStore.T("hud.tool.conveyor.anchor_storage_out")
-                        : LocalizationStore.T("hud.tool.conveyor.anchor_storage_in");
+                    label = string.Empty;
                     return true;
                 }
 
@@ -577,7 +512,7 @@ namespace IndustrialRaft.Items
                     spec.RaftLocalDir = selectingStart ? outDirLocal : -outDirLocal;
                     label = string.Format("{0}·{1}",
                         ConveyorNetworkManager.ResolvePortOwnerDisplayName(ownerPort.OwnerMachine),
-                        ResolvePortFriendlyName(ownerPort, selectingStart));
+                        string.Empty);
                     return true;
                 }
 
@@ -603,7 +538,7 @@ namespace IndustrialRaft.Items
                 spec.Kind = ConveyorAnchorKind.DeckPoint;
                 spec.RaftLocalPos = snapped;
                 spec.RaftLocalDir = deckDir;
-                label = LocalizationStore.T("hud.tool.conveyor.anchor_deck");
+                label = string.Empty;
                 return true;
             }
 
@@ -721,26 +656,7 @@ namespace IndustrialRaft.Items
             return best;
         }
 
-        private static string ResolvePortFriendlyName(AutomationPortNode port, bool selectingStart)
-        {
-            if (port == null) return LocalizationStore.T("hud.port.generic");
-            if (port.portTag == "split_straight") return LocalizationStore.T("hud.port.split_straight");
-            if (port.portTag == "split_left") return LocalizationStore.T("hud.port.split_left");
-            if (port.portTag == "split_right") return LocalizationStore.T("hud.port.split_right");
-            if (port.portTag == "split_in") return LocalizationStore.T("hud.port.split_in");
-            if (port.portTag == "fuel_in") return LocalizationStore.T("hud.port.fuel_in");
-            if (port.portTag == "hopper_io")
-            {
-                return selectingStart
-                    ? LocalizationStore.T("hud.port.hopper_extract")
-                    : LocalizationStore.T("hud.port.hopper_insert");
-            }
-            return port.ProvidesOutput
-                ? LocalizationStore.T("hud.port.output")
-                : LocalizationStore.T("hud.port.input");
-        }
-
-        private static Vector3 SnapToCardinal(Vector3 dir)
+private static Vector3 SnapToCardinal(Vector3 dir)
         {
             if (Mathf.Abs(dir.x) >= Mathf.Abs(dir.z)) return dir.x >= 0f ? Vector3.right : Vector3.left;
             return dir.z >= 0f ? Vector3.forward : Vector3.back;
@@ -757,10 +673,5 @@ namespace IndustrialRaft.Items
             RaftGameFacade.HideHud(_playerNetwork);
         }
 
-        private void ShowToast(string text)
-        {
-            _toastMessage = text;
-            _toastTimer = 2.4f;
-        }
-    }
+}
 }

@@ -264,4 +264,6 @@ public sealed class MyMachineNode : MonoBehaviour,
 6. **`Placeable = true` 不自动对齐 1.5m 地基网格**：基于家具模板的 `Placeable` 建筑默认自由放置；若大型建筑需要整格（1.5m）或偶数宽半格（0.75m）吸附，须参照 `PropulsionPatches` / `RadarCompatPatches` 拦截 `BlockCreator.SetGhostBlockPositionAndRotation`。
 7. **Blender → Unity 坐标系转换**：Blender 导出 OBJ 固定使用 `forward_axis='NEGATIVE_Z', up_axis='Y'`，轴向映射为 **Blender `-Y` → Unity `+Z`（Forward）、Blender `+Z` → Unity `+Y`（Up）、Blender `+X` → Unity `-X`（Left）**（注意 `ObjMeshLoader` 会做 `x = -x` 与绕序翻转；若 Prefab 对 `VisualRoot` 额外旋转了 `180°`，定位锚点与交互区后务必进游戏按 `F8` 目视复核）。
 8. **严禁对非结构动态材质启用 UV0/UV1 互换**：`ObjMeshLoader.InstantiateParts(..., true)` 已改为按材质属性自动分流（仅对挂有 `_UVSec > 0.5` 且 `_DetailAlbedoMap != null` 的结构材质切换 `UV0=世界平铺 / UV1=AO`），因此**绝不可**对冷却液水柱、控制台按键文字、MFD 屏幕、滚动皮带、警示贴花调用 `ApplyBakedAoOverlay`。
-9. **玩家 HUD 说明严禁硬编码，翻译文件严禁各自加载**：所有展示给玩家的准星说明、设备状态栏与 Toast 必须定义在 `assets/localization/zh_CN.txt` 并经 `LocalizationStore.T(...)` 查询；翻译文件由 `Utils/LocalizationStore.cs`（在 `Core/GameConfigRuntime.cs` 统一初始化）全局唯一负责加载，缺失文件或条目时将直接显示原始键名并在日志去重记录错误。
+9. **玩家 HUD 极简操作原则与单一本地化加载**：
+   - 玩家准星/HUD 上**只显示当前可执行的操作**（如 `开启`、`合闸`、`换向`）；**仅拾取/放入操作附带物品名与数量**（统一写作 `捡到 2 铁矿` / `捡到 铁矿` / `放入 铁矿`，不加括号）；**严禁显示建筑名称、运行状态、功耗（W）、液位/电量百分比或表盘读数**；无可执行操作时调用 `RaftGameFacade.HideHud(localPlayer)`，操作完成后也不弹出状态 Toast（通过 3D 模型、指示灯、动画与音效反馈），废弃的本地化键与死代码必须同步删除。
+   - 所有面向玩家的 HUD 动作文案必须定义在 `assets/localization/zh_CN.txt` 并经 `LocalizationStore.T(...)` 查询；翻译文件由 `Utils/LocalizationStore.cs`（在 `Core/GameConfigRuntime.cs` 统一初始化）全局唯一负责加载，严禁在代码中硬编码回退中文。

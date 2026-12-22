@@ -210,6 +210,33 @@ namespace IndustrialRaft.Compat
             return null;
         }
 
+        public static string GetItemDisplayName(Item_Base item)
+        {
+            if (item == null) return string.Empty;
+            if (item.settings_Inventory != null && !string.IsNullOrEmpty(item.settings_Inventory.DisplayName))
+            {
+                return item.settings_Inventory.DisplayName;
+            }
+            return item.UniqueName ?? string.Empty;
+        }
+
+        public static string GetItemDisplayName(int itemIndex)
+        {
+            if (itemIndex <= 0) return string.Empty;
+            return GetItemDisplayName(ItemManager.GetItemByIndex(itemIndex));
+        }
+
+        public static string FormatItemAmount(int itemIndex, int count)
+        {
+            return FormatItemAmount(GetItemDisplayName(itemIndex), count);
+        }
+
+        public static string FormatItemAmount(string itemName, int count)
+        {
+            if (string.IsNullOrEmpty(itemName)) return string.Empty;
+            return count > 1 ? string.Format("{0} {1}", count, itemName) : itemName;
+        }
+
         /// <summary>
         /// 由统一生命周期补丁在离开游戏会话时调用，安全广播给所有已订阅子系统。
         /// </summary>

@@ -11,213 +11,7 @@ namespace IndustrialRaft.Machines
 {
     public partial class RadarTerminalNode
     {
-        public string GetControlPrompt(string ctrlId)
-        {
-            EnsureLinkedRadar();
-            switch (ctrlId)
-            {
-                case "TermPower":
-                    if (_isGridTripped)
-                    {
-                        return LocalizationStore.T("ctrl.prompt.term_power_tripped", _switchOn ? LocalizationStore.T("ctrl.common.close") : LocalizationStore.T("ctrl.common.open"));
-                    }
-                    return _switchOn
-                        ? LocalizationStore.T("ctrl.prompt.term_power_on", _isPowered
-                                ? LocalizationStore.T("ctrl.common.online_40w")
-                                : LocalizationStore.T("ctrl.common.no_power_40w"))
-                        : LocalizationStore.T("ctrl.prompt.term_power_off");
-
-                case "FreqDial_0":
-                case "FreqDial_1":
-                case "FreqDial_2":
-                case "FreqDial_3":
-                {
-                    int idx = ctrlId[ctrlId.Length - 1] - '0';
-                    if (_linkedRadar == null)
-                    {
-                        return LocalizationStore.T("ctrl.prompt.freq_dial_no_radar", idx + 1);
-                    }
-                    int[] f = _linkedRadar.GetFrequencyCopy();
-                    return LocalizationStore.T("ctrl.prompt.freq_dial", idx + 1, f[idx], _linkedRadar.GetFrequencyString());
-                }
-
-                case "FreqPreset":
-                {
-                    if (_linkedRadar == null)
-                    {
-                        return LocalizationStore.T("ctrl.prompt.freq_preset_no_radar");
-                    }
-                    ChunkPointType matched;
-                    string cur = _linkedRadar.IsCurrentFrequencyUnlockedAndValid(out matched)
-                        ? LocalizationStore.T("ctrl.prompt.freq_preset_locked", PhasedArrayRadarNode.GetIslandDisplayName(matched))
-                        : LocalizationStore.T("ctrl.prompt.freq_preset_cur", _linkedRadar.GetFrequencyString());
-                    return LocalizationStore.T("ctrl.prompt.freq_preset", cur);
-                }
-
-                case "ModeCombined":
-                    return BuildModePrompt(GetModeCnName(RadarDisplayMode.Combined), RadarDisplayMode.Combined);
-                case "ModeIsland":
-                    return BuildModePrompt(GetModeCnName(RadarDisplayMode.IslandNav), RadarDisplayMode.IslandNav);
-                case "ModeBio":
-                    return BuildModePrompt(GetModeCnName(RadarDisplayMode.BioTrack), RadarDisplayMode.BioTrack);
-                case "ModeTerrain":
-                    return BuildModePrompt(GetModeCnName(RadarDisplayMode.Terrain), RadarDisplayMode.Terrain);
-
-                case "RangeCycle":
-                    return LocalizationStore.T("ctrl.prompt.range_cycle", GetEffectiveScopeRange());
-
-                case "RescanTerrain":
-                    return LocalizationStore.T("ctrl.prompt.rescan_terrain");
-
-                case "NextRadar":
-                {
-                    List<PhasedArrayRadarNode> list = PhasedArrayRadarNode.GetActiveRadarsSnapshot();
-                    int idx = _linkedRadar != null ? list.IndexOf(_linkedRadar) : -1;
-                    return LocalizationStore.T("ctrl.prompt.next_radar", idx >= 0 ? (idx + 1) : 0, list.Count);
-                }
-
-                case "RemoteRadarPower":
-                {
-                    if (_linkedRadar == null)
-                    {
-                        return LocalizationStore.T("ctrl.prompt.remote_pwr_no_radar");
-                    }
-                    if (_linkedRadar.IsGridTripped)
-                    {
-                        return LocalizationStore.T("ctrl.prompt.remote_pwr_tripped", _linkedRadar.IsSwitchOn
-                                ? LocalizationStore.T("ctrl.common.power_off")
-                                : LocalizationStore.T("ctrl.common.power_on"));
-                    }
-                    string st = !_linkedRadar.IsSwitchOn
-                        ? LocalizationStore.T("ctrl.prompt.remote_pwr_off")
-                        : (_linkedRadar.IsPowered
-                            ? LocalizationStore.T("ctrl.prompt.remote_pwr_online")
-                            : LocalizationStore.T("ctrl.prompt.remote_pwr_nopwr"));
-                    return LocalizationStore.T("ctrl.prompt.remote_pwr", st, _linkedRadar.IsSwitchOn
-                            ? LocalizationStore.T("ctrl.common.power_off")
-                            : LocalizationStore.T("ctrl.common.power_on"));
-                }
-
-                case "Trackball":
-                    return LocalizationStore.T("ctrl.prompt.trackball", GetTargetSummaryShort());
-
-                case "TargetPrev":
-                    return LocalizationStore.T("ctrl.prompt.target_prev", GetTargetSummaryShort());
-
-                case "TargetClear":
-                    return LocalizationStore.T("ctrl.prompt.target_clear", GetTargetSummaryShort());
-
-                case "TargetNext":
-                    return LocalizationStore.T("ctrl.prompt.target_next", GetTargetSummaryShort());
-
-                case "ArmGuard":
-                    return _weaponsArmed
-                        ? LocalizationStore.T("ctrl.prompt.arm_guard_armed")
-                        : LocalizationStore.T("ctrl.prompt.arm_guard_safe");
-
-                case "CannonSelect":
-                {
-                    List<CationCannonNode> cannons = CationCannonNode.GetActiveCannonsSnapshot();
-                    string sel = (_selectedCannonIndex < 0 || _selectedCannonIndex >= cannons.Count)
-                        ? LocalizationStore.T("ctrl.prompt.cannon_sel_auto")
-                        : LocalizationStore.T("ctrl.prompt.cannon_sel_one", _selectedCannonIndex + 1, cannons[_selectedCannonIndex].GetCompactStatusText());
-                    return LocalizationStore.T("ctrl.prompt.cannon_sel", sel, cannons.Count);
-                }
-
-                case "FireSingle":
-                    return _weaponsArmed
-                        ? LocalizationStore.T("ctrl.prompt.fire_single_armed", GetTargetSummaryShort())
-                        : LocalizationStore.T("ctrl.prompt.fire_single_safe");
-
-                case "FireSalvo":
-                    return _weaponsArmed
-                        ? LocalizationStore.T("ctrl.prompt.fire_salvo_armed", GetTargetSummaryShort())
-                        : LocalizationStore.T("ctrl.prompt.fire_salvo_safe");
-
-                case "PpiScreen":
-                    if (!IsDataLinkActive)
-                    {
-                        return LocalizationStore.T("ctrl.prompt.ppi_offline");
-                    }
-                    return LocalizationStore.T("ctrl.prompt.ppi_online", GetModeCnName(_linkedRadar.DisplayMode), GetEffectiveScopeRange());
-
-                case "LeftPageNav":
-                    return LocalizationStore.T("ctrl.prompt.left_page_nav", _leftPage == LeftMfdPage.Nav
-                            ? LocalizationStore.T("ctrl.common.current_page")
-                            : LocalizationStore.T("ctrl.prompt.left_page_nav_hint"));
-                case "LeftPageGrid":
-                    return LocalizationStore.T("ctrl.prompt.left_page_grid", _leftPage == LeftMfdPage.Grid
-                            ? LocalizationStore.T("ctrl.common.current_page")
-                            : LocalizationStore.T("ctrl.prompt.left_page_grid_hint"));
-                case "LeftPageShip":
-                    return LocalizationStore.T("ctrl.prompt.left_page_ship", _leftPage == LeftMfdPage.Ship
-                            ? LocalizationStore.T("ctrl.common.current_page")
-                            : LocalizationStore.T("ctrl.prompt.left_page_ship_hint"));
-
-                case "LeftActionA":
-                    if (_leftPage == LeftMfdPage.Nav) return LocalizationStore.T("ctrl.prompt.left_act_a_nav");
-                    if (_leftPage == LeftMfdPage.Grid) return LocalizationStore.T("ctrl.prompt.left_act_a_grid");
-                    return LocalizationStore.T("ctrl.prompt.left_act_a_ship");
-
-                case "LeftActionB":
-                    if (_leftPage == LeftMfdPage.Nav) return LocalizationStore.T("ctrl.prompt.left_act_b_nav");
-                    if (_leftPage == LeftMfdPage.Grid) return LocalizationStore.T("ctrl.prompt.left_act_b_grid");
-                    return LocalizationStore.T("ctrl.prompt.left_act_b_ship");
-
-                case "LeftScreen":
-                    if (_leftPage == LeftMfdPage.Nav) return LocalizationStore.T("ctrl.prompt.left_scr_nav");
-                    if (_leftPage == LeftMfdPage.Grid) return LocalizationStore.T("ctrl.prompt.left_scr_grid");
-                    return LocalizationStore.T("ctrl.prompt.left_scr_ship");
-
-                case "RightPageFire":
-                    return LocalizationStore.T("ctrl.prompt.right_page_fire", _rightPage == RightMfdPage.Fire
-                            ? LocalizationStore.T("ctrl.common.current_page")
-                            : LocalizationStore.T("ctrl.prompt.right_page_fire_hint"));
-                case "RightPageBio":
-                    return LocalizationStore.T("ctrl.prompt.right_page_bio", _rightPage == RightMfdPage.BioList
-                            ? LocalizationStore.T("ctrl.common.current_page")
-                            : LocalizationStore.T("ctrl.prompt.right_page_bio_hint"));
-                case "RightPageGuns":
-                    return LocalizationStore.T("ctrl.prompt.right_page_guns", _rightPage == RightMfdPage.GunBay
-                            ? LocalizationStore.T("ctrl.common.current_page")
-                            : LocalizationStore.T("ctrl.prompt.right_page_guns_hint"));
-
-                case "RightActionA":
-                    if (_rightPage == RightMfdPage.Fire) return LocalizationStore.T("ctrl.prompt.right_act_a_fire");
-                    if (_rightPage == RightMfdPage.BioList)
-                    {
-                        return LocalizationStore.T("ctrl.prompt.right_act_a_bio", GetBioFilterCnName());
-                    }
-                    return LocalizationStore.T("ctrl.prompt.right_act_a_guns");
-
-                case "RightActionB":
-                    if (_rightPage == RightMfdPage.Fire) return LocalizationStore.T("ctrl.prompt.right_act_b_fire");
-                    if (_rightPage == RightMfdPage.BioList) return LocalizationStore.T("ctrl.prompt.right_act_b_bio");
-                    return LocalizationStore.T("ctrl.prompt.right_act_b_guns");
-
-                case "RightScreen":
-                    if (_rightPage == RightMfdPage.BioList) return LocalizationStore.T("ctrl.prompt.right_scr_bio");
-                    if (_rightPage == RightMfdPage.GunBay) return LocalizationStore.T("ctrl.prompt.right_scr_guns");
-                    return LocalizationStore.T("ctrl.prompt.right_scr_fire");
-
-                default:
-                    return GetStatusLabel();
-            }
-        }
-
-        private string BuildModePrompt(string modeCn, RadarDisplayMode mode)
-        {
-            if (_linkedRadar == null)
-            {
-                return LocalizationStore.T("ctrl.prompt.mode_no_radar", modeCn);
-            }
-            bool active = _linkedRadar.DisplayMode == mode;
-            return active
-                ? LocalizationStore.T("ctrl.prompt.mode_active", modeCn)
-                : LocalizationStore.T("ctrl.prompt.mode_switch", modeCn);
-        }
-
-        public string HandleControlInteract(string ctrlId, bool shiftHeld)
+public string HandleControlInteract(string ctrlId, bool shiftHeld)
         {
             TriggerControlPressAnim(ctrlId);
             EnsureLinkedRadar();
@@ -231,18 +25,18 @@ namespace IndustrialRaft.Machines
                 return !string.IsNullOrEmpty(fb)
                     ? fb
                     : (_switchOn
-                        ? LocalizationStore.T("ctrl.fb.term_on")
-                        : LocalizationStore.T("ctrl.fb.term_off"));
+                        ? string.Empty
+                        : string.Empty);
             }
 
             if (!IsRunning)
             {
                 PlayControlAudio(ctrlId, false);
                 return _isGridTripped
-                    ? LocalizationStore.T("ctrl.fb.term_tripped")
+                    ? string.Empty
                     : (!_switchOn
-                        ? LocalizationStore.T("ctrl.fb.term_off_hint")
-                        : LocalizationStore.T("ctrl.fb.term_nopwr"));
+                        ? string.Empty
+                        : string.Empty);
             }
 
             if (ctrlId == "ArmGuard")
@@ -286,18 +80,18 @@ namespace IndustrialRaft.Machines
 
             if (ctrlId == "RemoteRadarPower")
             {
-                if (_linkedRadar == null) return LocalizationStore.T("ctrl.common.no_radar");
+                if (_linkedRadar == null) return string.Empty;
                 string fb;
                 IndustrialNetworkSync.RequestMachineCommand(_linkedRadar, "toggle", null, out fb);
                 RedrawAllScreensNow();
                 return !string.IsNullOrEmpty(fb)
                     ? fb
-                    : LocalizationStore.T("ctrl.fb.remote_radar_toggled");
+                    : string.Empty;
             }
 
             if (ctrlId.StartsWith("FreqDial_"))
             {
-                if (_linkedRadar == null) return LocalizationStore.T("ctrl.common.no_radar");
+                if (_linkedRadar == null) return string.Empty;
                 int digitIdx = ctrlId[ctrlId.Length - 1] - '0';
                 int[] freq = _linkedRadar.GetFrequencyCopy();
                 freq[digitIdx] = (freq[digitIdx] + (shiftHeld ? 9 : 1)) % 10;
@@ -306,7 +100,7 @@ namespace IndustrialRaft.Machines
 
             if (ctrlId == "FreqPreset")
             {
-                if (_linkedRadar == null) return LocalizationStore.T("ctrl.common.no_radar");
+                if (_linkedRadar == null) return string.Empty;
                 return CycleUnlockedStoryFrequency(shiftHeld);
             }
 
@@ -317,7 +111,7 @@ namespace IndustrialRaft.Machines
 
             if (ctrlId == "RangeCycle")
             {
-                if (_linkedRadar == null) return LocalizationStore.T("ctrl.common.no_radar");
+                if (_linkedRadar == null) return string.Empty;
                 if (_linkedRadar.DisplayMode == RadarDisplayMode.Terrain)
                 {
                     float next = NextInCycle(TerrainRanges, _linkedRadar.TerrainScanRadius, shiftHeld);
@@ -326,7 +120,7 @@ namespace IndustrialRaft.Machines
                     string fb;
                     IndustrialNetworkSync.RequestMachineCommand(_linkedRadar, "set_terrain_range", args, out fb);
                     RedrawMainScopeTexture();
-                    return LocalizationStore.T("ctrl.fb.terrain_range", next);
+                    return string.Empty;
                 }
                 else
                 {
@@ -336,17 +130,17 @@ namespace IndustrialRaft.Machines
                     string fb;
                     IndustrialNetworkSync.RequestMachineCommand(_linkedRadar, "set_range", args, out fb);
                     RedrawMainScopeTexture();
-                    return LocalizationStore.T("ctrl.fb.radar_range", next);
+                    return string.Empty;
                 }
             }
 
             if (ctrlId == "RescanTerrain")
             {
-                if (_linkedRadar == null) return LocalizationStore.T("ctrl.common.no_radar");
+                if (_linkedRadar == null) return string.Empty;
                 string fb;
                 IndustrialNetworkSync.RequestMachineCommand(_linkedRadar, "rescan_terrain", null, out fb);
                 RedrawMainScopeTexture();
-                return LocalizationStore.T("ctrl.fb.terrain_rescan");
+                return string.Empty;
             }
 
             if (ctrlId == "Trackball")
@@ -369,7 +163,7 @@ namespace IndustrialRaft.Machines
                 RedrawRightFireTexture();
                 return !string.IsNullOrEmpty(fb)
                     ? fb
-                    : LocalizationStore.T("ctrl.fb.lock_cleared");
+                    : string.Empty;
             }
 
             if (ctrlId == "CannonSelect")
@@ -398,7 +192,7 @@ namespace IndustrialRaft.Machines
             {
                 if (_leftPage == LeftMfdPage.Nav)
                 {
-                    if (_linkedRadar == null) return LocalizationStore.T("ctrl.common.no_radar");
+                    if (_linkedRadar == null) return string.Empty;
                     return CycleUnlockedStoryFrequency(shiftHeld);
                 }
                 if (_leftPage == LeftMfdPage.Grid)
@@ -422,14 +216,14 @@ namespace IndustrialRaft.Machines
                 {
                     if (_linkedRadar == null || !_linkedRadar.IsRunning)
                     {
-                        return LocalizationStore.T("ctrl.fb.radar_offline_scan");
+                        return string.Empty;
                     }
                     string fb;
                     IndustrialNetworkSync.RequestMachineCommand(this, "radar_rescan", null, out fb);
                     RedrawAllScreensNow();
                     return !string.IsNullOrEmpty(fb)
                         ? fb
-                        : LocalizationStore.T("ctrl.fb.radar_rescanned");
+                        : string.Empty;
                 }
                 if (_leftPage == LeftMfdPage.Grid)
                 {
@@ -489,7 +283,7 @@ namespace IndustrialRaft.Machines
                 return RequestCannonPowerToggle(true);
             }
 
-            return GetStatusLabel();
+            return string.Empty;
         }
 
         private string RequestSetLeftPage(LeftMfdPage page)
@@ -573,7 +367,7 @@ namespace IndustrialRaft.Machines
             if (!IsDataLinkActive)
             {
                 PlayControlAudio("PpiScreen", false);
-                return LocalizationStore.T("ctrl.fb.datalink_offline");
+                return string.Empty;
             }
             PlayControlAudio("PpiScreen", true);
 
@@ -604,7 +398,7 @@ namespace IndustrialRaft.Machines
             {
                 RadarBioContact hit = bios[bestIdx];
                 RequestSelectEntityTarget(hit.EntityObjectIndex, hit.DisplayName, tbx, tbz);
-                return LocalizationStore.T("ctrl.fb.ppi_bio_locked", hit.DisplayName, hit.Distance, hit.CurrentHealth, hit.MaxHealth);
+                return string.Empty;
             }
 
             // 2. 否则标记为定点炮击坐标
@@ -612,9 +406,9 @@ namespace IndustrialRaft.Machines
             float flatDist = Vector2.Distance(
                 new Vector2(_linkedRadar.transform.position.x, _linkedRadar.transform.position.z),
                 new Vector2(worldPoint.x, worldPoint.z));
-            string coordLabel = LocalizationStore.T("ctrl.fb.coord_label", flatDist, worldPoint.y);
+            string coordLabel = string.Empty;
             RequestSelectWorldPosTarget(worldPoint, tbx, tbz);
-            return LocalizationStore.T("ctrl.fb.ppi_coord_marked", coordLabel);
+            return string.Empty;
         }
 
         private string SendRadarFrequency(int[] freq)
@@ -630,7 +424,7 @@ namespace IndustrialRaft.Machines
             RedrawMainScopeTexture();
             return !string.IsNullOrEmpty(fb)
                 ? fb
-                : LocalizationStore.T("ctrl.fb.freq_tuned", _linkedRadar.GetFrequencyString());
+                : string.Empty;
         }
 
         private string CycleUnlockedStoryFrequency(bool reverse)
@@ -650,7 +444,7 @@ namespace IndustrialRaft.Machines
             }
             if (unlocked.Count == 0)
             {
-                return LocalizationStore.T("ctrl.fb.no_story_freq");
+                return string.Empty;
             }
 
             RecieverFrequency curMatch = _linkedRadar.GetCurrentMatchingVanillaFrequency();
@@ -660,18 +454,18 @@ namespace IndustrialRaft.Machines
                 : (curIdx + (reverse ? unlocked.Count - 1 : 1)) % unlocked.Count;
             RecieverFrequency target = unlocked[nextIdx];
             SendRadarFrequency(target.numbers);
-            return LocalizationStore.T("ctrl.fb.story_freq_tuned", PhasedArrayRadarNode.GetIslandDisplayName(target.chunkPointType), target.numbers[0], target.numbers[1], target.numbers[2], target.numbers[3]);
+            return string.Empty;
         }
 
         private string SetRadarMode(RadarDisplayMode mode, string cnName)
         {
-            if (_linkedRadar == null) return LocalizationStore.T("ctrl.common.no_radar");
+            if (_linkedRadar == null) return string.Empty;
             Dictionary<string, string> args = new Dictionary<string, string>(StringComparer.Ordinal);
             args["mode"] = ((int)mode).ToString(CultureInfo.InvariantCulture);
             string fb;
             IndustrialNetworkSync.RequestMachineCommand(_linkedRadar, "set_mode", args, out fb);
             RedrawMainScopeTexture();
-            return LocalizationStore.T("ctrl.fb.mode_switched", cnName);
+            return string.Empty;
         }
 
         public string HandleLeftScreenClick(float normY, bool shiftHeld)
@@ -679,7 +473,7 @@ namespace IndustrialRaft.Machines
             if (!IsRunning)
             {
                 PlayControlAudio("LeftScreen", false);
-                return LocalizationStore.T("ctrl.fb.term_offline_click");
+                return string.Empty;
             }
             PlayControlAudio("LeftScreen", true);
             // 点击左屏本体直接轮换三页（导航 -> 电网 -> 舰船），方便快速巡检全舰状态
@@ -697,15 +491,15 @@ namespace IndustrialRaft.Machines
             if (!IsRunning)
             {
                 PlayControlAudio("RightScreen", false);
-                return LocalizationStore.T("ctrl.fb.term_offline_click");
+                return string.Empty;
             }
             PlayControlAudio("RightScreen", true);
 
             if (_rightPage == RightMfdPage.BioList)
             {
-                if (!IsDataLinkActive) return LocalizationStore.T("ctrl.fb.link_offline_short");
+                if (!IsDataLinkActive) return string.Empty;
                 List<RadarBioContact> filtered = GetFilteredBioContacts();
-                if (filtered.Count == 0) return LocalizationStore.T("ctrl.fb.no_filtered_bio");
+                if (filtered.Count == 0) return string.Empty;
                 // 生物列表区域 normY 大致在 0.16 .. 0.84 之间，共最多 6 行
                 int row = Mathf.FloorToInt(((normY - 0.16f) / 0.68f) * 6f);
                 row = Mathf.Clamp(row, 0, filtered.Count - 1);
@@ -715,7 +509,7 @@ namespace IndustrialRaft.Machines
             if (_rightPage == RightMfdPage.GunBay)
             {
                 List<CationCannonNode> cannons = CationCannonNode.GetActiveCannonsSnapshot();
-                if (cannons.Count == 0) return LocalizationStore.T("ctrl.fb.no_cannon_deployed");
+                if (cannons.Count == 0) return string.Empty;
                 int row = Mathf.FloorToInt(((normY - 0.18f) / 0.64f) * 4f);
                 row = Mathf.Clamp(row, 0, cannons.Count - 1);
                 string fb = RequestSelectCannonRow(cannons, row, shiftHeld);
@@ -723,9 +517,9 @@ namespace IndustrialRaft.Machines
                 {
                     return !string.IsNullOrEmpty(fb)
                         ? fb
-                        : LocalizationStore.T("ctrl.fb.cannon_remote_fb", row + 1, LocalizationStore.T("ctrl.fb.cannon_pwr_switched"));
+                        : string.Empty;
                 }
-                return LocalizationStore.T("ctrl.fb.cannon_selected_hint", row + 1, cannons[row].GetCompactStatusText());
+                return string.Empty;
             }
 
             // 火控页：点下半区直接选择对应炮塔，点上半区轮换到生物列表页
@@ -737,7 +531,7 @@ namespace IndustrialRaft.Machines
                     int row = Mathf.FloorToInt(((normY - 0.50f) / 0.36f) * 4f);
                     row = Mathf.Clamp(row, 0, cannons.Count - 1);
                     RequestSelectCannonRow(cannons, row, false);
-                    return LocalizationStore.T("ctrl.fb.cannon_fire_assign", row + 1, cannons[row].GetCompactStatusText());
+                    return string.Empty;
                 }
             }
             return RequestSetRightPage(RightMfdPage.BioList);
@@ -758,14 +552,7 @@ namespace IndustrialRaft.Machines
             return result;
         }
 
-        private string GetBioFilterCnName()
-        {
-            if (_bioFilter == BioThreatFilter.BossOnly) return LocalizationStore.T("ctrl.bio_filter.boss");
-            if (_bioFilter == BioThreatFilter.HostileAndBoss) return LocalizationStore.T("ctrl.bio_filter.hostile");
-            return LocalizationStore.T("ctrl.bio_filter.all");
-        }
-
-        private string ExecuteFleetBreakerResetHost()
+private string ExecuteFleetBreakerResetHost()
         {
             int resetCount = 0;
             List<DeckCableNode> cables = PowerGridManager.GetCableNodesSnapshot();
@@ -817,8 +604,8 @@ namespace IndustrialRaft.Machines
             SetLeftShortStatus(resetCount > 0 ? "RESET OK" : "NO TRIP");
             RedrawLeftNavTexture();
             return resetCount > 0
-                ? LocalizationStore.T("ctrl.fb.breaker_reset_ok", resetCount)
-                : LocalizationStore.T("ctrl.fb.breaker_no_trip");
+                ? string.Empty
+                : string.Empty;
         }
 
         private string ExecuteFleetLightsToggleHost()
@@ -832,7 +619,7 @@ namespace IndustrialRaft.Machines
                 placedCount++;
                 if (!lamps[i].IsSwitchOn) anyOff = true;
             }
-            if (placedCount == 0) return LocalizationStore.T("ctrl.fb.no_lamps");
+            if (placedCount == 0) return string.Empty;
 
             int toggled = 0;
             for (int i = 0; i < lamps.Count; i++)
@@ -855,8 +642,8 @@ namespace IndustrialRaft.Machines
             SetLeftShortStatus(anyOff ? "LIGHTS ON" : "LIGHTS OFF");
             RedrawLeftNavTexture();
             return anyOff
-                ? LocalizationStore.T("ctrl.fb.lights_on", toggled)
-                : LocalizationStore.T("ctrl.fb.lights_off", toggled);
+                ? string.Empty
+                : string.Empty;
         }
 
         private string ExecuteFleetEnginesToggleHost()
@@ -870,7 +657,7 @@ namespace IndustrialRaft.Machines
                 placedCount++;
                 if (!engines[i].IsSwitchOn) anyStopped = true;
             }
-            if (placedCount == 0) return LocalizationStore.T("ctrl.fb.no_engines");
+            if (placedCount == 0) return string.Empty;
 
             int changed = 0;
             for (int i = 0; i < engines.Count; i++)
@@ -893,8 +680,8 @@ namespace IndustrialRaft.Machines
             SetLeftShortStatus(anyStopped ? "ENG START" : "ENG STOP");
             RedrawLeftNavTexture();
             return anyStopped
-                ? LocalizationStore.T("ctrl.fb.engines_start", changed)
-                : LocalizationStore.T("ctrl.fb.engines_stop", changed);
+                ? string.Empty
+                : string.Empty;
         }
 
         private string ExecuteFleetEnginesReverseHost()
@@ -908,7 +695,7 @@ namespace IndustrialRaft.Machines
                 placedCount++;
                 if (engines[i].IsForward) forwardCount++;
             }
-            if (placedCount == 0) return LocalizationStore.T("ctrl.fb.no_engines");
+            if (placedCount == 0) return string.Empty;
 
             bool targetForward = (forwardCount == 0);
             int changed = 0;
@@ -926,25 +713,25 @@ namespace IndustrialRaft.Machines
             SetLeftShortStatus(targetForward ? "DIR: FWD" : "DIR: REV");
             RedrawLeftNavTexture();
             return targetForward
-                ? LocalizationStore.T("ctrl.fb.engines_fwd", changed)
-                : LocalizationStore.T("ctrl.fb.engines_rev", changed);
+                ? string.Empty
+                : string.Empty;
         }
 
         private string ExecuteCannonPowerToggleHost(bool forceAll)
         {
             List<CationCannonNode> cannons = CationCannonNode.GetActiveCannonsSnapshot();
-            if (cannons.Count == 0) return LocalizationStore.T("ctrl.fb.no_cannon_deployed");
+            if (cannons.Count == 0) return string.Empty;
 
             int selIdx = ResolveSelectedCannonIndex(cannons);
             if (!forceAll && selIdx >= 0 && selIdx < cannons.Count)
             {
                 CationCannonNode c = cannons[selIdx];
-                if (c == null) return LocalizationStore.T("ctrl.fb.cannon_invalid");
+                if (c == null) return string.Empty;
                 string fb;
                 IndustrialNetworkSync.RequestMachineCommand(c, "toggle", null, out fb);
                 SetFireShortStatus(c.IsSwitchOn ? "GUN ON" : "GUN OFF");
                 RedrawRightFireTexture();
-                return LocalizationStore.T("ctrl.fb.cannon_remote_ctrl", selIdx + 1, !string.IsNullOrEmpty(fb) ? fb : LocalizationStore.T("ctrl.fb.cannon_pwr_switched"));
+                return string.Empty;
             }
 
             bool anyOff = false;
@@ -978,8 +765,8 @@ namespace IndustrialRaft.Machines
             SetFireShortStatus(anyOff ? "ALL GUN ON" : "ALL GUN OFF");
             RedrawRightFireTexture();
             return anyOff
-                ? LocalizationStore.T("ctrl.fb.all_cannons_on", changed)
-                : LocalizationStore.T("ctrl.fb.all_cannons_off", changed);
+                ? string.Empty
+                : string.Empty;
         }
 
         private void SetLeftShortStatus(string text)
@@ -991,11 +778,11 @@ namespace IndustrialRaft.Machines
 
         private string LockNearestHostileOrBio()
         {
-            if (!IsDataLinkActive) return LocalizationStore.T("ctrl.fb.datalink_offline_bio");
+            if (!IsDataLinkActive) return string.Empty;
             List<RadarBioContact> bios = GetFilteredBioContacts();
             if (bios.Count == 0)
             {
-                return LocalizationStore.T("ctrl.fb.no_bio_matching", GetBioFilterCnName());
+                return string.Empty;
             }
 
             int pick = 0;
@@ -1023,7 +810,7 @@ namespace IndustrialRaft.Machines
 
         private string CycleBioTarget(int delta)
         {
-            if (!IsDataLinkActive) return LocalizationStore.T("ctrl.fb.datalink_offline_cycle");
+            if (!IsDataLinkActive) return string.Empty;
             List<RadarBioContact> bios = GetFilteredBioContacts();
             if (bios.Count == 0)
             {
@@ -1032,7 +819,7 @@ namespace IndustrialRaft.Machines
                     string fb;
                     IndustrialNetworkSync.RequestMachineCommand(this, "clear_target", null, out fb);
                 }
-                return LocalizationStore.T("ctrl.fb.no_bio_matching", GetBioFilterCnName());
+                return string.Empty;
             }
 
             int curIdx = -1;
@@ -1058,7 +845,7 @@ namespace IndustrialRaft.Machines
         private string SelectBioContact(RadarBioContact bio, int oneBasedIdx, int total)
         {
             RequestSelectEntityTarget(bio.EntityObjectIndex, bio.DisplayName, 38f, -45f);
-            return LocalizationStore.T("ctrl.fb.bio_locked", oneBasedIdx, total, bio.DisplayName, bio.Distance, bio.RelativeBearingDeg, bio.CurrentHealth, bio.MaxHealth);
+            return string.Empty;
         }
 
         private void SyncCannonTrackingTargets()
@@ -1100,19 +887,19 @@ namespace IndustrialRaft.Machines
             {
                 SetFireShortStatus("SAFE LOCK");
                 RedrawRightFireTexture();
-                return LocalizationStore.T("ctrl.fb.fire_safe_blocked");
+                return string.Empty;
             }
             if (!IsDataLinkActive)
             {
                 SetFireShortStatus("NO LINK");
                 RedrawRightFireTexture();
-                return LocalizationStore.T("ctrl.fb.fire_no_link");
+                return string.Empty;
             }
             if (!_hasSelectedEntity && !_hasMarkedWorldPos)
             {
                 SetFireShortStatus("NO TARGET");
                 RedrawRightFireTexture();
-                return LocalizationStore.T("ctrl.fb.fire_no_target");
+                return string.Empty;
             }
 
             List<CationCannonNode> cannons = CationCannonNode.GetActiveCannonsSnapshot();
@@ -1120,7 +907,7 @@ namespace IndustrialRaft.Machines
             {
                 SetFireShortStatus("NO GUNS");
                 RedrawRightFireTexture();
-                return LocalizationStore.T("ctrl.fb.fire_no_cannons");
+                return string.Empty;
             }
 
             int fired = 0;
@@ -1160,7 +947,7 @@ namespace IndustrialRaft.Machines
             {
                 SetFireShortStatus(salvoAll ? "SALVO!" : "FIRE!");
                 RedrawRightFireTexture();
-                return LocalizationStore.T("ctrl.fb.fire_executed", fired, lastFb);
+                return string.Empty;
             }
 
             bool hasNoWaterCannon = false;
@@ -1195,14 +982,14 @@ namespace IndustrialRaft.Machines
                 RedrawRightFireTexture();
                 if (!string.IsNullOrEmpty(lastFb)) return lastFb;
                 return hasNoPipeCannon
-                    ? LocalizationStore.T("ctrl.fb.fire_no_pipe")
-                    : LocalizationStore.T("ctrl.fb.fire_no_water");
+                    ? string.Empty
+                    : string.Empty;
             }
 
             SetFireShortStatus("CHARGING");
             RedrawRightFireTexture();
             return string.IsNullOrEmpty(lastFb)
-                ? LocalizationStore.T("ctrl.fb.fire_charging")
+                ? string.Empty
                 : lastFb;
         }
 
@@ -1258,21 +1045,14 @@ namespace IndustrialRaft.Machines
             return _linkedRadar.DisplayRange;
         }
 
-        private string GetTargetSummaryShort()
-        {
-            if (_hasSelectedEntity) return LocalizationStore.T("ctrl.target.bio", _selectedEntityName);
-            if (_hasMarkedWorldPos) return _markedCoordLabel;
-            return LocalizationStore.T("ctrl.target.none");
-        }
-
-        private static string GetModeCnName(RadarDisplayMode m)
+private static string GetModeCnName(RadarDisplayMode m)
         {
             switch (m)
             {
-                case RadarDisplayMode.IslandNav: return LocalizationStore.T("ctrl.mode.island");
-                case RadarDisplayMode.BioTrack: return LocalizationStore.T("ctrl.mode.bio");
-                case RadarDisplayMode.Terrain: return LocalizationStore.T("ctrl.mode.terrain");
-                default: return LocalizationStore.T("ctrl.mode.combined");
+                case RadarDisplayMode.IslandNav: return string.Empty;
+                case RadarDisplayMode.BioTrack: return string.Empty;
+                case RadarDisplayMode.Terrain: return string.Empty;
+                default: return string.Empty;
             }
         }
     }

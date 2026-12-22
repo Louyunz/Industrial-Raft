@@ -300,7 +300,8 @@ flowchart TD
 - **统一启动桥接（`Core/GameConfigRuntime.cs`）**：在 `IndustrialRaftPlugin.Awake()` 阶段调用 `GameConfigRuntime.EnsureInitialized()`，集中为纯 C# `GameConfigStore` 与 `LocalizationStore` 注入 `AssetResourceLoader.ReadAllText` 读取器与 BepInEx 日志通道并执行一次性初始化加载。
 - **单一翻译加载器（`Utils/LocalizationStore.cs`）**：
   - 全项目**唯一**负责 `assets/localization/zh_CN.txt`（`IndustrialRaft.Assets.zh_CN.txt`）的读取、注释过滤、转义解析（`\n` / `\r` / `\t` / `\\`）与内存字典缓存；其余所有业务模块严禁自行加载翻译文件。
-  - **全量 HUD 覆盖**：物品名称与描述（`item.*`）、雷达终端键帽与三联 MFD 屏幕（`keycap.*` / `mfd.*` / `ctrl.*` / `term.*`）、岛屿与生物名称（`radar.*`），以及全部玩家 HUD 准星提示、设备状态栏、仪表盘读数、工具提示与系统 Toast（`hud.*`）均通过 `LocalizationStore.T(key)` / `LocalizationStore.T(key, args)` 获取。
+  - **极简操作导向玩家 HUD 原则（Action-Only HUD）**：所有显示在玩家准星/HUD 覆盖层上的提示文本必须极度精简，**只显示当前可执行的操作**（如 `开启`、`关闭`、`启动`、`暂停`、`换向`、`合闸`、`加燃料`、`加水`、`安装`、`拆下`、`筛选`、`左键选起点` 等）；**仅拾取与放入类交互附带物品名与数量**（统一写作 `捡到 2 铁矿` / `捡到 铁矿` / `放入 铁矿`，无括号与多余后缀）；**严禁在玩家 HUD 上显示建筑/机器名称、运行状态、功耗（W）、电量/液位/燃料百分比、距离/长度或表盘读数**；目标当前无可执行操作时（如未跳闸的电缆、纯读数仪表、无料可投/无成品可取的加工机等）必须调用 `RaftGameFacade.HideHud(...)` 保持静默，且操作后不再弹出状态/结果 Toast（反馈由 3D 动画、指示灯、仪表指针与音效自然呈现）。废弃的本地化键与对应源码必须同步删除，不得残留。此限制仅针对玩家 HUD，不影响背包/合成表物品名（`item.*`）、3D 实体 MFD 屏幕（`mfd.*` / `keycap.*`）与 `F8` 调试面板。
+  - **全量 HUD 覆盖**：物品名称与描述（`item.*`）、雷达终端键帽与三联 MFD 屏幕（`keycap.*` / `mfd.*` / `ctrl.*` / `term.*`）、岛屿与生物名称（`radar.*`），以及全部玩家 HUD 操作提示（`hud.*`）均通过 `LocalizationStore.T(key)` / `LocalizationStore.T(key, args)` 获取。
   - **显式错误处理契约（不静默掩盖）**：
     - 缺失翻译文件时记录错误日志并标记 `IsFileMissing = true`；
     - 缺失翻译条目或 `string.Format` 参数不匹配时，**不再回退硬编码中文**，直接返回原始键名 `key` 在游戏内 HUD 显示，并通过按 `key` 去重的告警集合在日志中记录一次错误（`Reload()` 时重置），避免每帧准星刷新刷屏。

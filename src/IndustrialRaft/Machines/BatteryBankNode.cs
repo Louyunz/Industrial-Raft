@@ -83,8 +83,6 @@ namespace IndustrialRaft.Machines
         private Material _indicatorMatInstance;
         private Material[] _chargeBarMats;
         private bool _isHovered;
-        private string _feedbackMessage;
-        private float _feedbackTimer;
 
         public bool IsPlaced
         {
@@ -237,16 +235,7 @@ namespace IndustrialRaft.Machines
 
         private void Update()
         {
-            if (_feedbackTimer > 0f)
-            {
-                _feedbackTimer -= Time.deltaTime;
-                if (_feedbackTimer <= 0f)
-                {
-                    _feedbackMessage = null;
-                }
-            }
-
-            if (!_isPlaced)
+if (!_isPlaced)
             {
                 return;
             }
@@ -305,45 +294,9 @@ namespace IndustrialRaft.Machines
             if (command == "cycle_mode")
             {
                 CycleMode();
-                feedback = LocalizationStore.T("hud.battery.mode_switched", GetModeLabel());
                 return true;
             }
             return false;
-        }
-
-        public string GetModeLabel()
-        {
-            switch (_mode)
-            {
-                case BatteryBankMode.ChargeOnly:
-                    return LocalizationStore.T("hud.battery.mode_charge_only");
-                case BatteryBankMode.DischargeOnly:
-                    return LocalizationStore.T("hud.battery.mode_discharge_only");
-                default:
-                    return LocalizationStore.T("hud.battery.mode_auto");
-            }
-        }
-
-        public string GetStatusLabel()
-        {
-            int pct = Mathf.RoundToInt(ChargeRatio * 100f);
-            string baseInfo = LocalizationStore.T(
-                "hud.battery.status_base",
-                GetModeLabel(), _storedWh, capacityWh, pct, _lastSelfDischargeW);
-
-            if (_isGridTripped)
-            {
-                return baseInfo + LocalizationStore.T("hud.battery.status_tripped_suffix");
-            }
-            if (_lastChargeW > 0.5f)
-            {
-                return baseInfo + LocalizationStore.T("hud.battery.status_charging_suffix", _lastChargeW);
-            }
-            if (_lastDischargeW > 0.5f)
-            {
-                return baseInfo + LocalizationStore.T("hud.battery.status_discharging_suffix", _lastDischargeW);
-            }
-            return baseInfo + LocalizationStore.T("hud.battery.status_idle_suffix");
         }
 
         private void UpdateVisuals(float time)
@@ -454,21 +407,12 @@ namespace IndustrialRaft.Machines
                 return;
             }
 
-            if (!string.IsNullOrEmpty(_feedbackMessage))
-            {
-                IndustrialRaft.Compat.RaftGameFacade.ShowPlainPrompt(_feedbackMessage, localPlayer);
-            }
-            else
-            {
-                IndustrialRaft.Compat.RaftGameFacade.ShowInteractPrompt(LocalizationStore.T("hud.battery.prompt_cycle", GetStatusLabel()), localPlayer);
-            }
+            IndustrialRaft.Compat.RaftGameFacade.ShowInteractPrompt(LocalizationStore.T("hud.battery.prompt_cycle"), localPlayer);
 
             if (MyInput.GetButtonDown("Interact"))
             {
                 string fb;
                 IndustrialNetworkSync.RequestMachineCommand(this, "cycle_mode", null, out fb);
-                _feedbackMessage = !string.IsNullOrEmpty(fb) ? fb : LocalizationStore.T("hud.battery.mode_requested");
-                _feedbackTimer = 2.0f;
             }
         }
 
@@ -485,12 +429,8 @@ namespace IndustrialRaft.Machines
             {
                 string msg;
                 IndustrialNetworkSync.RequestBreakerReset(bankEp, out msg);
-                toastMessage = msg;
             }
-            else
-            {
-                toastMessage = GetStatusLabel();
-            }
+            toastMessage = null;
             return true;
         }
 

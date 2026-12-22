@@ -149,13 +149,11 @@ namespace IndustrialRaft.Systems.Logistics
 
             if (!startSpec.IsValid || !endSpec.IsValid)
             {
-                message = LocalizationStore.T("hud.conveyor_mgr.err_invalid_endpoints");
                 return false;
             }
 
             if (Vector3.Distance(startSpec.RaftLocalPos, endSpec.RaftLocalPos) < ConveyorPathMath.MinBeltLengthMeters)
             {
-                message = LocalizationStore.T("hud.conveyor_mgr.err_too_short");
                 return false;
             }
 
@@ -169,8 +167,6 @@ namespace IndustrialRaft.Systems.Logistics
 
             if (testPath.TotalLength > ConveyorPathMath.MaxSingleItemLengthMeters + 0.05f)
             {
-                message = LocalizationStore.T("hud.conveyor_mgr.err_too_long",
-                    testPath.TotalLength, ConveyorPathMath.MaxSingleItemLengthMeters);
                 return false;
             }
 
@@ -188,7 +184,6 @@ namespace IndustrialRaft.Systems.Logistics
             Transform pivot = RaftGameFacade.RaftLockedPivot;
             if (pivot == null)
             {
-                message = LocalizationStore.T("hud.conveyor_mgr.err_raft_not_ready");
                 return false;
             }
 
@@ -196,11 +191,6 @@ namespace IndustrialRaft.Systems.Logistics
             Spans.Add(created);
             RefreshStorageCache();
             RebuildAllBindings();
-
-            string modeName = routeMode == ConveyorRouteMode.StraightFirst
-                ? LocalizationStore.T("hud.conveyor_mgr.mode_straight")
-                : LocalizationStore.T("hud.conveyor.route_shortest_short");
-            message = LocalizationStore.T("hud.conveyor_mgr.created", created.TotalLengthMeters, modeName);
             return true;
         }
 
@@ -545,12 +535,12 @@ namespace IndustrialRaft.Systems.Logistics
 
                 AutomationPortNode srcPort = null;
                 Storage_Small srcStorage = null;
-                string srcLabel = LocalizationStore.T("hud.conveyor_mgr.src_deck");
+                string srcLabel = string.Empty;
 
                 if (span.StartSpec.Kind == ConveyorAnchorKind.MachinePort)
                 {
                     srcPort = ResolveMachinePort(span.StartSpec, true, allPorts);
-                    srcLabel = srcPort != null ? ResolvePortOwnerDisplayName(srcPort.OwnerMachine) : LocalizationStore.T("hud.conveyor_mgr.src_machine");
+                    srcLabel = srcPort != null ? ResolvePortOwnerDisplayName(srcPort.OwnerMachine) : string.Empty;
                 }
                 else if (span.StartSpec.Kind == ConveyorAnchorKind.VanillaStorage)
                 {
@@ -567,24 +557,24 @@ namespace IndustrialRaft.Systems.Logistics
                         }
                         else
                         {
-                            srcLabel = LocalizationStore.T("hud.conveyor_mgr.storage");
+                            srcLabel = string.Empty;
                         }
                     }
                     else
                     {
-                        srcLabel = LocalizationStore.T("hud.conveyor_mgr.storage");
+                        srcLabel = string.Empty;
                     }
                 }
 
                 AutomationPortNode dstPort = null;
                 Storage_Small dstStorage = null;
                 ConveyorBeltSpan downstreamSpan = null;
-                string dstLabel = LocalizationStore.T("hud.conveyor_mgr.dst_deck");
+                string dstLabel = string.Empty;
 
                 if (span.EndSpec.Kind == ConveyorAnchorKind.MachinePort)
                 {
                     dstPort = ResolveMachinePort(span.EndSpec, false, allPorts);
-                    dstLabel = dstPort != null ? ResolvePortOwnerDisplayName(dstPort.OwnerMachine) : LocalizationStore.T("hud.conveyor_mgr.dst_machine");
+                    dstLabel = dstPort != null ? ResolvePortOwnerDisplayName(dstPort.OwnerMachine) : string.Empty;
                 }
                 else if (span.EndSpec.Kind == ConveyorAnchorKind.VanillaStorage)
                 {
@@ -601,18 +591,18 @@ namespace IndustrialRaft.Systems.Logistics
                         }
                         else
                         {
-                            dstLabel = LocalizationStore.T("hud.conveyor_mgr.storage");
+                            dstLabel = string.Empty;
                         }
                     }
                     else
                     {
-                        dstLabel = LocalizationStore.T("hud.conveyor_mgr.storage");
+                        dstLabel = string.Empty;
                     }
                 }
                 else if (span.EndSpec.Kind == ConveyorAnchorKind.DeckPoint)
                 {
                     downstreamSpan = FindChainedDownstreamSpan(span);
-                    if (downstreamSpan != null) dstLabel = LocalizationStore.T("hud.conveyor_mgr.dst_relay");
+                    if (downstreamSpan != null) dstLabel = string.Empty;
                 }
 
                 span.ApplyResolvedBindings(srcPort, srcStorage, srcLabel, dstPort, dstStorage, downstreamSpan, dstLabel);
@@ -736,7 +726,7 @@ namespace IndustrialRaft.Systems.Logistics
 
         public static string ResolvePortOwnerDisplayName(Component owner)
         {
-            if (owner == null) return LocalizationStore.T("hud.common.machine_default");
+            if (owner == null) return string.Empty;
             IMachineDisplayName named = owner as IMachineDisplayName;
             if (named != null && !string.IsNullOrEmpty(named.MachineDisplayName))
             {
@@ -747,7 +737,7 @@ namespace IndustrialRaft.Systems.Logistics
             if (owner is PrototypeGeneratorAnimator) return LocalizationStore.T("item.generator.name");
             if (owner is ConveyorSplitterNode) return LocalizationStore.T("item.conveyor_splitter.name");
             if (owner is StorageHopperNode) return LocalizationStore.T("item.storage_hopper.name");
-            return owner.gameObject != null ? owner.gameObject.name : LocalizationStore.T("hud.common.machine_default");
+            return owner.gameObject != null ? owner.gameObject.name : string.Empty;
         }
     }
 }

@@ -104,8 +104,6 @@ namespace IndustrialRaft.Machines
         private int _byproductCount;
         private float _progressSeconds;
 
-        private string _feedbackMessage;
-        private float _feedbackTimer;
 
         private IProcessorPipeline Pipeline
         {
@@ -435,16 +433,7 @@ namespace IndustrialRaft.Machines
             }
 
             float dt = Time.deltaTime;
-            if (_feedbackTimer > 0f)
-            {
-                _feedbackTimer -= dt;
-                if (_feedbackTimer <= 0f)
-                {
-                    _feedbackMessage = null;
-                }
-            }
-
-            if (RequiresFluid)
+if (RequiresFluid)
             {
                 _pipeDrawTimer += dt;
                 if (_pipeDrawTimer >= 0.5f)
