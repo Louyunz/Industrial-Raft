@@ -419,40 +419,40 @@ namespace IndustrialRaft.Machines
 
         public string GetCompactStatusText()
         {
-            if (_isGridTripped) return "电网跳闸";
-            if (!_switchOn) return "已关机";
-            if (!_isPowered) return "缺电";
-            if (_phase == CationCannonPhase.Tracking) return "伺服瞄准中";
-            if (_phase == CationCannonPhase.ChargingFire) return "阳离子聚能发射";
+            if (_isGridTripped) return LocalizationStore.T("hud.cannon.compact_tripped");
+            if (!_switchOn) return LocalizationStore.T("hud.cannon.compact_off");
+            if (!_isPowered) return LocalizationStore.T("hud.cannon.compact_no_power");
+            if (_phase == CationCannonPhase.Tracking) return LocalizationStore.T("hud.cannon.compact_tracking");
+            if (_phase == CationCannonPhase.ChargingFire) return LocalizationStore.T("hud.cannon.compact_firing");
             if (_capacitorCharge < 0.999f)
             {
-                return string.Format("充能中 {0:0}%", _capacitorCharge * 100f);
+                return LocalizationStore.T("hud.cannon.compact_charging", _capacitorCharge * 100f);
             }
             if (_hasTargetEntity || _hasTargetPosition)
             {
-                return "就绪 · 追踪中";
+                return LocalizationStore.T("hud.cannon.compact_ready_tracking");
             }
-            return "就绪 (100%)";
+            return LocalizationStore.T("hud.cannon.compact_ready");
         }
 
         public string GetStatusLabel()
         {
             if (_isGridTripped)
             {
-                return string.Format("舰载阳离子炮 [⚡ 电网过载跳闸 | {0}] | 按 E {1}（请至发电机/电缆合闸）",
-                    _switchOn ? "已开机" : "已关机",
-                    _switchOn ? "关机" : "开机");
+                return LocalizationStore.T("hud.cannon.status_tripped",
+                    _switchOn ? LocalizationStore.T("hud.cannon.state_on") : LocalizationStore.T("hud.cannon.state_off"),
+                    _switchOn ? LocalizationStore.T("ctrl.common.power_off") : LocalizationStore.T("ctrl.common.power_on"));
             }
             if (!_switchOn)
             {
-                return string.Format("舰载阳离子炮 [已关机 | 电容 {0:0}%] | 按 E 开机", _capacitorCharge * 100f);
+                return LocalizationStore.T("hud.cannon.status_off", _capacitorCharge * 100f);
             }
             if (!_isPowered)
             {
-                return string.Format("舰载阳离子炮 [电力不足 需 {0:0}W | 电容 {1:0}%] | 按 E 关机", EffectiveDemandPowerW, _capacitorCharge * 100f);
+                return LocalizationStore.T("hud.cannon.status_no_power", EffectiveDemandPowerW, _capacitorCharge * 100f);
             }
-            return string.Format(
-                "舰载阳离子炮 [{0} | {1:0}W | 伤害 {2:0}+{3:0}溅射] | 由相控阵雷达终端控制开火 | 按 E 开关机",
+            return LocalizationStore.T(
+                "hud.cannon.status_online",
                 GetCompactStatusText(), EffectiveDemandPowerW, DirectDamage, SplashDamage);
         }
 
@@ -479,7 +479,7 @@ namespace IndustrialRaft.Machines
             args["lx"] = raftLocal.x.ToString("F2", CultureInfo.InvariantCulture);
             args["ly"] = raftLocal.y.ToString("F2", CultureInfo.InvariantCulture);
             args["lz"] = raftLocal.z.ToString("F2", CultureInfo.InvariantCulture);
-            args["lbl"] = label ?? "指定坐标";
+            args["lbl"] = label ?? LocalizationStore.T("hud.cannon.default_coord");
             return IndustrialNetworkSync.RequestMachineCommand(this, "track_pos", args, out fb);
         }
 
@@ -513,7 +513,7 @@ namespace IndustrialRaft.Machines
             args["lx"] = raftLocal.x.ToString("F2", CultureInfo.InvariantCulture);
             args["ly"] = raftLocal.y.ToString("F2", CultureInfo.InvariantCulture);
             args["lz"] = raftLocal.z.ToString("F2", CultureInfo.InvariantCulture);
-            args["lbl"] = label ?? "指定坐标";
+            args["lbl"] = label ?? LocalizationStore.T("hud.cannon.default_coord");
             return IndustrialNetworkSync.RequestMachineCommand(this, "fire_pos", args, out feedback);
         }
 
@@ -635,7 +635,9 @@ namespace IndustrialRaft.Machines
                 }
                 PowerGridManager.RecalculatePowerGrid(0f);
                 UpdateVisuals(0f);
-                feedback = _switchOn ? "舰载阳离子炮已开机" : "舰载阳离子炮已关机";
+                feedback = _switchOn
+                    ? LocalizationStore.T("hud.cannon.turned_on")
+                    : LocalizationStore.T("hud.cannon.turned_off");
                 return true;
             }
 
@@ -672,7 +674,7 @@ namespace IndustrialRaft.Machines
                 _targetEntity = target;
                 _targetWorldPos = target.transform.position + Vector3.up * 0.6f;
                 string bioLbl;
-                _targetLabel = (args.TryGetValue("lbl", out bioLbl) && !string.IsNullOrEmpty(bioLbl)) ? bioLbl : "生物目标";
+                _targetLabel = (args.TryGetValue("lbl", out bioLbl) && !string.IsNullOrEmpty(bioLbl)) ? bioLbl : LocalizationStore.T("hud.cannon.default_bio");
                 IndustrialNetworkSync.BroadcastMachineState(this);
                 return true;
             }
@@ -693,7 +695,7 @@ namespace IndustrialRaft.Machines
                 _targetEntity = null;
                 _targetWorldPos = RaftGameFacade.RaftLocalToWorld(localPos);
                 string posLbl;
-                _targetLabel = (args.TryGetValue("lbl", out posLbl) && !string.IsNullOrEmpty(posLbl)) ? posLbl : "指定坐标";
+                _targetLabel = (args.TryGetValue("lbl", out posLbl) && !string.IsNullOrEmpty(posLbl)) ? posLbl : LocalizationStore.T("hud.cannon.default_coord");
                 IndustrialNetworkSync.BroadcastMachineState(this);
                 return true;
             }
@@ -709,14 +711,14 @@ namespace IndustrialRaft.Machines
                 Network_Entity target = FindNetworkEntityByIndex(eid);
                 if (target == null || target.IsDead)
                 {
-                    feedback = "锁定失败：目标生物已消失或已死亡";
+                    feedback = LocalizationStore.T("hud.cannon.fire_target_dead");
                     return false;
                 }
 
                 float dist = Vector3.Distance(transform.position, target.transform.position);
                 if (dist > MaxRangeMeters + 25f)
                 {
-                    feedback = string.Format("目标超出阳离子炮最大射程（{0:0}m > {1:0}m）", dist, MaxRangeMeters);
+                    feedback = LocalizationStore.T("hud.cannon.fire_out_of_range", dist, MaxRangeMeters);
                     return false;
                 }
 
@@ -726,11 +728,11 @@ namespace IndustrialRaft.Machines
                 _targetEntity = target;
                 _targetWorldPos = target.transform.position + Vector3.up * 0.6f;
                 string bioLbl;
-                _targetLabel = (args.TryGetValue("lbl", out bioLbl) && !string.IsNullOrEmpty(bioLbl)) ? bioLbl : "生物目标";
+                _targetLabel = (args.TryGetValue("lbl", out bioLbl) && !string.IsNullOrEmpty(bioLbl)) ? bioLbl : LocalizationStore.T("hud.cannon.default_bio");
                 _phase = CationCannonPhase.Tracking;
                 _phaseTimer = 0f;
                 IndustrialNetworkSync.BroadcastMachineState(this);
-                feedback = string.Format("阳离子炮已锁定 [{0}]（{1:0}m），伺服瞄准中...", _targetLabel, dist);
+                feedback = LocalizationStore.T("hud.cannon.fire_locked_bio", _targetLabel, dist);
                 return true;
             }
 
@@ -749,7 +751,7 @@ namespace IndustrialRaft.Machines
                 float dist = Vector3.Distance(transform.position, worldPos);
                 if (dist > MaxRangeMeters + 25f)
                 {
-                    feedback = string.Format("坐标超出阳离子炮射程（{0:0}m > {1:0}m）", dist, MaxRangeMeters);
+                    feedback = LocalizationStore.T("hud.cannon.fire_coord_out_of_range", dist, MaxRangeMeters);
                     return false;
                 }
 
@@ -759,11 +761,11 @@ namespace IndustrialRaft.Machines
                 _targetEntity = null;
                 _targetWorldPos = worldPos;
                 string posLbl;
-                _targetLabel = (args.TryGetValue("lbl", out posLbl) && !string.IsNullOrEmpty(posLbl)) ? posLbl : "指定坐标";
+                _targetLabel = (args.TryGetValue("lbl", out posLbl) && !string.IsNullOrEmpty(posLbl)) ? posLbl : LocalizationStore.T("hud.cannon.default_coord");
                 _phase = CationCannonPhase.Tracking;
                 _phaseTimer = 0f;
                 IndustrialNetworkSync.BroadcastMachineState(this);
-                feedback = string.Format("阳离子炮已锁定坐标 [{0}]（{1:0}m），准备轰击...", _targetLabel, dist);
+                feedback = LocalizationStore.T("hud.cannon.fire_locked_coord", _targetLabel, dist);
                 return true;
             }
 
@@ -774,32 +776,32 @@ namespace IndustrialRaft.Machines
         {
             if (!_isPlaced)
             {
-                reason = "阳离子炮未就位";
+                reason = LocalizationStore.T("hud.cannon.err_not_placed");
                 return false;
             }
             if (_isGridTripped)
             {
-                reason = "电网过载跳闸，请先合闸复位";
+                reason = LocalizationStore.T("hud.cannon.err_tripped");
                 return false;
             }
             if (!_switchOn)
             {
-                reason = "阳离子炮处于关机状态";
+                reason = LocalizationStore.T("hud.cannon.err_off");
                 return false;
             }
             if (!_isPowered)
             {
-                reason = "电网供电不足，无法发射";
+                reason = LocalizationStore.T("hud.cannon.err_no_power");
                 return false;
             }
             if (_phase != CationCannonPhase.Idle)
             {
-                reason = "阳离子炮正在执行当前打击任务";
+                reason = LocalizationStore.T("hud.cannon.err_busy");
                 return false;
             }
             if (_capacitorCharge < 0.999f)
             {
-                reason = string.Format("高能电容充能未完成（{0:0}%）", _capacitorCharge * 100f);
+                reason = LocalizationStore.T("hud.cannon.err_charging", _capacitorCharge * 100f);
                 return false;
             }
             reason = string.Empty;
@@ -1620,7 +1622,9 @@ namespace IndustrialRaft.Machines
             {
                 string fb;
                 IndustrialNetworkSync.RequestMachineCommand(this, "toggle", null, out fb);
-                _feedbackMessage = !string.IsNullOrEmpty(fb) ? fb : (_switchOn ? "舰载阳离子炮已开机" : "舰载阳离子炮已关机");
+                _feedbackMessage = !string.IsNullOrEmpty(fb)
+                    ? fb
+                    : (_switchOn ? LocalizationStore.T("hud.cannon.turned_on") : LocalizationStore.T("hud.cannon.turned_off"));
                 _feedbackTimer = 1.6f;
             }
 

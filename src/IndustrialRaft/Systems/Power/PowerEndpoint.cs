@@ -484,30 +484,32 @@ namespace IndustrialRaft.Systems
             {
                 if (CableNode.PowerState == CablePowerState.Tripped)
                 {
-                    return "甲板电缆接线盒(⚡已跳闸)";
+                    return IndustrialRaft.Utils.LocalizationStore.T("hud.endpoint.cable_tripped");
                 }
-                return CableNode.IsPowered ? "甲板电缆接线盒(已通电)" : "甲板电缆接线盒(无电)";
+                return CableNode.IsPowered
+                    ? IndustrialRaft.Utils.LocalizationStore.T("hud.endpoint.cable_powered")
+                    : IndustrialRaft.Utils.LocalizationStore.T("hud.endpoint.cable_unpowered");
             }
 
             if (Kind == PowerEndpointKind.BatteryBank && BatteryBank != null)
             {
                 int pct = Mathf.RoundToInt(BatteryBank.ChargeRatio * 100f);
-                return string.Format("储电模块 [{0}] ({1}%)", BatteryBank.GetModeLabel(), pct);
+                return IndustrialRaft.Utils.LocalizationStore.T("hud.endpoint.battery_bank", BatteryBank.GetModeLabel(), pct);
             }
 
             if (Kind == PowerEndpointKind.IndustrialLamp && IndustrialLamp != null)
             {
-                return string.Format("航海工业电灯 ({0:0}W)", IndustrialLampNode.RatedPowerW);
+                return IndustrialRaft.Utils.LocalizationStore.T("hud.endpoint.lamp", IndustrialLampNode.RatedPowerW);
             }
 
             if (Kind == PowerEndpointKind.ElectricEngine && ElectricEngine != null)
             {
-                return string.Format("重型电动推进引擎 ({0:0}W)", ElectricEngineNode.RatedPowerW);
+                return IndustrialRaft.Utils.LocalizationStore.T("hud.endpoint.engine", ElectricEngineNode.RatedPowerW);
             }
 
             if (Kind == PowerEndpointKind.ToolChargingStation && ToolChargingStation != null)
             {
-                return string.Format("工具充电站 ({0:0}W)", ToolChargingStationNode.RatedPowerW);
+                return IndustrialRaft.Utils.LocalizationStore.T("hud.endpoint.charger", ToolChargingStationNode.RatedPowerW);
             }
 
             if (Kind == PowerEndpointKind.Processor && Processor != null)
@@ -517,17 +519,17 @@ namespace IndustrialRaft.Systems
 
             if (Kind == PowerEndpointKind.PhasedArrayRadar && PhasedArrayRadar != null)
             {
-                return string.Format("相控阵雷达 ({0:0}W)", PhasedArrayRadarNode.RatedPowerW);
+                return IndustrialRaft.Utils.LocalizationStore.T("hud.endpoint.radar", PhasedArrayRadarNode.RatedPowerW);
             }
 
             if (Kind == PowerEndpointKind.CationCannon && CationCannon != null)
             {
-                return string.Format("舰载阳离子炮 ({0:0}W)", CationCannon.EffectiveDemandPowerW);
+                return IndustrialRaft.Utils.LocalizationStore.T("hud.endpoint.cannon", CationCannon.EffectiveDemandPowerW);
             }
 
             if (Kind == PowerEndpointKind.RadarTerminal && RadarTerminal != null)
             {
-                return string.Format("相控阵雷达终端 ({0:0}W)", RadarTerminalNode.RatedPowerW);
+                return IndustrialRaft.Utils.LocalizationStore.T("hud.endpoint.terminal", RadarTerminalNode.RatedPowerW);
             }
 
             if (Kind == PowerEndpointKind.PrototypeGenerator && Generator != null)
@@ -535,8 +537,8 @@ namespace IndustrialRaft.Systems
                 float maxW;
                 float outW = PowerRatings.GetGeneratorOutputW(this, out maxW);
                 return Generator.IsRunning
-                    ? string.Format("工业原型电机(发电 {0:0}W)", outW)
-                    : string.Format("工业原型电机(停机 0/{0:0}W)", maxW);
+                    ? IndustrialRaft.Utils.LocalizationStore.T("hud.endpoint.generator_running", outW)
+                    : IndustrialRaft.Utils.LocalizationStore.T("hud.endpoint.generator_stopped", maxW);
             }
 
             if (Kind == PowerEndpointKind.Battery && Battery != null)
@@ -545,24 +547,24 @@ namespace IndustrialRaft.Systems
                 {
                     float maxW;
                     float outW = PowerRatings.GetGeneratorOutputW(this, out maxW);
-                    return string.Format("风力涡轮机 电极槽 #{0} ({1:0}W)", Battery.BatteryIndex + 1, outW);
+                    return IndustrialRaft.Utils.LocalizationStore.T("hud.endpoint.wind_turbine", Battery.BatteryIndex + 1, outW);
                 }
 
                 if (IsBatteryChargerSlot())
                 {
                     float maxW;
                     float outW = PowerRatings.GetGeneratorOutputW(this, out maxW);
-                    return string.Format("电池充电器 供电槽 ({0:0}/{1:0}W)", outW, maxW);
+                    return IndustrialRaft.Utils.LocalizationStore.T("hud.endpoint.battery_charger", outW, maxW);
                 }
 
                 float ratedW;
                 bool demanding;
                 string machineName;
                 PowerRatings.EvaluateConsumer(Battery, out ratedW, out demanding, out machineName);
-                return string.Format("{0} 电池座 ({1:0}W)", machineName, ratedW);
+                return IndustrialRaft.Utils.LocalizationStore.T("hud.endpoint.battery_slot", machineName, ratedW);
             }
 
-            return "未知端点";
+            return IndustrialRaft.Utils.LocalizationStore.T("hud.endpoint.unknown");
         }
 
         public bool Equals(PowerEndpoint other)

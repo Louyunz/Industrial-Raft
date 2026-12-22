@@ -1,6 +1,7 @@
 using IndustrialRaft.Core;
 using IndustrialRaft.Machines;
 using IndustrialRaft.Systems;
+using IndustrialRaft.Utils;
 using UnityEngine;
 
 namespace IndustrialRaft.Items
@@ -124,24 +125,24 @@ namespace IndustrialRaft.Items
                 {
                     if (state.IsTripped)
                     {
-                        ShowToast(string.Format("{0} | ⚡ 电网过载跳闸（耗电 {1:0}W > 发电 {2:0}W，请前往发电机/储电模块/甲板电缆合闸）",
+                        ShowToast(LocalizationStore.T("hud.tool.wrench.grid_tripped",
                             batEp.GetDisplayName(), state.DemandW, state.GenerationW));
                     }
                     else
                     {
                         int pct = state.GenerationW > 0f ? Mathf.RoundToInt(Mathf.Clamp01(state.LoadRatio) * 100f) : 0;
-                        ShowToast(string.Format("{0} | 电网正常：发电 {1:0}W | 耗电 {2:0}W ({3}%)",
+                        ShowToast(LocalizationStore.T("hud.tool.wrench.grid_ok",
                             batEp.GetDisplayName(), state.GenerationW, state.ConsumedW, pct));
                     }
                 }
                 else
                 {
-                    ShowToast(batEp.GetDisplayName() + "（未接入电网）");
+                    ShowToast(LocalizationStore.T("hud.tool.wrench.grid_unconnected", batEp.GetDisplayName()));
                 }
                 return;
             }
 
-            ShowToast("工业扳手：左键调速/换向/查电网/合闸复位 / 右键拆除连接头");
+            ShowToast(LocalizationStore.T("hud.tool.wrench.idle_hint"));
         }
 
         private void TryDisconnectWiresAtCursor()
@@ -304,8 +305,8 @@ namespace IndustrialRaft.Items
                         }
                     }
                     ShowToast(refunded.Count > 0
-                        ? string.Format("已拆除连续传送带并回收物品与 {0} 件物料", refunded.Count)
-                        : "已拆除连续传送带并回收到背包");
+                        ? LocalizationStore.T("hud.tool.wrench.conveyor_removed_with_items", refunded.Count)
+                        : LocalizationStore.T("hud.tool.wrench.conveyor_removed"));
                 }
                 return;
             }
@@ -320,7 +321,7 @@ namespace IndustrialRaft.Items
                     {
                         _playerNetwork.Inventory.AddItem(PluginInfo.ItemNameCableConnector, removed);
                     }
-                    ShowToast(string.Format("已拆除 {0} 个电缆连接头并回收到背包", removed));
+                    ShowToast(LocalizationStore.T("hud.tool.wrench.connectors_removed", removed));
                 }
             }
         }

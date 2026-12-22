@@ -429,7 +429,9 @@ namespace IndustrialRaft.Machines
                 _isPaused = !_isPaused;
                 RefreshTrackMaterial();
                 RefreshLedVisuals();
-                feedback = _isPaused ? "分拣分流器：已暂停" : string.Format("分拣分流器：已启动 ({0}x)", _speedTier);
+                feedback = _isPaused
+                    ? LocalizationStore.T("hud.splitter.paused")
+                    : LocalizationStore.T("hud.splitter.started", _speedTier);
                 return true;
             }
             if (command == "cycle_speed")
@@ -450,8 +452,8 @@ namespace IndustrialRaft.Machines
                 RefreshLedVisuals();
                 RefreshFilterPreviewSlots();
                 feedback = idx != 0
-                    ? ("左出口筛选已设为：" + GetItemDisplayName(idx))
-                    : (hadFilter ? "已取消左出口筛选（恢复均衡分流）" : "左出口当前未设置筛选（均衡分流）");
+                    ? LocalizationStore.T("hud.splitter.left_filter_set", GetItemDisplayName(idx))
+                    : (hadFilter ? LocalizationStore.T("hud.splitter.left_filter_cleared") : LocalizationStore.T("hud.splitter.left_filter_none"));
                 return true;
             }
             if (command == "set_right_filter")
@@ -462,8 +464,8 @@ namespace IndustrialRaft.Machines
                 RefreshLedVisuals();
                 RefreshFilterPreviewSlots();
                 feedback = idx != 0
-                    ? ("右出口筛选已设为：" + GetItemDisplayName(idx))
-                    : (hadFilter ? "已取消右出口筛选（恢复均衡分流）" : "右出口当前未设置筛选（均衡分流）");
+                    ? LocalizationStore.T("hud.splitter.right_filter_set", GetItemDisplayName(idx))
+                    : (hadFilter ? LocalizationStore.T("hud.splitter.right_filter_cleared") : LocalizationStore.T("hud.splitter.right_filter_none"));
                 return true;
             }
             if (command == "take_carried")
@@ -473,7 +475,7 @@ namespace IndustrialRaft.Machines
                     _carriedItemIndex = 0;
                     _carriedProgress = 0f;
                     SyncCarriedItemVisual();
-                    feedback = "已取回分拣室内物料";
+                    feedback = LocalizationStore.T("hud.splitter.took_carried");
                     return true;
                 }
                 return false;
@@ -483,15 +485,17 @@ namespace IndustrialRaft.Machines
 
         public string GetStatusLabel()
         {
-            string mode = _isPaused ? "已暂停" : (_speedTier >= 2 ? "2x 高速" : "1x 标准");
-            string lf = _router.LeftFilterItemIndex != 0 ? GetItemDisplayName(_router.LeftFilterItemIndex) : "均衡";
-            string rf = _router.RightFilterItemIndex != 0 ? GetItemDisplayName(_router.RightFilterItemIndex) : "均衡";
-            return string.Format("智能分拣分流器 [{0} | 左:{1} / 右:{2}]", mode, lf, rf);
+            string mode = _isPaused
+                ? LocalizationStore.T("hud.logistics.speed_paused")
+                : (_speedTier >= 2 ? LocalizationStore.T("hud.logistics.speed_2x") : LocalizationStore.T("hud.logistics.speed_1x"));
+            string lf = _router.LeftFilterItemIndex != 0 ? GetItemDisplayName(_router.LeftFilterItemIndex) : LocalizationStore.T("hud.splitter.filter_balanced");
+            string rf = _router.RightFilterItemIndex != 0 ? GetItemDisplayName(_router.RightFilterItemIndex) : LocalizationStore.T("hud.splitter.filter_balanced");
+            return LocalizationStore.T("hud.splitter.status", mode, lf, rf);
         }
 
         private static string GetItemDisplayName(int itemIndex)
         {
-            if (itemIndex == 0) return "无";
+            if (itemIndex == 0) return LocalizationStore.T("hud.common.none");
             Item_Base item = ItemManager.GetItemByIndex(itemIndex);
             if (item == null) return "#" + itemIndex;
             if (item.settings_Inventory != null && !string.IsNullOrEmpty(item.settings_Inventory.DisplayName))
@@ -523,37 +527,37 @@ namespace IndustrialRaft.Machines
             }
             else if (mode == SplitterZoneMode.LeftFilter)
             {
-                string cur = _router.LeftFilterItemIndex != 0 ? GetItemDisplayName(_router.LeftFilterItemIndex) : "未设定(均衡)";
+                string cur = _router.LeftFilterItemIndex != 0 ? GetItemDisplayName(_router.LeftFilterItemIndex) : LocalizationStore.T("hud.splitter.filter_unset");
                 if (selectedItem != null)
                 {
-                    prompt = string.Format("[左出口筛选：{0}] 按 E 设为 {1} / 按 R 启停", cur, GetItemDisplayName(selectedItem.UniqueIndex));
+                    prompt = LocalizationStore.T("hud.splitter.prompt_left_set", cur, GetItemDisplayName(selectedItem.UniqueIndex));
                 }
                 else
                 {
                     prompt = _router.LeftFilterItemIndex != 0
-                        ? string.Format("[左出口筛选：{0}] 空手按 E 取消筛选 / 按 R 启停", cur)
-                        : string.Format("[左出口筛选：{0}] 手持物品按 E 设置筛选 / 按 R 启停", cur);
+                        ? LocalizationStore.T("hud.splitter.prompt_left_clear", cur)
+                        : LocalizationStore.T("hud.splitter.prompt_left_hint", cur);
                 }
             }
             else if (mode == SplitterZoneMode.RightFilter)
             {
-                string cur = _router.RightFilterItemIndex != 0 ? GetItemDisplayName(_router.RightFilterItemIndex) : "未设定(均衡)";
+                string cur = _router.RightFilterItemIndex != 0 ? GetItemDisplayName(_router.RightFilterItemIndex) : LocalizationStore.T("hud.splitter.filter_unset");
                 if (selectedItem != null)
                 {
-                    prompt = string.Format("[右出口筛选：{0}] 按 E 设为 {1} / 按 R 启停", cur, GetItemDisplayName(selectedItem.UniqueIndex));
+                    prompt = LocalizationStore.T("hud.splitter.prompt_right_set", cur, GetItemDisplayName(selectedItem.UniqueIndex));
                 }
                 else
                 {
                     prompt = _router.RightFilterItemIndex != 0
-                        ? string.Format("[右出口筛选：{0}] 空手按 E 取消筛选 / 按 R 启停", cur)
-                        : string.Format("[右出口筛选：{0}] 手持物品按 E 设置筛选 / 按 R 启停", cur);
+                        ? LocalizationStore.T("hud.splitter.prompt_right_clear", cur)
+                        : LocalizationStore.T("hud.splitter.prompt_right_hint", cur);
                 }
             }
             else
             {
-                prompt = GetStatusLabel() + (_carriedItemIndex != 0
-                    ? " - 按 E 取回物料 / 瞄准两侧过滤箱手持物品按 E 设置筛选（空手取消） / 按 R 启停"
-                    : " - 瞄准左/右侧过滤箱手持物品按 E 设置筛选（空手按 E 取消） / 按 R 启停");
+                prompt = _carriedItemIndex != 0
+                    ? LocalizationStore.T("hud.splitter.prompt_main_take", GetStatusLabel())
+                    : LocalizationStore.T("hud.splitter.prompt_main_empty", GetStatusLabel());
             }
 
             RaftGameFacade.ShowInteractPrompt(prompt, localPlayer);
@@ -586,7 +590,7 @@ namespace IndustrialRaft.Machines
                     {
                         Item_Base it = ItemManager.GetItemByIndex(idx);
                         if (it != null) localPlayer.Inventory.AddItem(it.UniqueName, 1);
-                        _feedbackMessage = "已取回物料";
+                        _feedbackMessage = LocalizationStore.T("hud.logistics.took_item");
                         _feedbackTimer = 1.5f;
                     }
                 }
@@ -595,7 +599,7 @@ namespace IndustrialRaft.Machines
 
         public string MachineDisplayName
         {
-            get { return "智能分拣分流器"; }
+            get { return LocalizationStore.T("item.conveyor_splitter.name"); }
         }
 
         public bool IsWrenchTargetActive

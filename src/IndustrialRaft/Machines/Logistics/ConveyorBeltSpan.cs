@@ -134,8 +134,8 @@ namespace IndustrialRaft.Machines
         private Storage_Small _targetStorage;
         private VanillaStoragePortAdapter _targetStorageAdapter;
         private ConveyorBeltSpan _downstreamSpan;
-        private string _sourceLabel = "起点";
-        private string _targetLabel = "终点";
+        private string _sourceLabel;
+        private string _targetLabel;
 
         public string SpanId { get { return _spanId; } }
         public ConveyorAnchorSpec StartSpec { get { return _startSpec; } }
@@ -433,13 +433,13 @@ namespace IndustrialRaft.Machines
             _sourceMachinePort = sourceMachinePort;
             _sourceStorage = sourceStorage;
             _sourceStorageAdapter = sourceStorage != null ? VanillaStoragePortAdapter.FromStorage(sourceStorage) : null;
-            _sourceLabel = !string.IsNullOrEmpty(sourceLabel) ? sourceLabel : "起点";
+            _sourceLabel = !string.IsNullOrEmpty(sourceLabel) ? sourceLabel : LocalizationStore.T("hud.conveyor.default_start");
 
             _targetMachinePort = targetMachinePort;
             _targetStorage = targetStorage;
             _targetStorageAdapter = targetStorage != null ? VanillaStoragePortAdapter.FromStorage(targetStorage) : null;
             _downstreamSpan = downstreamSpan;
-            _targetLabel = !string.IsNullOrEmpty(targetLabel) ? targetLabel : "终点";
+            _targetLabel = !string.IsNullOrEmpty(targetLabel) ? targetLabel : LocalizationStore.T("hud.conveyor.default_end");
 
             if (_sourceMachinePort != null && _selfInputPort != null)
             {
@@ -626,7 +626,9 @@ namespace IndustrialRaft.Machines
             {
                 _isPaused = !_isPaused;
                 RefreshTrackMaterial();
-                feedback = _isPaused ? "自动化传送带：已暂停" : string.Format("自动化传送带：已启动 ({0}x)", _speedTier);
+                feedback = _isPaused
+                    ? LocalizationStore.T("hud.conveyor.paused")
+                    : LocalizationStore.T("hud.conveyor.started", _speedTier);
                 return true;
             }
             if (command == "cycle_speed")
@@ -649,7 +651,9 @@ namespace IndustrialRaft.Machines
                     else break;
                 }
                 SyncItemVisuals();
-                feedback = added > 0 ? string.Format("已放上传送带 x{0}", added) : "传送带起点当前已满";
+                feedback = added > 0
+                    ? LocalizationStore.T("hud.conveyor.item_placed", added)
+                    : LocalizationStore.T("hud.conveyor.start_full");
                 return added > 0;
             }
             if (command == "take_one")
@@ -658,7 +662,7 @@ namespace IndustrialRaft.Machines
                 if (_lane.TryTakeFrontmost(out taken))
                 {
                     SyncItemVisuals();
-                    feedback = "已取回 1 件物料";
+                    feedback = LocalizationStore.T("hud.conveyor.took_one");
                     return true;
                 }
                 return false;
@@ -667,7 +671,7 @@ namespace IndustrialRaft.Machines
             {
                 int n = _lane.TakeAll(null);
                 SyncItemVisuals();
-                feedback = n > 0 ? string.Format("已取回传送带全部物料 x{0}", n) : string.Empty;
+                feedback = n > 0 ? LocalizationStore.T("hud.conveyor.took_all_count", n) : string.Empty;
                 return n > 0;
             }
             return false;
@@ -682,10 +686,16 @@ namespace IndustrialRaft.Machines
 
         public string GetStatusLabel()
         {
-            string modeName = _routeMode == ConveyorRouteMode.StraightFirst ? "直线优先" : "最短路径";
-            string spdName = _isPaused ? "已暂停" : (_speedTier >= 2 ? "2x 高速" : "1x 标准");
-            return string.Format("传送带 [{0} → {1} | {2:0.1}m | {3} | {4}] ({5}/{6})",
-                _sourceLabel, _targetLabel, TotalLengthMeters, modeName, spdName, _lane.Count, _lane.MaxSlots);
+            string modeName = _routeMode == ConveyorRouteMode.StraightFirst
+                ? LocalizationStore.T("hud.conveyor.route_straight_short")
+                : LocalizationStore.T("hud.conveyor.route_shortest_short");
+            string spdName = _isPaused
+                ? LocalizationStore.T("hud.logistics.speed_paused")
+                : (_speedTier >= 2 ? LocalizationStore.T("hud.logistics.speed_2x") : LocalizationStore.T("hud.logistics.speed_1x"));
+            string src = !string.IsNullOrEmpty(_sourceLabel) ? _sourceLabel : LocalizationStore.T("hud.conveyor.default_start");
+            string dst = !string.IsNullOrEmpty(_targetLabel) ? _targetLabel : LocalizationStore.T("hud.conveyor.default_end");
+            return LocalizationStore.T("hud.conveyor.status",
+                src, dst, TotalLengthMeters, modeName, spdName, _lane.Count, _lane.MaxSlots);
         }
 
         private void OnDestroy()
@@ -726,18 +736,18 @@ namespace IndustrialRaft.Machines
             }
             else if (!_lane.IsEmpty && (!canPut || inHand == null))
             {
-                prompt = GetStatusLabel() + " - 按 E 取回物料(Shift全取) / 按 R 启停 / 扳手切速与右键拆除";
+                prompt = LocalizationStore.T("hud.conveyor.prompt_take", GetStatusLabel());
             }
             else if (canPut)
             {
                 string itemName = (inHand.settings_Inventory != null && !string.IsNullOrEmpty(inHand.settings_Inventory.DisplayName))
                     ? inHand.settings_Inventory.DisplayName
                     : inHand.UniqueName;
-                prompt = string.Format("{0} - 按 E 放上 {1} / 按 R 启停 / 扳手切速与右键拆除", GetStatusLabel(), itemName);
+                prompt = LocalizationStore.T("hud.conveyor.prompt_put_item", GetStatusLabel(), itemName);
             }
             else
             {
-                prompt = GetStatusLabel() + " - 手持物品按 E 上带 / 按 R 启停 / 扳手切速与右键拆除";
+                prompt = LocalizationStore.T("hud.conveyor.prompt_empty", GetStatusLabel());
             }
 
             RaftGameFacade.ShowInteractPrompt(prompt, localPlayer);
@@ -765,7 +775,7 @@ namespace IndustrialRaft.Machines
                         if (IndustrialNetworkSync.RequestConveyorSpanCommand(_spanId, "put_item", args, out fb))
                         {
                             localPlayer.Inventory.RemoveItem(inHand.UniqueName, want);
-                            _feedbackMessage = !string.IsNullOrEmpty(fb) ? fb : ("已放上传送带 x" + want);
+                            _feedbackMessage = !string.IsNullOrEmpty(fb) ? fb : LocalizationStore.T("hud.conveyor.item_placed", want);
                             _feedbackTimer = 1.5f;
                         }
                     }
@@ -784,7 +794,7 @@ namespace IndustrialRaft.Machines
                                 Item_Base it = ItemManager.GetItemByIndex(items[i]);
                                 if (it != null) localPlayer.Inventory.AddItem(it.UniqueName, 1);
                             }
-                            _feedbackMessage = "已取回全部物料";
+                            _feedbackMessage = LocalizationStore.T("hud.conveyor.took_all");
                             _feedbackTimer = 1.5f;
                         }
                     }
@@ -796,7 +806,7 @@ namespace IndustrialRaft.Machines
                         {
                             Item_Base it = ItemManager.GetItemByIndex(frontIdx);
                             if (it != null) localPlayer.Inventory.AddItem(it.UniqueName, 1);
-                            _feedbackMessage = "已取回 1 件物料";
+                            _feedbackMessage = LocalizationStore.T("hud.conveyor.took_one");
                             _feedbackTimer = 1.4f;
                         }
                     }

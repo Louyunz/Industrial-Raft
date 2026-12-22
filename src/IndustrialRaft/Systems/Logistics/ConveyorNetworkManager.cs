@@ -149,13 +149,13 @@ namespace IndustrialRaft.Systems.Logistics
 
             if (!startSpec.IsValid || !endSpec.IsValid)
             {
-                message = "铺设失败：起点或终点无效";
+                message = LocalizationStore.T("hud.conveyor_mgr.err_invalid_endpoints");
                 return false;
             }
 
             if (Vector3.Distance(startSpec.RaftLocalPos, endSpec.RaftLocalPos) < ConveyorPathMath.MinBeltLengthMeters)
             {
-                message = "铺设失败：起点与终点距离过近";
+                message = LocalizationStore.T("hud.conveyor_mgr.err_too_short");
                 return false;
             }
 
@@ -169,7 +169,7 @@ namespace IndustrialRaft.Systems.Logistics
 
             if (testPath.TotalLength > ConveyorPathMath.MaxSingleItemLengthMeters + 0.05f)
             {
-                message = string.Format("超出单根传送带长度上限（{0:0.1}m > {1:0.0}m），请分段接力或切换最短路径",
+                message = LocalizationStore.T("hud.conveyor_mgr.err_too_long",
                     testPath.TotalLength, ConveyorPathMath.MaxSingleItemLengthMeters);
                 return false;
             }
@@ -188,7 +188,7 @@ namespace IndustrialRaft.Systems.Logistics
             Transform pivot = RaftGameFacade.RaftLockedPivot;
             if (pivot == null)
             {
-                message = "铺设失败：木筏坐标系尚未就绪";
+                message = LocalizationStore.T("hud.conveyor_mgr.err_raft_not_ready");
                 return false;
             }
 
@@ -197,8 +197,10 @@ namespace IndustrialRaft.Systems.Logistics
             RefreshStorageCache();
             RebuildAllBindings();
 
-            string modeName = routeMode == ConveyorRouteMode.StraightFirst ? "优先直线" : "最短路径";
-            message = string.Format("已铺设连续传送带 ({0:0.1}m | {1})", created.TotalLengthMeters, modeName);
+            string modeName = routeMode == ConveyorRouteMode.StraightFirst
+                ? LocalizationStore.T("hud.conveyor_mgr.mode_straight")
+                : LocalizationStore.T("hud.conveyor.route_shortest_short");
+            message = LocalizationStore.T("hud.conveyor_mgr.created", created.TotalLengthMeters, modeName);
             return true;
         }
 
@@ -489,38 +491,38 @@ namespace IndustrialRaft.Systems.Logistics
 
                 AutomationPortNode srcPort = null;
                 Storage_Small srcStorage = null;
-                string srcLabel = "甲板起点";
+                string srcLabel = LocalizationStore.T("hud.conveyor_mgr.src_deck");
 
                 if (span.StartSpec.Kind == ConveyorAnchorKind.MachinePort)
                 {
                     srcPort = ResolveMachinePort(span.StartSpec, true, allPorts);
-                    srcLabel = srcPort != null ? ResolvePortOwnerDisplayName(srcPort.OwnerMachine) : "设备出口";
+                    srcLabel = srcPort != null ? ResolvePortOwnerDisplayName(srcPort.OwnerMachine) : LocalizationStore.T("hud.conveyor_mgr.src_machine");
                 }
                 else if (span.StartSpec.Kind == ConveyorAnchorKind.VanillaStorage)
                 {
                     srcStorage = ResolveStorage(span.StartSpec);
-                    srcLabel = "储物箱";
+                    srcLabel = LocalizationStore.T("hud.conveyor_mgr.storage");
                 }
 
                 AutomationPortNode dstPort = null;
                 Storage_Small dstStorage = null;
                 ConveyorBeltSpan downstreamSpan = null;
-                string dstLabel = "甲板终点";
+                string dstLabel = LocalizationStore.T("hud.conveyor_mgr.dst_deck");
 
                 if (span.EndSpec.Kind == ConveyorAnchorKind.MachinePort)
                 {
                     dstPort = ResolveMachinePort(span.EndSpec, false, allPorts);
-                    dstLabel = dstPort != null ? ResolvePortOwnerDisplayName(dstPort.OwnerMachine) : "设备入口";
+                    dstLabel = dstPort != null ? ResolvePortOwnerDisplayName(dstPort.OwnerMachine) : LocalizationStore.T("hud.conveyor_mgr.dst_machine");
                 }
                 else if (span.EndSpec.Kind == ConveyorAnchorKind.VanillaStorage)
                 {
                     dstStorage = ResolveStorage(span.EndSpec);
-                    dstLabel = "储物箱";
+                    dstLabel = LocalizationStore.T("hud.conveyor_mgr.storage");
                 }
                 else if (span.EndSpec.Kind == ConveyorAnchorKind.DeckPoint)
                 {
                     downstreamSpan = FindChainedDownstreamSpan(span);
-                    if (downstreamSpan != null) dstLabel = "接力传送带";
+                    if (downstreamSpan != null) dstLabel = LocalizationStore.T("hud.conveyor_mgr.dst_relay");
                 }
 
                 span.ApplyResolvedBindings(srcPort, srcStorage, srcLabel, dstPort, dstStorage, downstreamSpan, dstLabel);
@@ -644,7 +646,7 @@ namespace IndustrialRaft.Systems.Logistics
 
         public static string ResolvePortOwnerDisplayName(Component owner)
         {
-            if (owner == null) return "工业设备";
+            if (owner == null) return LocalizationStore.T("hud.common.machine_default");
             IMachineDisplayName named = owner as IMachineDisplayName;
             if (named != null && !string.IsNullOrEmpty(named.MachineDisplayName))
             {
@@ -652,10 +654,10 @@ namespace IndustrialRaft.Systems.Logistics
             }
             IndustrialProcessorNode proc = owner as IndustrialProcessorNode;
             if (proc != null && !string.IsNullOrEmpty(proc.displayName)) return proc.displayName;
-            if (owner is PrototypeGeneratorAnimator) return "工业原型电机";
-            if (owner is ConveyorSplitterNode) return "智能分拣分流器";
-            if (owner is StorageHopperNode) return "工业漏斗";
-            return owner.gameObject != null ? owner.gameObject.name : "工业设备";
+            if (owner is PrototypeGeneratorAnimator) return LocalizationStore.T("item.generator.name");
+            if (owner is ConveyorSplitterNode) return LocalizationStore.T("item.conveyor_splitter.name");
+            if (owner is StorageHopperNode) return LocalizationStore.T("item.storage_hopper.name");
+            return owner.gameObject != null ? owner.gameObject.name : LocalizationStore.T("hud.common.machine_default");
         }
     }
 }

@@ -263,38 +263,40 @@ namespace IndustrialRaft.Machines
 
         public string GetStatusLabel()
         {
-            string dirStr = _forward ? "正向（沿箭头）" : "倒船（逆箭头）";
+            string dirStr = _forward
+                ? LocalizationStore.T("hud.engine.dir_forward_detail")
+                : LocalizationStore.T("hud.engine.dir_reverse_detail");
             if (_isGridTripped)
             {
-                return string.Format("重型电动推进引擎 [⚡ 电网过载跳闸 | {0}] | 按 E {1}（请至发电机/电缆合闸）",
-                    _switchOn ? "开关已开" : "已停机",
-                    _switchOn ? "停机" : "启动");
+                return LocalizationStore.T("hud.engine.status_tripped",
+                    _switchOn ? LocalizationStore.T("hud.engine.state_switch_on") : LocalizationStore.T("hud.engine.state_stopped"),
+                    _switchOn ? LocalizationStore.T("hud.engine.action_stop") : LocalizationStore.T("hud.engine.action_start"));
             }
             if (!_switchOn)
             {
-                return string.Format("重型电动推进引擎 [已停机 | 方向：{0}] | 按 E 启动 / 按 R 换向", dirStr);
+                return LocalizationStore.T("hud.engine.status_stopped", dirStr);
             }
             if (!_isPowered)
             {
-                return string.Format("重型电动推进引擎 [电力不足 需 {0:0}W | {1}] | 按 E 停机 / 按 R 换向", RatedPowerW, dirStr);
+                return LocalizationStore.T("hud.engine.status_no_power", RatedPowerW, dirStr);
             }
 
-            string thrustNote = "全速推进";
+            string thrustNote = LocalizationStore.T("hud.engine.thrust_full");
             Raft raft = ComponentManager<Raft>.Value;
             if (raft != null && raft.IsAnchored)
             {
-                thrustNote = "已抛锚受阻";
+                thrustNote = LocalizationStore.T("hud.engine.thrust_anchored");
             }
             else if (RaftVelocityManager.MotorWheelWeightStrength == MotorWheel.WeightStrength.Weak)
             {
-                thrustNote = "重载半速";
+                thrustNote = LocalizationStore.T("hud.engine.thrust_weak");
             }
             else if (RaftVelocityManager.MotorWheelWeightStrength == MotorWheel.WeightStrength.NotStrongEnough)
             {
-                thrustNote = "船体过重（需更多引擎）";
+                thrustNote = LocalizationStore.T("hud.engine.thrust_overweight");
             }
 
-            return string.Format("重型电动推进引擎 [{0} | {1} | {2:0}W] | 按 E 停机 / 按 R 换向",
+            return LocalizationStore.T("hud.engine.status_running",
                 dirStr, thrustNote, RatedPowerW);
         }
 
@@ -336,13 +338,17 @@ namespace IndustrialRaft.Machines
             if (command == "toggle")
             {
                 TogglePower();
-                feedback = _switchOn ? "重型电动引擎已启动" : "重型电动引擎已停机";
+                feedback = _switchOn
+                    ? LocalizationStore.T("hud.engine.started")
+                    : LocalizationStore.T("hud.engine.stopped");
                 return true;
             }
             if (command == "reverse")
             {
                 ToggleDirection();
-                feedback = _forward ? "推进方向已切换为：前进" : "推进方向已切换为：倒船";
+                feedback = _forward
+                    ? LocalizationStore.T("hud.engine.dir_switched_fwd")
+                    : LocalizationStore.T("hud.engine.dir_switched_rev");
                 return true;
             }
             return false;
@@ -512,14 +518,18 @@ namespace IndustrialRaft.Machines
             {
                 string fb;
                 IndustrialNetworkSync.RequestMachineCommand(this, "toggle", null, out fb);
-                _feedbackMessage = !string.IsNullOrEmpty(fb) ? fb : (_switchOn ? "重型电动引擎已启动" : "重型电动引擎已停机");
+                _feedbackMessage = !string.IsNullOrEmpty(fb)
+                    ? fb
+                    : (_switchOn ? LocalizationStore.T("hud.engine.started") : LocalizationStore.T("hud.engine.stopped"));
                 _feedbackTimer = 1.6f;
             }
             else if (Input.GetKeyDown(KeyCode.R))
             {
                 string fb;
                 IndustrialNetworkSync.RequestMachineCommand(this, "reverse", null, out fb);
-                _feedbackMessage = !string.IsNullOrEmpty(fb) ? fb : (_forward ? "推进方向：前进" : "推进方向：倒船");
+                _feedbackMessage = !string.IsNullOrEmpty(fb)
+                    ? fb
+                    : (_forward ? LocalizationStore.T("hud.engine.dir_short_fwd") : LocalizationStore.T("hud.engine.dir_short_rev"));
                 _feedbackTimer = 1.6f;
             }
 

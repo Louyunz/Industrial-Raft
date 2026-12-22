@@ -522,19 +522,19 @@ namespace IndustrialRaft.Systems
             message = string.Empty;
             if (!a.IsValid || !b.IsValid)
             {
-                message = "连接失败：目标端点无效";
+                message = IndustrialRaft.Utils.LocalizationStore.T("hud.power.connect_err_invalid");
                 return false;
             }
             if (a.Equals(b))
             {
-                message = "不能连接到同一个端点";
+                message = IndustrialRaft.Utils.LocalizationStore.T("hud.power.connect_err_same");
                 return false;
             }
 
             float dist = Vector3.Distance(a.GetWorldCenter(), b.GetWorldCenter());
             if (dist > MaxConnectorLength)
             {
-                message = string.Format("超出末端连接头长度（{0:0.1}m > {1:0}m），请先铺设电缆靠近设备", dist, MaxConnectorLength);
+                message = IndustrialRaft.Utils.LocalizationStore.T("hud.power.connect_err_too_far", dist, MaxConnectorLength);
                 return false;
             }
 
@@ -542,7 +542,7 @@ namespace IndustrialRaft.Systems
             {
                 if (Links[i].Connects(a, b))
                 {
-                    message = "这两个端点之间已经安装了连接头";
+                    message = IndustrialRaft.Utils.LocalizationStore.T("hud.power.connect_err_duplicate");
                     return false;
                 }
             }
@@ -563,7 +563,7 @@ namespace IndustrialRaft.Systems
             RefreshAllCableVisuals();
             RecalculatePowerGrid(0f);
 
-            message = string.Format("连接头已接入：{0} ↔ {1}", a.GetDisplayName(), b.GetDisplayName());
+            message = IndustrialRaft.Utils.LocalizationStore.T("hud.power.connect_ok_host", a.GetDisplayName(), b.GetDisplayName());
             if (IndustrialRaftPlugin.Log != null)
             {
                 IndustrialRaftPlugin.Log.LogInfo("[IndustrialRaft] " + message);
@@ -604,12 +604,12 @@ namespace IndustrialRaft.Systems
             message = string.Empty;
             if (!endpoint.IsValid)
             {
-                message = "无效的电网节点";
+                message = IndustrialRaft.Utils.LocalizationStore.T("hud.power.err_invalid_node");
                 return false;
             }
             if (!endpoint.CanResetBreaker)
             {
-                message = "用电器不承担合闸任务，请前往发电机、储电模块或甲板电缆处合闸复位";
+                message = IndustrialRaft.Utils.LocalizationStore.T("hud.power.err_consumer_cannot_reset");
                 return false;
             }
 
@@ -634,7 +634,7 @@ namespace IndustrialRaft.Systems
             PowerGridNetworkState state = GetNetworkState(endpoint);
             if (state != null && state.IsTripped)
             {
-                message = string.Format("⚡ 合闸失败：仍然过载（耗电 {0:0}W > 发电 {1:0}W），请关闭部分设备或增加发电",
+                message = IndustrialRaft.Utils.LocalizationStore.T("hud.power.reset_failed_overload",
                     state.DemandW, state.GenerationW);
                 return false;
             }
@@ -643,19 +643,19 @@ namespace IndustrialRaft.Systems
             {
                 if (wasTripped)
                 {
-                    message = string.Format("已合闸恢复供电：发电 {0:0}W | 当前耗电 {1:0}W",
+                    message = IndustrialRaft.Utils.LocalizationStore.T("hud.power.reset_ok",
                         state.GenerationW, state.ConsumedW);
                 }
                 else
                 {
                     int pct = state.GenerationW > 0f ? Mathf.RoundToInt(Mathf.Clamp01(state.LoadRatio) * 100f) : 0;
-                    message = string.Format("电网正常：发电 {0:0}W | 耗电 {1:0}W ({2}%) | 运行设备 {3}/{4}",
+                    message = IndustrialRaft.Utils.LocalizationStore.T("hud.power.grid_normal",
                         state.GenerationW, state.ConsumedW, pct, state.ActiveConsumerCount, state.TotalConsumerCount);
                 }
             }
             else
             {
-                message = "当前节点未接入有效电网";
+                message = IndustrialRaft.Utils.LocalizationStore.T("hud.power.err_unconnected");
             }
 
             return true;

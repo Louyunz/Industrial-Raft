@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using IndustrialRaft.Core;
 using IndustrialRaft.Systems;
 using IndustrialRaft.Systems.Config;
+using IndustrialRaft.Utils;
 using UnityEngine;
 
 namespace IndustrialRaft.Machines
@@ -177,7 +178,9 @@ namespace IndustrialRaft.Machines
             if (command == "toggle")
             {
                 ToggleSwitch();
-                feedback = _switchOn ? "已开启航海工业电灯" : "已关闭航海工业电灯";
+                feedback = _switchOn
+                    ? LocalizationStore.T("hud.lamp.turned_on")
+                    : LocalizationStore.T("hud.lamp.turned_off");
                 return true;
             }
             return false;
@@ -187,17 +190,17 @@ namespace IndustrialRaft.Machines
         {
             if (_isGridTripped)
             {
-                return "航海工业电灯 [⚡电路跳闸]";
+                return LocalizationStore.T("hud.lamp.status_tripped");
             }
             if (!_switchOn)
             {
-                return "航海工业电灯 [已关闭 | 0W]";
+                return LocalizationStore.T("hud.lamp.status_off");
             }
             if (_isPowered)
             {
-                return string.Format("航海工业电灯 [照明中 | {0:0}W]", RatedPowerW);
+                return LocalizationStore.T("hud.lamp.status_lit", RatedPowerW);
             }
-            return string.Format("航海工业电灯 [无电 | 待机需求 {0:0}W]", RatedPowerW);
+            return LocalizationStore.T("hud.lamp.status_unpowered", RatedPowerW);
         }
 
         private void Update()
@@ -355,11 +358,15 @@ namespace IndustrialRaft.Machines
             }
             else if (_isGridTripped)
             {
-                prompt = GetStatusLabel() + (_switchOn ? " - 按 E 关灯（请至发电机/电缆合闸）" : " - 按 E 开灯（请至发电机/电缆合闸）");
+                prompt = _switchOn
+                    ? LocalizationStore.T("hud.lamp.prompt_tripped_off", GetStatusLabel())
+                    : LocalizationStore.T("hud.lamp.prompt_tripped_on", GetStatusLabel());
             }
             else
             {
-                prompt = GetStatusLabel() + (_switchOn ? " - 按 E 关灯" : " - 按 E 开灯");
+                prompt = _switchOn
+                    ? LocalizationStore.T("hud.lamp.prompt_off", GetStatusLabel())
+                    : LocalizationStore.T("hud.lamp.prompt_on", GetStatusLabel());
             }
 
             localPlayer.canvas.displayTextManager.ShowText(prompt, MyInput.Keybinds["Interact"].MainKey, 0, 0, true);
@@ -368,7 +375,9 @@ namespace IndustrialRaft.Machines
             {
                 string fb;
                 IndustrialNetworkSync.RequestMachineCommand(this, "toggle", null, out fb);
-                _feedbackMessage = !string.IsNullOrEmpty(fb) ? fb : (_switchOn ? "已请求关闭电灯" : "已请求开启电灯");
+                _feedbackMessage = !string.IsNullOrEmpty(fb)
+                    ? fb
+                    : (_switchOn ? LocalizationStore.T("hud.lamp.request_off") : LocalizationStore.T("hud.lamp.request_on"));
                 _feedbackTimer = 1.6f;
             }
         }

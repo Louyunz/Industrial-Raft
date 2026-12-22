@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 using IndustrialRaft.Core;
+using IndustrialRaft.Utils;
 using Steamworks;
 using UnityEngine;
 
@@ -162,18 +163,18 @@ namespace IndustrialRaft.Systems
             message = string.Empty;
             if (!a.IsValid || !b.IsValid)
             {
-                message = "连接失败：目标端点无效";
+                message = LocalizationStore.T("hud.power.connect_err_invalid");
                 return false;
             }
             if (a.Equals(b))
             {
-                message = "不能连接到同一个端点";
+                message = LocalizationStore.T("hud.power.connect_err_same");
                 return false;
             }
             float dist = Vector3.Distance(a.GetWorldCenter(), b.GetWorldCenter());
             if (dist > PowerGridManager.MaxConnectorLength)
             {
-                message = string.Format("超出末端连接头长度（{0:0.1}m > {1:0}m），请先铺设电缆靠近设备", dist, PowerGridManager.MaxConnectorLength);
+                message = LocalizationStore.T("hud.power.connect_err_too_far", dist, PowerGridManager.MaxConnectorLength);
                 return false;
             }
             List<PowerWireLink> existing = PowerGridManager.GetLinksSnapshot();
@@ -181,7 +182,7 @@ namespace IndustrialRaft.Systems
             {
                 if (existing[i].Connects(a, b))
                 {
-                    message = "这两个端点之间已经安装了连接头";
+                    message = LocalizationStore.T("hud.power.connect_err_duplicate");
                     return false;
                 }
             }
@@ -190,12 +191,12 @@ namespace IndustrialRaft.Systems
             string tokenB = PowerGridPersistence.EncodeEndpointToken(b);
             if (string.IsNullOrEmpty(tokenA) || string.IsNullOrEmpty(tokenB))
             {
-                message = "连接失败：无法编码目标端点";
+                message = LocalizationStore.T("hud.power.connect_err_encode");
                 return false;
             }
 
             SendToHost("LINK_ADD|" + tokenA + "|" + tokenB);
-            message = string.Format("已接入：{0} ↔ {1}", a.GetDisplayName(), b.GetDisplayName());
+            message = LocalizationStore.T("hud.power.connect_ok_client", a.GetDisplayName(), b.GetDisplayName());
             return true;
         }
 
@@ -257,10 +258,10 @@ namespace IndustrialRaft.Systems
             if (!string.IsNullOrEmpty(token))
             {
                 SendToHost("BREAKER_RESET|" + token);
-                message = "已发送合闸复位请求";
+                message = LocalizationStore.T("hud.power.breaker_reset_requested");
                 return true;
             }
-            message = "无效的电网节点";
+            message = LocalizationStore.T("hud.power.err_invalid_node");
             return false;
         }
 
@@ -293,7 +294,7 @@ namespace IndustrialRaft.Systems
                 endSpec.EncodeToken(),
                 (int)routeMode);
             SendToHost(payload);
-            message = "已向房主发送传送带铺设请求";
+            message = LocalizationStore.T("hud.conveyor_mgr.create_requested");
             return true;
         }
 

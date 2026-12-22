@@ -68,33 +68,33 @@ namespace IndustrialRaft.Machines
                 int count = StateCodec.GetInt(args, "count", 1);
                 if (itemIdx == 0 || count <= 0)
                 {
-                    feedback = "无效的输入物料";
+                    feedback = LocalizationStore.T("hud.proc.err_invalid_input");
                     return false;
                 }
                 int activeItem = EffectiveQueuedInputItemIndex;
                 if (TotalQueuedInputCount > 0 && activeItem != 0 && activeItem != itemIdx)
                 {
-                    feedback = "请先等当前批次加工完成";
+                    feedback = LocalizationStore.T("hud.proc.err_batch_busy");
                     return false;
                 }
                 int space = MaxInputQueue - TotalQueuedInputCount;
                 int add = Mathf.Min(space, count);
                 if (add <= 0)
                 {
-                    feedback = "进料仓已满";
+                    feedback = LocalizationStore.T("hud.proc.err_input_full");
                     return false;
                 }
                 _inputItemIndex = itemIdx;
                 _inputCount += add;
                 PowerGridManager.RecalculatePowerGrid(0f);
-                feedback = string.Format("已投入 {0} ×{1}", OreProcessingRecipes.GetDisplayName(itemIdx), add);
+                feedback = LocalizationStore.T("hud.proc.inserted", OreProcessingRecipes.GetDisplayName(itemIdx), add);
                 return true;
             }
             if (command == "collect")
             {
                 if (!HasOutputReady)
                 {
-                    feedback = "暂无成品可领取";
+                    feedback = LocalizationStore.T("hud.proc.err_no_output");
                     return false;
                 }
                 _outputItemIndex = 0;
@@ -102,66 +102,70 @@ namespace IndustrialRaft.Machines
                 _byproductItemIndex = 0;
                 _byproductCount = 0;
                 PowerGridManager.RecalculatePowerGrid(0f);
-                feedback = "已收取成品";
+                feedback = LocalizationStore.T("hud.proc.collected");
                 return true;
             }
             if (command == "eject")
             {
                 if (_inputCount <= 0)
                 {
-                    feedback = "进料仓为空";
+                    feedback = LocalizationStore.T("hud.proc.err_input_empty");
                     return false;
                 }
                 _inputItemIndex = 0;
                 _inputCount = 0;
                 _progressSeconds = 0f;
                 PowerGridManager.RecalculatePowerGrid(0f);
-                feedback = "已退回待加工原料";
+                feedback = LocalizationStore.T("hud.proc.ejected");
                 return true;
             }
             if (command == "breaker")
             {
                 _breakerClosed = !_breakerClosed;
                 PowerGridManager.RecalculatePowerGrid(0f);
-                feedback = _breakerClosed ? "主电源闸已合闸" : "主电源闸已断开（0W）";
+                feedback = _breakerClosed
+                    ? LocalizationStore.T("hud.proc.breaker_closed")
+                    : LocalizationStore.T("hud.proc.breaker_open");
                 return true;
             }
             if (command == "estop")
             {
                 _eStopEngaged = !_eStopEngaged;
                 PowerGridManager.RecalculatePowerGrid(0f);
-                feedback = _eStopEngaged ? "⛔ 急停已拍下锁死" : "急停按钮已旋起复位";
+                feedback = _eStopEngaged
+                    ? LocalizationStore.T("hud.proc.estop_engaged")
+                    : LocalizationStore.T("hud.proc.estop_reset");
                 return true;
             }
             if (command == "mode")
             {
                 _operatingMode = (_operatingMode + 1) % 3;
                 PowerGridManager.RecalculatePowerGrid(0f);
-                feedback = string.Format("工作模式已切换：{0}（需求 {1:0}W）", OperatingModeName, ratedPowerW * ModePowerMultiplier);
+                feedback = LocalizationStore.T("hud.proc.mode_switched", OperatingModeName, ratedPowerW * ModePowerMultiplier);
                 return true;
             }
             if (command == "start")
             {
                 if (_eStopEngaged)
                 {
-                    feedback = "急停锁死中，请先复位急停按钮";
+                    feedback = LocalizationStore.T("hud.proc.err_estop_locked");
                     return false;
                 }
                 if (!_breakerClosed)
                 {
-                    feedback = "主电源闸已断开，请先合闸";
+                    feedback = LocalizationStore.T("hud.proc.err_breaker_open");
                     return false;
                 }
                 _manualPaused = false;
                 PowerGridManager.RecalculatePowerGrid(0f);
-                feedback = "设备已启动";
+                feedback = LocalizationStore.T("hud.proc.started");
                 return true;
             }
             if (command == "stop")
             {
                 _manualPaused = true;
                 PowerGridManager.RecalculatePowerGrid(0f);
-                feedback = "设备已暂停（待机 0W）";
+                feedback = LocalizationStore.T("hud.proc.stopped");
                 return true;
             }
             return false;
@@ -198,7 +202,9 @@ namespace IndustrialRaft.Machines
             t.RatedPowerW = ratedPowerW;
             t.CurrentPowerW = working ? (ratedPowerW * ModePowerMultiplier) : 0f;
             t.LoadRatio = load;
-            t.GaugeLabel = machineKind == ProcessorMachineKind.OreCrusher ? "主轴负载" : "工作负载";
+            t.GaugeLabel = machineKind == ProcessorMachineKind.OreCrusher
+                ? LocalizationStore.T("hud.proc.gauge_spindle")
+                : LocalizationStore.T("hud.proc.gauge_workload");
             t.GaugeReadingText = string.Format("{0}%", Mathf.RoundToInt(load * 100f));
             return t;
         }
@@ -297,7 +303,7 @@ namespace IndustrialRaft.Machines
                         IndustrialNetworkSync.RequestMachineCommand(this, "insert", args, out fb);
                         _feedbackMessage = !string.IsNullOrEmpty(fb)
                             ? fb
-                            : string.Format("已投入 {0} ×{1}", OreProcessingRecipes.GetDisplayName(itemIdx), toInsert);
+                            : LocalizationStore.T("hud.proc.inserted", OreProcessingRecipes.GetDisplayName(itemIdx), toInsert);
                         _feedbackTimer = 1.6f;
                     }
                 }
@@ -336,7 +342,7 @@ namespace IndustrialRaft.Machines
                 string byText = string.Format("{0} ×{1}", OreProcessingRecipes.GetDisplayName(byIdx), byCnt);
                 summary = string.IsNullOrEmpty(summary) ? byText : (summary + " + " + byText);
             }
-            _feedbackMessage = "已领取：" + summary;
+            _feedbackMessage = LocalizationStore.T("hud.proc.collected_summary", summary);
             _feedbackTimer = 1.8f;
         }
 
@@ -345,40 +351,40 @@ namespace IndustrialRaft.Machines
             string zoneTitle = displayName;
             if (zoneMode == FurnaceInteractZoneMode.InputOnly)
             {
-                zoneTitle = displayName + " · 投料口";
+                zoneTitle = LocalizationStore.T("hud.proc.zone_input", displayName);
             }
             else if (zoneMode == FurnaceInteractZoneMode.OutputOnly)
             {
-                zoneTitle = displayName + " · 取料区";
+                zoneTitle = LocalizationStore.T("hud.proc.zone_output", displayName);
             }
 
             string statePart;
             float modePowerW = ratedPowerW * ModePowerMultiplier;
             if (_isGridTripped)
             {
-                statePart = "⚡ 电网过载跳闸（请至发电机/电缆合闸）";
+                statePart = LocalizationStore.T("hud.proc.state_tripped");
             }
             else if (_eStopEngaged)
             {
-                statePart = "⛔ 急停锁死（请在控制台复位）";
+                statePart = LocalizationStore.T("hud.proc.state_estop");
             }
             else if (!_breakerClosed)
             {
-                statePart = "主电源闸已断开 0W";
+                statePart = LocalizationStore.T("hud.proc.state_breaker_open");
             }
             else if (_manualPaused)
             {
-                statePart = "已手动暂停 0W";
+                statePart = LocalizationStore.T("hud.proc.state_paused");
             }
             else if (IsActivelyProcessing)
             {
                 if (Pipeline.IsFeedingWithoutCrushing)
                 {
-                    statePart = string.Format("给料上料中 [{0}] ({1:0}W)", OperatingModeName, modePowerW);
+                    statePart = LocalizationStore.T("hud.proc.state_feeding", OperatingModeName, modePowerW);
                 }
                 else
                 {
-                    statePart = string.Format("加工中 {0}% [{1}] ({2:0}W)", Mathf.RoundToInt(ProgressRatio * 100f), OperatingModeName, modePowerW);
+                    statePart = LocalizationStore.T("hud.proc.state_processing", Mathf.RoundToInt(ProgressRatio * 100f), OperatingModeName, modePowerW);
                 }
             }
             else if (TotalQueuedInputCount > 0 && !CanProcessNextBatch)
@@ -386,38 +392,42 @@ namespace IndustrialRaft.Machines
                 OreProcessingRecipe r = ActiveRecipe;
                 if (r != null && TotalQueuedInputCount < r.InputCount)
                 {
-                    statePart = string.Format("原料不足（需 {0} 个）", r.InputCount);
+                    statePart = LocalizationStore.T("hud.proc.state_insufficient_input", r.InputCount);
                 }
                 else
                 {
-                    statePart = "出料仓已满（请先领取）";
+                    statePart = LocalizationStore.T("hud.proc.state_output_full");
                 }
             }
             else if (TotalQueuedInputCount > 0 && !_isGridPowered)
             {
-                statePart = string.Format("电力不足（需 {0:0}W）", modePowerW);
+                statePart = LocalizationStore.T("hud.proc.state_no_power", modePowerW);
             }
             else
             {
-                statePart = _isGridPowered ? string.Format("已通电待机 0W [{0}]", OperatingModeName) : "未通电";
+                statePart = _isGridPowered
+                    ? LocalizationStore.T("hud.proc.state_standby", OperatingModeName)
+                    : LocalizationStore.T("hud.proc.state_unpowered");
             }
 
             string bufPart = string.Empty;
             if (TotalQueuedInputCount > 0)
             {
                 int qItem = EffectiveQueuedInputItemIndex;
-                bufPart += string.Format(" | 待加工：{0}×{1}", OreProcessingRecipes.GetDisplayName(qItem), TotalQueuedInputCount);
+                bufPart += LocalizationStore.T("hud.proc.buf_queued", OreProcessingRecipes.GetDisplayName(qItem), TotalQueuedInputCount);
             }
             if (_moltenCount > 0)
             {
                 string inMachineLabel = (machineKind == ProcessorMachineKind.OreWasher)
-                    ? "机内洗选精矿"
-                    : (machineKind == ProcessorMachineKind.ChemicalElectrolyzer ? "阴极电积结晶" : "炉内熔融");
+                    ? LocalizationStore.T("hud.proc.in_machine_washer")
+                    : (machineKind == ProcessorMachineKind.ChemicalElectrolyzer
+                        ? LocalizationStore.T("hud.proc.in_machine_electrolyzer")
+                        : LocalizationStore.T("hud.proc.in_machine_furnace"));
                 bufPart += string.Format(" | {0}：{1}×{2}", inMachineLabel, OreProcessingRecipes.GetDisplayName(_moltenItemIndex), _moltenCount);
             }
             if (_outputCount > 0)
             {
-                bufPart += string.Format(" | 成品：{0}×{1}", OreProcessingRecipes.GetDisplayName(_outputItemIndex), _outputCount);
+                bufPart += LocalizationStore.T("hud.proc.buf_output", OreProcessingRecipes.GetDisplayName(_outputItemIndex), _outputCount);
             }
             if (_byproductCount > 0)
             {
@@ -429,91 +439,91 @@ namespace IndustrialRaft.Machines
             {
                 if (canInsertHeld)
                 {
-                    actionPart = string.Format(" | 按 E 投入（Shift+E×5）：{0}", heldRecipe.Label);
+                    actionPart = LocalizationStore.T("hud.proc.act_insert_recipe", heldRecipe.Label);
                 }
                 else if (machineKind == ProcessorMachineKind.OreCrusher)
                 {
-                    actionPart = " | 手持原矿/石头/废料按 E 投入粉碎（原矿 1→2 矿粉）";
+                    actionPart = LocalizationStore.T("hud.proc.act_hint_crusher");
                 }
                 else if (machineKind == ProcessorMachineKind.OreWasher)
                 {
-                    actionPart = " | 手持矿粉/沙子按 E 投入洗矿磁选（2 矿粉→3 湿法精矿浆）";
+                    actionPart = LocalizationStore.T("hud.proc.act_hint_washer_in");
                 }
                 else if (machineKind == ProcessorMachineKind.ChemicalElectrolyzer)
                 {
-                    actionPart = " | 手持湿法精矿浆/沙子按 E 投入化学电解（3 精矿浆→4 电解晶）";
+                    actionPart = LocalizationStore.T("hud.proc.act_hint_electrolyzer_in");
                 }
                 else
                 {
-                    actionPart = " | 手持电解晶/矿粉/原矿/沙子按 E 投入电弧烧炼";
+                    actionPart = LocalizationStore.T("hud.proc.act_hint_furnace");
                 }
             }
             else if (zoneMode == FurnaceInteractZoneMode.OutputOnly)
             {
                 if (HasOutputReady)
                 {
-                    actionPart = " | 按 E 领取成品";
+                    actionPart = LocalizationStore.T("hud.proc.act_collect");
                 }
                 else if (_moltenCount > 0)
                 {
                     if (machineKind == ProcessorMachineKind.OreWasher)
                     {
-                        actionPart = " | 精矿浆正在磁选脱水推料，请稍候";
+                        actionPart = LocalizationStore.T("hud.proc.act_wait_washer");
                     }
                     else if (machineKind == ProcessorMachineKind.ChemicalElectrolyzer)
                     {
-                        actionPart = " | 桁车正在起吊阴极板剥离电解晶，请稍候";
+                        actionPart = LocalizationStore.T("hud.proc.act_wait_electrolyzer");
                     }
                     else
                     {
-                        actionPart = " | 熔融金属正在连铸切割，请稍候";
+                        actionPart = LocalizationStore.T("hud.proc.act_wait_furnace");
                     }
                 }
                 else
                 {
                     if (machineKind == ProcessorMachineKind.OreCrusher)
                     {
-                        actionPart = " | 暂无成品（请对准右侧振动给料口按 E 投料）";
+                        actionPart = LocalizationStore.T("hud.proc.act_empty_crusher");
                     }
                     else if (machineKind == ProcessorMachineKind.OreWasher)
                     {
-                        actionPart = " | 暂无成品（请对准右侧调浆投料口按 E 投料）";
+                        actionPart = LocalizationStore.T("hud.proc.act_empty_washer");
                     }
                     else if (machineKind == ProcessorMachineKind.ChemicalElectrolyzer)
                     {
-                        actionPart = " | 暂无成品（请对准右侧酸浸溶料口按 E 投料）";
+                        actionPart = LocalizationStore.T("hud.proc.act_empty_electrolyzer");
                     }
                     else
                     {
-                        actionPart = " | 暂无成品（请对准上方炉体投料）";
+                        actionPart = LocalizationStore.T("hud.proc.act_empty_furnace");
                     }
                 }
             }
             else if (canInsertHeld)
             {
-                actionPart = string.Format(" | 按 E 投入（Shift+E×5）：{0}", heldRecipe.Label);
+                actionPart = LocalizationStore.T("hud.proc.act_insert_recipe", heldRecipe.Label);
             }
             else if (HasOutputReady)
             {
-                actionPart = " | 按 E 领取成品";
+                actionPart = LocalizationStore.T("hud.proc.act_collect");
             }
             else
             {
                 if (machineKind == ProcessorMachineKind.OreCrusher)
                 {
-                    actionPart = " | 手持原矿/石头/废料按 E 投入粉碎（原矿 1→2 矿粉）";
+                    actionPart = LocalizationStore.T("hud.proc.act_hint_crusher");
                 }
                 else if (machineKind == ProcessorMachineKind.OreWasher)
                 {
-                    actionPart = " | 手持矿粉/沙子按 E 投入洗选（2 矿粉→3 湿法精矿浆）";
+                    actionPart = LocalizationStore.T("hud.proc.act_hint_washer");
                 }
                 else if (machineKind == ProcessorMachineKind.ChemicalElectrolyzer)
                 {
-                    actionPart = " | 手持湿法精矿浆/沙子按 E 投入电解（3 精矿浆→4 电解晶）";
+                    actionPart = LocalizationStore.T("hud.proc.act_hint_electrolyzer");
                 }
                 else
                 {
-                    actionPart = " | 手持电解晶/矿粉/原矿/沙子按 E 投入电弧烧炼";
+                    actionPart = LocalizationStore.T("hud.proc.act_hint_furnace");
                 }
             }
 
@@ -559,7 +569,7 @@ namespace IndustrialRaft.Machines
 
                 if (localPlayer.canvas != null && localPlayer.canvas.displayTextManager != null)
                 {
-                    localPlayer.canvas.displayTextManager.ShowText("💥 喷炉爆炸！含水湿法精矿浆在高温电弧炉内瞬间水汽爆沸，电弧炉已炸毁！", 3, false, 0);
+                    localPlayer.canvas.displayTextManager.ShowText(LocalizationStore.T("hud.proc.steam_explosion"), 3, false, 0);
                 }
             }
 

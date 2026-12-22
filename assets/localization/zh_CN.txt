@@ -119,7 +119,7 @@ mfd.bio_tag.hostile=敌
 mfd.bio_tag.bird=空
 mfd.bio_tag.wildlife=野
 mfd.btn.filter=威胁过滤
-mfd.btn.lock_top=锁定首威
+mfd.btn.lock_top=锁定高威
 
 # 右副屏 3/3: 炮塔战备电源
 mfd.right.guns.header=3/3 炮塔战备电源
@@ -275,7 +275,7 @@ ctrl.fb.right_fire=右屏已切换至: 综合火控总览
 ctrl.fb.right_bio=右屏已切换至: 500m 生物威胁表
 ctrl.fb.right_guns=右屏已切换至: 阳离子炮电源战备
 ctrl.fb.bio_filter_changed=生物目标过滤已切换为: {0}
-ctrl.fb.datalink_offline=数据链离线：请先确保终端 (40W) 与相控阵雷达 (160W) 均在线运行
+ctrl.fb.datalink_offline=数据链离线：请先确保终端与相控阵雷达均在线运行
 ctrl.fb.ppi_bio_locked=PPI 屏直点锁定生物: {0}
 ctrl.fb.coord_label=坐标 {0:0}m (高{1:0.0}m)
 ctrl.fb.ppi_coord_marked=PPI 屏已标记定点炮击坐标: {0}
@@ -288,7 +288,7 @@ ctrl.fb.link_offline_short=雷达数据链离线
 ctrl.fb.no_filtered_bio=当前过滤条件下 500m 内无生物目标
 ctrl.fb.cannon_pwr_switched=电源已切换
 ctrl.fb.cannon_remote_fb=阳离子炮 #{0}: {1}
-ctrl.fb.cannon_selected_hint=已选中阳离子炮 #{0} ({1}) | 按左下单炮电源键或 Shift+E 开关该炮电源
+ctrl.fb.cannon_selected_hint=已选中阳离子炮 #{0} ({1}) 
 ctrl.fb.cannon_fire_assign=火控指定阳离子炮 #{0} ({1})
 ctrl.fb.breaker_reset_ok=舰桥远程合闸：已复位 {0} 处过载跳闸配电节点！
 ctrl.fb.breaker_no_trip=全船配电节点状态正常，无跳闸节点。
@@ -298,8 +298,8 @@ ctrl.fb.lights_off=舰桥照明总控：已关闭全船 {0} 盏工业电灯
 ctrl.fb.no_engines=木筏上尚未部署重型电动推进引擎
 ctrl.fb.engines_start=舰桥推进总控：已远程启动 {0} 台重型电动推进引擎！
 ctrl.fb.engines_stop=舰桥推进总控：已远程停机 {0} 台重型电动推进引擎
-ctrl.fb.engines_fwd=舰桥推进总控：全舰 {0} 台电推已切换至【正车前进】
-ctrl.fb.engines_rev=舰桥推进总控：全舰 {0} 台电推已切换至【倒车后退】
+ctrl.fb.engines_fwd=舰桥推进总控：全舰 {0} 台电推已切换至正车前进
+ctrl.fb.engines_rev=舰桥推进总控：全舰 {0} 台电推已切换至倒车后退
 ctrl.fb.cannon_invalid=所选阳离子炮失效
 ctrl.fb.cannon_remote_ctrl=远程控制阳离子炮 #{0}: {1}
 ctrl.fb.all_cannons_on=武器战备：已远程开启全舰 {0} 门阳离子炮进入充能状态！
@@ -391,7 +391,463 @@ item.cation_cannon.name=舰载阳离子炮
 item.cation_cannon.desc=重型舰载高能阳离子炮塔 需配合相控阵雷达与独立相控阵雷达终端进行火控锁定与开火指令
 item.radar_terminal.name=相控阵雷达终端
 item.radar_terminal.desc=军用舰桥/CIC 三联屏实体按钮操控终端与阳离子炮火控台。
+item.conveyor_belt.name=自动化传送带
 item.conveyor_belt.desc=连续点对点工业传送带。手持左键依次点击起点与终点即可自动生成连续传送带
+item.conveyor_splitter.name=智能分拣分流器
 item.conveyor_splitter.desc=1×1 工业三向分拣与均衡分流枢纽
 item.storage_hopper.name=工业漏斗
 item.storage_hopper.desc=安装在原版小/中/大储物箱侧面的自动化装卸漏斗
+
+# =========================================================================
+# 6. 通用与接口名称 (hud.common.* / hud.port.* / hud.vanilla.*)
+# =========================================================================
+hud.common.machine_default=工业设备
+hud.common.none=无
+
+hud.port.generic=接口
+hud.port.split_straight=直通出口
+hud.port.split_left=左出口
+hud.port.split_right=右出口
+hud.port.split_in=进料口
+hud.port.fuel_in=燃料进料口
+hud.port.hopper_extract=自动提取
+hud.port.hopper_insert=自动放入
+hud.port.output=出料口
+hud.port.input=进料口
+
+hud.vanilla.consumer_default=用电器
+hud.vanilla.cooking_electric=电动烹饪设备
+hud.vanilla.smelter=电动熔炉
+hud.vanilla.juicer=榨汁机
+hud.vanilla.purifier=电动净水器
+hud.vanilla.recycler=回收机
+hud.vanilla.sprinkler=洒水器
+hud.vanilla.receiver=接收器
+
+# =========================================================================
+# 7. 手持工具 HUD 说明与反馈 (hud.tool.* / hud.electric_tool.*)
+# =========================================================================
+hud.tool.conveyor.aim_end=请瞄准目标机器接口、储物箱或甲板左键确定终点（按 R 切换路径 / 右键取消）
+hud.tool.conveyor.aim_start=请瞄准机器出口、储物箱、传送带末端或甲板左键确定起点
+hud.tool.conveyor.start_selected=已选起点：{0}（瞄准终点左键铺设 / 按 R 切换路线 / 右键取消）
+hud.tool.conveyor.mode_switched=传送带生成方式已切换为：{0}
+hud.tool.conveyor.cancelled=已取消当前传送带铺设
+hud.tool.conveyor.removed_with_items=已拆除传送带并返还物品与 {0} 件物料
+hud.tool.conveyor.removed=已拆除传送带并返还到背包
+hud.tool.conveyor.prompt_valid=传送带 [{0} → {1}] 长度 {2:0.1}m / {3:0}m | {4} [按R切换] | 左键铺设 / 右键取消
+hud.tool.conveyor.prompt_too_long=长度超限！({0:0.1}m > {1:0}m) 可点击中途甲板分段接力 | {2} [按R切换] | 右键取消
+hud.tool.conveyor.prompt_too_short=起终点距离过近 ({0:0.2}m) | {1} [按R切换] | 右键取消
+hud.tool.conveyor.prompt_aim_end=起点 [{0}] -> 请瞄准终点 | {1} [按R切换] | 右键取消
+hud.tool.conveyor.prompt_hover_span=传送带铺设器 [{0} | 按R切换] | 右键拆除指向传送带 / 左键选起点
+hud.tool.conveyor.prompt_hover_start=传送带铺设器 [{0} | 按R切换] | 左键选起点 [{1}]
+hud.tool.conveyor.route_straight=优先直线连接
+hud.tool.conveyor.route_shortest=优先最短路径
+hud.tool.conveyor.anchor_chain_end=接力传送带末端
+hud.tool.conveyor.anchor_chain_start=接力传送带起端
+hud.tool.conveyor.anchor_hopper_port=工业漏斗·{0}
+hud.tool.conveyor.anchor_storage_out=储物箱(自动取料)
+hud.tool.conveyor.anchor_storage_in=储物箱(自动存入)
+hud.tool.conveyor.anchor_deck=甲板支撑点
+
+hud.tool.wrench.grid_tripped={0} | 电网过载跳闸（耗电 {1:0}W > 发电 {2:0}W，请前往发电机/储电模块/甲板电缆合闸）
+hud.tool.wrench.grid_ok={0} | 电网正常：发电 {1:0}W | 耗电 {2:0}W ({3}%)
+hud.tool.wrench.grid_unconnected={0}（未接入电网）
+hud.tool.wrench.idle_hint=工业扳手：左键调速/换向/查电网/合闸复位 / 右键拆除连接头
+hud.tool.wrench.conveyor_removed_with_items=已拆除连续传送带并回收物品与 {0} 件物料
+hud.tool.wrench.conveyor_removed=已拆除连续传送带并回收到背包
+hud.tool.wrench.connectors_removed=已拆除 {0} 个电缆连接头并回收到背包
+
+hud.tool.wire.aim_end=请对准附近的电池充电座、甲板电缆或发电机左键接入（右键取消）
+hud.tool.wire.aim_start=电缆连接头：左键点击甲板电缆接线盒或电池充电座作为起点
+hud.tool.wire.start_selected=已选起点：{0}（左键接入终点 / 右键取消）
+hud.tool.wire.cancelled=已取消当前接线
+hud.tool.wire.connectors_removed=已拆除 {0} 个电缆连接头并返还到背包
+hud.tool.wire.no_connector=该端点当前没有安装连接头
+hud.tool.wire.prompt_connect=左键接入 [{0}] ({1:0.1}m / 上限 {2:0}m) / 右键取消
+hud.tool.wire.prompt_aim_end=接线中：起点 [{0}] -> 请瞄准目标端点 / 右键取消
+hud.tool.wire.prompt_rmb_remove_suffix= / 右键拆接头
+hud.tool.wire.prompt_select_start=电缆连接头：左键选择起点 [{0}]{1}
+
+hud.electric_tool.full=电动工具电量已满（100%）
+hud.electric_tool.config_missing=电动工具充能配置缺失（请检查日志）
+hud.electric_tool.no_battery=背包中无可用电池！请将工具放入工具充电站充电
+hud.electric_tool.recharged=已从背包电池充能，当前电量 {0}%
+hud.electric_tool.depleted=电量耗尽（0%）！请放入工具充电站充电，或按 R 用背包电池充电
+
+# =========================================================================
+# 8. 发电、储能、电网与照明 HUD (hud.generator.* / hud.battery.* / hud.cable.* / hud.lamp.* / hud.charger.* / hud.power.* / hud.endpoint.*)
+# =========================================================================
+hud.generator.fuel_full=燃料已满，无需继续添加
+hud.generator.fuel_config_missing=发电机燃料配置缺失（请检查日志）
+hud.generator.no_fuel_in_inv=背包缺少可用燃料
+hud.generator.fuel_sent_host=已向房主添加{0} (+{1:0}s)
+hud.generator.fuel_default=燃料
+hud.generator.fuel_added=已添加{0} (+{1:0}s)，当前燃料 {2}s/{3}s
+hud.generator.no_fuel_hint=工业原型电机无燃料，请先对准按 E 添加木板或生物燃料
+hud.generator.status_no_fuel=工业原型电机 [无燃料-静止] ({0}/{1}s)
+hud.generator.status_paused=工业原型电机 [已暂停] (燃料 {0}/{1}s)
+hud.generator.status_tripped=工业原型电机 [电路跳闸 | 额定 {0:0}W] (燃料 {1}/{2}s)
+hud.generator.status_running=工业原型电机 [{0}x | 输出 {1:0}/{2:0}W] (燃料 {3}/{4}s)
+hud.generator.status_idle=工业原型电机 [空载 {0}x | 额定 {1:0}W] (燃料 {2}/{3}s)
+hud.generator.prompt_tripped={0} - 按 E 合闸复位 / 扳手左键升挡
+hud.generator.prompt_no_fuel={0} - 按 E 添加木板/生物燃料
+hud.generator.prompt_normal={0} - 按 E 加燃料 / 扳手左键调速
+
+hud.battery.mode_switched=已切换为 [{0}] 模式
+hud.battery.mode_charge_only=仅充电
+hud.battery.mode_discharge_only=仅放电
+hud.battery.mode_auto=自动
+hud.battery.status_base=储电模块 [{0}] {1:0}/{2:0}Wh ({3}%) | 自放电 -{4:0.00}W
+hud.battery.status_tripped_suffix= | 跳闸
+hud.battery.status_charging_suffix= | 充电 +{0:0}W
+hud.battery.status_discharging_suffix= | 放电 -{0:0}W
+hud.battery.status_idle_suffix= | 待机
+hud.battery.prompt_cycle={0} - 按 E 切换模式
+hud.battery.mode_requested=已请求切换模式
+
+hud.cable.tripped=电路过载跳闸 [需求 {0:0}W > 发电 {1:0}W] - 按 E 合闸复位
+hud.cable.storage_charging= | 储能 {0}% (+{1:0}W)
+hud.cable.storage_discharging= | 储能 {0}% (-{1:0}W)
+hud.cable.storage_idle= | 储能 {0}%
+hud.cable.normal=电网 [正常] 发电 {0:0}W | 耗电 {1:0}W ({2}%){3}
+hud.cable.unpowered=电网 [无电] 发电 0W | 待机需求 {0:0}W
+
+hud.lamp.turned_on=已开启航海工业电灯
+hud.lamp.turned_off=已关闭航海工业电灯
+hud.lamp.status_tripped=航海工业电灯 [电路跳闸]
+hud.lamp.status_off=航海工业电灯 [已关闭 | 0W]
+hud.lamp.status_lit=航海工业电灯 [照明中 | {0:0}W]
+hud.lamp.status_unpowered=航海工业电灯 [无电 | 待机需求 {0:0}W]
+hud.lamp.prompt_tripped_off={0} - 按 E 关灯（请至发电机/电缆合闸）
+hud.lamp.prompt_tripped_on={0} - 按 E 开灯（请至发电机/电缆合闸）
+hud.lamp.prompt_off={0} - 按 E 关灯
+hud.lamp.prompt_on={0} - 按 E 开灯
+hud.lamp.request_off=已请求关闭电灯
+hud.lamp.request_on=已请求开启电灯
+
+hud.charger.slot_occupied=充电槽已有工具，请先取回
+hud.charger.docked=已放入 {0}（当前 {1}%）
+hud.charger.slot_empty=充电槽为空
+hud.charger.undocked=已取回 {0}（电量 {1}%）
+hud.charger.state_full=已充满
+hud.charger.state_tripped=电网跳闸
+hud.charger.state_charging=充电中 {0:0}W
+hud.charger.state_unpowered=未通电
+hud.charger.prompt_docked=工具充电站 | {0} {1}% ({2}) - 按 E 取回
+hud.charger.prompt_tripped_with_tool=电网过载跳闸
+hud.charger.prompt_tripped=电网过载跳闸
+hud.charger.prompt_held_full=手持 {0} 电量已满 (100%)
+hud.charger.power_on=已通电
+hud.charger.power_off=未通电
+hud.charger.power_standby=已通电待机
+hud.charger.prompt_insert=工具充电站 ({0}) - 按 E 放入 {1} 充电 ({2}%)
+hud.charger.prompt_empty=工具充电站 ({0}, {1:0}W) 
+hud.charger.undocked_short=已取回工具
+hud.charger.docked_short=已放入充电槽
+
+hud.power.grid_tripped_toast=电路过载跳闸！耗电 {0:0}W > 发电 {1:0}W（请关闭部分用电器或增加发电，并前往发电机/储电模块/甲板电缆处合闸）
+hud.power.connect_err_invalid=目标端点无效
+hud.power.connect_err_same=不能连接到同一个端点
+hud.power.connect_err_too_far=超出末端连接头长度（{0:0.1}m > {1:0}m）
+hud.power.connect_err_duplicate=这两个端点之间已经安装了连接头
+hud.power.connect_err_encode=连接失败
+hud.power.connect_ok_client=已接入：{0} ↔ {1}
+hud.power.connect_ok_host=连接头已接入：{0} ↔ {1}
+hud.power.breaker_reset_requested=已发送合闸复位请求
+hud.power.err_invalid_node=无效的电网节点
+hud.power.err_consumer_cannot_reset=用电器不承担合闸任务，请前往发电机、储电模块或甲板电缆处合闸复位
+hud.power.reset_failed_overload=合闸失败：仍然过载（耗电 {0:0}W > 发电 {1:0}W），请关闭部分设备或增加发电
+hud.power.reset_ok=已合闸恢复供电：发电 {0:0}W | 当前耗电 {1:0}W
+hud.power.grid_normal=电网正常：发电 {0:0}W | 耗电 {1:0}W ({2}%) | 运行设备 {3}/{4}
+hud.power.err_unconnected=当前节点未接入有效电网
+
+hud.endpoint.cable_tripped=甲板电缆接线盒
+hud.endpoint.cable_powered=甲板电缆接线盒
+hud.endpoint.cable_unpowered=甲板电缆接线盒
+hud.endpoint.battery_bank=储电模块 [{0}] ({1}%)
+hud.endpoint.lamp=航海工业电灯 ({0:0}W)
+hud.endpoint.engine=重型电动推进引擎 ({0:0}W)
+hud.endpoint.charger=工具充电站 ({0:0}W)
+hud.endpoint.radar=相控阵雷达 ({0:0}W)
+hud.endpoint.cannon=舰载阳离子炮 ({0:0}W)
+hud.endpoint.terminal=相控阵雷达终端 ({0:0}W)
+hud.endpoint.generator_running=工业原型电机(发电 {0:0}W)
+hud.endpoint.generator_stopped=工业原型电机(停机 0/{0:0}W)
+hud.endpoint.wind_turbine=风力涡轮机 电极槽 #{0} ({1:0}W)
+hud.endpoint.battery_charger=电池充电器 供电槽 ({0:0}/{1:0}W)
+hud.endpoint.battery_slot={0} 电池座 ({1:0}W)
+hud.endpoint.unknown=未知端点
+
+# =========================================================================
+# 9. 电动推进、相控阵雷达与阳离子炮 HUD (hud.engine.* / hud.radar.* / hud.cannon.* / radar.*)
+# =========================================================================
+hud.engine.dir_forward_detail=正向（沿箭头）
+hud.engine.dir_reverse_detail=倒船（逆箭头）
+hud.engine.state_switch_on=开关已开
+hud.engine.state_stopped=已停机
+hud.engine.action_stop=停机
+hud.engine.action_start=启动
+hud.engine.status_tripped=重型电动推进引擎 [电网过载跳闸 | {0}] | 按 E {1}
+hud.engine.status_stopped=重型电动推进引擎 [已停机 | 方向：{0}] | 按 E 启动 / 按 R 换向
+hud.engine.status_no_power=重型电动推进引擎 [电力不足 需 {0:0}W | {1}] | 按 E 停机 / 按 R 换向
+hud.engine.thrust_full=全速推进
+hud.engine.thrust_anchored=已抛锚受阻
+hud.engine.thrust_weak=重载半速
+hud.engine.thrust_overweight=船体过重（需更多引擎）
+hud.engine.status_running=重型电动推进引擎 [{0} | {1} | {2:0}W] | 按 E 停机 / 按 R 换向
+hud.engine.started=重型电动引擎已启动
+hud.engine.stopped=重型电动引擎已停机
+hud.engine.dir_switched_fwd=推进方向已切换为：前进
+hud.engine.dir_switched_rev=推进方向已切换为：倒船
+hud.engine.dir_short_fwd=推进方向：前进
+hud.engine.dir_short_rev=推进方向：倒船
+
+hud.radar.status_tripped=相控阵雷达 [电网过载跳闸 | {0}] | 按 E {1}
+hud.radar.status_off=相控阵雷达 [已关机] | 按 E 开机
+hud.radar.status_no_power=相控阵雷达 [电力不足 需 {0:0}W] | 按 E 关机
+hud.radar.terminal_linked=已配终端 {0} 座
+hud.radar.terminal_needed=需建造相控阵雷达终端操作
+hud.radar.status_online=相控阵雷达 [在线 {0:0}W | 频率 #{1} | 岛屿 {2} | 生物 {3} | {4}] | 按 E 关机
+hud.radar.turned_on=相控阵雷达已开机
+hud.radar.turned_off=相控阵雷达已关机
+hud.radar.freq_tuned=雷达频率已调谐至 #{0}
+hud.radar.mode_switched=雷达模式已切换
+
+radar.island.small=小型岛屿
+radar.island.big=大型岛屿
+radar.island.pilot=失事飞行员岛
+radar.island.floating_raft=漂流木筏
+radar.island.boat=沉船残骸
+radar.island.radio_tower=无线电塔
+radar.island.vasagatan=瓦萨加坦号游轮
+radar.island.balboa=巴尔博亚岛
+radar.island.caravan=大篷车镇
+radar.island.tangaroa=坦加罗瓦号
+radar.island.varuna=瓦鲁纳点
+radar.island.temperance=节制岛
+radar.island.utopia=乌托邦
+
+radar.bio.seagull=海鸥
+radar.bio.shark=鲨鱼
+radar.bio.boar=野猪
+radar.bio.stone_bird=尖啸鸟
+radar.bio.puffer_fish=毒河豚
+radar.bio.bear=黑熊
+radar.bio.polar_bear=北极熊
+radar.bio.rat=潜伏鼠
+radar.bio.angler_fish=深海琵琶鱼
+radar.bio.hyena=鬣狗
+radar.bio.roach=变异蟑螂
+radar.bio.bee_swarm=蜂群
+radar.bio.mama_bear=熊妈 (Boss)
+radar.bio.hyena_boss=阿尔法鬣狗 (Boss)
+radar.bio.boss_varuna=犀牛鲨 (Boss)
+radar.bio.llama=羊驼
+radar.bio.goat=山羊
+radar.bio.chicken=鸡
+radar.bio.pig=疣猪
+radar.bio.dolphin=海豚
+radar.bio.whale=鲸鱼
+radar.bio.turtle=海龟
+radar.bio.stingray=鳐鱼
+radar.bio.bird=海鸟
+
+hud.cannon.compact_tripped=电网跳闸
+hud.cannon.compact_off=已关机
+hud.cannon.compact_no_power=缺电
+hud.cannon.compact_tracking=伺服瞄准中
+hud.cannon.compact_firing=阳离子聚能发射
+hud.cannon.compact_charging=充能中 {0:0}%
+hud.cannon.compact_ready_tracking=就绪 · 追踪中
+hud.cannon.compact_ready=就绪 (100%)
+hud.cannon.state_on=已开机
+hud.cannon.state_off=已关机
+hud.cannon.status_tripped=舰载阳离子炮 [电网过载跳闸 | {0}] | 按 E {1}（请至发电机/电缆合闸）
+hud.cannon.status_off=舰载阳离子炮 [已关机 | 电容 {0:0}%] | 按 E 开机
+hud.cannon.status_no_power=舰载阳离子炮 [电力不足 需 {0:0}W | 电容 {1:0}%] | 按 E 关机
+hud.cannon.status_online=舰载阳离子炮 [{0} | {1:0}W | 伤害 {2:0}+{3:0}溅射] | 由相控阵雷达终端控制开火 | 按 E 开关机
+hud.cannon.default_coord=指定坐标
+hud.cannon.default_bio=生物目标
+hud.cannon.turned_on=舰载阳离子炮已开机
+hud.cannon.turned_off=舰载阳离子炮已关机
+hud.cannon.fire_target_dead=锁定失败：目标生物已消失或已死亡
+hud.cannon.fire_out_of_range=目标超出阳离子炮最大射程（{0:0}m > {1:0}m）
+hud.cannon.fire_locked_bio=阳离子炮已锁定 [{0}]（{1:0}m），伺服瞄准中...
+hud.cannon.fire_coord_out_of_range=坐标超出阳离子炮射程（{0:0}m > {1:0}m）
+hud.cannon.fire_locked_coord=阳离子炮已锁定坐标 [{0}]（{1:0}m），准备轰击...
+hud.cannon.err_not_placed=阳离子炮未就位
+hud.cannon.err_tripped=电网过载跳闸，请先合闸复位
+hud.cannon.err_off=阳离子炮处于关机状态
+hud.cannon.err_no_power=电网供电不足，无法发射
+hud.cannon.err_busy=阳离子炮正在执行当前打击任务
+hud.cannon.err_charging=高能电容充能未完成（{0:0}%）
+
+# =========================================================================
+# 10. 工业加工机与面板仪表 HUD (hud.proc.* / hud.instrument.*)
+# =========================================================================
+hud.instrument.breaker_tripped_closed={0} · 主电源闸 [电网跳闸 | 本机已合闸] | 按 E 断开本机电源
+hud.instrument.breaker_tripped_open={0} · 主电源闸 [电网跳闸 | 本机已断开] | 按 E 合上本机闸
+hud.instrument.breaker_closed={0} · 主电源闸 [已合闸] | 按 E 断开电源
+hud.instrument.breaker_open={0} · 主电源闸 [已断开] | 按 E 合闸通电
+hud.instrument.estop_engaged={0} · 急停按钮 [已锁死] | 按 E 旋起复位
+hud.instrument.estop_normal={0} · 急停按钮 [正常] | 按 E 拍下急停
+hud.instrument.mode_default=标准 1.0x
+hud.instrument.rotary={0} · 档位旋钮 [{1}] | 按 E 切换档位
+hud.instrument.start_estop={0} · 启动键 [急停锁死中] | 请先复位急停按钮
+hud.instrument.start_breaker_open={0} · 启动键 [主闸已断开] | 请先合上主电源闸
+hud.instrument.start_paused={0} · 启动键 [已暂停] | 按 E 恢复运行
+hud.instrument.start_ready={0} · 启动键 [{1}] | 按 E 确认启动
+hud.instrument.stop_paused={0} · 停止键 [已暂停 0W] | 按启动键恢复
+hud.instrument.stop_active={0} · 停止键 [{1}] | 按 E 暂停设备
+hud.instrument.state_working=运行中
+hud.instrument.state_standby=待机
+hud.instrument.meter_tripped=过载跳闸
+hud.instrument.meter_breaker_open=主闸断开
+hud.instrument.meter_estop=急停锁死
+hud.instrument.meter_paused=手动暂停
+hud.instrument.meter_working=带载运行
+hud.instrument.meter_standby=通电待机
+hud.instrument.meter_unpowered=未通电
+hud.instrument.power_meter={0} · 功率表 [{1}] | 实时功率：{2:0}W / 额定 {3:0}W
+hud.instrument.gauge_default=机械负载
+hud.instrument.round_meter={0} · {1}表 [{2}] | 档位：{3}
+
+hud.proc.err_invalid_input=无效的输入物料
+hud.proc.err_batch_busy=请先等当前批次加工完成
+hud.proc.err_input_full=进料仓已满
+hud.proc.inserted=已投入 {0} ×{1}
+hud.proc.err_no_output=暂无成品可领取
+hud.proc.collected=已收取成品
+hud.proc.collected_summary=已领取：{0}
+hud.proc.err_input_empty=进料仓为空
+hud.proc.ejected=已退回待加工原料
+hud.proc.breaker_closed=主电源闸已合闸
+hud.proc.breaker_open=主电源闸已断开（0W）
+hud.proc.estop_engaged=急停已拍下锁死
+hud.proc.estop_reset=急停按钮已旋起复位
+hud.proc.mode_switched=工作模式已切换：{0}（需求 {1:0}W）
+hud.proc.err_estop_locked=急停锁死中，请先复位急停按钮
+hud.proc.err_breaker_open=主电源闸已断开，请先合闸
+hud.proc.started=设备已启动
+hud.proc.stopped=设备已暂停（待机 0W）
+hud.proc.gauge_spindle=主轴负载
+hud.proc.gauge_workload=工作负载
+hud.proc.zone_input={0} · 投料口
+hud.proc.zone_output={0} · 取料区
+hud.proc.state_tripped=电网过载跳闸
+hud.proc.state_estop=急停锁死
+hud.proc.state_breaker_open=主电源闸已断开 0W
+hud.proc.state_paused=已手动暂停 0W
+hud.proc.state_feeding=给料上料中 [{0}] ({1:0}W)
+hud.proc.state_processing=加工中 {0}% [{1}] ({2:0}W)
+hud.proc.state_insufficient_input=原料不足（需 {0} 个）
+hud.proc.state_output_full=出料仓已满
+hud.proc.state_no_power=电力不足（需 {0:0}W）
+hud.proc.state_standby=已通电待机 0W [{0}]
+hud.proc.state_unpowered=未通电
+hud.proc.buf_queued= | 待加工：{0}×{1}
+hud.proc.in_machine_washer=机内洗选精矿
+hud.proc.in_machine_electrolyzer=阴极电积结晶
+hud.proc.in_machine_furnace=炉内熔融
+hud.proc.buf_output= | 成品：{0}×{1}
+hud.proc.act_insert_recipe= | 按 E 投入（Shift+E×5）：{0}
+hud.proc.act_collect= | 按 E 领取成品
+hud.proc.act_hint_crusher= | 手持原矿/石头/废料按 E 投入粉碎
+hud.proc.act_hint_washer_in= | 手持矿粉/沙子按 E 投入洗矿磁选
+hud.proc.act_hint_washer= | 手持矿粉/沙子按 E 投入洗选
+hud.proc.act_hint_electrolyzer_in= | 手持湿法精矿浆/沙子按 E 投入化学电解
+hud.proc.act_hint_electrolyzer= | 手持湿法精矿浆/沙子按 E 投入电解
+hud.proc.act_hint_furnace= | 手持电解晶/矿粉/原矿/沙子按 E 投入电弧烧炼
+hud.proc.act_wait_washer= | 精矿浆正在磁选脱水推料，请稍候
+hud.proc.act_wait_electrolyzer= | 桁车正在起吊阴极板剥离电解晶，请稍候
+hud.proc.act_wait_furnace= | 熔融金属正在连铸切割，请稍候
+hud.proc.act_empty_crusher= | 暂无成品
+hud.proc.act_empty_washer= | 暂无成品
+hud.proc.act_empty_electrolyzer= | 暂无成品
+hud.proc.act_empty_furnace= | 暂无成品
+hud.proc.steam_explosion=喷炉爆炸！含水湿法精矿浆在高温电弧炉内瞬间水汽爆沸，电弧炉已炸毁！
+
+# =========================================================================
+# 11. 物流自动化 HUD (hud.logistics.* / hud.conveyor.* / hud.conveyor_mgr.* / hud.splitter.* / hud.hopper.*)
+# =========================================================================
+hud.logistics.speed_paused=已暂停
+hud.logistics.speed_2x=2x 高速
+hud.logistics.speed_1x=1x 标准
+hud.logistics.took_item=已取回物料
+
+hud.conveyor.default_start=起点
+hud.conveyor.default_end=终点
+hud.conveyor.paused=自动化传送带：已暂停
+hud.conveyor.started=自动化传送带：已启动 ({0}x)
+hud.conveyor.item_placed=已放上传送带 x{0}
+hud.conveyor.start_full=传送带起点当前已满
+hud.conveyor.took_one=已取回 1 件物料
+hud.conveyor.took_all=已取回全部物料
+hud.conveyor.took_all_count=已取回传送带全部物料 x{0}
+hud.conveyor.route_straight_short=直线优先
+hud.conveyor.route_shortest_short=最短路径
+hud.conveyor.status=传送带 [{0} → {1} | {2:0.1}m | {3} | {4}] ({5}/{6})
+hud.conveyor.prompt_take={0} - 按 E 取回物料(Shift全取) / 按 R 启停 / 扳手切速与右键拆除
+hud.conveyor.prompt_put_item={0} - 按 E 放上 {1} / 按 R 启停 / 扳手切速与右键拆除
+hud.conveyor.prompt_empty={0} - 手持物品按 E 上带 / 按 R 启停 / 扳手切速与右键拆除
+
+hud.conveyor_mgr.err_invalid_endpoints=铺设失败：起点或终点无效
+hud.conveyor_mgr.err_too_short=铺设失败：起点与终点距离过近
+hud.conveyor_mgr.err_too_long=超出单根传送带长度上限（{0:0.1}m > {1:0.0}m），请分段接力或切换最短路径
+hud.conveyor_mgr.err_raft_not_ready=铺设失败：木筏坐标系尚未就绪
+hud.conveyor_mgr.mode_straight=优先直线
+hud.conveyor_mgr.created=已铺设连续传送带 ({0:0.1}m | {1})
+hud.conveyor_mgr.create_requested=已向房主发送传送带铺设请求
+hud.conveyor_mgr.src_deck=甲板起点
+hud.conveyor_mgr.src_machine=设备出口
+hud.conveyor_mgr.dst_deck=甲板终点
+hud.conveyor_mgr.dst_machine=设备入口
+hud.conveyor_mgr.dst_relay=接力传送带
+hud.conveyor_mgr.storage=储物箱
+
+hud.splitter.paused=分拣分流器：已暂停
+hud.splitter.started=分拣分流器：已启动 ({0}x)
+hud.splitter.left_filter_set=左出口筛选已设为：{0}
+hud.splitter.left_filter_cleared=已取消左出口筛选
+hud.splitter.left_filter_none=左出口当前未设置筛选
+hud.splitter.right_filter_set=右出口筛选已设为：{0}
+hud.splitter.right_filter_cleared=已取消右出口筛选
+hud.splitter.right_filter_none=右出口当前未设置筛选
+hud.splitter.took_carried=已取回分拣室内物料
+hud.splitter.filter_balanced=均衡
+hud.splitter.filter_unset=未设定
+hud.splitter.status=智能分拣分流器 [{0} | 左:{1} / 右:{2}]
+hud.splitter.prompt_left_set=[左出口筛选：{0}] 按 E 设为 {1} / 按 R 启停
+hud.splitter.prompt_left_clear=[左出口筛选：{0}] 空手按 E 取消筛选 / 按 R 启停
+hud.splitter.prompt_left_hint=[左出口筛选：{0}] 手持物品按 E 设置筛选 / 按 R 启停
+hud.splitter.prompt_right_set=[右出口筛选：{0}] 按 E 设为 {1} / 按 R 启停
+hud.splitter.prompt_right_clear=[右出口筛选：{0}] 空手按 E 取消筛选 / 按 R 启停
+hud.splitter.prompt_right_hint=[右出口筛选：{0}] 手持物品按 E 设置筛选 / 按 R 启停
+hud.splitter.prompt_main_take={0} - 按 E 取回物料 / 瞄准两侧过滤箱手持物品按 E 设置筛选（空手取消） / 按 R 启停
+hud.splitter.prompt_main_empty={0} - 瞄准左/右侧过滤箱手持物品按 E 设置筛选（空手按 E 取消） / 按 R 启停
+
+hud.hopper.paused=工业漏斗：已暂停
+hud.hopper.started=工业漏斗：已启动 ({0}x)
+hud.hopper.filter_set=漏斗筛选已设为：{0}
+hud.hopper.filter_cleared=已清除漏斗筛选
+hud.hopper.filter_none=漏斗当前未设置筛选
+hud.hopper.took_buffered=已取回漏斗流道内物料：{0}
+hud.hopper.mode_idle=待机
+hud.hopper.filter_all=全部
+hud.hopper.filter_unset=未设定
+hud.hopper.chest_attached=已贴合储物箱
+hud.hopper.chest_missing=未检测到储物箱
+hud.hopper.status=工业漏斗 [{0} | {1} | 筛选:{2} | {3}]
+hud.hopper.prompt_filter_set=[漏斗物品筛选：{0}] 按 E 设为 {1} / 按 R 启停
+hud.hopper.prompt_filter_clear=[漏斗物品筛选：{0}] 空手按 E 清除筛选 / 按 R 启停
+hud.hopper.prompt_filter_hint=[漏斗物品筛选：{0}] 手持物品按 E 设置筛选 / 按 R 启停
+hud.hopper.prompt_main_take={0} - 按 E 取回流道内物料 / 瞄准顶部设筛选 / 按 R 启停 / 扳手调速
+hud.hopper.prompt_main_empty={0} - 方向随传送带自动切换 / 瞄准顶部过滤盒按 E 设筛选 / 按 R 启停 / 扳手调速
+
+# =========================================================================
+# 12. 调试 HUD Toast (hud.debug.*)
+# =========================================================================
+hud.debug.collider_enabled=调试视图已开启：显示碰撞体与交互体
+hud.debug.collider_disabled=调试视图已关闭
+hud.debug.kit_survival_toast=已发放生存测试全套
+hud.debug.kit_cannon_toast=已发放阳离子炮 + 雷达供电套装

@@ -2,6 +2,7 @@ using System.Reflection;
 using HarmonyLib;
 using IndustrialRaft.Compat;
 using IndustrialRaft.Items;
+using IndustrialRaft.Utils;
 using UnityEngine;
 
 namespace IndustrialRaft.Patches
@@ -72,7 +73,7 @@ namespace IndustrialRaft.Patches
             ItemInstance held = ElectricToolSystem.GetHeldElectricTool(player, out slot);
             if (held != null && ElectricToolSystem.IsDepleted(held))
             {
-                ShowHudTip(player, "⚡ 电量耗尽（0%）！请放入工具充电站充电，或按 R 用背包电池充电");
+                ShowHudTip(player, LocalizationStore.T("hud.electric_tool.depleted"));
                 return false;
             }
             return true;
@@ -215,7 +216,7 @@ namespace IndustrialRaft.Patches
             if (held != null && ElectricToolSystem.IsDepleted(held))
             {
                 __instance.ResetShovel();
-                ShowHudTip(player, "⚡ 电量耗尽（0%）！请放入工具充电站充电，或按 R 用背包电池充电");
+                ShowHudTip(player, LocalizationStore.T("hud.electric_tool.depleted"));
                 __result = false;
                 return false;
             }
@@ -282,7 +283,7 @@ namespace IndustrialRaft.Patches
                 }
                 if (Input.GetMouseButtonDown(0))
                 {
-                    ShowHudTip(__instance.playerNetwork, "⚡ 电量耗尽（0%）！请放入工具充电站充电，或按 R 用背包电池充电");
+                    ShowHudTip(__instance.playerNetwork, LocalizationStore.T("hud.electric_tool.depleted"));
                 }
                 return false;
             }

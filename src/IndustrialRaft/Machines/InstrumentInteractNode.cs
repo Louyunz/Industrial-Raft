@@ -1,3 +1,4 @@
+using IndustrialRaft.Utils;
 using UnityEngine;
 
 namespace IndustrialRaft.Machines
@@ -122,72 +123,74 @@ namespace IndustrialRaft.Machines
 
         private string BuildPrompt(MachineTelemetry t)
         {
-            string title = string.IsNullOrEmpty(t.DisplayName) ? "工业设备" : t.DisplayName;
+            string title = string.IsNullOrEmpty(t.DisplayName) ? LocalizationStore.T("hud.common.machine_default") : t.DisplayName;
             switch (instrumentKind)
             {
                 case IndustrialInstrumentAnimator.InstrumentKind.KnifeBreaker:
                     if (t.IsTripped)
                     {
                         return t.IsBreakerClosed
-                            ? string.Format("{0} · 主电源闸 [⚡ 电网跳闸 | 本机已合闸] | 按 E 断开本机电源（电网合闸请至发电机/电缆）", title)
-                            : string.Format("{0} · 主电源闸 [⚡ 电网跳闸 | 本机已断开] | 按 E 合上本机闸（电网合闸请至发电机/电缆）", title);
+                            ? LocalizationStore.T("hud.instrument.breaker_tripped_closed", title)
+                            : LocalizationStore.T("hud.instrument.breaker_tripped_open", title);
                     }
                     return t.IsBreakerClosed
-                        ? string.Format("{0} · 主电源闸 [已合闸] | 按 E 断开电源", title)
-                        : string.Format("{0} · 主电源闸 [已断开] | 按 E 合闸通电", title);
+                        ? LocalizationStore.T("hud.instrument.breaker_closed", title)
+                        : LocalizationStore.T("hud.instrument.breaker_open", title);
 
                 case IndustrialInstrumentAnimator.InstrumentKind.EStopButton:
                     return t.IsEStopEngaged
-                        ? string.Format("{0} · 急停按钮 [⛔ 已锁死] | 按 E 旋起复位", title)
-                        : string.Format("{0} · 急停按钮 [正常] | 按 E 拍下急停", title);
+                        ? LocalizationStore.T("hud.instrument.estop_engaged", title)
+                        : LocalizationStore.T("hud.instrument.estop_normal", title);
 
                 case IndustrialInstrumentAnimator.InstrumentKind.RotarySwitch:
-                    return string.Format(
-                        "{0} · 档位旋钮 [{1}] | 按 E 切换档位（节能 / 标准 / 超频）",
+                    return LocalizationStore.T(
+                        "hud.instrument.rotary",
                         title,
-                        string.IsNullOrEmpty(t.OperatingModeName) ? "标准 1.0x" : t.OperatingModeName);
+                        string.IsNullOrEmpty(t.OperatingModeName) ? LocalizationStore.T("hud.instrument.mode_default") : t.OperatingModeName);
 
                 case IndustrialInstrumentAnimator.InstrumentKind.StartButton:
                     if (t.IsEStopEngaged)
                     {
-                        return string.Format("{0} · 启动键 [⛔ 急停锁死中] | 请先复位急停按钮", title);
+                        return LocalizationStore.T("hud.instrument.start_estop", title);
                     }
                     if (!t.IsBreakerClosed)
                     {
-                        return string.Format("{0} · 启动键 [主闸已断开] | 请先合上主电源闸", title);
+                        return LocalizationStore.T("hud.instrument.start_breaker_open", title);
                     }
                     return t.IsManualPaused
-                        ? string.Format("{0} · 启动键 [已暂停] | 按 E 恢复运行", title)
-                        : string.Format("{0} · 启动键 [{1}] | 按 E 确认启动", title, t.IsWorking ? "运行中" : "待机");
+                        ? LocalizationStore.T("hud.instrument.start_paused", title)
+                        : LocalizationStore.T("hud.instrument.start_ready", title,
+                            t.IsWorking ? LocalizationStore.T("hud.instrument.state_working") : LocalizationStore.T("hud.instrument.state_standby"));
 
                 case IndustrialInstrumentAnimator.InstrumentKind.StopButton:
                     return t.IsManualPaused
-                        ? string.Format("{0} · 停止键 [已暂停 0W] | 按启动键恢复", title)
-                        : string.Format("{0} · 停止键 [{1}] | 按 E 暂停设备", title, t.IsWorking ? "运行中" : "待机");
+                        ? LocalizationStore.T("hud.instrument.stop_paused", title)
+                        : LocalizationStore.T("hud.instrument.stop_active", title,
+                            t.IsWorking ? LocalizationStore.T("hud.instrument.state_working") : LocalizationStore.T("hud.instrument.state_standby"));
 
                 case IndustrialInstrumentAnimator.InstrumentKind.PowerNeedle:
                 {
-                    string status = t.IsTripped ? "过载跳闸"
-                        : (!t.IsBreakerClosed ? "主闸断开"
-                        : (t.IsEStopEngaged ? "急停锁死"
-                        : (t.IsManualPaused ? "手动暂停"
-                        : (t.IsWorking ? "带载运行"
-                        : (t.IsPowered ? "通电待机" : "未通电")))));
-                    return string.Format(
-                        "{0} · 功率表 [{1}] | 实时功率：{2:0}W / 额定 {3:0}W",
+                    string status = t.IsTripped ? LocalizationStore.T("hud.instrument.meter_tripped")
+                        : (!t.IsBreakerClosed ? LocalizationStore.T("hud.instrument.meter_breaker_open")
+                        : (t.IsEStopEngaged ? LocalizationStore.T("hud.instrument.meter_estop")
+                        : (t.IsManualPaused ? LocalizationStore.T("hud.instrument.meter_paused")
+                        : (t.IsWorking ? LocalizationStore.T("hud.instrument.meter_working")
+                        : (t.IsPowered ? LocalizationStore.T("hud.instrument.meter_standby") : LocalizationStore.T("hud.instrument.meter_unpowered"))))));
+                    return LocalizationStore.T(
+                        "hud.instrument.power_meter",
                         title, status, t.CurrentPowerW, t.RatedPowerW);
                 }
 
                 case IndustrialInstrumentAnimator.InstrumentKind.RoundNeedle:
                 {
-                    string gLabel = string.IsNullOrEmpty(t.GaugeLabel) ? "机械负载" : t.GaugeLabel;
+                    string gLabel = string.IsNullOrEmpty(t.GaugeLabel) ? LocalizationStore.T("hud.instrument.gauge_default") : t.GaugeLabel;
                     string gVal = string.IsNullOrEmpty(t.GaugeReadingText)
                         ? string.Format("{0}%", Mathf.RoundToInt(Mathf.Clamp01(t.LoadRatio) * 100f))
                         : t.GaugeReadingText;
-                    return string.Format(
-                        "{0} · {1}表 [{2}] | 档位：{3}",
+                    return LocalizationStore.T(
+                        "hud.instrument.round_meter",
                         title, gLabel, gVal,
-                        string.IsNullOrEmpty(t.OperatingModeName) ? "标准 1.0x" : t.OperatingModeName);
+                        string.IsNullOrEmpty(t.OperatingModeName) ? LocalizationStore.T("hud.instrument.mode_default") : t.OperatingModeName);
                 }
 
                 default:

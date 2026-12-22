@@ -877,7 +877,7 @@ namespace IndustrialRaft.UI
 
             AddCommonMaterials(inv);
             _statusMessage = "已发放【生存测试全套】物品与建筑。";
-            RaftGameFacade.ShowToast("已发放生存测试全套（背包满将掉落在脚下）", 2);
+            RaftGameFacade.ShowToast(IndustrialRaft.Utils.LocalizationStore.T("hud.debug.kit_survival_toast"), 2);
         }
 
         private void GiveCannonRadarKit()
@@ -894,7 +894,7 @@ namespace IndustrialRaft.UI
             inv.AddItem(PluginInfo.ItemNameWrench, 1);
             TryAddVanillaItem(inv, "BioFuel", 6);
             _statusMessage = "已发放【阳离子炮 + 相控阵雷达】完整供电套装。";
-            RaftGameFacade.ShowToast("已发放阳离子炮 + 雷达供电套装", 2);
+            RaftGameFacade.ShowToast(IndustrialRaft.Utils.LocalizationStore.T("hud.debug.kit_cannon_toast"), 2);
         }
 
         private void GiveElectricToolsKit()

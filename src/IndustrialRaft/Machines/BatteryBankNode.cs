@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using IndustrialRaft.Core;
 using IndustrialRaft.Systems;
 using IndustrialRaft.Systems.Config;
+using IndustrialRaft.Utils;
 using UnityEngine;
 
 namespace IndustrialRaft.Machines
@@ -304,7 +305,7 @@ namespace IndustrialRaft.Machines
             if (command == "cycle_mode")
             {
                 CycleMode();
-                feedback = "已切换为 [" + GetModeLabel() + "] 模式";
+                feedback = LocalizationStore.T("hud.battery.mode_switched", GetModeLabel());
                 return true;
             }
             return false;
@@ -315,34 +316,34 @@ namespace IndustrialRaft.Machines
             switch (_mode)
             {
                 case BatteryBankMode.ChargeOnly:
-                    return "仅充电";
+                    return LocalizationStore.T("hud.battery.mode_charge_only");
                 case BatteryBankMode.DischargeOnly:
-                    return "仅放电";
+                    return LocalizationStore.T("hud.battery.mode_discharge_only");
                 default:
-                    return "自动";
+                    return LocalizationStore.T("hud.battery.mode_auto");
             }
         }
 
         public string GetStatusLabel()
         {
             int pct = Mathf.RoundToInt(ChargeRatio * 100f);
-            string baseInfo = string.Format(
-                "储电模块 [{0}] {1:0}/{2:0}Wh ({3}%) | 自放电 -{4:0.00}W",
+            string baseInfo = LocalizationStore.T(
+                "hud.battery.status_base",
                 GetModeLabel(), _storedWh, capacityWh, pct, _lastSelfDischargeW);
 
             if (_isGridTripped)
             {
-                return baseInfo + " | ⚡跳闸";
+                return baseInfo + LocalizationStore.T("hud.battery.status_tripped_suffix");
             }
             if (_lastChargeW > 0.5f)
             {
-                return baseInfo + string.Format(" | 充电 +{0:0}W", _lastChargeW);
+                return baseInfo + LocalizationStore.T("hud.battery.status_charging_suffix", _lastChargeW);
             }
             if (_lastDischargeW > 0.5f)
             {
-                return baseInfo + string.Format(" | 放电 -{0:0}W", _lastDischargeW);
+                return baseInfo + LocalizationStore.T("hud.battery.status_discharging_suffix", _lastDischargeW);
             }
-            return baseInfo + " | 待机";
+            return baseInfo + LocalizationStore.T("hud.battery.status_idle_suffix");
         }
 
         private void UpdateVisuals(float time)
@@ -455,7 +456,7 @@ namespace IndustrialRaft.Machines
 
             string prompt = !string.IsNullOrEmpty(_feedbackMessage)
                 ? _feedbackMessage
-                : (GetStatusLabel() + " - 按 E 切换模式");
+                : LocalizationStore.T("hud.battery.prompt_cycle", GetStatusLabel());
 
             localPlayer.canvas.displayTextManager.ShowText(prompt, MyInput.Keybinds["Interact"].MainKey, 0, 0, true);
 
@@ -463,7 +464,7 @@ namespace IndustrialRaft.Machines
             {
                 string fb;
                 IndustrialNetworkSync.RequestMachineCommand(this, "cycle_mode", null, out fb);
-                _feedbackMessage = !string.IsNullOrEmpty(fb) ? fb : "已请求切换模式";
+                _feedbackMessage = !string.IsNullOrEmpty(fb) ? fb : LocalizationStore.T("hud.battery.mode_requested");
                 _feedbackTimer = 2.0f;
             }
         }

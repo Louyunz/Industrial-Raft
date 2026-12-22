@@ -97,8 +97,8 @@ namespace IndustrialRaft.UI
 
             RaftGameFacade.ShowToast(
                 IsEnabled
-                    ? "调试视图已开启：显示碰撞体与交互体（按 F8 打开调试面板关闭）"
-                    : "调试视图已关闭",
+                    ? IndustrialRaft.Utils.LocalizationStore.T("hud.debug.collider_enabled")
+                    : IndustrialRaft.Utils.LocalizationStore.T("hud.debug.collider_disabled"),
                 2);
         }
 

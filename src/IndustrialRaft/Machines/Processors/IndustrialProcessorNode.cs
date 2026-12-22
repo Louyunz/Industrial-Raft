@@ -133,7 +133,7 @@ namespace IndustrialRaft.Machines
 
         public string MachineDisplayName
         {
-            get { return !string.IsNullOrEmpty(displayName) ? displayName : "工业设备"; }
+            get { return !string.IsNullOrEmpty(displayName) ? displayName : IndustrialRaft.Utils.LocalizationStore.T("hud.common.machine_default"); }
         }
 
         public AutomationPortNode InputPort { get { return Logistics.InputPort; } }

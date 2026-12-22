@@ -353,7 +353,7 @@ namespace IndustrialRaft.Machines
             {
                 if (HasDockedTool)
                 {
-                    feedback = "充电槽已有工具，请先取回";
+                    feedback = LocalizationStore.T("hud.charger.slot_occupied");
                     return false;
                 }
                 int toolIdx = StateCodec.GetInt(args, "tool", 0);
@@ -361,14 +361,14 @@ namespace IndustrialRaft.Machines
                 SetDockedToolInternal(toolIdx, uses);
                 PowerGridManager.RecalculatePowerGrid(0f);
                 ApplyVisuals(Time.time);
-                feedback = string.Format("⚡ 已放入 {0}（当前 {1}%）", _dockedDisplayName, DockedChargePercent);
+                feedback = LocalizationStore.T("hud.charger.docked", _dockedDisplayName, DockedChargePercent);
                 return true;
             }
             if (command == "undock")
             {
                 if (!HasDockedTool)
                 {
-                    feedback = "充电槽为空";
+                    feedback = LocalizationStore.T("hud.charger.slot_empty");
                     return false;
                 }
                 string name = _dockedDisplayName;
@@ -376,7 +376,7 @@ namespace IndustrialRaft.Machines
                 SetDockedToolInternal(0, 0);
                 PowerGridManager.RecalculatePowerGrid(0f);
                 ApplyVisuals(Time.time);
-                feedback = string.Format("已取回 {0}（电量 {1}%）", name, pct);
+                feedback = LocalizationStore.T("hud.charger.undocked", name, pct);
                 return true;
             }
             return false;
@@ -567,47 +567,51 @@ namespace IndustrialRaft.Machines
                 string stateText;
                 if (IsDockedToolFull)
                 {
-                    stateText = "✔ 已充满";
+                    stateText = LocalizationStore.T("hud.charger.state_full");
                 }
                 else if (_isGridTripped)
                 {
-                    stateText = "⚡ 电网跳闸";
+                    stateText = LocalizationStore.T("hud.charger.state_tripped");
                 }
                 else if (_isGridPowered)
                 {
-                    stateText = string.Format("⚡ 充电中 {0:0}W", RatedPowerW);
+                    stateText = LocalizationStore.T("hud.charger.state_charging", RatedPowerW);
                 }
                 else
                 {
-                    stateText = "未通电（请接入电网）";
+                    stateText = LocalizationStore.T("hud.charger.state_unpowered");
                 }
-                prompt = string.Format("工具充电站 | {0} {1}% ({2}) - 按 E 取回", _dockedDisplayName, DockedChargePercent, stateText);
+                prompt = LocalizationStore.T("hud.charger.prompt_docked", _dockedDisplayName, DockedChargePercent, stateText);
             }
             else if (_isGridTripped)
             {
                 prompt = heldTool != null && ElectricToolSystem.NeedsCharge(heldTool)
-                    ? "工具充电站 | ⚡ 电网过载跳闸（请至发电机/电缆合闸） - 按 E 放入工具"
-                    : "工具充电站 | ⚡ 电网过载跳闸（请前往发电机/储电模块/甲板电缆合闸）";
+                    ? LocalizationStore.T("hud.charger.prompt_tripped_with_tool")
+                    : LocalizationStore.T("hud.charger.prompt_tripped");
             }
             else if (heldTool != null)
             {
                 if (!ElectricToolSystem.NeedsCharge(heldTool))
                 {
-                    prompt = string.Format("工具充电站 | 手持 {0} 电量已满 (100%)",
+                    prompt = LocalizationStore.T("hud.charger.prompt_held_full",
                         heldTool.baseItem.settings_Inventory != null ? heldTool.baseItem.settings_Inventory.DisplayName : heldTool.baseItem.UniqueName);
                 }
                 else
                 {
-                    string powerTag = _isGridPowered ? "已通电" : "未通电";
+                    string powerTag = _isGridPowered
+                        ? LocalizationStore.T("hud.charger.power_on")
+                        : LocalizationStore.T("hud.charger.power_off");
                     string toolName = heldTool.baseItem.settings_Inventory != null ? heldTool.baseItem.settings_Inventory.DisplayName : heldTool.baseItem.UniqueName;
-                    prompt = string.Format("工具充电站 ({0}) - 按 E 放入 {1} 充电 ({2}%)",
+                    prompt = LocalizationStore.T("hud.charger.prompt_insert",
                         powerTag, toolName, ElectricToolSystem.GetChargePercent(heldTool));
                 }
             }
             else
             {
-                string powerTag = _isGridPowered ? "已通电待机" : "未通电";
-                prompt = string.Format("工具充电站 ({0}, {1:0}W) | 请手持电动工具按 E 放入充电", powerTag, RatedPowerW);
+                string powerTag = _isGridPowered
+                    ? LocalizationStore.T("hud.charger.power_standby")
+                    : LocalizationStore.T("hud.charger.power_off");
+                prompt = LocalizationStore.T("hud.charger.prompt_empty", powerTag, RatedPowerW);
             }
 
             localPlayer.canvas.displayTextManager.ShowText(prompt, MyInput.Keybinds["Interact"].MainKey, 0, 0, true);
@@ -627,7 +631,7 @@ namespace IndustrialRaft.Machines
                         ItemInstance inst = new ItemInstance(item, 1, uses);
                         localPlayer.Inventory.AddItem(inst, true);
                     }
-                    _feedbackMessage = !string.IsNullOrEmpty(fb) ? fb : "已取回工具";
+                    _feedbackMessage = !string.IsNullOrEmpty(fb) ? fb : LocalizationStore.T("hud.charger.undocked_short");
                     _feedbackTimer = 2.0f;
                 }
                 else if (heldTool != null && ElectricToolSystem.NeedsCharge(heldTool))
@@ -648,7 +652,7 @@ namespace IndustrialRaft.Machines
                         localPlayer.Inventory.hotbar.ReselectCurrentSlot();
                     }
 
-                    _feedbackMessage = !string.IsNullOrEmpty(fb) ? fb : "已放入充电槽";
+                    _feedbackMessage = !string.IsNullOrEmpty(fb) ? fb : LocalizationStore.T("hud.charger.docked_short");
                     _feedbackTimer = 2.0f;
                 }
             }

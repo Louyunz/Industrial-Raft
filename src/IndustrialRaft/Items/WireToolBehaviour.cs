@@ -1,6 +1,7 @@
 using IndustrialRaft.Core;
 using IndustrialRaft.Machines;
 using IndustrialRaft.Systems;
+using IndustrialRaft.Utils;
 using UnityEngine;
 
 namespace IndustrialRaft.Items
@@ -87,11 +88,11 @@ namespace IndustrialRaft.Items
             {
                 if (_hasStartEndpoint)
                 {
-                    ShowToast("请对准附近的电池充电座、甲板电缆或发电机左键接入（右键取消）");
+                    ShowToast(LocalizationStore.T("hud.tool.wire.aim_end"));
                 }
                 else
                 {
-                    ShowToast("电缆连接头：左键点击甲板电缆接线盒或电池充电座作为起点");
+                    ShowToast(LocalizationStore.T("hud.tool.wire.aim_start"));
                 }
                 return;
             }
@@ -101,7 +102,7 @@ namespace IndustrialRaft.Items
                 _startEndpoint = aimed;
                 _hasStartEndpoint = true;
                 EnsurePreviewWire();
-                ShowToast("已选起点：" + aimed.GetDisplayName() + "（左键接入终点 / 右键取消）");
+                ShowToast(LocalizationStore.T("hud.tool.wire.start_selected", aimed.GetDisplayName()));
                 return;
             }
 
@@ -160,7 +161,7 @@ namespace IndustrialRaft.Items
                 if (_hasStartEndpoint)
                 {
                     CancelSelection();
-                    ShowToast("已取消当前接线");
+                    ShowToast(LocalizationStore.T("hud.tool.wire.cancelled"));
                 }
                 else if (hasAimed)
                 {
@@ -171,11 +172,11 @@ namespace IndustrialRaft.Items
                         {
                             _playerNetwork.Inventory.AddItem(PluginInfo.ItemNameCableConnector, removed);
                         }
-                        ShowToast(string.Format("已拆除 {0} 个电缆连接头并返还到背包", removed));
+                        ShowToast(LocalizationStore.T("hud.tool.wire.connectors_removed", removed));
                     }
                     else
                     {
-                        ShowToast("该端点当前没有安装连接头");
+                        ShowToast(LocalizationStore.T("hud.tool.wire.no_connector"));
                     }
                 }
             }
@@ -228,11 +229,11 @@ namespace IndustrialRaft.Items
                 if (hasAimed && !aimed.Equals(_startEndpoint))
                 {
                     float dist = Vector3.Distance(_startEndpoint.GetWorldCenter(), aimed.GetWorldCenter());
-                    prompt = string.Format("左键接入 [{0}] ({1:0.1}m / 上限 {2:0}m) / 右键取消", aimed.GetDisplayName(), dist, PowerGridManager.MaxConnectorLength);
+                    prompt = LocalizationStore.T("hud.tool.wire.prompt_connect", aimed.GetDisplayName(), dist, PowerGridManager.MaxConnectorLength);
                 }
                 else
                 {
-                    prompt = string.Format("接线中：起点 [{0}] -> 请瞄准目标端点 / 右键取消", _startEndpoint.GetDisplayName());
+                    prompt = LocalizationStore.T("hud.tool.wire.prompt_aim_end", _startEndpoint.GetDisplayName());
                 }
                 _playerNetwork.canvas.displayTextManager.ShowText(prompt, 2, false, 0);
                 _showingHoverPrompt = true;
@@ -241,8 +242,10 @@ namespace IndustrialRaft.Items
 
             if (hasAimed)
             {
-                string extra = PowerGridManager.HasAnyWire(aimed) ? " / 右键拆接头" : string.Empty;
-                string prompt = string.Format("电缆连接头：左键选择起点 [{0}]{1}", aimed.GetDisplayName(), extra);
+                string extra = PowerGridManager.HasAnyWire(aimed)
+                    ? LocalizationStore.T("hud.tool.wire.prompt_rmb_remove_suffix")
+                    : string.Empty;
+                string prompt = LocalizationStore.T("hud.tool.wire.prompt_select_start", aimed.GetDisplayName(), extra);
                 _playerNetwork.canvas.displayTextManager.ShowText(prompt, 2, false, 0);
                 _showingHoverPrompt = true;
                 return;

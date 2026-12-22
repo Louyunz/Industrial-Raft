@@ -25,6 +25,13 @@ namespace IndustrialRaft.Core
                 LogInfo);
 
             GameConfigStore.ReloadAll();
+
+            LocalizationStore.ConfigureProviders(
+                AssetResourceLoader.ReadAllText,
+                LogError,
+                LogInfo);
+
+            LocalizationStore.Reload();
         }
 
         private static void LogError(string message)

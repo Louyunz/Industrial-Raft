@@ -507,7 +507,9 @@ namespace IndustrialRaft.Machines
             {
                 _logic.IsPaused = !_logic.IsPaused;
                 RefreshLedVisuals();
-                feedback = _logic.IsPaused ? "工业漏斗：已暂停" : string.Format("工业漏斗：已启动 ({0}x)", _logic.SpeedTier);
+                feedback = _logic.IsPaused
+                    ? LocalizationStore.T("hud.hopper.paused")
+                    : LocalizationStore.T("hud.hopper.started", _logic.SpeedTier);
                 return true;
             }
 
@@ -529,8 +531,8 @@ namespace IndustrialRaft.Machines
                 RefreshLedVisuals();
                 RefreshFilterPreviewSlot();
                 feedback = idx != 0
-                    ? ("漏斗筛选已设为：" + GetItemDisplayName(idx))
-                    : (had ? "已清除漏斗筛选（不限物品）" : "漏斗当前未设置筛选（不限物品）");
+                    ? LocalizationStore.T("hud.hopper.filter_set", GetItemDisplayName(idx))
+                    : (had ? LocalizationStore.T("hud.hopper.filter_cleared") : LocalizationStore.T("hud.hopper.filter_none"));
                 return true;
             }
 
@@ -540,7 +542,7 @@ namespace IndustrialRaft.Machines
                 {
                     int taken = _logic.TakeBufferedItem();
                     SyncBufferedItemVisual();
-                    feedback = "已取回漏斗流道内物料：" + GetItemDisplayName(taken);
+                    feedback = LocalizationStore.T("hud.hopper.took_buffered", GetItemDisplayName(taken));
                     return true;
                 }
                 return false;
@@ -552,19 +554,23 @@ namespace IndustrialRaft.Machines
         public string GetStatusLabel()
         {
             string modeStr;
-            if (_logic.Mode == HopperTransferMode.Extract) modeStr = "自动提取(箱→带)";
-            else if (_logic.Mode == HopperTransferMode.Insert) modeStr = "自动放入(带→箱)";
-            else modeStr = "待机(请接入传送带)";
+            if (_logic.Mode == HopperTransferMode.Extract) modeStr = LocalizationStore.T("hud.port.hopper_extract");
+            else if (_logic.Mode == HopperTransferMode.Insert) modeStr = LocalizationStore.T("hud.port.hopper_insert");
+            else modeStr = LocalizationStore.T("hud.hopper.mode_idle");
 
-            string spdStr = _logic.IsPaused ? "已暂停" : (_logic.SpeedTier >= 2 ? "2x 高速" : "1x 标准");
-            string fltStr = _logic.FilterItemIndex != 0 ? GetItemDisplayName(_logic.FilterItemIndex) : "全部";
-            string chestStr = _attachedStorage != null ? "已贴合储物箱" : "未检测到储物箱";
-            return string.Format("工业漏斗 [{0} | {1} | 筛选:{2} | {3}]", modeStr, spdStr, fltStr, chestStr);
+            string spdStr = _logic.IsPaused
+                ? LocalizationStore.T("hud.logistics.speed_paused")
+                : (_logic.SpeedTier >= 2 ? LocalizationStore.T("hud.logistics.speed_2x") : LocalizationStore.T("hud.logistics.speed_1x"));
+            string fltStr = _logic.FilterItemIndex != 0 ? GetItemDisplayName(_logic.FilterItemIndex) : LocalizationStore.T("hud.hopper.filter_all");
+            string chestStr = _attachedStorage != null
+                ? LocalizationStore.T("hud.hopper.chest_attached")
+                : LocalizationStore.T("hud.hopper.chest_missing");
+            return LocalizationStore.T("hud.hopper.status", modeStr, spdStr, fltStr, chestStr);
         }
 
         private static string GetItemDisplayName(int itemIndex)
         {
-            if (itemIndex == 0) return "无";
+            if (itemIndex == 0) return LocalizationStore.T("hud.common.none");
             Item_Base item = ItemManager.GetItemByIndex(itemIndex);
             if (item == null) return "#" + itemIndex;
             if (item.settings_Inventory != null && !string.IsNullOrEmpty(item.settings_Inventory.DisplayName))
@@ -597,23 +603,23 @@ namespace IndustrialRaft.Machines
             }
             else if (mode == HopperZoneMode.Filter)
             {
-                string cur = _logic.FilterItemIndex != 0 ? GetItemDisplayName(_logic.FilterItemIndex) : "未设定(全部)";
+                string cur = _logic.FilterItemIndex != 0 ? GetItemDisplayName(_logic.FilterItemIndex) : LocalizationStore.T("hud.hopper.filter_unset");
                 if (selectedItem != null)
                 {
-                    prompt = string.Format("[漏斗物品筛选：{0}] 按 E 设为 {1} / 按 R 启停", cur, GetItemDisplayName(selectedItem.UniqueIndex));
+                    prompt = LocalizationStore.T("hud.hopper.prompt_filter_set", cur, GetItemDisplayName(selectedItem.UniqueIndex));
                 }
                 else
                 {
                     prompt = _logic.FilterItemIndex != 0
-                        ? string.Format("[漏斗物品筛选：{0}] 空手按 E 清除筛选 / 按 R 启停", cur)
-                        : string.Format("[漏斗物品筛选：{0}] 手持物品按 E 设置筛选 / 按 R 启停", cur);
+                        ? LocalizationStore.T("hud.hopper.prompt_filter_clear", cur)
+                        : LocalizationStore.T("hud.hopper.prompt_filter_hint", cur);
                 }
             }
             else
             {
-                prompt = GetStatusLabel() + (_logic.BufferedItemIndex != 0
-                    ? " - 按 E 取回流道内物料 / 瞄准顶部设筛选 / 按 R 启停 / 扳手调速"
-                    : " - 方向随传送带自动切换 / 瞄准顶部过滤盒按 E 设筛选 / 按 R 启停 / 扳手调速");
+                prompt = _logic.BufferedItemIndex != 0
+                    ? LocalizationStore.T("hud.hopper.prompt_main_take", GetStatusLabel())
+                    : LocalizationStore.T("hud.hopper.prompt_main_empty", GetStatusLabel());
             }
 
             RaftGameFacade.ShowInteractPrompt(prompt, localPlayer);
@@ -645,7 +651,7 @@ namespace IndustrialRaft.Machines
                     {
                         Item_Base it = ItemManager.GetItemByIndex(idx);
                         if (it != null) localPlayer.Inventory.AddItem(it.UniqueName, 1);
-                        _feedbackMessage = !string.IsNullOrEmpty(fb) ? fb : "已取回物料";
+                        _feedbackMessage = !string.IsNullOrEmpty(fb) ? fb : LocalizationStore.T("hud.logistics.took_item");
                         _feedbackTimer = 1.5f;
                     }
                 }
@@ -654,7 +660,7 @@ namespace IndustrialRaft.Machines
 
         public string MachineDisplayName
         {
-            get { return "工业漏斗"; }
+            get { return LocalizationStore.T("item.storage_hopper.name"); }
         }
 
         public bool IsWrenchTargetActive

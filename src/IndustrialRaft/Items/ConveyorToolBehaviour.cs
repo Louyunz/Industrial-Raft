@@ -148,8 +148,8 @@ namespace IndustrialRaft.Items
             if (!TryRaycastAnchor(!_hasStart, out aimed, out aimedLabel))
             {
                 ShowToast(_hasStart
-                    ? "请瞄准目标机器接口、储物箱或甲板左键确定终点（按 R 切换路径 / 右键取消）"
-                    : "请瞄准机器出口、储物箱、传送带末端或甲板左键确定起点");
+                    ? LocalizationStore.T("hud.tool.conveyor.aim_end")
+                    : LocalizationStore.T("hud.tool.conveyor.aim_start"));
                 return;
             }
 
@@ -158,7 +158,7 @@ namespace IndustrialRaft.Items
                 _startSpec = aimed;
                 _startLabel = aimedLabel;
                 _hasStart = true;
-                ShowToast(string.Format("已选起点：{0}（瞄准终点左键铺设 / 按 R 切换路线 / 右键取消）", _startLabel));
+                ShowToast(LocalizationStore.T("hud.tool.conveyor.start_selected", _startLabel));
                 return;
             }
 
@@ -214,7 +214,7 @@ namespace IndustrialRaft.Items
                 _routeMode = (_routeMode == ConveyorRouteMode.StraightFirst)
                     ? ConveyorRouteMode.ShortestPath
                     : ConveyorRouteMode.StraightFirst;
-                ShowToast("传送带生成方式已切换为：" + GetRouteModeName(_routeMode));
+                ShowToast(LocalizationStore.T("hud.tool.conveyor.mode_switched", GetRouteModeName(_routeMode)));
             }
 
             // 右键：铺设中取消；空闲时对准已有传送带直接拆除并返还传送带 + 带上全部物料
@@ -223,7 +223,7 @@ namespace IndustrialRaft.Items
                 if (_hasStart)
                 {
                     CancelSelection();
-                    ShowToast("已取消当前传送带铺设");
+                    ShowToast(LocalizationStore.T("hud.tool.conveyor.cancelled"));
                 }
                 else
                 {
@@ -246,8 +246,8 @@ namespace IndustrialRaft.Items
                                 }
                             }
                             ShowToast(refundedItems.Count > 0
-                                ? string.Format("已拆除传送带并返还物品与 {0} 件物料", refundedItems.Count)
-                                : "已拆除传送带并返还到背包");
+                                ? LocalizationStore.T("hud.tool.conveyor.removed_with_items", refundedItems.Count)
+                                : LocalizationStore.T("hud.tool.conveyor.removed"));
                         }
                     }
                 }
@@ -362,24 +362,24 @@ namespace IndustrialRaft.Items
                 {
                     if (validLen)
                     {
-                        prompt = string.Format(
-                            "传送带 [{0} → {1}] 长度 {2:0.1}m / {3:0}m | {4} [按R切换] | 左键铺设 / 右键取消",
+                        prompt = LocalizationStore.T(
+                            "hud.tool.conveyor.prompt_valid",
                             _startLabel, aimedLabel, previewLength, ConveyorPathMath.MaxSingleItemLengthMeters, modeStr);
                     }
                     else if (previewLength > ConveyorPathMath.MaxSingleItemLengthMeters)
                     {
-                        prompt = string.Format(
-                            "长度超限！({0:0.1}m > {1:0}m) 可点击中途甲板分段接力 | {2} [按R切换] | 右键取消",
+                        prompt = LocalizationStore.T(
+                            "hud.tool.conveyor.prompt_too_long",
                             previewLength, ConveyorPathMath.MaxSingleItemLengthMeters, modeStr);
                     }
                     else
                     {
-                        prompt = string.Format("起终点距离过近 ({0:0.2}m) | {1} [按R切换] | 右键取消", previewLength, modeStr);
+                        prompt = LocalizationStore.T("hud.tool.conveyor.prompt_too_short", previewLength, modeStr);
                     }
                 }
                 else
                 {
-                    prompt = string.Format("起点 [{0}] -> 请瞄准终点 | {1} [按R切换] | 右键取消", _startLabel, modeStr);
+                    prompt = LocalizationStore.T("hud.tool.conveyor.prompt_aim_end", _startLabel, modeStr);
                 }
                 _playerNetwork.canvas.displayTextManager.ShowText(prompt, 2, false, 0);
                 _showingHoverPrompt = true;
@@ -389,7 +389,7 @@ namespace IndustrialRaft.Items
             ConveyorBeltSpan hoveredSpan = TryRaycastExistingSpan();
             if (hoveredSpan != null)
             {
-                string prompt = string.Format("传送带铺设器 [{0} | 按R切换] | 右键拆除指向传送带 / 左键选起点", modeStr);
+                string prompt = LocalizationStore.T("hud.tool.conveyor.prompt_hover_span", modeStr);
                 _playerNetwork.canvas.displayTextManager.ShowText(prompt, 2, false, 0);
                 _showingHoverPrompt = true;
                 return;
@@ -397,7 +397,7 @@ namespace IndustrialRaft.Items
 
             if (hasAimed)
             {
-                string prompt = string.Format("传送带铺设器 [{0} | 按R切换] | 左键选起点 [{1}]", modeStr, aimedLabel);
+                string prompt = LocalizationStore.T("hud.tool.conveyor.prompt_hover_start", modeStr, aimedLabel);
                 _playerNetwork.canvas.displayTextManager.ShowText(prompt, 2, false, 0);
                 _showingHoverPrompt = true;
                 return;
@@ -421,7 +421,9 @@ namespace IndustrialRaft.Items
 
         private static string GetRouteModeName(ConveyorRouteMode mode)
         {
-            return mode == ConveyorRouteMode.StraightFirst ? "优先直线连接" : "优先最短路径";
+            return mode == ConveyorRouteMode.StraightFirst
+                ? LocalizationStore.T("hud.tool.conveyor.route_straight")
+                : LocalizationStore.T("hud.tool.conveyor.route_shortest");
         }
 
         private ConveyorBeltSpan TryRaycastExistingSpan()
@@ -487,7 +489,9 @@ namespace IndustrialRaft.Items
                 spec.Kind = ConveyorAnchorKind.DeckPoint;
                 spec.RaftLocalPos = selectingStart ? bestChainSpan.EndRaftLocalPos : bestChainSpan.StartRaftLocalPos;
                 spec.RaftLocalDir = selectingStart ? bestChainSpan.EndRaftLocalDir : bestChainSpan.StartRaftLocalDir;
-                label = selectingStart ? "接力传送带末端" : "接力传送带起端";
+                label = selectingStart
+                    ? LocalizationStore.T("hud.tool.conveyor.anchor_chain_end")
+                    : LocalizationStore.T("hud.tool.conveyor.anchor_chain_start");
                 return true;
             }
 
@@ -540,7 +544,7 @@ namespace IndustrialRaft.Items
                         if (hpOutLocal.sqrMagnitude < 0.001f) hpOutLocal = cardinal;
                         hpOutLocal.Normalize();
                         spec.RaftLocalDir = selectingStart ? hpOutLocal : -hpOutLocal;
-                        label = string.Format("工业漏斗·{0}", ResolvePortFriendlyName(hpPort, selectingStart));
+                        label = LocalizationStore.T("hud.tool.conveyor.anchor_hopper_port", ResolvePortFriendlyName(hpPort, selectingStart));
                         return true;
                     }
 
@@ -552,7 +556,9 @@ namespace IndustrialRaft.Items
                         stLocal.y + IndustrialItemVisuals.StandardConveyorSurfaceY,
                         stLocal.z + cardinal.z * 0.48f);
                     spec.RaftLocalDir = selectingStart ? cardinal : -cardinal;
-                    label = selectingStart ? "储物箱(自动取料)" : "储物箱(自动存入)";
+                    label = selectingStart
+                        ? LocalizationStore.T("hud.tool.conveyor.anchor_storage_out")
+                        : LocalizationStore.T("hud.tool.conveyor.anchor_storage_in");
                     return true;
                 }
 
@@ -597,7 +603,7 @@ namespace IndustrialRaft.Items
                 spec.Kind = ConveyorAnchorKind.DeckPoint;
                 spec.RaftLocalPos = snapped;
                 spec.RaftLocalDir = deckDir;
-                label = "甲板支撑点";
+                label = LocalizationStore.T("hud.tool.conveyor.anchor_deck");
                 return true;
             }
 
@@ -717,17 +723,21 @@ namespace IndustrialRaft.Items
 
         private static string ResolvePortFriendlyName(AutomationPortNode port, bool selectingStart)
         {
-            if (port == null) return "接口";
-            if (port.portTag == "split_straight") return "直通出口";
-            if (port.portTag == "split_left") return "左出口";
-            if (port.portTag == "split_right") return "右出口";
-            if (port.portTag == "split_in") return "进料口";
-            if (port.portTag == "fuel_in") return "燃料进料口";
+            if (port == null) return LocalizationStore.T("hud.port.generic");
+            if (port.portTag == "split_straight") return LocalizationStore.T("hud.port.split_straight");
+            if (port.portTag == "split_left") return LocalizationStore.T("hud.port.split_left");
+            if (port.portTag == "split_right") return LocalizationStore.T("hud.port.split_right");
+            if (port.portTag == "split_in") return LocalizationStore.T("hud.port.split_in");
+            if (port.portTag == "fuel_in") return LocalizationStore.T("hud.port.fuel_in");
             if (port.portTag == "hopper_io")
             {
-                return selectingStart ? "自动提取(箱→带)" : "自动放入(带→箱)";
+                return selectingStart
+                    ? LocalizationStore.T("hud.port.hopper_extract")
+                    : LocalizationStore.T("hud.port.hopper_insert");
             }
-            return port.ProvidesOutput ? "出料口" : "进料口";
+            return port.ProvidesOutput
+                ? LocalizationStore.T("hud.port.output")
+                : LocalizationStore.T("hud.port.input");
         }
 
         private static Vector3 SnapToCardinal(Vector3 dir)

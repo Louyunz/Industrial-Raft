@@ -177,7 +177,7 @@ namespace IndustrialRaft.Systems
         {
             ratedActiveW = 0f;
             isDemandingPower = false;
-            machineName = "用电器";
+            machineName = IndustrialRaft.Utils.LocalizationStore.T("hud.vanilla.consumer_default");
 
             if (bat == null)
             {
@@ -194,7 +194,7 @@ namespace IndustrialRaft.Systems
             Block_CookingStand_Electric electricStand = bat.GetComponentInParent<Block_CookingStand_Electric>();
             if (electricStand != null)
             {
-                machineName = GetBlockDisplayName(electricStand, "电动烹饪设备");
+                machineName = GetBlockDisplayName(electricStand, IndustrialRaft.Utils.LocalizationStore.T("hud.vanilla.cooking_electric"));
                 // 原版 Battery.Update 每 10s 扣 1 点（6 uses/min）+ 每分钟额外扣 batteryUsesPerMin
                 float usesPerMin = 6f + Mathf.Max(0, electricStand.batteryUsesPerMin);
                 ratedActiveW = Mathf.Round(usesPerMin * WattsPerUsePerMin);
@@ -206,7 +206,7 @@ namespace IndustrialRaft.Systems
             Block_CookingStand_Smelter smelter = bat.GetComponentInParent<Block_CookingStand_Smelter>();
             if (smelter != null)
             {
-                machineName = GetBlockDisplayName(smelter, "电动熔炉");
+                machineName = GetBlockDisplayName(smelter, IndustrialRaft.Utils.LocalizationStore.T("hud.vanilla.smelter"));
                 int extraPerMin = 1;
                 if (SmelterUsesPerMinField != null)
                 {
@@ -222,7 +222,7 @@ namespace IndustrialRaft.Systems
             CookingTable_Juicer juicer = bat.GetComponentInParent<CookingTable_Juicer>();
             if (juicer != null)
             {
-                machineName = GetBlockDisplayName(juicer, "榨汁机");
+                machineName = GetBlockDisplayName(juicer, IndustrialRaft.Utils.LocalizationStore.T("hud.vanilla.juicer"));
                 int usesPerMin = 1;
                 if (JuicerUsesPerMinField != null)
                 {
@@ -238,7 +238,7 @@ namespace IndustrialRaft.Systems
             Electric_Purifier purifier = bat.GetComponentInParent<Electric_Purifier>();
             if (purifier != null)
             {
-                machineName = GetBlockDisplayName(purifier, "电动净水器");
+                machineName = GetBlockDisplayName(purifier, IndustrialRaft.Utils.LocalizationStore.T("hud.vanilla.purifier"));
                 int drainPerPump = 1;
                 if (PurifierDrainField != null)
                 {
@@ -260,7 +260,7 @@ namespace IndustrialRaft.Systems
             Placeable_RecyclerExtractor recycler = bat.GetComponentInParent<Placeable_RecyclerExtractor>();
             if (recycler != null)
             {
-                machineName = GetBlockDisplayName(recycler, "回收机");
+                machineName = GetBlockDisplayName(recycler, IndustrialRaft.Utils.LocalizationStore.T("hud.vanilla.recycler"));
                 int drainPerMerge = recycler.batteryDrainPerMerge > 0 ? recycler.batteryDrainPerMerge : 1;
                 float cooldown = 15f;
                 if (ExtractorCooldownField != null)
@@ -287,7 +287,7 @@ namespace IndustrialRaft.Systems
             Sprinkler sprinkler = bat.GetComponentInParent<Sprinkler>();
             if (sprinkler != null)
             {
-                machineName = GetBlockDisplayName(sprinkler, "洒水器");
+                machineName = GetBlockDisplayName(sprinkler, IndustrialRaft.Utils.LocalizationStore.T("hud.vanilla.sprinkler"));
                 int usesPerPlot = 1;
                 if (SprinklerUsesPerPlotField != null)
                 {
@@ -310,7 +310,7 @@ namespace IndustrialRaft.Systems
             Reciever receiver = bat.GetComponentInParent<Reciever>();
             if (receiver != null)
             {
-                machineName = GetBlockDisplayName(receiver, "接收器");
+                machineName = GetBlockDisplayName(receiver, IndustrialRaft.Utils.LocalizationStore.T("hud.vanilla.receiver"));
                 // 原版 Battery.Update 每 10s 扣 1 点（6 uses/min）
                 ratedActiveW = 6f * WattsPerUsePerMin;
                 isDemandingPower = bat.On;
@@ -318,7 +318,7 @@ namespace IndustrialRaft.Systems
             }
 
             // 8. 兜底其他未知电池用电器
-            machineName = GetBlockDisplayName(bat, "用电器");
+            machineName = GetBlockDisplayName(bat, IndustrialRaft.Utils.LocalizationStore.T("hud.vanilla.consumer_default"));
             ratedActiveW = UnknownVanillaConsumerFallbackW;
             isDemandingPower = bat.On;
         }

@@ -6,6 +6,7 @@ using IndustrialRaft.Core;
 using IndustrialRaft.Systems;
 using IndustrialRaft.Systems.Config;
 using IndustrialRaft.UI;
+using IndustrialRaft.Utils;
 using UnityEngine;
 
 namespace IndustrialRaft.Machines
@@ -473,26 +474,26 @@ namespace IndustrialRaft.Machines
         {
             if (_isGridTripped)
             {
-                return string.Format("相控阵雷达 [⚡ 电网过载跳闸 | {0}] | 按 E {1}（请至发电机/电缆合闸）",
-                    _switchOn ? "已开机" : "已关机",
-                    _switchOn ? "关机" : "开机");
+                return LocalizationStore.T("hud.radar.status_tripped",
+                    _switchOn ? LocalizationStore.T("hud.cannon.state_on") : LocalizationStore.T("hud.cannon.state_off"),
+                    _switchOn ? LocalizationStore.T("ctrl.common.power_off") : LocalizationStore.T("ctrl.common.power_on"));
             }
             if (!_switchOn)
             {
-                return "相控阵雷达 [已关机] | 按 E 开机（请使用相控阵雷达终端进行战术操作）";
+                return LocalizationStore.T("hud.radar.status_off");
             }
             if (!_isPowered)
             {
-                return string.Format("相控阵雷达 [电力不足 需 {0:0}W] | 按 E 关机", RatedPowerW);
+                return LocalizationStore.T("hud.radar.status_no_power", RatedPowerW);
             }
 
             int termCount = RadarTerminalNode.GetActiveTerminalCount();
             string termHint = termCount > 0
-                ? string.Format("已配终端 {0} 座", termCount)
-                : "需建造相控阵雷达终端操作";
+                ? LocalizationStore.T("hud.radar.terminal_linked", termCount)
+                : LocalizationStore.T("hud.radar.terminal_needed");
 
-            return string.Format(
-                "相控阵雷达 [在线 {0:0}W | 频率 #{1} | 岛屿 {2} | 生物 {3} | {4}] | 按 E 关机",
+            return LocalizationStore.T(
+                "hud.radar.status_online",
                 RatedPowerW, GetFrequencyString(), _islandContacts.Count, _bioContacts.Count, termHint);
         }
 
@@ -564,7 +565,9 @@ namespace IndustrialRaft.Machines
                 PowerGridManager.RecalculatePowerGrid(0f);
                 UpdateVisuals(0f);
                 RadarTerminalNode.NotifyRadarStateChanged(this);
-                feedback = _switchOn ? "相控阵雷达已开机" : "相控阵雷达已关机";
+                feedback = _switchOn
+                    ? LocalizationStore.T("hud.radar.turned_on")
+                    : LocalizationStore.T("hud.radar.turned_off");
                 return true;
             }
             if (command == "set_freq" && args != null)
@@ -577,7 +580,7 @@ namespace IndustrialRaft.Machines
                 EnsureMatchedStoryChunkSpawned();
                 ScanIslands();
                 RadarTerminalNode.NotifyRadarStateChanged(this);
-                feedback = "雷达频率已调谐至 #" + GetFrequencyString();
+                feedback = LocalizationStore.T("hud.radar.freq_tuned", GetFrequencyString());
                 return true;
             }
             if (command == "set_mode" && args != null)
@@ -585,7 +588,7 @@ namespace IndustrialRaft.Machines
                 int m = Mathf.Clamp(StateCodec.GetInt(args, "mode", (int)_displayMode), 0, 3);
                 _displayMode = (RadarDisplayMode)m;
                 RadarTerminalNode.NotifyRadarStateChanged(this);
-                feedback = "雷达模式已切换";
+                feedback = LocalizationStore.T("hud.radar.mode_switched");
                 return true;
             }
             if (command == "set_range" && args != null)
@@ -596,7 +599,7 @@ namespace IndustrialRaft.Machines
                     _displayRange = Mathf.Clamp(r, 150f, 3000f);
                 }
                 RadarTerminalNode.NotifyRadarStateChanged(this);
-                feedback = string.Format("雷达扫描量程已切换至 {0:0}m", _displayRange);
+                feedback = LocalizationStore.T("ctrl.fb.radar_range", _displayRange);
                 return true;
             }
             if (command == "set_terrain_range" && args != null)
@@ -607,7 +610,7 @@ namespace IndustrialRaft.Machines
                     TerrainScanRadius = tr;
                 }
                 RadarTerminalNode.NotifyRadarStateChanged(this);
-                feedback = string.Format("地形测绘量程已切换至 {0:0}m", _terrainScanRadius);
+                feedback = LocalizationStore.T("ctrl.fb.terrain_range", _terrainScanRadius);
                 return true;
             }
             if (command == "rescan_terrain")
@@ -615,7 +618,7 @@ namespace IndustrialRaft.Machines
                 _terrainRescanSeq++;
                 ResetTerrainGrid();
                 RadarTerminalNode.NotifyRadarStateChanged(this);
-                feedback = "已启动周边地形高程重新测绘";
+                feedback = LocalizationStore.T("ctrl.fb.terrain_rescan");
                 return true;
             }
             return false;
@@ -958,7 +961,7 @@ namespace IndustrialRaft.Machines
                     RadarBioContact contact = new RadarBioContact();
                     contact.EntityObjectIndex = entity.ObjectIndex;
                     contact.Entity = entity;
-                    contact.DisplayName = "海鸥";
+                    contact.DisplayName = LocalizationStore.T("radar.bio.seagull");
                     contact.Category = RadarBioCategory.Bird;
                     contact.WorldPosition = pos;
                     contact.Distance = dist;
@@ -1141,7 +1144,9 @@ namespace IndustrialRaft.Machines
             {
                 string fb;
                 IndustrialNetworkSync.RequestMachineCommand(this, "toggle", null, out fb);
-                _feedbackMessage = !string.IsNullOrEmpty(fb) ? fb : (_switchOn ? "相控阵雷达已开机" : "相控阵雷达已关机");
+                _feedbackMessage = !string.IsNullOrEmpty(fb)
+                    ? fb
+                    : (_switchOn ? LocalizationStore.T("hud.radar.turned_on") : LocalizationStore.T("hud.radar.turned_off"));
                 _feedbackTimer = 1.6f;
             }
 
@@ -1200,19 +1205,19 @@ namespace IndustrialRaft.Machines
         {
             switch (type)
             {
-                case ChunkPointType.Landmark_Small: return "小型岛屿";
-                case ChunkPointType.Landmark_Big: return "大型岛屿";
-                case ChunkPointType.Landmark_Pilot: return "失事飞行员岛";
-                case ChunkPointType.Landmark_FloatingRaft: return "漂流木筏";
-                case ChunkPointType.Landmark_Boat: return "沉船残骸";
-                case ChunkPointType.Landmark_RadioTower: return "无线电塔";
-                case ChunkPointType.Landmark_Vasagatan: return "瓦萨加坦号游轮";
-                case ChunkPointType.Landmark_Balboa: return "巴尔博亚岛";
-                case ChunkPointType.Landmark_CaravanIsland: return "大篷车镇";
-                case ChunkPointType.Landmark_Tangaroa: return "坦加罗瓦号";
-                case ChunkPointType.Landmark_VarunaPoint: return "瓦鲁纳点";
-                case ChunkPointType.Landmark_Temperance: return "节制岛";
-                case ChunkPointType.Landmark_Utopia: return "乌托邦";
+                case ChunkPointType.Landmark_Small: return LocalizationStore.T("radar.island.small");
+                case ChunkPointType.Landmark_Big: return LocalizationStore.T("radar.island.big");
+                case ChunkPointType.Landmark_Pilot: return LocalizationStore.T("radar.island.pilot");
+                case ChunkPointType.Landmark_FloatingRaft: return LocalizationStore.T("radar.island.floating_raft");
+                case ChunkPointType.Landmark_Boat: return LocalizationStore.T("radar.island.boat");
+                case ChunkPointType.Landmark_RadioTower: return LocalizationStore.T("radar.island.radio_tower");
+                case ChunkPointType.Landmark_Vasagatan: return LocalizationStore.T("radar.island.vasagatan");
+                case ChunkPointType.Landmark_Balboa: return LocalizationStore.T("radar.island.balboa");
+                case ChunkPointType.Landmark_CaravanIsland: return LocalizationStore.T("radar.island.caravan");
+                case ChunkPointType.Landmark_Tangaroa: return LocalizationStore.T("radar.island.tangaroa");
+                case ChunkPointType.Landmark_VarunaPoint: return LocalizationStore.T("radar.island.varuna");
+                case ChunkPointType.Landmark_Temperance: return LocalizationStore.T("radar.island.temperance");
+                case ChunkPointType.Landmark_Utopia: return LocalizationStore.T("radar.island.utopia");
                 default: return type.ToString();
             }
         }
@@ -1228,54 +1233,54 @@ namespace IndustrialRaft.Machines
             switch (type)
             {
                 case AI_NetworkBehaviourType.Shark:
-                    category = RadarBioCategory.Hostile; return "鲨鱼";
+                    category = RadarBioCategory.Hostile; return LocalizationStore.T("radar.bio.shark");
                 case AI_NetworkBehaviourType.Boar:
-                    category = RadarBioCategory.Hostile; return "野猪";
+                    category = RadarBioCategory.Hostile; return LocalizationStore.T("radar.bio.boar");
                 case AI_NetworkBehaviourType.StoneBird:
                 case AI_NetworkBehaviourType.StoneBird_Caravan:
-                    category = RadarBioCategory.Hostile; return "尖啸鸟";
+                    category = RadarBioCategory.Hostile; return LocalizationStore.T("radar.bio.stone_bird");
                 case AI_NetworkBehaviourType.PufferFish:
-                    category = RadarBioCategory.Hostile; return "毒河豚";
+                    category = RadarBioCategory.Hostile; return LocalizationStore.T("radar.bio.puffer_fish");
                 case AI_NetworkBehaviourType.Bear:
-                    category = RadarBioCategory.Hostile; return "黑熊";
+                    category = RadarBioCategory.Hostile; return LocalizationStore.T("radar.bio.bear");
                 case AI_NetworkBehaviourType.PolarBear:
-                    category = RadarBioCategory.Hostile; return "北极熊";
+                    category = RadarBioCategory.Hostile; return LocalizationStore.T("radar.bio.polar_bear");
                 case AI_NetworkBehaviourType.Rat:
                 case AI_NetworkBehaviourType.Rat_Tangaroa:
-                    category = RadarBioCategory.Hostile; return "潜伏鼠";
+                    category = RadarBioCategory.Hostile; return LocalizationStore.T("radar.bio.rat");
                 case AI_NetworkBehaviourType.AnglerFish:
-                    category = RadarBioCategory.Hostile; return "深海琵琶鱼";
+                    category = RadarBioCategory.Hostile; return LocalizationStore.T("radar.bio.angler_fish");
                 case AI_NetworkBehaviourType.Hyena:
-                    category = RadarBioCategory.Hostile; return "鬣狗";
+                    category = RadarBioCategory.Hostile; return LocalizationStore.T("radar.bio.hyena");
                 case AI_NetworkBehaviourType.Roach:
-                    category = RadarBioCategory.Hostile; return "变异蟑螂";
+                    category = RadarBioCategory.Hostile; return LocalizationStore.T("radar.bio.roach");
                 case AI_NetworkBehaviourType.BugSwarm_Bee:
-                    category = RadarBioCategory.Hostile; return "蜂群";
+                    category = RadarBioCategory.Hostile; return LocalizationStore.T("radar.bio.bee_swarm");
                 case AI_NetworkBehaviourType.MamaBear:
-                    category = RadarBioCategory.Boss; return "熊妈 (Boss)";
+                    category = RadarBioCategory.Boss; return LocalizationStore.T("radar.bio.mama_bear");
                 case AI_NetworkBehaviourType.HyenaBoss:
-                    category = RadarBioCategory.Boss; return "阿尔法鬣狗 (Boss)";
+                    category = RadarBioCategory.Boss; return LocalizationStore.T("radar.bio.hyena_boss");
                 case AI_NetworkBehaviourType.Boss_Varuna:
-                    category = RadarBioCategory.Boss; return "犀牛鲨 (Boss)";
+                    category = RadarBioCategory.Boss; return LocalizationStore.T("radar.bio.boss_varuna");
                 case AI_NetworkBehaviourType.Llama:
-                    category = RadarBioCategory.Wildlife; return "羊驼";
+                    category = RadarBioCategory.Wildlife; return LocalizationStore.T("radar.bio.llama");
                 case AI_NetworkBehaviourType.Goat:
-                    category = RadarBioCategory.Wildlife; return "山羊";
+                    category = RadarBioCategory.Wildlife; return LocalizationStore.T("radar.bio.goat");
                 case AI_NetworkBehaviourType.Chicken:
-                    category = RadarBioCategory.Wildlife; return "鸡";
+                    category = RadarBioCategory.Wildlife; return LocalizationStore.T("radar.bio.chicken");
                 case AI_NetworkBehaviourType.Pig:
-                    category = RadarBioCategory.Wildlife; return "疣猪";
+                    category = RadarBioCategory.Wildlife; return LocalizationStore.T("radar.bio.pig");
                 case AI_NetworkBehaviourType.Dolphin:
-                    category = RadarBioCategory.Wildlife; return "海豚";
+                    category = RadarBioCategory.Wildlife; return LocalizationStore.T("radar.bio.dolphin");
                 case AI_NetworkBehaviourType.Whale:
-                    category = RadarBioCategory.Wildlife; return "鲸鱼";
+                    category = RadarBioCategory.Wildlife; return LocalizationStore.T("radar.bio.whale");
                 case AI_NetworkBehaviourType.Turtle:
-                    category = RadarBioCategory.Wildlife; return "海龟";
+                    category = RadarBioCategory.Wildlife; return LocalizationStore.T("radar.bio.turtle");
                 case AI_NetworkBehaviourType.Stingray:
-                    category = RadarBioCategory.Wildlife; return "鳐鱼";
+                    category = RadarBioCategory.Wildlife; return LocalizationStore.T("radar.bio.stingray");
                 case AI_NetworkBehaviourType.Puffin:
                 case AI_NetworkBehaviourType.BirdPack:
-                    category = RadarBioCategory.Bird; return "海鸟";
+                    category = RadarBioCategory.Bird; return LocalizationStore.T("radar.bio.bird");
                 default:
                     category = RadarBioCategory.Wildlife; return type.ToString();
             }

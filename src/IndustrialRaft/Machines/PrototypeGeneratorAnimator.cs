@@ -4,6 +4,7 @@ using IndustrialRaft.Core;
 using IndustrialRaft.Systems;
 using IndustrialRaft.Systems.Config;
 using IndustrialRaft.Systems.Logistics;
+using IndustrialRaft.Utils;
 using UnityEngine;
 
 namespace IndustrialRaft.Machines
@@ -232,7 +233,7 @@ namespace IndustrialRaft.Machines
 
             if (_fuelSeconds >= maxFuelSeconds - 0.5f)
             {
-                resultMessage = "燃料已满，无需继续添加";
+                resultMessage = LocalizationStore.T("hud.generator.fuel_full");
                 return false;
             }
 
@@ -243,7 +244,7 @@ namespace IndustrialRaft.Machines
                 GameConfigStore.ReportErrorOnce(
                     "missing_gen_fuels",
                     "machines.json -> prototypeGenerator.fuels 为空，原型电机无法识别可用燃料。");
-                resultMessage = "发电机燃料配置缺失（请检查日志）";
+                resultMessage = LocalizationStore.T("hud.generator.fuel_config_missing");
                 return false;
             }
 
@@ -267,7 +268,7 @@ namespace IndustrialRaft.Machines
 
             if (addedSec <= 0f)
             {
-                resultMessage = "背包缺少可用燃料";
+                resultMessage = LocalizationStore.T("hud.generator.no_fuel_in_inv");
                 return false;
             }
 
@@ -278,7 +279,7 @@ namespace IndustrialRaft.Machines
             IndustrialNetworkSync.RequestMachineCommand(this, "add_fuel", args, out fb);
             resultMessage = !string.IsNullOrEmpty(fb)
                 ? fb
-                : string.Format("已向房主添加{0} (+{1:0}s)", fuelName, addedSec);
+                : LocalizationStore.T("hud.generator.fuel_sent_host", fuelName, addedSec);
             return true;
         }
 
@@ -345,9 +346,9 @@ namespace IndustrialRaft.Machines
             if (command == "add_fuel")
             {
                 float sec = StateCodec.GetFloat(args, "sec", 30f);
-                string fuelName = (args != null && args.ContainsKey("name")) ? args["name"] : "燃料";
+                string fuelName = (args != null && args.ContainsKey("name")) ? args["name"] : LocalizationStore.T("hud.generator.fuel_default");
                 AddFuelAuthoritative(sec);
-                feedback = string.Format("已添加{0} (+{1:0}s)，当前燃料 {2}s/{3}s",
+                feedback = LocalizationStore.T("hud.generator.fuel_added",
                     fuelName, sec, Mathf.CeilToInt(_fuelSeconds), Mathf.RoundToInt(maxFuelSeconds));
                 return true;
             }
@@ -355,7 +356,7 @@ namespace IndustrialRaft.Machines
             {
                 if (!HasFuel)
                 {
-                    feedback = "工业原型电机无燃料，请先对准按 E 添加木板或生物燃料";
+                    feedback = LocalizationStore.T("hud.generator.no_fuel_hint");
                     return false;
                 }
                 CycleSpeedGear();
@@ -482,22 +483,22 @@ namespace IndustrialRaft.Machines
 
             if (!HasFuel)
             {
-                return string.Format("工业原型电机 [无燃料-静止] ({0}/{1}s)", curFuel, maxFuel);
+                return LocalizationStore.T("hud.generator.status_no_fuel", curFuel, maxFuel);
             }
             if (_speedGear == 0)
             {
-                return string.Format("工业原型电机 [已暂停] (燃料 {0}/{1}s)", curFuel, maxFuel);
+                return LocalizationStore.T("hud.generator.status_paused", curFuel, maxFuel);
             }
             if (_gridTripped)
             {
-                return string.Format("工业原型电机 [⚡电路跳闸 | 额定 {0:0}W] (燃料 {1}/{2}s)", RatedOutputW, curFuel, maxFuel);
+                return LocalizationStore.T("hud.generator.status_tripped", RatedOutputW, curFuel, maxFuel);
             }
             if (_isConnectedToGrid)
             {
-                return string.Format("工业原型电机 [{0}x | 输出 {1:0}/{2:0}W] (燃料 {3}/{4}s)",
+                return LocalizationStore.T("hud.generator.status_running",
                     _speedGear, _assignedOutputW, RatedOutputW, curFuel, maxFuel);
             }
-            return string.Format("工业原型电机 [空载 {0}x | 额定 {1:0}W] (燃料 {2}/{3}s)",
+            return LocalizationStore.T("hud.generator.status_idle",
                 _speedGear, RatedOutputW, curFuel, maxFuel);
         }
 
@@ -628,15 +629,15 @@ namespace IndustrialRaft.Machines
             }
             else if (_gridTripped)
             {
-                prompt = GetStatusLabel() + " - 按 E 合闸复位 / 扳手左键升挡";
+                prompt = LocalizationStore.T("hud.generator.prompt_tripped", GetStatusLabel());
             }
             else if (!HasFuel)
             {
-                prompt = GetStatusLabel() + " - 按 E 添加木板/生物燃料";
+                prompt = LocalizationStore.T("hud.generator.prompt_no_fuel", GetStatusLabel());
             }
             else
             {
-                prompt = GetStatusLabel() + " - 按 E 加燃料 / 扳手左键调速";
+                prompt = LocalizationStore.T("hud.generator.prompt_normal", GetStatusLabel());
             }
 
             localPlayer.canvas.displayTextManager.ShowText(prompt, MyInput.Keybinds["Interact"].MainKey, 0, 0, true);
@@ -663,7 +664,7 @@ namespace IndustrialRaft.Machines
 
         public string MachineDisplayName
         {
-            get { return "工业原型电机"; }
+            get { return LocalizationStore.T("item.generator.name"); }
         }
 
         public bool IsWrenchTargetActive
@@ -675,7 +676,7 @@ namespace IndustrialRaft.Machines
         {
             if (!HasFuel)
             {
-                toastMessage = "工业原型电机无燃料，请先对准按 E 添加木板或生物燃料";
+                toastMessage = LocalizationStore.T("hud.generator.no_fuel_hint");
                 return true;
             }
 

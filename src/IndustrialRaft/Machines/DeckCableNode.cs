@@ -401,8 +401,8 @@ namespace IndustrialRaft.Machines
             }
             else if (state != null && state.IsTripped)
             {
-                prompt = string.Format(
-                    "⚡ 电路过载跳闸 [需求 {0:0}W > 发电 {1:0}W] - 按 E 合闸复位",
+                prompt = LocalizationStore.T(
+                    "hud.cable.tripped",
                     state.DemandW, state.GenerationW);
             }
             else if (state != null && (state.GenerationW > 0f || state.StorageDischargeW > 0.5f || state.TotalStoredWh > 0.5f))
@@ -414,25 +414,25 @@ namespace IndustrialRaft.Machines
                     int socPct = Mathf.RoundToInt(Mathf.Clamp01(state.TotalStoredWh / state.TotalCapacityWh) * 100f);
                     if (state.StorageChargeW > 0.5f)
                     {
-                        storagePart = string.Format(" | 储能 {0}% (+{1:0}W)", socPct, state.StorageChargeW);
+                        storagePart = LocalizationStore.T("hud.cable.storage_charging", socPct, state.StorageChargeW);
                     }
                     else if (state.StorageDischargeW > 0.5f)
                     {
-                        storagePart = string.Format(" | 储能 {0}% (-{1:0}W)", socPct, state.StorageDischargeW);
+                        storagePart = LocalizationStore.T("hud.cable.storage_discharging", socPct, state.StorageDischargeW);
                     }
                     else
                     {
-                        storagePart = string.Format(" | 储能 {0}%", socPct);
+                        storagePart = LocalizationStore.T("hud.cable.storage_idle", socPct);
                     }
                 }
-                prompt = string.Format(
-                    "电网 [正常] 发电 {0:0}W | 耗电 {1:0}W ({2}%){3}",
+                prompt = LocalizationStore.T(
+                    "hud.cable.normal",
                     state.GenerationW, state.ConsumedW, loadPct, storagePart);
             }
             else
             {
                 float demand = state != null ? state.DemandW : 0f;
-                prompt = string.Format("电网 [无电] 发电 0W | 待机需求 {0:0}W", demand);
+                prompt = LocalizationStore.T("hud.cable.unpowered", demand);
             }
 
             localPlayer.canvas.displayTextManager.ShowText(prompt, MyInput.Keybinds["Interact"].MainKey, 0, 0, true);

@@ -26,6 +26,9 @@ namespace IndustrialRaft.Tests
             Run("Config_MalformedJsonLeavesEmptyAndLogsSyntaxErrors", TestMalformedJsonLeavesEmptyAndLogsSyntaxErrors);
             Run("Config_PartialMissingFieldsLeaveEmptyAndLogErrors", TestPartialMissingFieldsLeaveEmptyAndLogErrors);
             Run("Config_RuntimeMissingQueryLogsOnceAndReturnsNull", TestRuntimeMissingQueryLogsOnceAndReturnsNull);
+            Run("Localization_RealFileLoadsCleanlyAndFormats", TestLocalizationRealFileLoadsCleanlyAndFormats);
+            Run("Localization_MissingFileReturnsRawKeyAndLogsErrors", TestLocalizationMissingFileReturnsRawKeyAndLogsErrors);
+            Run("Localization_MissingEntryAndFormatErrorReturnRawKeyAndLogOnce", TestLocalizationMissingEntryAndFormatErrorReturnRawKeyAndLogOnce);
 
             LoadRealConfigForTests();
 
@@ -778,6 +781,85 @@ namespace IndustrialRaft.Tests
             ItemConfigEntry b = GameConfigStore.GetItemConfig("NonExistent_Item");
             AssertTrue(a == null && b == null, "missing item returns null");
             AssertTrue(errors.Count == 1, "missing query logged once (deduped), got " + errors.Count);
+        }
+
+        private static string FindLocalizationFilePath()
+        {
+            string dir = AppDomain.CurrentDomain.BaseDirectory;
+            for (int i = 0; i < 6 && !string.IsNullOrEmpty(dir); i++)
+            {
+                string candidate = Path.Combine(dir, Path.Combine("assets", Path.Combine("localization", "zh_CN.txt")));
+                if (File.Exists(candidate))
+                {
+                    return candidate;
+                }
+                dir = Path.GetDirectoryName(dir);
+            }
+            return null;
+        }
+
+        private static void TestLocalizationRealFileLoadsCleanlyAndFormats()
+        {
+            string locPath = FindLocalizationFilePath();
+            AssertTrue(!string.IsNullOrEmpty(locPath) && File.Exists(locPath), "found real zh_CN.txt");
+
+            List<string> errors = new List<string>();
+            LocalizationStore.ConfigureProviders(
+                delegate(string resName)
+                {
+                    return resName == LocalizationStore.ResourceName ? File.ReadAllText(locPath, Encoding.UTF8) : null;
+                },
+                delegate(string err) { errors.Add(err); },
+                null);
+
+            LocalizationStore.Reload();
+
+            AssertTrue(!LocalizationStore.IsFileMissing, "real localization file loaded");
+            AssertTrue(LocalizationStore.EntryCount > 700, "expected >700 entries, got " + LocalizationStore.EntryCount);
+            AssertTrue(errors.Count == 0, "expected 0 errors, got " + errors.Count);
+            AssertTrue(LocalizationStore.T("hud.tool.conveyor.cancelled") == "已取消当前传送带铺设", "T(key) resolves text");
+            AssertTrue(LocalizationStore.T("hud.conveyor.item_placed", 3) == "已放上传送带 x3", "T(key, args) formats text");
+        }
+
+        private static void TestLocalizationMissingFileReturnsRawKeyAndLogsErrors()
+        {
+            List<string> errors = new List<string>();
+            LocalizationStore.ConfigureProviders(
+                delegate(string resName) { return null; },
+                delegate(string err) { errors.Add(err); },
+                null);
+
+            string val1 = LocalizationStore.T("hud.missing.file_key");
+            string val2 = LocalizationStore.T("hud.missing.file_key");
+            string val3 = LocalizationStore.Get("hud.missing.legacy_key", "should_not_use_fallback");
+
+            AssertTrue(LocalizationStore.IsFileMissing, "marks localization file as missing");
+            AssertTrue(val1 == "hud.missing.file_key", "returns raw key when file missing");
+            AssertTrue(val2 == "hud.missing.file_key", "repeated call still returns raw key");
+            AssertTrue(val3 == "hud.missing.legacy_key", "Get ignores fallback and returns raw key");
+            // 1 error for missing file + 1 deduped error for hud.missing.file_key + 1 error for hud.missing.legacy_key
+            AssertTrue(errors.Count == 3, "logs missing file + deduped missing keys, got " + errors.Count);
+        }
+
+        private static void TestLocalizationMissingEntryAndFormatErrorReturnRawKeyAndLogOnce()
+        {
+            List<string> errors = new List<string>();
+            LocalizationStore.ConfigureProviders(
+                delegate(string resName)
+                {
+                    return "sample.ok=Hello {0}\nsample.bad_fmt=Broken {0} {2}\n";
+                },
+                delegate(string err) { errors.Add(err); },
+                null);
+
+            AssertTrue(LocalizationStore.T("sample.ok", "World") == "Hello World", "valid format works");
+            AssertTrue(LocalizationStore.T("sample.unknown") == "sample.unknown", "missing entry returns raw key");
+            AssertTrue(LocalizationStore.T("sample.unknown") == "sample.unknown", "repeated missing entry returns raw key");
+            AssertTrue(LocalizationStore.Format("sample.unknown", "fallback {0}", 1) == "sample.unknown", "Format ignores fallback on missing key");
+            AssertTrue(LocalizationStore.T("sample.bad_fmt", "only_one") == "sample.bad_fmt", "format error returns raw key");
+            AssertTrue(LocalizationStore.T("sample.bad_fmt", "only_one") == "sample.bad_fmt", "repeated format error returns raw key");
+            // 1 deduped missing key + 1 deduped format error
+            AssertTrue(errors.Count == 2, "expected 2 deduped errors, got " + errors.Count);
         }
     }
 }
