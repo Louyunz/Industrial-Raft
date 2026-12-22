@@ -162,38 +162,112 @@ namespace IndustrialRaft.Items
             visualRoot.transform.localPosition = ElectricEngineNode.CenterLocalOffset;
             visualRoot.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
 
+            // 混合双 UV 架构（UV0 = 512+ px/m 分材质真实 PBR 平铺 + UV1 = Cycles 接触 AO 叠加）
+            Texture2D engineAoOverlay = ProceduralAssetFactory.LoadBakedAoDetailTexture(
+                "IndustrialRaft.Assets.electric_engine_ao.png",
+                "IR_EE_ContactAO_Overlay",
+                0.74f);
+
             Dictionary<string, Material> matMap = new Dictionary<string, Material>(StringComparer.OrdinalIgnoreCase);
-            Material matWoodFrame = ProceduralAssetFactory.CreateSolidMaterial("IR_EE_WoodFrame", new Color(0.42f, 0.27f, 0.16f, 1f), 0.05f, 0.24f, Color.black);
-            Material matWoodPaddle = ProceduralAssetFactory.CreateSolidMaterial("IR_EE_WoodPaddle", new Color(0.54f, 0.36f, 0.20f, 1f), 0.05f, 0.28f, Color.black);
-            Material matCastIron = ProceduralAssetFactory.CreateSolidMaterial("IR_EE_CastIron", new Color(0.19f, 0.21f, 0.24f, 1f), 0.72f, 0.45f, Color.black);
-            Material matSteel = ProceduralAssetFactory.CreateSolidMaterial("IR_EE_WeatheredSteel", new Color(0.36f, 0.40f, 0.44f, 1f), 0.78f, 0.55f, Color.black);
-            Material matTeal = ProceduralAssetFactory.CreateSolidMaterial("IR_EE_EnamelTeal", new Color(0.14f, 0.42f, 0.46f, 1f), 0.28f, 0.65f, Color.black);
-            Material matCopper = ProceduralAssetFactory.CreateSolidMaterial("IR_EE_CopperCoil", new Color(0.82f, 0.45f, 0.20f, 1f), 0.85f, 0.68f, Color.black);
-            Material matBrass = ProceduralAssetFactory.CreateSolidMaterial("IR_EE_Brass", new Color(0.80f, 0.62f, 0.24f, 1f), 0.84f, 0.68f, Color.black);
-            Material matHazard = ProceduralAssetFactory.CreateSolidMaterial("IR_EE_HazardYellow", new Color(0.92f, 0.70f, 0.14f, 1f), 0.15f, 0.48f, Color.black);
-            Material matRed = ProceduralAssetFactory.CreateSolidMaterial("IR_EE_RedPaint", new Color(0.82f, 0.18f, 0.15f, 1f), 0.25f, 0.58f, Color.black);
-            Material matBlue = ProceduralAssetFactory.CreateSolidMaterial("IR_EE_BlueTerminal", new Color(0.16f, 0.44f, 0.88f, 1f), 0.35f, 0.60f, Color.black);
-            Material matGauge = ProceduralAssetFactory.CreateSolidMaterial("IR_EE_GaugeDial", new Color(0.92f, 0.90f, 0.82f, 1f), 0.05f, 0.75f, Color.black);
+            Material matWoodFrame = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_EE_WoodFrame", new Color(0.42f, 0.27f, 0.16f, 1f), 0.00f, 0.22f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredWood, 0.90f, 163, 1.15f),
+                engineAoOverlay);
+            Material matWoodPaddle = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_EE_WoodPaddle", new Color(0.54f, 0.36f, 0.20f, 1f), 0.00f, 0.26f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredWood, 0.88f, 269, 1.25f),
+                engineAoOverlay);
+            Material matCastIron = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_EE_CastIron", new Color(0.19f, 0.21f, 0.24f, 1f), 0.72f, 0.46f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.46f, 373, 1.05f),
+                engineAoOverlay);
+            Material matSteel = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_EE_WeatheredSteel", new Color(0.42f, 0.46f, 0.50f, 1f), 0.80f, 0.60f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.34f, 479, 1.15f),
+                engineAoOverlay);
+            Material matTeal = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_EE_EnamelTeal", new Color(0.15f, 0.42f, 0.46f, 1f), 0.18f, 0.58f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.28f, 577, 1.15f),
+                engineAoOverlay);
+            Material matCopper = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_EE_CopperCoil", new Color(0.82f, 0.45f, 0.20f, 1f), 0.88f, 0.72f,
+                    ProceduralAssetFactory.WeatheringStyle.OxidizedCopper, 0.16f, 683, 1.35f),
+                engineAoOverlay);
+            Material matBrass = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_EE_Brass", new Color(0.80f, 0.62f, 0.24f, 1f), 0.86f, 0.70f,
+                    ProceduralAssetFactory.WeatheringStyle.OxidizedCopper, 0.16f, 787, 1.35f),
+                engineAoOverlay);
+            Material matCeramic = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_EE_Ceramic", new Color(0.86f, 0.84f, 0.78f, 1f), 0.04f, 0.72f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredCeramic, 0.14f, 883, 1.40f),
+                engineAoOverlay);
+            Material matHazard = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_EE_HazardYellow", new Color(0.92f, 0.70f, 0.14f, 1f), 0.12f, 0.48f,
+                    ProceduralAssetFactory.WeatheringStyle.HazardStripes, 0.36f, 991, 1.40f),
+                engineAoOverlay);
+            Material matDark = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_EE_DarkPanel", new Color(0.13f, 0.15f, 0.18f, 1f), 0.32f, 0.46f,
+                    ProceduralAssetFactory.WeatheringStyle.DarkConsole, 0.28f, 1093, 1.20f),
+                engineAoOverlay);
+            Material matRubber = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateSolidMaterial("IR_EE_Rubber", new Color(0.10f, 0.11f, 0.12f, 1f), 0.04f, 0.26f, Color.black),
+                engineAoOverlay);
+            Material matRed = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_EE_RedPaint", new Color(0.76f, 0.18f, 0.15f, 1f), 0.16f, 0.56f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.26f, 1193, 1.20f),
+                engineAoOverlay);
+            Material matBlue = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateSolidMaterial("IR_EE_BlueTerminal", new Color(0.16f, 0.44f, 0.88f, 1f), 0.35f, 0.60f, Color.black),
+                engineAoOverlay);
+            Material matGauge = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateSolidMaterial("IR_EE_GaugeDial", new Color(0.92f, 0.90f, 0.82f, 1f), 0.04f, 0.75f, Color.black),
+                engineAoOverlay);
+
+            // 动态指示灯与警示贴花材质不叠加 UV1 AO，保留原始 UV0
             Material matLed = ProceduralAssetFactory.CreateSolidMaterial("IR_EE_IndicatorLed", new Color(0.55f, 0.14f, 0.14f, 1f), 0.10f, 0.85f, new Color(0.16f, 0.04f, 0.04f, 1f));
+            Material matWarnHv = ProceduralAssetFactory.CreateWarningDecalMaterial("IR_EE_WarnHV", 0);
+            Material matWarnHot = ProceduralAssetFactory.CreateWarningDecalMaterial("IR_EE_WarnHot", 1);
+            // 前甲板推力方向箭头为 Unity 原生 Cube（无 UV1），使用无 AO 叠加的纯警示黄材质
+            Material matArrow = ProceduralAssetFactory.CreateSolidMaterial("IR_EE_ArrowYellow", new Color(0.94f, 0.72f, 0.14f, 1f), 0.16f, 0.50f, Color.black);
 
             matMap["Mat_WoodFrame"] = matWoodFrame;
             matMap["Mat_WoodPaddle"] = matWoodPaddle;
             matMap["Mat_CastIron"] = matCastIron;
             matMap["Mat_WeatheredSteel"] = matSteel;
+            matMap["Mat_WeatheredSteel_Rot"] = matSteel;
             matMap["Mat_EnamelTeal"] = matTeal;
             matMap["Mat_CopperCoil"] = matCopper;
             matMap["Mat_Brass"] = matBrass;
+            matMap["Mat_Brass_Rot"] = matBrass;
+            matMap["Mat_Ceramic"] = matCeramic;
             matMap["Mat_HazardYellow"] = matHazard;
+            matMap["Mat_DarkPanel"] = matDark;
+            matMap["Mat_Rubber"] = matRubber;
             matMap["Mat_RedPaint"] = matRed;
+            matMap["Mat_RedPaint_Rot"] = matRed;
             matMap["Mat_BlueTerminal"] = matBlue;
             matMap["Mat_GaugeDial"] = matGauge;
             matMap["Mat_IndicatorLed"] = matLed;
+            matMap["Mat_WarningHV"] = matWarnHv;
+            matMap["Mat_WarningHot"] = matWarnHot;
 
             Dictionary<string, Renderer> parts = ObjMeshLoader.InstantiateParts(
                 "IndustrialRaft.Assets.electric_engine.obj",
                 visualRoot.transform,
                 matMap,
-                matCastIron);
+                matCastIron,
+                true);
 
             // 为 OBJ 静态世界顶点创建动画枢轴（VisualRoot 本地空间中 Blender (X,Y,Z) -> (-X, Z, -Y)）
             GameObject paddlePivot = new GameObject("PaddleWheelPivot");
@@ -250,7 +324,7 @@ namespace IndustrialRaft.Items
             }
 
             // 正向推力方向指示箭头（位于前甲板桥面，严格指向 rootObj.transform.forward / +Z，放置预览与实机均可见）
-            CreateEngineDirectionArrow(rootObj.transform, ElectricEngineNode.CenterLocalOffset + new Vector3(0f, 0.115f, 1.78f), matHazard);
+            CreateEngineDirectionArrow(rootObj.transform, ElectricEngineNode.CenterLocalOffset + new Vector3(0f, 0.115f, 1.78f), matArrow);
 
             // 分段低干涉物理碰撞体（左/右电机舱、前/后甲板桥、中央明轮罩）
             GameObject bodyColObj = new GameObject("EngineBodyCollider");

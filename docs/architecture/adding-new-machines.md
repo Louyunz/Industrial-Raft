@@ -14,7 +14,7 @@
 | 2 | `src/IndustrialRaft/Items/Registry/CustomItemRegistry.cs` + 对应领域 partial（如 `*.LogisticsPrefabs.cs` / `*.PowerPrefabs.cs`） | 增加静态字段与属性；在 `GetAllCustomItems()` 与 `CreateCustomItems()` 注册；编写 `Build*Item` 与 `Create*Prefab` |
 | 3 | `src/IndustrialRaft/Items/Registry/CustomItemRegistry.Localization.cs` + `assets/localization/*.{txt,bin}` | 在 `RefreshLocalization()` 调用 `ApplyLocalizedItem(...)`，并补充 `item.<key>.name` / `item.<key>.desc` |
 | 4 | `src/IndustrialRaft/Machines/<YourMachineNode>.cs` | 实现机器 `MonoBehaviour`，按需组合即插即用能力接口与逻辑 |
-| 5 | `assets/models/<snake_name>/` + `assets/textures/icons/icons.manifest.json`（+ 纯逻辑单测） | 放入 `.obj` / 4 通道 PBR 贴图 / `*_instruments.txt` 并导出图标；若有零 Unity 纯逻辑类，加入 `scripts/test.ps1` 与 `tests/IndustrialRaft.Tests/Program.cs` |
+| 5 | `assets/models/<snake_name>/` + `assets/textures/icons/icons.manifest.json`（+ 纯逻辑单测） | 放入分材质多槽 `.obj` + 单张 `1024×1024` Cycles 接触 AO 图 `<name>_ao.png` + `*_instruments.txt` 并导出图标；若有零 Unity 纯逻辑类，加入 `scripts/test.ps1` 与 `tests/IndustrialRaft.Tests/Program.cs` |
 
 ### 已实现零样板自动发现——无需改动以下中心类
 
@@ -47,17 +47,35 @@ PlaceableBlockPrefabContext ctx = CreateBasePlaceableBlockPrefab(
     template, item, "IR_Prefab_MyMachine",
     DPS.Floor, true, false, Axis.Y, true);
 
-Material matBaked = ProceduralAssetFactory.CreateBakedPbrMaterial(
-    "IR_MyMachine_Baked",
-    "IndustrialRaft.Assets.my_machine_albedo.png",
-    "IndustrialRaft.Assets.my_machine_normal.png",
-    "IndustrialRaft.Assets.my_machine_metgloss.png",
-    "IndustrialRaft.Assets.my_machine_ao.png", 0.80f, 0.28f);
+// 反转双 UV 架构（UV0 = 512+ px/m 分材质真实 PBR 平铺，UV1 = 1024x1024 Cycles 接触 AO 叠加）
+Texture2D aoOverlay = ProceduralAssetFactory.LoadBakedAoDetailTexture(
+    "IndustrialRaft.Assets.my_machine_ao.png", "IR_MyMachine_AO", 0.74f);
+
+Material matIron = ProceduralAssetFactory.ApplyBakedAoOverlay(
+    ProceduralAssetFactory.CreateWeatheredMaterial(
+        "IR_MyMachine_Iron", new Color(0.21f, 0.23f, 0.26f, 1f), 0.72f, 0.48f,
+        ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.44f, 101, 1.10f),
+    aoOverlay);
+Material matHull = ProceduralAssetFactory.ApplyBakedAoOverlay(
+    ProceduralAssetFactory.CreateWeatheredMaterial(
+        "IR_MyMachine_Hull", new Color(0.18f, 0.38f, 0.43f, 1f), 0.16f, 0.52f,
+        ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.28f, 211, 1.15f),
+    aoOverlay);
+Material matWood = ProceduralAssetFactory.ApplyBakedAoOverlay(
+    ProceduralAssetFactory.CreateWeatheredMaterial(
+        "IR_MyMachine_Wood", new Color(0.48f, 0.32f, 0.19f, 1f), 0.02f, 0.16f,
+        ProceduralAssetFactory.WeatheringStyle.WeatheredWood, 0.90f, 307, 1.20f),
+    aoOverlay);
 
 Dictionary<string, Material> matMap = new Dictionary<string, Material>(StringComparer.OrdinalIgnoreCase);
-matMap["Mat_MyMachineBaked"] = matBaked;
+matMap["Mat_CastIron"] = matIron;
+matMap["Mat_Hull"] = matHull;
+matMap["Mat_WoodTrim"] = matWood;
+// 第 5 参数 tileableUv0WithAtlasUv1 = true：
+// 仅对挂载了 ApplyBakedAoOverlay（_UVSec=1）的结构材质自动互换 UV0/UV1，
+// 警示贴花/屏幕/水柱/按键文字/滚动皮带等动态材质自动保留 OBJ 原始 UV0！
 Dictionary<string, Renderer> parts = ObjMeshLoader.InstantiateParts(
-    "IndustrialRaft.Assets.my_machine.obj", ctx.VisualRoot.transform, matMap, matBaked);
+    "IndustrialRaft.Assets.my_machine.obj", ctx.VisualRoot.transform, matMap, matIron, true);
 
 // 地面机若需与 0.04m 甲板电缆无碰撞共位，实体盒与重叠盒底面须 >= Y=0.14m
 BoxCollider colBody = AddSolidBoxCollider(
@@ -159,10 +177,23 @@ public sealed class MyMachineNode : MonoBehaviour,
 }
 ```
 
-### 步骤 4：3D 模型、图标与本地化
+### 步骤 4：3D 模型、双 UV PBR + AO 规范、图标与本地化
 
 - **传送带接口强制尺寸（`Utils/IndustrialItemVisuals.cs`）**：承载面 `StandardConveyorSurfaceY = 0.65f`，内宽 `0.64m`，外框 `0.76m`，通行净高 `0.52m`。
-- **模型与烘焙 PBR 资源**：置于 `assets/models/<snake_name>/`，遵循命名 `<name>.obj`、`<name>_albedo.png`、`<name>_normal.png`、`<name>_metgloss.png`、`<name>_ao.png`、`<name>_instruments.txt`（运行时资源名均为 `IndustrialRaft.Assets.<filename>`）。
+- **3D 建模与反转双 UV 规范（禁止整机合图 4 通道低清烘焙）**：
+  1. **保留分材质槽导出**：模型置于 `assets/models/<snake_name>/`，导出 `<name>.obj` 时**严禁**把所有结构件合并覆盖为单一烘焙材质，必须保留各部件真实的 `usemtl`（如 `Mat_CastIron`、`Mat_WeatheredSteel`、`Mat_Hull`、`Mat_WoodTrim`、`Mat_Brass`、`Mat_HazardYellow`、`Mat_Rubber` 等），使金属、烤漆、木头、橡胶在 Unity 中各自拥有符合真实粗糙度的 `512+ px/m` 高清平铺材质与法线。
+  2. **仅烘焙单张 `1024×1024` Cycles 接触 AO 图（`<name>_ao.png`）**：
+     - UV 打包强制采用 `bpy.ops.uv.smart_project(angle_limit=math.radians(66.0), island_margin=0.0, scale_to_bounds=False)` → `bpy.ops.uv.average_islands_scale()` → `bpy.ops.uv.pack_islands(rotate=True, rotate_method='ANY', scale=True, merge_overlap=False, margin_method='FRACTION', margin=0.0015, shape_method='CONCAVE')`（**严禁**直接用 `smart_project(island_margin=0.008)`，否则碎岛边距会吞噬 94%～98% 贴图空间）。
+     - 烘焙参数：`BAKE_RES = 1024`，`samples = 14~16`，`bake.margin = 4`，`margin_type = 'ADJACENT_FACES'`；旋转/移动部件（飞轮、明轮、活塞、转鼓等）AO 节点必须设 `only_local = True`，避免把静态机架影子死烘到运动件上。
+     - 贴花牌（`DecalUV`）、屏幕、按键帽、滚动皮带、流动冷却液等专属 UV0 部件**不参与 AO UV 打包**，保持原始 `[0,1]` UV0。
+  3. **Unity 端按真实物理粗糙度配材质**：
+     - 机加工亮金属 / 黄铜 / 不锈钢 / 滚筒：`metallic = 0.85~0.90`、`smoothness = 0.68~0.74`、`bumpScale = 0.14~0.18`（保持干净金属光泽，禁止强噪点打碎高光）。
+     - 结构钢 / 铸铁：`metallic = 0.72~0.80`、`smoothness = 0.48~0.60`、`bumpScale = 0.28~0.46`。
+     - 工业半光烤漆 / 警示条：`metallic = 0.10~0.18`、`smoothness = 0.48~0.54`、`bumpScale = 0.24~0.32`（军用灰白漆优先 `WeatheredCeramic`、`bumpScale = 0.16~0.18`）。
+     - 木甲板 / 木框：`WeatheringStyle.WeatheredWood`、`metallic = 0.02`、`smoothness = 0.16`、`bumpScale = 0.88~0.90`。
+     - 橡胶 / 仪表盘：`CreateSolidMaterial`（零金属噪点）。
+     - 所有参与 AO 烘焙的结构材质统一包一层 `ProceduralAssetFactory.ApplyBakedAoOverlay(mat, aoOverlay)`，并在 `ObjMeshLoader.InstantiateParts(..., true)` 中启用双 UV 分流。
+  4. **通用零件库复用**：电源接线盒、控制台、圆表、功率表、拉闸、急停、警示灯、电机、标准进出料口优先从 `assets/models/common_parts/` 经 `parts_lib.py` 引入并生成 `<name>_instruments.txt`。
 - **图标离线导出**：在 `assets/textures/icons/icons.manifest.json` 新增配置（支持 `.blend`/`.obj` 3D 渲染或 `svg/<UniqueName>.svg`），运行：
   ```powershell
   .\scripts\export-icons.ps1 -Item IR_Placeable_MyMachine -Force
@@ -220,3 +251,4 @@ public sealed class MyMachineNode : MonoBehaviour,
 5. **`AdvancedCollision` 重叠盒层级与电缆共位**：重叠盒必须放在 `ctx.OverlapLayer`（`Ignore Raycast`，Layer 2）且 `isTrigger = true`，**绝不可放 `Block` 层**，否则会遮挡 `RaycastInteractable` 交互射线；地面机器若需允许 `0.04m` 高甲板电缆从底部穿过，实体碰撞盒与重叠盒底面须抬高至 `Y >= 0.14m`。
 6. **`Placeable = true` 不自动对齐 1.5m 地基网格**：基于家具模板的 `Placeable` 建筑默认自由放置；若大型建筑需要整格（1.5m）或偶数宽半格（0.75m）吸附，须参照 `PropulsionPatches` / `RadarCompatPatches` 拦截 `BlockCreator.SetGhostBlockPositionAndRotation`。
 7. **Blender → Unity 坐标系转换**：Blender 导出 OBJ 固定使用 `forward_axis='NEGATIVE_Z', up_axis='Y'`，轴向映射为 **Blender `-Y` → Unity `+Z`（Forward）、Blender `+Z` → Unity `+Y`（Up）、Blender `+X` → Unity `-X`（Left）**（注意 `ObjMeshLoader` 会做 `x = -x` 与绕序翻转；若 Prefab 对 `VisualRoot` 额外旋转了 `180°`，定位锚点与交互区后务必进游戏按 `F8` 目视复核）。
+8. **严禁对非结构动态材质启用 UV0/UV1 互换**：`ObjMeshLoader.InstantiateParts(..., true)` 已改为按材质属性自动分流（仅对挂有 `_UVSec > 0.5` 且 `_DetailAlbedoMap != null` 的结构材质切换 `UV0=世界平铺 / UV1=AO`），因此**绝不可**对冷却液水柱、控制台按键文字、MFD 屏幕、滚动皮带、警示贴花调用 `ApplyBakedAoOverlay`。

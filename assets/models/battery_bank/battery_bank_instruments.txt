@@ -1,0 +1,3 @@
+# IndustrialRaft Instrument Animation Manifest (Unity local space)
+# format: kind|partNames|pivotX,pivotY,pivotZ|axisX,axisY,axisZ
+RoundNeedle|Bank_Voltmeter_RoundGauge_Needle|-0.24500,0.50500,0.35714|-0.00000,0.00000,1.00000

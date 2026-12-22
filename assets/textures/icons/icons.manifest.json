@@ -18,8 +18,15 @@
       "source": "assets/textures/icons/svg/IR_IndustrialWrench.svg"
     },
     "IR_Placeable_PrototypeGenerator": {
-      "mode": "svg",
-      "source": "assets/textures/icons/svg/IR_Placeable_PrototypeGenerator.svg"
+      "mode": "3d",
+      "source": "assets/models/prototype_generator/prototype_generator.blend",
+      "azimuth": 34,
+      "elevation": 22,
+      "lens": 52,
+      "padding": 0.06,
+      "material_overrides": {
+        "Mat_StatusLed": { "emission": [0.18, 0.96, 0.50], "emission_strength": 3.5 }
+      }
     },
     "IR_Placeable_PowerCable": {
       "mode": "svg",
@@ -30,8 +37,16 @@
       "source": "assets/textures/icons/svg/IR_CableConnector.svg"
     },
     "IR_Placeable_BatteryBank": {
-      "mode": "svg",
-      "source": "assets/textures/icons/svg/IR_Placeable_BatteryBank.svg"
+      "mode": "3d",
+      "source": "assets/models/battery_bank/battery_bank.blend",
+      "azimuth": 34,
+      "elevation": 22,
+      "lens": 52,
+      "padding": 0.06,
+      "material_overrides": {
+        "Mat_StatusLed": { "emission": [0.16, 0.96, 0.62], "emission_strength": 3.5 },
+        "Mat_ChargeBar": { "base_color": [0.14, 0.92, 0.56], "emission": [0.14, 0.92, 0.56], "emission_strength": 2.4 }
+      }
     },
     "IR_Placeable_IndustrialLamp": {
       "mode": "3d",
@@ -54,7 +69,6 @@
       "elevation": 28,
       "lens": 50,
       "padding": 0.06,
-      "srgb_to_linear_materials": true,
       "material_overrides": {
         "Mat_IndicatorLed": { "emission": [0.18, 0.96, 0.55], "emission_strength": 3.5 }
       }
@@ -118,12 +132,11 @@
     },
     "IR_Placeable_ToolChargingStation": {
       "mode": "3d",
-      "source": "assets/models/charging_station/charging_station.obj",
+      "source": "assets/models/charging_station/charging_station.blend",
       "azimuth": 34,
       "elevation": 24,
       "lens": 52,
       "padding": 0.06,
-      "srgb_to_linear_materials": true,
       "material_overrides": {
         "Mat_ChargePad": { "base_color": [0.14, 0.85, 0.98], "emission": [0.14, 0.85, 0.98], "emission_strength": 2.4 },
         "Mat_StatusLed": { "base_color": [0.18, 0.96, 0.85], "emission": [0.18, 0.96, 0.85], "emission_strength": 4.0 },

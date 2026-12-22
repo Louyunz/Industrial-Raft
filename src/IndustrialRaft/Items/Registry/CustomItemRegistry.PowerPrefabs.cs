@@ -193,47 +193,113 @@ namespace IndustrialRaft.Items
             GameObject visualRoot = new GameObject("VisualRoot");
             visualRoot.transform.SetParent(rootObj.transform, false);
             visualRoot.transform.localPosition = Vector3.zero;
+            visualRoot.transform.localRotation = Quaternion.identity;
 
-            Material baseMat = ProceduralAssetFactory.CreateSolidMaterial("IR_Bank_Base", new Color(0.18f, 0.21f, 0.25f, 1f), 0.60f, 0.45f, Color.black);
-            Material casingMat = ProceduralAssetFactory.CreateSolidMaterial("IR_Bank_Casing", new Color(0.24f, 0.30f, 0.36f, 1f), 0.45f, 0.50f, Color.black);
-            Material cellMat = ProceduralAssetFactory.CreateSolidMaterial("IR_Bank_Cell", new Color(0.14f, 0.17f, 0.21f, 1f), 0.35f, 0.45f, Color.black);
-            Material redTermMat = ProceduralAssetFactory.CreateSolidMaterial("IR_Bank_RedTerm", new Color(0.86f, 0.18f, 0.16f, 1f), 0.65f, 0.60f, Color.black);
-            Material blueTermMat = ProceduralAssetFactory.CreateSolidMaterial("IR_Bank_BlueTerm", new Color(0.18f, 0.46f, 0.90f, 1f), 0.65f, 0.60f, Color.black);
-            Material barOffMat = ProceduralAssetFactory.CreateSolidMaterial("IR_Bank_BarOff", new Color(0.16f, 0.18f, 0.22f, 1f), 0.15f, 0.70f, Color.black);
-            Material ledMat = ProceduralAssetFactory.CreateSolidMaterial("IR_Bank_Led", new Color(0.55f, 0.14f, 0.14f, 1f), 0.10f, 0.85f, new Color(0.25f, 0.05f, 0.05f, 1f));
+            // 混合双 UV 架构（UV0 = 512+ px/m 分材质真实 PBR 平铺 + UV1 = Cycles 接触 AO 叠加）
+            Texture2D bankAoOverlay = ProceduralAssetFactory.LoadBakedAoDetailTexture(
+                "IndustrialRaft.Assets.battery_bank_ao.png",
+                "IR_Bank_ContactAO_Overlay",
+                0.74f);
 
-            // 1. 底座托盘
-            CreateVisualPart("BasePlate", PrimitiveType.Cube, visualRoot.transform,
-                new Vector3(0f, 0.05f, 0f), new Vector3(0.92f, 0.10f, 0.78f), Quaternion.identity, baseMat);
+            Dictionary<string, Material> matMap = new Dictionary<string, Material>(StringComparer.OrdinalIgnoreCase);
+            Material matIron = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Bank_CastIron", new Color(0.21f, 0.23f, 0.26f, 1f), 0.72f, 0.48f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.46f, 101, 1.10f),
+                bankAoOverlay);
+            Material matSteel = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Bank_Steel", new Color(0.45f, 0.48f, 0.52f, 1f), 0.80f, 0.60f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.34f, 211, 1.20f),
+                bankAoOverlay);
+            Material matHull = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Bank_Hull", new Color(0.22f, 0.34f, 0.42f, 1f), 0.18f, 0.54f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.30f, 307, 1.15f),
+                bankAoOverlay);
+            Material matDark = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Bank_DarkPanel", new Color(0.13f, 0.15f, 0.18f, 1f), 0.32f, 0.46f,
+                    ProceduralAssetFactory.WeatheringStyle.DarkConsole, 0.28f, 409, 1.20f),
+                bankAoOverlay);
+            Material matCopper = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Bank_Copper", new Color(0.82f, 0.45f, 0.20f, 1f), 0.88f, 0.72f,
+                    ProceduralAssetFactory.WeatheringStyle.OxidizedCopper, 0.16f, 503, 1.35f),
+                bankAoOverlay);
+            Material matBrass = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Bank_Brass", new Color(0.80f, 0.62f, 0.24f, 1f), 0.86f, 0.70f,
+                    ProceduralAssetFactory.WeatheringStyle.OxidizedCopper, 0.16f, 607, 1.35f),
+                bankAoOverlay);
+            Material matCeramic = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Bank_Ceramic", new Color(0.86f, 0.84f, 0.78f, 1f), 0.04f, 0.72f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredCeramic, 0.14f, 701, 1.40f),
+                bankAoOverlay);
+            Material matWood = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Bank_Wood", new Color(0.46f, 0.31f, 0.19f, 1f), 0.00f, 0.22f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredWood, 0.88f, 809, 1.25f),
+                bankAoOverlay);
+            Material matHazard = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Bank_Hazard", new Color(0.90f, 0.68f, 0.14f, 1f), 0.12f, 0.46f,
+                    ProceduralAssetFactory.WeatheringStyle.HazardStripes, 0.36f, 907, 1.50f),
+                bankAoOverlay);
+            Material matRubber = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateSolidMaterial("IR_Bank_Rubber", new Color(0.11f, 0.12f, 0.13f, 1f), 0.04f, 0.26f, Color.black),
+                bankAoOverlay);
+            Material matDial = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateSolidMaterial("IR_Bank_Dial", new Color(0.92f, 0.90f, 0.82f, 1f), 0.04f, 0.74f, Color.black),
+                bankAoOverlay);
+            Material matInstRed = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateSolidMaterial("IR_Bank_InstRed", new Color(0.84f, 0.18f, 0.14f, 1f), 0.15f, 0.56f, Color.black),
+                bankAoOverlay);
 
-            // 2. 工业蓄电池主箱体
-            CreateVisualPart("MainCasing", PrimitiveType.Cube, visualRoot.transform,
-                new Vector3(0f, 0.36f, 0f), new Vector3(0.80f, 0.54f, 0.66f), Quaternion.identity, casingMat);
+            // 动态发光、端子与警示贴花材质不叠加 UV1 AO，保留原始 UV0
+            Material redTermMat = ProceduralAssetFactory.CreateSolidMaterial("IR_Bank_RedTerm", new Color(0.86f, 0.18f, 0.15f, 1f), 0.40f, 0.62f, Color.black);
+            Material blueTermMat = ProceduralAssetFactory.CreateSolidMaterial("IR_Bank_BlueTerm", new Color(0.16f, 0.44f, 0.88f, 1f), 0.40f, 0.62f, Color.black);
+            Material barOffMat = ProceduralAssetFactory.CreateSolidMaterial("IR_Bank_BarOff", new Color(0.16f, 0.18f, 0.22f, 1f), 0.10f, 0.76f, Color.black);
+            Material ledMat = ProceduralAssetFactory.CreateSolidMaterial("IR_Bank_Led", new Color(0.55f, 0.14f, 0.14f, 1f), 0.08f, 0.86f, new Color(0.25f, 0.05f, 0.05f, 1f));
+            Material warnHvMat = ProceduralAssetFactory.CreateWarningDecalMaterial("IR_Bank_WarnHV", 0);
 
-            // 3. 顶部双电芯模组凸起 + 红/蓝接线端子柱
-            CreateVisualPart("CellModuleLeft", PrimitiveType.Cube, visualRoot.transform,
-                new Vector3(-0.18f, 0.66f, -0.04f), new Vector3(0.28f, 0.08f, 0.46f), Quaternion.identity, cellMat);
-            CreateVisualPart("CellModuleRight", PrimitiveType.Cube, visualRoot.transform,
-                new Vector3(0.18f, 0.66f, -0.04f), new Vector3(0.28f, 0.08f, 0.46f), Quaternion.identity, cellMat);
+            matMap["Mat_CastIron"] = matIron;
+            matMap["Mat_WeatheredSteel"] = matSteel;
+            matMap["Mat_BankHull"] = matHull;
+            matMap["Mat_DarkPanel"] = matDark;
+            matMap["Mat_CopperCoil"] = matCopper;
+            matMap["Mat_Brass"] = matBrass;
+            matMap["Mat_Ceramic"] = matCeramic;
+            matMap["Mat_WoodTrim"] = matWood;
+            matMap["Mat_HazardYellow"] = matHazard;
+            matMap["Mat_Rubber"] = matRubber;
+            matMap["Mat_InstrumentDial"] = matDial;
+            matMap["Mat_InstrumentRed"] = matInstRed;
+            matMap["Mat_RedTerminal"] = redTermMat;
+            matMap["Mat_BlueTerminal"] = blueTermMat;
+            matMap["Mat_ChargeBar"] = barOffMat;
+            matMap["Mat_StatusLed"] = ledMat;
+            matMap["Mat_WarningHV"] = warnHvMat;
 
-            CreateVisualPart("TerminalPos", PrimitiveType.Cylinder, visualRoot.transform,
-                new Vector3(-0.14f, 0.72f, 0.22f), new Vector3(0.065f, 0.045f, 0.065f), Quaternion.identity, redTermMat);
-            CreateVisualPart("TerminalNeg", PrimitiveType.Cylinder, visualRoot.transform,
-                new Vector3(0.14f, 0.72f, 0.22f), new Vector3(0.065f, 0.045f, 0.065f), Quaternion.identity, blueTermMat);
+            Dictionary<string, Renderer> parts = ObjMeshLoader.InstantiateParts(
+                "IndustrialRaft.Assets.battery_bank.obj",
+                visualRoot.transform,
+                matMap,
+                matIron,
+                true);
 
-            // 4. 正面 5 段式实时电量灯条
             Renderer[] chargeBarRenderers = new Renderer[5];
+            Renderer tmpRend;
             for (int i = 0; i < 5; i++)
             {
-                float y = 0.18f + i * 0.085f;
-                GameObject barObj = CreateVisualPart("ChargeBar_" + i, PrimitiveType.Cube, visualRoot.transform,
-                    new Vector3(0f, y, 0.34f), new Vector3(0.42f, 0.052f, 0.024f), Quaternion.identity, barOffMat);
-                chargeBarRenderers[i] = barObj.GetComponent<Renderer>();
+                if (parts.TryGetValue("Bank_ChargeBar_" + i, out tmpRend))
+                {
+                    chargeBarRenderers[i] = tmpRend;
+                }
             }
-
-            // 5. 顶部工作状态指示灯
-            GameObject ledObj = CreateVisualPart("StatusIndicator", PrimitiveType.Sphere, visualRoot.transform,
-                new Vector3(0f, 0.72f, 0.22f), new Vector3(0.09f, 0.09f, 0.09f), Quaternion.identity, ledMat);
+            Renderer statusLedRend = null;
+            parts.TryGetValue("Bank_StatusLed", out statusLedRend);
 
             // 6. 与箱体严格贴合的物理碰撞体、重叠盒和交互触发器
             GameObject bodyColObj = new GameObject("BatteryBankBodyCollider");
@@ -259,7 +325,7 @@ namespace IndustrialRaft.Items
             overlapObj.AddComponent<AdvancedCollision>();
 
             BatteryBankNode bankNode = rootObj.AddComponent<BatteryBankNode>();
-            bankNode.indicatorRenderer = ledObj.GetComponent<Renderer>();
+            bankNode.indicatorRenderer = statusLedRend;
             bankNode.chargeBarRenderers = chargeBarRenderers;
 
             RaycastInteractable raycast = rootObj.GetComponent<RaycastInteractable>();
@@ -591,36 +657,101 @@ namespace IndustrialRaft.Items
             visualRoot.transform.localPosition = Vector3.zero;
             visualRoot.transform.localRotation = Quaternion.identity;
 
+            // 混合双 UV 架构（UV0 = 512+ px/m 分材质真实 PBR 平铺 + UV1 = Cycles 接触 AO 叠加）
+            Texture2D stationAoOverlay = ProceduralAssetFactory.LoadBakedAoDetailTexture(
+                "IndustrialRaft.Assets.charging_station_ao.png",
+                "IR_Station_ContactAO_Overlay",
+                0.74f);
+
             Dictionary<string, Material> matMap = new Dictionary<string, Material>(StringComparer.OrdinalIgnoreCase);
-            Material matIron = ProceduralAssetFactory.CreateSolidMaterial("IR_Station_CastIron", new Color(0.20f, 0.22f, 0.25f, 1f), 0.72f, 0.48f, Color.black);
-            Material matTeal = ProceduralAssetFactory.CreateSolidMaterial("IR_Station_Teal", new Color(0.11f, 0.42f, 0.48f, 1f), 0.30f, 0.56f, Color.black);
-            Material matWood = ProceduralAssetFactory.CreateSolidMaterial("IR_Station_Wood", new Color(0.42f, 0.27f, 0.16f, 1f), 0.05f, 0.22f, Color.black);
-            Material matDark = ProceduralAssetFactory.CreateSolidMaterial("IR_Station_Dark", new Color(0.14f, 0.16f, 0.19f, 1f), 0.65f, 0.48f, Color.black);
-            Material matCopper = ProceduralAssetFactory.CreateSolidMaterial("IR_Station_Copper", new Color(0.82f, 0.45f, 0.20f, 1f), 0.88f, 0.74f, Color.black);
-            Material matBrass = ProceduralAssetFactory.CreateSolidMaterial("IR_Station_Brass", new Color(0.78f, 0.60f, 0.24f, 1f), 0.85f, 0.68f, Color.black);
+            Material matIron = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Station_CastIron", new Color(0.20f, 0.22f, 0.25f, 1f), 0.72f, 0.48f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.46f, 131, 1.10f),
+                stationAoOverlay);
+            Material matSteel = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Station_Steel", new Color(0.46f, 0.49f, 0.53f, 1f), 0.80f, 0.60f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.34f, 239, 1.20f),
+                stationAoOverlay);
+            Material matTeal = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Station_Teal", new Color(0.14f, 0.42f, 0.48f, 1f), 0.18f, 0.56f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.30f, 347, 1.15f),
+                stationAoOverlay);
+            Material matWood = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Station_Wood", new Color(0.44f, 0.29f, 0.17f, 1f), 0.00f, 0.22f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredWood, 0.88f, 449, 1.25f),
+                stationAoOverlay);
+            Material matDark = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Station_Dark", new Color(0.14f, 0.16f, 0.19f, 1f), 0.35f, 0.46f,
+                    ProceduralAssetFactory.WeatheringStyle.DarkConsole, 0.28f, 557, 1.20f),
+                stationAoOverlay);
+            Material matCopper = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Station_Copper", new Color(0.82f, 0.45f, 0.20f, 1f), 0.88f, 0.74f,
+                    ProceduralAssetFactory.WeatheringStyle.OxidizedCopper, 0.16f, 659, 1.35f),
+                stationAoOverlay);
+            Material matBrass = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Station_Brass", new Color(0.80f, 0.62f, 0.24f, 1f), 0.86f, 0.70f,
+                    ProceduralAssetFactory.WeatheringStyle.OxidizedCopper, 0.16f, 761, 1.35f),
+                stationAoOverlay);
+            Material matCeramic = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Station_Ceramic", new Color(0.86f, 0.84f, 0.78f, 1f), 0.04f, 0.72f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredCeramic, 0.14f, 863, 1.40f),
+                stationAoOverlay);
+            Material matHazard = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Station_Hazard", new Color(0.90f, 0.68f, 0.14f, 1f), 0.12f, 0.46f,
+                    ProceduralAssetFactory.WeatheringStyle.HazardStripes, 0.36f, 967, 1.50f),
+                stationAoOverlay);
+            Material matRubber = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateSolidMaterial("IR_Station_Rubber", new Color(0.11f, 0.12f, 0.13f, 1f), 0.04f, 0.26f, Color.black),
+                stationAoOverlay);
+            Material matDial = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateSolidMaterial("IR_Station_Dial", new Color(0.92f, 0.90f, 0.82f, 1f), 0.04f, 0.74f, Color.black),
+                stationAoOverlay);
+            Material matInstRed = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateSolidMaterial("IR_Station_InstRed", new Color(0.84f, 0.18f, 0.14f, 1f), 0.15f, 0.56f, Color.black),
+                stationAoOverlay);
+
+            // 动态发光、端子与警示贴花材质不叠加 UV1 AO，保留原始 UV0
             Material matPad = ProceduralAssetFactory.CreateSolidMaterial("IR_Station_Pad", new Color(0.12f, 0.44f, 0.52f, 1f), 0.10f, 0.75f, Color.black);
             Material matLed = ProceduralAssetFactory.CreateSolidMaterial("IR_Station_Led", new Color(0.45f, 0.14f, 0.14f, 1f), 0.05f, 0.85f, Color.black);
             Material matBar = ProceduralAssetFactory.CreateSolidMaterial("IR_Station_Bar", new Color(0.14f, 0.16f, 0.20f, 1f), 0.05f, 0.80f, Color.black);
             Material matRed = ProceduralAssetFactory.CreateSolidMaterial("IR_Station_Red", new Color(0.86f, 0.18f, 0.15f, 1f), 0.40f, 0.60f, Color.black);
             Material matBlue = ProceduralAssetFactory.CreateSolidMaterial("IR_Station_Blue", new Color(0.16f, 0.44f, 0.88f, 1f), 0.40f, 0.60f, Color.black);
+            Material matWarnHv = ProceduralAssetFactory.CreateWarningDecalMaterial("IR_Station_WarnHV", 0);
 
             matMap["Mat_CastIron"] = matIron;
+            matMap["Mat_WeatheredSteel"] = matSteel;
             matMap["Mat_HousingTeal"] = matTeal;
             matMap["Mat_WoodBase"] = matWood;
             matMap["Mat_DarkMetal"] = matDark;
             matMap["Mat_Copper"] = matCopper;
             matMap["Mat_Brass"] = matBrass;
+            matMap["Mat_Ceramic"] = matCeramic;
+            matMap["Mat_HazardYellow"] = matHazard;
+            matMap["Mat_Rubber"] = matRubber;
+            matMap["Mat_InstrumentDial"] = matDial;
+            matMap["Mat_InstrumentRed"] = matInstRed;
             matMap["Mat_ChargePad"] = matPad;
             matMap["Mat_StatusLed"] = matLed;
             matMap["Mat_ChargeBar"] = matBar;
             matMap["Mat_RedTerminal"] = matRed;
             matMap["Mat_BlueTerminal"] = matBlue;
+            matMap["Mat_WarningHV"] = matWarnHv;
 
             Dictionary<string, Renderer> parts = ObjMeshLoader.InstantiateParts(
                 "IndustrialRaft.Assets.charging_station.obj",
                 visualRoot.transform,
                 matMap,
-                matIron);
+                matIron,
+                true);
 
             // 充电槽工具展示挂点（位于感应台面正上方）
             GameObject mountObj = new GameObject("DockedToolMount");
@@ -935,49 +1066,131 @@ namespace IndustrialRaft.Items
             GameObject visualRoot = new GameObject("VisualRoot");
             visualRoot.transform.SetParent(rootObj.transform, false);
             visualRoot.transform.localPosition = Vector3.zero;
+            visualRoot.transform.localRotation = Quaternion.identity;
 
-            Material baseMat = ProceduralAssetFactory.CreateSolidMaterial("IR_Mat_Base", new Color(0.20f, 0.23f, 0.27f, 1f), 0.55f, 0.45f, Color.black);
-            Material bodyMat = ProceduralAssetFactory.CreateSolidMaterial("IR_Mat_Body", new Color(0.24f, 0.44f, 0.58f, 1f), 0.45f, 0.55f, Color.black);
-            Material rotorMat = ProceduralAssetFactory.CreateSolidMaterial("IR_Mat_Rotor", new Color(0.95f, 0.62f, 0.12f, 1f), 0.65f, 0.60f, Color.black);
-            Material pistonMat = ProceduralAssetFactory.CreateSolidMaterial("IR_Mat_Piston", new Color(0.78f, 0.82f, 0.86f, 1f), 0.75f, 0.70f, Color.black);
-            Material ledMat = ProceduralAssetFactory.CreateSolidMaterial("IR_Mat_Led", new Color(0.18f, 0.96f, 0.44f, 1f), 0.10f, 0.85f, new Color(0.18f, 0.96f, 0.44f, 1f));
+            // 混合双 UV 架构（UV0 = 512+ px/m 分材质真实 PBR 平铺 + UV1 = Cycles 接触 AO 叠加）
+            Texture2D genAoOverlay = ProceduralAssetFactory.LoadBakedAoDetailTexture(
+                "IndustrialRaft.Assets.prototype_generator_ao.png",
+                "IR_Gen_ContactAO_Overlay",
+                0.74f);
 
-            // 1. 底座
-            CreateVisualPart("BasePlate", PrimitiveType.Cube, visualRoot.transform,
-                new Vector3(0f, 0.08f, 0f), new Vector3(1.15f, 0.16f, 1.15f), Quaternion.identity, baseMat);
+            Dictionary<string, Material> matMap = new Dictionary<string, Material>(StringComparer.OrdinalIgnoreCase);
+            Material matIron = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Gen_CastIron", new Color(0.20f, 0.22f, 0.25f, 1f), 0.72f, 0.48f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.46f, 151, 1.10f),
+                genAoOverlay);
+            Material matSteel = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Gen_Steel", new Color(0.46f, 0.49f, 0.53f, 1f), 0.80f, 0.60f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.34f, 257, 1.20f),
+                genAoOverlay);
+            Material matHull = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Gen_Hull", new Color(0.22f, 0.40f, 0.50f, 1f), 0.16f, 0.54f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.30f, 359, 1.15f),
+                genAoOverlay);
+            Material matCopper = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Gen_Copper", new Color(0.82f, 0.45f, 0.20f, 1f), 0.88f, 0.72f,
+                    ProceduralAssetFactory.WeatheringStyle.OxidizedCopper, 0.16f, 463, 1.35f),
+                genAoOverlay);
+            Material matBrass = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Gen_Brass", new Color(0.80f, 0.62f, 0.24f, 1f), 0.86f, 0.70f,
+                    ProceduralAssetFactory.WeatheringStyle.OxidizedCopper, 0.16f, 569, 1.35f),
+                genAoOverlay);
+            Material matCeramic = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Gen_Ceramic", new Color(0.88f, 0.86f, 0.80f, 1f), 0.04f, 0.74f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredCeramic, 0.14f, 673, 1.40f),
+                genAoOverlay);
+            Material matWood = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Gen_Wood", new Color(0.45f, 0.30f, 0.18f, 1f), 0.00f, 0.22f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredWood, 0.88f, 773, 1.25f),
+                genAoOverlay);
+            Material matHazard = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Gen_Hazard", new Color(0.90f, 0.68f, 0.14f, 1f), 0.12f, 0.46f,
+                    ProceduralAssetFactory.WeatheringStyle.HazardStripes, 0.36f, 877, 1.50f),
+                genAoOverlay);
+            Material matDark = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Gen_DarkPanel", new Color(0.13f, 0.15f, 0.18f, 1f), 0.34f, 0.46f,
+                    ProceduralAssetFactory.WeatheringStyle.DarkConsole, 0.28f, 977, 1.20f),
+                genAoOverlay);
+            Material matPiston = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Gen_PistonSteel", new Color(0.76f, 0.79f, 0.84f, 1f), 0.90f, 0.76f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.14f, 1087, 1.40f),
+                genAoOverlay);
 
-            // 2. 主机箱
-            CreateVisualPart("MainHousing", PrimitiveType.Cube, visualRoot.transform,
-                new Vector3(0f, 0.52f, 0f), new Vector3(0.86f, 0.72f, 0.86f), Quaternion.identity, bodyMat);
+            // 动态指示灯、红蓝端子与高温警示牌不叠加 UV1 AO，保留原始 UV0
+            Material ledMat = ProceduralAssetFactory.CreateSolidMaterial("IR_Gen_Led", new Color(0.18f, 0.96f, 0.44f, 1f), 0.08f, 0.86f, new Color(0.18f, 0.96f, 0.44f, 1f));
+            Material redTermMat = ProceduralAssetFactory.CreateSolidMaterial("IR_Gen_RedTerm", new Color(0.86f, 0.18f, 0.15f, 1f), 0.40f, 0.62f, Color.black);
+            Material blueTermMat = ProceduralAssetFactory.CreateSolidMaterial("IR_Gen_BlueTerm", new Color(0.16f, 0.44f, 0.88f, 1f), 0.40f, 0.62f, Color.black);
+            Material warnHotMat = ProceduralAssetFactory.CreateWarningDecalMaterial("IR_Gen_WarnHot", 1);
 
-            // 3. 旋转转子（安装在正面，围绕局部 Z 轴高速旋转）
+            matMap["Mat_CastIron"] = matIron;
+            matMap["Mat_WeatheredSteel"] = matSteel;
+            matMap["Mat_GenHull"] = matHull;
+            matMap["Mat_CopperCoil"] = matCopper;
+            matMap["Mat_Brass"] = matBrass;
+            matMap["Mat_Ceramic"] = matCeramic;
+            matMap["Mat_WoodTrim"] = matWood;
+            matMap["Mat_HazardYellow"] = matHazard;
+            matMap["Mat_DarkPanel"] = matDark;
+            matMap["Mat_PistonSteel"] = matPiston;
+            matMap["Mat_StatusLed"] = ledMat;
+            matMap["Mat_RedTerminal"] = redTermMat;
+            matMap["Mat_BlueTerminal"] = blueTermMat;
+            matMap["Mat_WarningHot"] = warnHotMat;
+
+            Dictionary<string, Renderer> parts = ObjMeshLoader.InstantiateParts(
+                "IndustrialRaft.Assets.prototype_generator.obj",
+                visualRoot.transform,
+                matMap,
+                matIron,
+                true);
+
+            // 旋转飞轮枢轴（正面 +Z 处绕局部 Z 轴高速旋转）
             GameObject rotorPivot = new GameObject("RotorPivot");
             rotorPivot.transform.SetParent(visualRoot.transform, false);
             rotorPivot.transform.localPosition = new Vector3(0f, 0.54f, 0.48f);
+            rotorPivot.transform.localRotation = Quaternion.identity;
 
-            CreateVisualPart("RotorHub", PrimitiveType.Cylinder, rotorPivot.transform,
-                Vector3.zero, new Vector3(0.24f, 0.08f, 0.24f), Quaternion.Euler(90f, 0f, 0f), baseMat);
+            Renderer tmpRend;
+            if (parts.TryGetValue("Gen_RotorAssembly", out tmpRend) && tmpRend != null)
+            {
+                tmpRend.transform.SetParent(rotorPivot.transform, false);
+                tmpRend.transform.localPosition = new Vector3(0f, -0.54f, -0.48f);
+            }
+            if (parts.TryGetValue("Gen_RotorHubBrass", out tmpRend) && tmpRend != null)
+            {
+                tmpRend.transform.SetParent(rotorPivot.transform, false);
+                tmpRend.transform.localPosition = new Vector3(0f, -0.54f, -0.48f);
+            }
 
-            CreateVisualPart("RotorBladeHorizontal", PrimitiveType.Cube, rotorPivot.transform,
-                Vector3.zero, new Vector3(0.68f, 0.12f, 0.06f), Quaternion.identity, rotorMat);
-
-            CreateVisualPart("RotorBladeVertical", PrimitiveType.Cube, rotorPivot.transform,
-                Vector3.zero, new Vector3(0.12f, 0.68f, 0.06f), Quaternion.identity, rotorMat);
-
-            // 4. 顶部往复活塞
+            // 顶部往复活塞枢轴
             GameObject pistonPivot = new GameObject("PistonPivot");
             pistonPivot.transform.SetParent(visualRoot.transform, false);
             pistonPivot.transform.localPosition = new Vector3(0f, 1.02f, 0f);
+            pistonPivot.transform.localRotation = Quaternion.identity;
 
-            CreateVisualPart("PistonRod", PrimitiveType.Cylinder, pistonPivot.transform,
-                Vector3.zero, new Vector3(0.16f, 0.24f, 0.16f), Quaternion.identity, pistonMat);
+            if (parts.TryGetValue("Gen_PistonAssembly", out tmpRend) && tmpRend != null)
+            {
+                tmpRend.transform.SetParent(pistonPivot.transform, false);
+                tmpRend.transform.localPosition = new Vector3(0f, -1.02f, 0f);
+            }
+            if (parts.TryGetValue("Gen_PistonCap", out tmpRend) && tmpRend != null)
+            {
+                tmpRend.transform.SetParent(pistonPivot.transform, false);
+                tmpRend.transform.localPosition = new Vector3(0f, -1.02f, 0f);
+            }
 
-            CreateVisualPart("PistonCap", PrimitiveType.Cube, pistonPivot.transform,
-                new Vector3(0f, 0.24f, 0f), new Vector3(0.46f, 0.10f, 0.46f), Quaternion.identity, rotorMat);
-
-            // 5. 运行状态指示灯
-            GameObject ledObj = CreateVisualPart("StatusIndicator", PrimitiveType.Sphere, visualRoot.transform,
-                new Vector3(0.32f, 0.94f, 0.32f), new Vector3(0.16f, 0.16f, 0.16f), Quaternion.identity, ledMat);
+            Renderer statusLedRend = null;
+            parts.TryGetValue("Gen_StatusLed", out statusLedRend);
 
             // 配置交互与主物理碰撞体（位于 Block 层，与电机本体尺寸一致）
             GameObject genBodyObj = new GameObject("GeneratorBodyCollider");
@@ -1010,7 +1223,7 @@ namespace IndustrialRaft.Items
             }
             animator.rotorTransform = rotorPivot.transform;
             animator.pistonTransform = pistonPivot.transform;
-            animator.indicatorRenderer = ledObj.GetComponent<Renderer>();
+            animator.indicatorRenderer = statusLedRend;
 
             AutomationPortNode.AttachTo(
                 rootObj.transform,
