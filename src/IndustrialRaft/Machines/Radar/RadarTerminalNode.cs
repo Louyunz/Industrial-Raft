@@ -114,6 +114,7 @@ namespace IndustrialRaft.Machines
 
         // 军用火控与数据链状态
         private PhasedArrayRadarNode _linkedRadar;
+        private uint _linkedRadarObjectIndex;
         private bool _weaponsArmed;
         private float _armGuardAngleDeg;
         private float _armToggleAngleDeg = -32f;
@@ -128,6 +129,8 @@ namespace IndustrialRaft.Machines
         private Vector3 _markedWorldPos;
         private string _markedCoordLabel = string.Empty;
         private int _selectedCannonIndex = -1; // -1 = 自动选择就绪炮塔
+        private uint _selectedCannonObjectIndex;
+        private int _targetChangeSeq;
 
         // 左右副屏多页军用 MFD 状态
         private LeftMfdPage _leftPage = LeftMfdPage.Nav;
@@ -136,8 +139,10 @@ namespace IndustrialRaft.Machines
 
         private string _fireShortStatus = "READY";
         private float _fireStatusTimer;
+        private int _fireStatusSeq;
         private string _leftShortStatus = "OK";
         private float _leftStatusTimer;
+        private int _leftStatusSeq;
 
         // 运行时三联屏离屏纹理与像素缓冲
         private Texture2D _mainTex;
@@ -211,6 +216,28 @@ namespace IndustrialRaft.Machines
         public static void ClearStaticCache()
         {
             ActiveTerminals.Clear();
+        }
+
+        public static void NotifyRadarStateChanged(PhasedArrayRadarNode radar)
+        {
+            if (radar == null)
+            {
+                return;
+            }
+            for (int i = ActiveTerminals.Count - 1; i >= 0; i--)
+            {
+                RadarTerminalNode term = ActiveTerminals[i];
+                if (term == null)
+                {
+                    ActiveTerminals.RemoveAt(i);
+                    continue;
+                }
+                if (term._isPlaced && term._linkedRadar == radar)
+                {
+                    term.RedrawAllScreensNow();
+                    term.UpdateVisuals(0f);
+                }
+            }
         }
 
         public bool IsPlaced { get { return _isPlaced; } }
@@ -364,9 +391,78 @@ namespace IndustrialRaft.Machines
         {
             if (_linkedRadar != null && _linkedRadar.IsPlaced)
             {
+                if (_linkedRadarObjectIndex == 0u)
+                {
+                    _linkedRadarObjectIndex = MachineStateRegistry.GetBlockObjectIndex(_linkedRadar.transform);
+                }
                 return;
             }
+            if (_linkedRadarObjectIndex > 0u)
+            {
+                List<PhasedArrayRadarNode> radars = PhasedArrayRadarNode.GetActiveRadarsSnapshot();
+                for (int i = 0; i < radars.Count; i++)
+                {
+                    if (radars[i] != null && radars[i].IsPlaced
+                        && MachineStateRegistry.GetBlockObjectIndex(radars[i].transform) == _linkedRadarObjectIndex)
+                    {
+                        _linkedRadar = radars[i];
+                        return;
+                    }
+                }
+            }
             _linkedRadar = PhasedArrayRadarNode.FindPreferredRadar(transform.position);
+            if (_linkedRadar != null)
+            {
+                _linkedRadarObjectIndex = MachineStateRegistry.GetBlockObjectIndex(_linkedRadar.transform);
+            }
+        }
+
+        private int ResolveSelectedCannonIndex(List<CationCannonNode> cannons)
+        {
+            if (cannons == null || cannons.Count == 0)
+            {
+                _selectedCannonIndex = -1;
+                return -1;
+            }
+            if (_selectedCannonObjectIndex > 0u)
+            {
+                for (int i = 0; i < cannons.Count; i++)
+                {
+                    if (cannons[i] != null
+                        && MachineStateRegistry.GetBlockObjectIndex(cannons[i].transform) == _selectedCannonObjectIndex)
+                    {
+                        _selectedCannonIndex = i;
+                        return i;
+                    }
+                }
+            }
+            if (_selectedCannonIndex >= 0 && _selectedCannonIndex < cannons.Count)
+            {
+                CationCannonNode chosen = cannons[_selectedCannonIndex];
+                if (chosen != null)
+                {
+                    _selectedCannonObjectIndex = MachineStateRegistry.GetBlockObjectIndex(chosen.transform);
+                }
+                return _selectedCannonIndex;
+            }
+            _selectedCannonIndex = -1;
+            _selectedCannonObjectIndex = 0u;
+            return -1;
+        }
+
+        private void RefreshMarkedCoordLabel()
+        {
+            if (!_hasMarkedWorldPos)
+            {
+                _markedCoordLabel = string.Empty;
+                return;
+            }
+            EnsureLinkedRadar();
+            Vector3 refPos = _linkedRadar != null ? _linkedRadar.transform.position : transform.position;
+            float flatDist = Vector2.Distance(
+                new Vector2(refPos.x, refPos.z),
+                new Vector2(_markedWorldPos.x, _markedWorldPos.z));
+            _markedCoordLabel = LocalizationStore.Format("ctrl.fb.coord_label", "坐标 {0:0}m (高{1:0.0}m)", flatDist, _markedWorldPos.y);
         }
 
         private void AllocateScreenTextures()
@@ -519,8 +615,45 @@ namespace IndustrialRaft.Machines
 
         public void WriteState(Dictionary<string, string> data)
         {
+            EnsureLinkedRadar();
+            List<CationCannonNode> cannons = CationCannonNode.GetActiveCannonsSnapshot();
+            int resolvedCannonIdx = ResolveSelectedCannonIndex(cannons);
+            uint cannonObjIdx = (resolvedCannonIdx >= 0 && resolvedCannonIdx < cannons.Count && cannons[resolvedCannonIdx] != null)
+                ? MachineStateRegistry.GetBlockObjectIndex(cannons[resolvedCannonIdx].transform)
+                : _selectedCannonObjectIndex;
+            uint radarObjIdx = _linkedRadar != null
+                ? MachineStateRegistry.GetBlockObjectIndex(_linkedRadar.transform)
+                : _linkedRadarObjectIndex;
+
             data["on"] = _switchOn ? "1" : "0";
             data["arm"] = _weaponsArmed ? "1" : "0";
+            data["lp"] = StateCodec.FormatInt((int)_leftPage);
+            data["rp"] = StateCodec.FormatInt((int)_rightPage);
+            data["bf"] = StateCodec.FormatInt((int)_bioFilter);
+            data["cidx"] = StateCodec.FormatInt(resolvedCannonIdx);
+            data["cobj"] = StateCodec.FormatUInt(cannonObjIdx);
+            data["rad"] = StateCodec.FormatUInt(radarObjIdx);
+
+            int tmode = _hasSelectedEntity ? 1 : (_hasMarkedWorldPos ? 2 : 0);
+            data["tmode"] = StateCodec.FormatInt(tmode);
+            if (tmode == 1)
+            {
+                data["teid"] = StateCodec.FormatUInt(_selectedEntityIndex);
+                data["tname"] = _selectedEntityName ?? string.Empty;
+            }
+            else if (tmode == 2)
+            {
+                Vector3 markedLocal = RaftGameFacade.WorldToRaftLocal(_markedWorldPos);
+                data["mx"] = markedLocal.x.ToString("F2", CultureInfo.InvariantCulture);
+                data["my"] = markedLocal.y.ToString("F2", CultureInfo.InvariantCulture);
+                data["mz"] = markedLocal.z.ToString("F2", CultureInfo.InvariantCulture);
+            }
+
+            data["tseq"] = StateCodec.FormatInt(_targetChangeSeq);
+            data["fsts"] = _fireShortStatus ?? "READY";
+            data["fseq"] = StateCodec.FormatInt(_fireStatusSeq);
+            data["lsts"] = _leftShortStatus ?? "OK";
+            data["lseq"] = StateCodec.FormatInt(_leftStatusSeq);
         }
 
         public void ApplyState(Dictionary<string, string> data)
@@ -529,6 +662,133 @@ namespace IndustrialRaft.Machines
             _switchOn = StateCodec.GetBool(data, "on", _switchOn);
             _weaponsArmed = StateCodec.GetBool(data, "arm", _weaponsArmed);
             if (!IsRunning) _weaponsArmed = false;
+
+            int lp = StateCodec.GetInt(data, "lp", (int)_leftPage);
+            if (lp >= 0 && lp <= 2) _leftPage = (LeftMfdPage)lp;
+
+            int rp = StateCodec.GetInt(data, "rp", (int)_rightPage);
+            if (rp >= 0 && rp <= 2) _rightPage = (RightMfdPage)rp;
+
+            int bf = StateCodec.GetInt(data, "bf", (int)_bioFilter);
+            if (bf >= 0 && bf <= 2) _bioFilter = (BioThreatFilter)bf;
+
+            if (data.ContainsKey("cidx") || data.ContainsKey("cobj"))
+            {
+                int incomingCidx = StateCodec.GetInt(data, "cidx", -1);
+                uint incomingCobj = StateCodec.GetUInt(data, "cobj", 0u);
+                if (incomingCidx < 0 && incomingCobj == 0u)
+                {
+                    _selectedCannonIndex = -1;
+                    _selectedCannonObjectIndex = 0u;
+                }
+                else
+                {
+                    _selectedCannonIndex = incomingCidx;
+                    _selectedCannonObjectIndex = incomingCobj;
+                    List<CationCannonNode> cannons = CationCannonNode.GetActiveCannonsSnapshot();
+                    if (cannons.Count > 0)
+                    {
+                        ResolveSelectedCannonIndex(cannons);
+                    }
+                }
+            }
+
+            uint incomingRadarObj = StateCodec.GetUInt(data, "rad", 0u);
+            if (incomingRadarObj > 0u)
+            {
+                _linkedRadarObjectIndex = incomingRadarObj;
+                List<PhasedArrayRadarNode> radars = PhasedArrayRadarNode.GetActiveRadarsSnapshot();
+                for (int i = 0; i < radars.Count; i++)
+                {
+                    if (radars[i] != null && radars[i].IsPlaced
+                        && MachineStateRegistry.GetBlockObjectIndex(radars[i].transform) == incomingRadarObj)
+                    {
+                        _linkedRadar = radars[i];
+                        break;
+                    }
+                }
+            }
+
+            if (data.ContainsKey("tmode"))
+            {
+                int tmode = StateCodec.GetInt(data, "tmode", 0);
+                if (tmode == 1)
+                {
+                    _hasSelectedEntity = true;
+                    _selectedEntityIndex = StateCodec.GetUInt(data, "teid", 0u);
+                    _selectedEntityName = StateCodec.GetString(data, "tname", string.Empty);
+                    _hasMarkedWorldPos = false;
+                    _markedCoordLabel = string.Empty;
+                }
+                else if (tmode == 2)
+                {
+                    _hasSelectedEntity = false;
+                    _selectedEntityIndex = 0u;
+                    _selectedEntityName = string.Empty;
+                    _hasMarkedWorldPos = true;
+                    Vector3 markedLocal = new Vector3(
+                        StateCodec.GetFloat(data, "mx", 0f),
+                        StateCodec.GetFloat(data, "my", 0f),
+                        StateCodec.GetFloat(data, "mz", 0f));
+                    _markedWorldPos = RaftGameFacade.RaftLocalToWorld(markedLocal);
+                    RefreshMarkedCoordLabel();
+                }
+                else
+                {
+                    _hasSelectedEntity = false;
+                    _selectedEntityIndex = 0u;
+                    _selectedEntityName = string.Empty;
+                    _hasMarkedWorldPos = false;
+                    _markedCoordLabel = string.Empty;
+                }
+            }
+
+            int incomingTargetSeq = StateCodec.GetInt(data, "tseq", _targetChangeSeq);
+            if (incomingTargetSeq != _targetChangeSeq)
+            {
+                _targetChangeSeq = incomingTargetSeq;
+                if (!RaftGameFacade.IsHost && (_hasSelectedEntity || _hasMarkedWorldPos))
+                {
+                    _trackballTargetEuler += new Vector3(38f, 0f, -45f);
+                }
+            }
+
+            int incomingFireSeq = StateCodec.GetInt(data, "fseq", _fireStatusSeq);
+            string incomingFireStatus = StateCodec.GetString(data, "fsts", _fireShortStatus);
+            if (incomingFireSeq != _fireStatusSeq)
+            {
+                _fireStatusSeq = incomingFireSeq;
+                _fireShortStatus = string.IsNullOrEmpty(incomingFireStatus)
+                    ? (_weaponsArmed ? "ARMED" : "READY")
+                    : incomingFireStatus;
+                _fireStatusTimer = (_fireShortStatus == "READY" || _fireShortStatus == "ARMED") ? 0f : 3.5f;
+            }
+            else if (!string.IsNullOrEmpty(incomingFireStatus) && _fireStatusTimer <= 0f)
+            {
+                _fireShortStatus = incomingFireStatus;
+            }
+
+            int incomingLeftSeq = StateCodec.GetInt(data, "lseq", _leftStatusSeq);
+            string incomingLeftStatus = StateCodec.GetString(data, "lsts", _leftShortStatus);
+            if (incomingLeftSeq != _leftStatusSeq)
+            {
+                _leftStatusSeq = incomingLeftSeq;
+                _leftShortStatus = string.IsNullOrEmpty(incomingLeftStatus) ? "OK" : incomingLeftStatus;
+                _leftStatusTimer = (_leftShortStatus == "OK") ? 0f : 3.5f;
+                if (!RaftGameFacade.IsHost && _leftShortStatus == "SCANNED")
+                {
+                    EnsureLinkedRadar();
+                    if (_linkedRadar != null && _linkedRadar.IsRunning)
+                    {
+                        _linkedRadar.ForceRefreshScans();
+                    }
+                }
+            }
+            else if (!string.IsNullOrEmpty(incomingLeftStatus) && _leftStatusTimer <= 0f)
+            {
+                _leftShortStatus = incomingLeftStatus;
+            }
+
             if (_isPlaced)
             {
                 RedrawMainScopeTexture();
@@ -548,6 +808,11 @@ namespace IndustrialRaft.Machines
                 if (!_switchOn) _weaponsArmed = false;
                 PowerGridManager.RecalculatePowerGrid(0f);
                 SyncArmedAudio(false);
+                if (_isPlaced)
+                {
+                    RedrawAllScreensNow();
+                    UpdateVisuals(0f);
+                }
                 feedback = _switchOn
                     ? LocalizationStore.Get("term.cmd.power_on", "相控阵雷达终端已开机")
                     : LocalizationStore.Get("term.cmd.power_off", "相控阵雷达终端已关机");
@@ -559,17 +824,401 @@ namespace IndustrialRaft.Machines
                 {
                     _weaponsArmed = false;
                     SyncArmedAudio(false);
+                    if (_isPlaced)
+                    {
+                        RedrawAllScreensNow();
+                        UpdateVisuals(0f);
+                    }
                     feedback = LocalizationStore.Get("term.cmd.arm_offline", "终端未运行，无法解除武器保险");
                     return true;
                 }
                 _weaponsArmed = !_weaponsArmed;
+                SetFireShortStatus(_weaponsArmed ? "ARMED" : "SAFE");
                 SyncArmedAudio(false);
+                if (_isPlaced)
+                {
+                    RedrawAllScreensNow();
+                    UpdateVisuals(0f);
+                }
                 feedback = _weaponsArmed
                     ? LocalizationStore.Get("term.cmd.arm_on", "武器保险护罩已掀开：阳离子炮火控已解除保险！")
                     : LocalizationStore.Get("term.cmd.arm_off", "武器保险护罩已盖下：火控已上锁");
                 return true;
             }
+
+            if (!IsRunning)
+            {
+                return false;
+            }
+
+            if (command == "set_left_page" && args != null)
+            {
+                int page = Mathf.Clamp(StateCodec.GetInt(args, "page", (int)_leftPage), 0, 2);
+                _leftPage = (LeftMfdPage)page;
+                if (_isPlaced)
+                {
+                    RedrawLeftNavTexture();
+                    UpdateVisuals(0f);
+                }
+                feedback = GetLeftPageFeedback(_leftPage);
+                return true;
+            }
+
+            if (command == "cycle_left_page")
+            {
+                int dir = StateCodec.GetInt(args, "dir", 1);
+                if (dir != 1 && dir != 2) dir = 1;
+                _leftPage = (LeftMfdPage)(((int)_leftPage + dir) % 3);
+                if (_isPlaced)
+                {
+                    RedrawLeftNavTexture();
+                    UpdateVisuals(0f);
+                }
+                feedback = GetLeftPageFeedback(_leftPage);
+                return true;
+            }
+
+            if (command == "set_right_page" && args != null)
+            {
+                int page = Mathf.Clamp(StateCodec.GetInt(args, "page", (int)_rightPage), 0, 2);
+                _rightPage = (RightMfdPage)page;
+                if (_isPlaced)
+                {
+                    RedrawRightFireTexture();
+                    UpdateVisuals(0f);
+                }
+                feedback = GetRightPageFeedback(_rightPage);
+                return true;
+            }
+
+            if (command == "cycle_bio_filter")
+            {
+                _bioFilter = (BioThreatFilter)(((int)_bioFilter + 1) % 3);
+                if (_isPlaced)
+                {
+                    RedrawRightFireTexture();
+                    UpdateVisuals(0f);
+                }
+                feedback = LocalizationStore.Format("ctrl.fb.bio_filter_changed", "生物目标过滤已切换为: {0}", GetBioFilterCnName());
+                return true;
+            }
+
+            if (command == "next_radar")
+            {
+                EnsureLinkedRadar();
+                List<PhasedArrayRadarNode> list = PhasedArrayRadarNode.GetActiveRadarsSnapshot();
+                if (list.Count == 0)
+                {
+                    feedback = LocalizationStore.Get("ctrl.fb.no_radar_deployed", "木筏上尚未部署任何相控阵雷达");
+                    return false;
+                }
+                int idx = _linkedRadar != null ? list.IndexOf(_linkedRadar) : -1;
+                _linkedRadar = list[(idx + 1) % list.Count];
+                _linkedRadarObjectIndex = MachineStateRegistry.GetBlockObjectIndex(_linkedRadar.transform);
+                if (_linkedRadar.IsRunning) _linkedRadar.ForceRefreshScans();
+                if (_isPlaced)
+                {
+                    RedrawAllScreensNow();
+                    UpdateVisuals(0f);
+                }
+                feedback = LocalizationStore.Format("ctrl.fb.radar_switched", "已切换至相控阵雷达 #{0}/{1}", list.IndexOf(_linkedRadar) + 1, list.Count);
+                return true;
+            }
+
+            if (command == "radar_rescan")
+            {
+                EnsureLinkedRadar();
+                if (_linkedRadar == null || !_linkedRadar.IsRunning)
+                {
+                    feedback = LocalizationStore.Get("ctrl.fb.radar_offline_scan", "相控阵雷达离线，无法扫描");
+                    return false;
+                }
+                _linkedRadar.ForceRefreshScans();
+                SetLeftShortStatus("SCANNED");
+                if (_isPlaced)
+                {
+                    RedrawAllScreensNow();
+                    UpdateVisuals(0f);
+                }
+                feedback = LocalizationStore.Get("ctrl.fb.radar_rescanned", "已强制刷新相控阵雷达岛屿与生物目标扫描");
+                return true;
+            }
+
+            if (command == "cycle_cannon")
+            {
+                List<CationCannonNode> cannons = CationCannonNode.GetActiveCannonsSnapshot();
+                if (cannons.Count == 0)
+                {
+                    _selectedCannonIndex = -1;
+                    _selectedCannonObjectIndex = 0u;
+                    feedback = LocalizationStore.Get("ctrl.fb.no_cannon_deployed", "木筏上尚未部署舰载阳离子炮");
+                    return true;
+                }
+                int cur = ResolveSelectedCannonIndex(cannons);
+                int next = cur + 1;
+                if (next >= cannons.Count)
+                {
+                    _selectedCannonIndex = -1;
+                    _selectedCannonObjectIndex = 0u;
+                }
+                else
+                {
+                    _selectedCannonIndex = next;
+                    _selectedCannonObjectIndex = MachineStateRegistry.GetBlockObjectIndex(cannons[next].transform);
+                }
+                SyncCannonTrackingTargets();
+                if (_isPlaced)
+                {
+                    RedrawRightFireTexture();
+                    UpdateVisuals(0f);
+                }
+                feedback = _selectedCannonIndex < 0
+                    ? LocalizationStore.Get("ctrl.fb.cannon_auto", "炮塔分配：自动选择就绪阳离子炮")
+                    : LocalizationStore.Format("ctrl.fb.cannon_select", "炮塔分配：指定阳离子炮 #{0}", _selectedCannonIndex + 1);
+                return true;
+            }
+
+            if (command == "select_cannon" && args != null)
+            {
+                List<CationCannonNode> cannons = CationCannonNode.GetActiveCannonsSnapshot();
+                if (cannons.Count == 0)
+                {
+                    _selectedCannonIndex = -1;
+                    _selectedCannonObjectIndex = 0u;
+                    feedback = LocalizationStore.Get("ctrl.fb.no_cannon_deployed", "木筏上尚未部署舰载阳离子炮");
+                    return true;
+                }
+
+                int reqIdx = StateCodec.GetInt(args, "idx", -1);
+                uint reqObj = StateCodec.GetUInt(args, "cobj", 0u);
+                int matchedIdx = -1;
+                if (reqObj > 0u)
+                {
+                    for (int i = 0; i < cannons.Count; i++)
+                    {
+                        if (cannons[i] != null && MachineStateRegistry.GetBlockObjectIndex(cannons[i].transform) == reqObj)
+                        {
+                            matchedIdx = i;
+                            break;
+                        }
+                    }
+                }
+                if (matchedIdx < 0 && reqIdx >= 0 && reqIdx < cannons.Count)
+                {
+                    matchedIdx = reqIdx;
+                }
+
+                if (matchedIdx >= 0)
+                {
+                    _selectedCannonIndex = matchedIdx;
+                    _selectedCannonObjectIndex = MachineStateRegistry.GetBlockObjectIndex(cannons[matchedIdx].transform);
+                }
+                else
+                {
+                    _selectedCannonIndex = -1;
+                    _selectedCannonObjectIndex = 0u;
+                }
+
+                SyncCannonTrackingTargets();
+
+                bool togglePower = StateCodec.GetBool(args, "toggle", false);
+                if (togglePower && _selectedCannonIndex >= 0 && _selectedCannonIndex < cannons.Count && cannons[_selectedCannonIndex] != null)
+                {
+                    CationCannonNode chosen = cannons[_selectedCannonIndex];
+                    string cfb;
+                    IndustrialNetworkSync.RequestMachineCommand(chosen, "toggle", null, out cfb);
+                    SetFireShortStatus(chosen.IsSwitchOn ? "GUN ON" : "GUN OFF");
+                    feedback = LocalizationStore.Format(
+                        "ctrl.fb.cannon_remote_fb",
+                        "阳离子炮 #{0}: {1}",
+                        _selectedCannonIndex + 1,
+                        !string.IsNullOrEmpty(cfb) ? cfb : LocalizationStore.Get("ctrl.fb.cannon_pwr_switched", "电源已切换"));
+                }
+                else if (_selectedCannonIndex >= 0 && _selectedCannonIndex < cannons.Count && cannons[_selectedCannonIndex] != null)
+                {
+                    feedback = LocalizationStore.Format(
+                        "ctrl.fb.cannon_fire_assign",
+                        "火控指定阳离子炮 #{0} ({1})",
+                        _selectedCannonIndex + 1, cannons[_selectedCannonIndex].GetCompactStatusText());
+                }
+                else
+                {
+                    feedback = LocalizationStore.Get("ctrl.fb.cannon_auto", "炮塔分配：自动选择就绪阳离子炮");
+                }
+
+                if (_isPlaced)
+                {
+                    RedrawRightFireTexture();
+                    UpdateVisuals(0f);
+                }
+                return true;
+            }
+
+            if (command == "select_entity" && args != null)
+            {
+                uint eid = StateCodec.GetUInt(args, "eid", 0u);
+                if (eid == 0u)
+                {
+                    return false;
+                }
+                string name = StateCodec.GetString(args, "name", string.Empty);
+                float tbx = StateCodec.GetFloat(args, "tbx", 38f);
+                float tbz = StateCodec.GetFloat(args, "tbz", -45f);
+
+                _hasSelectedEntity = true;
+                _selectedEntityIndex = eid;
+                _selectedEntityName = name;
+                _hasMarkedWorldPos = false;
+                _markedCoordLabel = string.Empty;
+                _targetChangeSeq++;
+                _trackballTargetEuler += new Vector3(tbx, 0f, tbz);
+
+                SyncCannonTrackingTargets();
+                SetFireShortStatus("LOCKED");
+                if (_isPlaced)
+                {
+                    RedrawMainScopeTexture();
+                    RedrawRightFireTexture();
+                    UpdateVisuals(0f);
+                }
+                feedback = LocalizationStore.Format("ctrl.target.bio", "生物: {0}", _selectedEntityName);
+                return true;
+            }
+
+            if (command == "select_pos" && args != null)
+            {
+                Vector3 markedLocal = new Vector3(
+                    StateCodec.GetFloat(args, "lx", 0f),
+                    StateCodec.GetFloat(args, "ly", 0f),
+                    StateCodec.GetFloat(args, "lz", 0f));
+                float tbx = StateCodec.GetFloat(args, "tbx", 38f);
+                float tbz = StateCodec.GetFloat(args, "tbz", -45f);
+
+                _hasMarkedWorldPos = true;
+                _markedWorldPos = RaftGameFacade.RaftLocalToWorld(markedLocal);
+                _hasSelectedEntity = false;
+                _selectedEntityIndex = 0u;
+                _selectedEntityName = string.Empty;
+                RefreshMarkedCoordLabel();
+                _targetChangeSeq++;
+                _trackballTargetEuler += new Vector3(tbx, 0f, tbz);
+
+                SyncCannonTrackingTargets();
+                SetFireShortStatus("MARKED");
+                if (_isPlaced)
+                {
+                    RedrawMainScopeTexture();
+                    RedrawRightFireTexture();
+                    UpdateVisuals(0f);
+                }
+                feedback = LocalizationStore.Format("ctrl.fb.ppi_coord_marked", "PPI 屏已标记定点炮击坐标: {0}", _markedCoordLabel);
+                return true;
+            }
+
+            if (command == "clear_target")
+            {
+                _hasSelectedEntity = false;
+                _selectedEntityIndex = 0u;
+                _selectedEntityName = string.Empty;
+                _hasMarkedWorldPos = false;
+                _markedCoordLabel = string.Empty;
+                _targetChangeSeq++;
+
+                SyncCannonTrackingTargets();
+                SetFireShortStatus("CLEARED");
+                if (_isPlaced)
+                {
+                    RedrawMainScopeTexture();
+                    RedrawRightFireTexture();
+                    UpdateVisuals(0f);
+                }
+                feedback = LocalizationStore.Get("ctrl.fb.lock_cleared", "已清除当前火控锁定与标记坐标");
+                return true;
+            }
+
+            if (command == "fleet_breaker_reset")
+            {
+                feedback = ExecuteFleetBreakerResetHost();
+                if (_isPlaced)
+                {
+                    RedrawLeftNavTexture();
+                    UpdateVisuals(0f);
+                }
+                return true;
+            }
+
+            if (command == "fleet_lights_toggle")
+            {
+                feedback = ExecuteFleetLightsToggleHost();
+                if (_isPlaced)
+                {
+                    RedrawLeftNavTexture();
+                    UpdateVisuals(0f);
+                }
+                return true;
+            }
+
+            if (command == "fleet_engines_toggle")
+            {
+                feedback = ExecuteFleetEnginesToggleHost();
+                if (_isPlaced)
+                {
+                    RedrawLeftNavTexture();
+                    UpdateVisuals(0f);
+                }
+                return true;
+            }
+
+            if (command == "fleet_engines_reverse")
+            {
+                feedback = ExecuteFleetEnginesReverseHost();
+                if (_isPlaced)
+                {
+                    RedrawLeftNavTexture();
+                    UpdateVisuals(0f);
+                }
+                return true;
+            }
+
+            if (command == "cannon_power_toggle")
+            {
+                bool forceAll = StateCodec.GetBool(args, "all", false);
+                feedback = ExecuteCannonPowerToggleHost(forceAll);
+                if (_isPlaced)
+                {
+                    RedrawRightFireTexture();
+                    UpdateVisuals(0f);
+                }
+                return true;
+            }
+
+            if (command == "fire")
+            {
+                bool salvoAll = StateCodec.GetBool(args, "salvo", false);
+                feedback = ExecuteFireCommandHost(salvoAll);
+                if (_isPlaced)
+                {
+                    RedrawRightFireTexture();
+                    UpdateVisuals(0f);
+                }
+                return true;
+            }
+
             return false;
+        }
+
+        private static string GetLeftPageFeedback(LeftMfdPage page)
+        {
+            if (page == LeftMfdPage.Nav) return LocalizationStore.Get("ctrl.fb.left_nav", "左屏已切换至: 导航与频率");
+            if (page == LeftMfdPage.Grid) return LocalizationStore.Get("ctrl.fb.left_grid", "左屏已切换至: 全船电网总控");
+            return LocalizationStore.Get("ctrl.fb.left_ship", "左屏已切换至: 推进与工业产线");
+        }
+
+        private static string GetRightPageFeedback(RightMfdPage page)
+        {
+            if (page == RightMfdPage.Fire) return LocalizationStore.Get("ctrl.fb.right_fire", "右屏已切换至: 综合火控总览");
+            if (page == RightMfdPage.BioList) return LocalizationStore.Get("ctrl.fb.right_bio", "右屏已切换至: 500m 生物威胁表");
+            return LocalizationStore.Get("ctrl.fb.right_guns", "右屏已切换至: 阳离子炮电源战备");
         }
 
         // =========================================================================

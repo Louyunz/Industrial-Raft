@@ -21,6 +21,11 @@ namespace IndustrialRaft.Systems
             return value.ToString(CultureInfo.InvariantCulture);
         }
 
+        public static string FormatUInt(uint value)
+        {
+            return value.ToString(CultureInfo.InvariantCulture);
+        }
+
         public static string FormatBool(bool value)
         {
             return value ? "1" : "0";
@@ -46,6 +51,28 @@ namespace IndustrialRaft.Systems
                 && int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out parsed))
             {
                 return parsed;
+            }
+            return fallback;
+        }
+
+        public static uint GetUInt(Dictionary<string, string> data, string key, uint fallback)
+        {
+            string raw;
+            uint parsed;
+            if (data != null && data.TryGetValue(key, out raw)
+                && uint.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out parsed))
+            {
+                return parsed;
+            }
+            return fallback;
+        }
+
+        public static string GetString(Dictionary<string, string> data, string key, string fallback)
+        {
+            string raw;
+            if (data != null && data.TryGetValue(key, out raw))
+            {
+                return raw ?? string.Empty;
             }
             return fallback;
         }

@@ -96,52 +96,96 @@ namespace IndustrialRaft.Items
             visualRoot.transform.localPosition = Vector3.zero;
             visualRoot.transform.localRotation = Quaternion.identity;
 
+            // 混合双 UV 架构（UV0 = 512+ px/m 分材质真实 PBR 平铺 + UV1 = Cycles 烘焙接触 AO 与底部污垢叠加）：
+            // - 亮金属/黄铜/烤漆/铸铁/木头/警示条各自拥有匹配的金属度、粗糙度与法线（金属像金属、木头像木头，贴脸绝对锐利）
+            // - 同时全部叠加整机 Cycles 烘焙接触 AO，保留丰富的缝隙阴影与体积立体感
+            Texture2D crusherAoOverlay = ProceduralAssetFactory.LoadBakedAoDetailTexture(
+                "IndustrialRaft.Assets.ore_crusher_ao.png",
+                "IR_Crusher_ContactAO_Overlay",
+                0.76f);
+
             Dictionary<string, Material> matMap = new Dictionary<string, Material>(StringComparer.OrdinalIgnoreCase);
-            Material matIron = ProceduralAssetFactory.CreateWeatheredMaterial(
-                "IR_Crusher_CastIron", new Color(0.20f, 0.22f, 0.25f, 1f), 0.68f, 0.42f,
-                ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.60f, 113, 0.90f);
-            Material matSteel = ProceduralAssetFactory.CreateWeatheredMaterial(
-                "IR_Crusher_Steel", new Color(0.40f, 0.43f, 0.47f, 1f), 0.72f, 0.48f,
-                ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.56f, 223, 1.00f);
-            Material matHull = ProceduralAssetFactory.CreateWeatheredMaterial(
-                "IR_Crusher_Hull", new Color(0.24f, 0.34f, 0.38f, 1f), 0.48f, 0.46f,
-                ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.58f, 331, 1.05f);
-            Material matManganese = ProceduralAssetFactory.CreateWeatheredMaterial(
-                "IR_Crusher_Manganese", new Color(0.66f, 0.69f, 0.74f, 1f), 0.86f, 0.66f,
-                ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.36f, 439, 1.35f);
-            Material matFlywheel = ProceduralAssetFactory.CreateWeatheredMaterial(
-                "IR_Crusher_Flywheel", new Color(0.56f, 0.20f, 0.15f, 1f), 0.44f, 0.48f,
-                ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.52f, 541, 1.15f);
-            Material matWood = ProceduralAssetFactory.CreateWeatheredMaterial(
-                "IR_Crusher_Wood", new Color(0.46f, 0.31f, 0.19f, 1f), 0.04f, 0.18f,
-                ProceduralAssetFactory.WeatheringStyle.WeatheredWood, 0.95f, 643, 1.15f);
-            Material matHazard = ProceduralAssetFactory.CreateWeatheredMaterial(
-                "IR_Crusher_Hazard", new Color(0.90f, 0.68f, 0.14f, 1f), 0.14f, 0.42f,
-                ProceduralAssetFactory.WeatheringStyle.HazardStripes, 0.56f, 751, 1.25f);
-            Material matDark = ProceduralAssetFactory.CreateWeatheredMaterial(
-                "IR_Crusher_Dark", new Color(0.13f, 0.14f, 0.16f, 1f), 0.42f, 0.40f,
-                ProceduralAssetFactory.WeatheringStyle.DarkConsole, 0.48f, 853, 1.35f);
-            Material matRubber = ProceduralAssetFactory.CreateSolidMaterial("IR_Crusher_Rubber", new Color(0.11f, 0.12f, 0.13f, 1f), 0.08f, 0.28f, Color.black);
-            Material matBrass = ProceduralAssetFactory.CreateWeatheredMaterial(
-                "IR_Crusher_Brass", new Color(0.80f, 0.62f, 0.24f, 1f), 0.82f, 0.62f,
-                ProceduralAssetFactory.WeatheringStyle.OxidizedCopper, 0.32f, 929, 1.30f);
+            // 铸铁底座：重型铸铁（适度铸铁肌理 + 明显金属感）
+            Material matIron = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Crusher_CastIron", new Color(0.22f, 0.24f, 0.27f, 1f), 0.72f, 0.48f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.48f, 113, 1.05f),
+                crusherAoOverlay);
+            // 结构钢板：干净工业钢（清晰金属光泽，克制凹凸避免砂纸感）
+            Material matSteel = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Crusher_Steel", new Color(0.46f, 0.49f, 0.53f, 1f), 0.80f, 0.60f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.34f, 223, 1.15f),
+                crusherAoOverlay);
+            // 蓝绿工业烤漆机壳：平滑半光工业漆（低金属度 + 干净漆面）
+            Material matHull = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Crusher_Hull", new Color(0.25f, 0.37f, 0.40f, 1f), 0.16f, 0.52f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.32f, 331, 1.15f),
+                crusherAoOverlay);
+            // 机加工锰钢颚板：高亮金属光泽，极轻拉丝法线
+            Material matManganese = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Crusher_Manganese", new Color(0.68f, 0.71f, 0.76f, 1f), 0.90f, 0.72f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.14f, 439, 1.40f),
+                crusherAoOverlay);
+            // 红色飞轮漆面：平滑工业红漆 + 轻度做旧
+            Material matFlywheel = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Crusher_Flywheel", new Color(0.58f, 0.18f, 0.14f, 1f), 0.14f, 0.54f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.30f, 541, 1.20f),
+                crusherAoOverlay);
+            // 漂流木走道：纯木板纹理与木纹凹凸（0 金属度，哑光木质）
+            Material matWood = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Crusher_Wood", new Color(0.48f, 0.32f, 0.19f, 1f), 0.02f, 0.16f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredWood, 0.90f, 643, 1.20f),
+                crusherAoOverlay);
+            // 黄黑警示斜条纹：512 px/m 锐利斜条纹
+            Material matHazard = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Crusher_Hazard", new Color(0.90f, 0.68f, 0.14f, 1f), 0.10f, 0.48f,
+                    ProceduralAssetFactory.WeatheringStyle.HazardStripes, 0.32f, 751, 1.35f),
+                crusherAoOverlay);
+            // 深色控制台壳体：平滑深灰烤漆
+            Material matDark = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Crusher_Dark", new Color(0.14f, 0.16f, 0.19f, 1f), 0.20f, 0.50f,
+                    ProceduralAssetFactory.WeatheringStyle.DarkConsole, 0.28f, 853, 1.35f),
+                crusherAoOverlay);
+            // 橡胶传动带：纯哑光橡胶，无金属噪声
+            Material matRubber = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateSolidMaterial("IR_Crusher_Rubber", new Color(0.11f, 0.12f, 0.13f, 1f), 0.02f, 0.22f, Color.black),
+                crusherAoOverlay);
+            // 抛光工业黄铜：高金属度 + 极轻拉丝，保持黄铜光泽
+            Material matBrass = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Crusher_Brass", new Color(0.82f, 0.64f, 0.24f, 1f), 0.90f, 0.70f,
+                    ProceduralAssetFactory.WeatheringStyle.OxidizedCopper, 0.14f, 929, 1.35f),
+                crusherAoOverlay);
+            // 仪表白盘与红/绿/黄按钮：干净漆面，无粗糙噪声
+            Material matDial = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateSolidMaterial("IR_Crusher_Dial", new Color(0.86f, 0.83f, 0.74f, 1f), 0.02f, 0.74f, Color.black),
+                crusherAoOverlay);
+            Material matInstRed = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateSolidMaterial("IR_Crusher_InstRed", new Color(0.74f, 0.16f, 0.13f, 1f), 0.12f, 0.62f, Color.black),
+                crusherAoOverlay);
+            Material matInstGreen = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateSolidMaterial("IR_Crusher_InstGreen", new Color(0.18f, 0.56f, 0.24f, 1f), 0.12f, 0.60f, Color.black),
+                crusherAoOverlay);
+            Material matInstYellow = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateSolidMaterial("IR_Crusher_InstYellow", new Color(0.88f, 0.68f, 0.12f, 1f), 0.12f, 0.56f, Color.black),
+                crusherAoOverlay);
+
             Material matWarnHV = ProceduralAssetFactory.CreateWarningDecalMaterial("IR_Crusher_WarnHV", 0);
             Material matWarnHot = ProceduralAssetFactory.CreateWarningDecalMaterial("IR_Crusher_WarnHot", 1);
             Material matLed = ProceduralAssetFactory.CreateSolidMaterial("IR_Crusher_Led", new Color(0.45f, 0.14f, 0.14f, 1f), 0.05f, 0.85f, Color.black);
             Material matBar = ProceduralAssetFactory.CreateSolidMaterial("IR_Crusher_Bar", new Color(0.14f, 0.16f, 0.20f, 1f), 0.05f, 0.80f, Color.black);
             Material matRed = ProceduralAssetFactory.CreateSolidMaterial("IR_Crusher_Red", new Color(0.86f, 0.18f, 0.15f, 1f), 0.38f, 0.60f, Color.black);
             Material matBlue = ProceduralAssetFactory.CreateSolidMaterial("IR_Crusher_Blue", new Color(0.16f, 0.44f, 0.88f, 1f), 0.38f, 0.60f, Color.black);
-            Material matBaked = ProceduralAssetFactory.CreateBakedPbrMaterial(
-                "IR_Crusher_BakedAtlas",
-                "IndustrialRaft.Assets.ore_crusher_albedo.png",
-                "IndustrialRaft.Assets.ore_crusher_normal.png",
-                "IndustrialRaft.Assets.ore_crusher_metgloss.png",
-                "IndustrialRaft.Assets.ore_crusher_ao.png",
-                0.80f,
-                0.28f);
 
-            matMap["Mat_CrusherBaked"] = matBaked;
             matMap["Mat_CastIron"] = matIron;
+            matMap["Mat_CastIronRot"] = matIron;
             matMap["Mat_WeatheredSteel"] = matSteel;
             matMap["Mat_CrusherHull"] = matHull;
             matMap["Mat_ManganeseJaw"] = matManganese;
@@ -151,6 +195,10 @@ namespace IndustrialRaft.Items
             matMap["Mat_RubberBelt"] = matRubber;
             matMap["Mat_DarkPanel"] = matDark;
             matMap["Mat_Brass"] = matBrass;
+            matMap["Mat_InstrumentDial"] = matDial;
+            matMap["Mat_InstrumentRed"] = matInstRed;
+            matMap["Mat_InstrumentGreen"] = matInstGreen;
+            matMap["Mat_InstrumentYellow"] = matInstYellow;
             matMap["Mat_WarningHV"] = matWarnHV;
             matMap["Mat_WarningHot"] = matWarnHot;
             matMap["Mat_StatusLed"] = matLed;
@@ -162,7 +210,8 @@ namespace IndustrialRaft.Items
                 "IndustrialRaft.Assets.ore_crusher.obj",
                 visualRoot.transform,
                 matMap,
-                matIron);
+                matIron,
+                true);
 
             Renderer tmpRend;
 

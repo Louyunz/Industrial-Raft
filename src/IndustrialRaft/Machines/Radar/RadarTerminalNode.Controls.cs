@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using IndustrialRaft.Compat;
 using IndustrialRaft.Core;
 using IndustrialRaft.Systems;
@@ -276,9 +277,6 @@ namespace IndustrialRaft.Machines
             {
                 string fb;
                 IndustrialNetworkSync.RequestMachineCommand(this, "toggle_arm", null, out fb);
-                SetFireShortStatus(_weaponsArmed
-                    ? LocalizationStore.Get("mfd.sts.armed", "保险解除")
-                    : LocalizationStore.Get("mfd.sts.safe", "保险锁定"));
                 RedrawRightFireTexture();
                 return fb;
             }
@@ -287,7 +285,12 @@ namespace IndustrialRaft.Machines
             {
                 bool canFire = _weaponsArmed && IsDataLinkActive && (_hasSelectedEntity || _hasMarkedWorldPos);
                 PlayControlAudio(ctrlId, canFire);
-                return ExecuteFireCommand(ctrlId == "FireSalvo");
+                Dictionary<string, string> args = new Dictionary<string, string>(StringComparer.Ordinal);
+                args["salvo"] = ctrlId == "FireSalvo" ? "1" : "0";
+                string fb;
+                IndustrialNetworkSync.RequestMachineCommand(this, "fire", args, out fb);
+                RedrawRightFireTexture();
+                return fb;
             }
 
             if (ctrlId == "RightActionA" && _rightPage == RightMfdPage.Fire)
@@ -303,16 +306,10 @@ namespace IndustrialRaft.Machines
 
             if (ctrlId == "NextRadar")
             {
-                List<PhasedArrayRadarNode> list = PhasedArrayRadarNode.GetActiveRadarsSnapshot();
-                if (list.Count == 0)
-                {
-                    return LocalizationStore.Get("ctrl.fb.no_radar_deployed", "木筏上尚未部署任何相控阵雷达");
-                }
-                int idx = _linkedRadar != null ? list.IndexOf(_linkedRadar) : -1;
-                _linkedRadar = list[(idx + 1) % list.Count];
-                if (_linkedRadar.IsRunning) _linkedRadar.ForceRefreshScans();
+                string fb;
+                IndustrialNetworkSync.RequestMachineCommand(this, "next_radar", null, out fb);
                 RedrawAllScreensNow();
-                return LocalizationStore.Format("ctrl.fb.radar_switched", "已切换至相控阵雷达 #{0}/{1}", list.IndexOf(_linkedRadar) + 1, list.Count);
+                return fb;
             }
 
             if (ctrlId == "RemoteRadarPower")
@@ -352,14 +349,20 @@ namespace IndustrialRaft.Machines
                 if (_linkedRadar.DisplayMode == RadarDisplayMode.Terrain)
                 {
                     float next = NextInCycle(TerrainRanges, _linkedRadar.TerrainScanRadius, shiftHeld);
-                    _linkedRadar.TerrainScanRadius = next;
+                    Dictionary<string, string> args = new Dictionary<string, string>(StringComparer.Ordinal);
+                    args["trng"] = next.ToString("F1", CultureInfo.InvariantCulture);
+                    string fb;
+                    IndustrialNetworkSync.RequestMachineCommand(_linkedRadar, "set_terrain_range", args, out fb);
                     RedrawMainScopeTexture();
                     return LocalizationStore.Format("ctrl.fb.terrain_range", "地形测绘量程已切换至 {0:0}m", next);
                 }
                 else
                 {
                     float next = NextInCycle(StandardRanges, _linkedRadar.DisplayRange, shiftHeld);
-                    _linkedRadar.DisplayRange = next;
+                    Dictionary<string, string> args = new Dictionary<string, string>(StringComparer.Ordinal);
+                    args["rng"] = next.ToString("F1", CultureInfo.InvariantCulture);
+                    string fb;
+                    IndustrialNetworkSync.RequestMachineCommand(_linkedRadar, "set_range", args, out fb);
                     RedrawMainScopeTexture();
                     return LocalizationStore.Format("ctrl.fb.radar_range", "雷达扫描量程已切换至 {0:0}m", next);
                 }
@@ -368,7 +371,8 @@ namespace IndustrialRaft.Machines
             if (ctrlId == "RescanTerrain")
             {
                 if (_linkedRadar == null) return LocalizationStore.Get("ctrl.common.no_radar", "未检测到相控阵雷达");
-                _linkedRadar.ResetTerrainGrid();
+                string fb;
+                IndustrialNetworkSync.RequestMachineCommand(_linkedRadar, "rescan_terrain", null, out fb);
                 RedrawMainScopeTexture();
                 return LocalizationStore.Get("ctrl.fb.terrain_rescan", "已启动周边地形高程重新测绘");
             }
@@ -387,52 +391,35 @@ namespace IndustrialRaft.Machines
             }
             if (ctrlId == "TargetClear")
             {
-                _hasSelectedEntity = false;
-                _hasMarkedWorldPos = false;
-                _selectedEntityName = string.Empty;
-                _markedCoordLabel = string.Empty;
-                SyncCannonTrackingTargets();
-                SetFireShortStatus(LocalizationStore.Get("mfd.sts.cleared", "锁定清除"));
+                string fb;
+                IndustrialNetworkSync.RequestMachineCommand(this, "clear_target", null, out fb);
                 RedrawMainScopeTexture();
                 RedrawRightFireTexture();
-                return LocalizationStore.Get("ctrl.fb.lock_cleared", "已清除当前火控锁定与标记坐标");
+                return !string.IsNullOrEmpty(fb)
+                    ? fb
+                    : LocalizationStore.Get("ctrl.fb.lock_cleared", "已清除当前火控锁定与标记坐标");
             }
 
             if (ctrlId == "CannonSelect")
             {
-                List<CationCannonNode> cannons = CationCannonNode.GetActiveCannonsSnapshot();
-                if (cannons.Count == 0)
-                {
-                    _selectedCannonIndex = -1;
-                    return LocalizationStore.Get("ctrl.fb.no_cannon_deployed", "木筏上尚未部署舰载阳离子炮");
-                }
-                _selectedCannonIndex++;
-                if (_selectedCannonIndex >= cannons.Count) _selectedCannonIndex = -1;
-                SyncCannonTrackingTargets();
+                string fb;
+                IndustrialNetworkSync.RequestMachineCommand(this, "cycle_cannon", null, out fb);
                 RedrawRightFireTexture();
-                return _selectedCannonIndex < 0
-                    ? LocalizationStore.Get("ctrl.fb.cannon_auto", "炮塔分配：自动选择就绪阳离子炮")
-                    : LocalizationStore.Format("ctrl.fb.cannon_select", "炮塔分配：指定阳离子炮 #{0}", _selectedCannonIndex + 1);
+                return fb;
             }
 
             // ===== 左副屏（导航 / 电网 / 舰船）页面与快捷操控 =====
             if (ctrlId == "LeftPageNav")
             {
-                _leftPage = LeftMfdPage.Nav;
-                RedrawLeftNavTexture();
-                return LocalizationStore.Get("ctrl.fb.left_nav", "左屏已切换至: 导航与频率");
+                return RequestSetLeftPage(LeftMfdPage.Nav);
             }
             if (ctrlId == "LeftPageGrid")
             {
-                _leftPage = LeftMfdPage.Grid;
-                RedrawLeftNavTexture();
-                return LocalizationStore.Get("ctrl.fb.left_grid", "左屏已切换至: 全船电网总控");
+                return RequestSetLeftPage(LeftMfdPage.Grid);
             }
             if (ctrlId == "LeftPageShip")
             {
-                _leftPage = LeftMfdPage.Ship;
-                RedrawLeftNavTexture();
-                return LocalizationStore.Get("ctrl.fb.left_ship", "左屏已切换至: 推进与工业产线");
+                return RequestSetLeftPage(LeftMfdPage.Ship);
             }
 
             if (ctrlId == "LeftActionA")
@@ -444,9 +431,17 @@ namespace IndustrialRaft.Machines
                 }
                 if (_leftPage == LeftMfdPage.Grid)
                 {
-                    return ExecuteFleetBreakerReset();
+                    string fb;
+                    IndustrialNetworkSync.RequestMachineCommand(this, "fleet_breaker_reset", null, out fb);
+                    RedrawLeftNavTexture();
+                    return fb;
                 }
-                return ExecuteFleetEnginesToggle();
+                {
+                    string fb;
+                    IndustrialNetworkSync.RequestMachineCommand(this, "fleet_engines_toggle", null, out fb);
+                    RedrawLeftNavTexture();
+                    return fb;
+                }
             }
 
             if (ctrlId == "LeftActionB")
@@ -457,36 +452,40 @@ namespace IndustrialRaft.Machines
                     {
                         return LocalizationStore.Get("ctrl.fb.radar_offline_scan", "相控阵雷达离线，无法扫描");
                     }
-                    _linkedRadar.ForceRefreshScans();
+                    string fb;
+                    IndustrialNetworkSync.RequestMachineCommand(this, "radar_rescan", null, out fb);
                     RedrawAllScreensNow();
-                    SetLeftShortStatus(LocalizationStore.Get("mfd.sts.scanned", "扫描完成"));
-                    return LocalizationStore.Get("ctrl.fb.radar_rescanned", "已强制刷新相控阵雷达岛屿与生物目标扫描");
+                    return !string.IsNullOrEmpty(fb)
+                        ? fb
+                        : LocalizationStore.Get("ctrl.fb.radar_rescanned", "已强制刷新相控阵雷达岛屿与生物目标扫描");
                 }
                 if (_leftPage == LeftMfdPage.Grid)
                 {
-                    return ExecuteFleetLightsToggle();
+                    string fb;
+                    IndustrialNetworkSync.RequestMachineCommand(this, "fleet_lights_toggle", null, out fb);
+                    RedrawLeftNavTexture();
+                    return fb;
                 }
-                return ExecuteFleetEnginesReverse();
+                {
+                    string fb;
+                    IndustrialNetworkSync.RequestMachineCommand(this, "fleet_engines_reverse", null, out fb);
+                    RedrawLeftNavTexture();
+                    return fb;
+                }
             }
 
             // ===== 右副屏（火控 / 生物 / 炮塔）页面与快捷操控 =====
             if (ctrlId == "RightPageFire")
             {
-                _rightPage = RightMfdPage.Fire;
-                RedrawRightFireTexture();
-                return LocalizationStore.Get("ctrl.fb.right_fire", "右屏已切换至: 综合火控总览");
+                return RequestSetRightPage(RightMfdPage.Fire);
             }
             if (ctrlId == "RightPageBio")
             {
-                _rightPage = RightMfdPage.BioList;
-                RedrawRightFireTexture();
-                return LocalizationStore.Get("ctrl.fb.right_bio", "右屏已切换至: 500m 生物威胁表");
+                return RequestSetRightPage(RightMfdPage.BioList);
             }
             if (ctrlId == "RightPageGuns")
             {
-                _rightPage = RightMfdPage.GunBay;
-                RedrawRightFireTexture();
-                return LocalizationStore.Get("ctrl.fb.right_guns", "右屏已切换至: 阳离子炮电源战备");
+                return RequestSetRightPage(RightMfdPage.GunBay);
             }
 
             if (ctrlId == "RightActionA")
@@ -497,11 +496,12 @@ namespace IndustrialRaft.Machines
                 }
                 if (_rightPage == RightMfdPage.BioList)
                 {
-                    _bioFilter = (BioThreatFilter)(((int)_bioFilter + 1) % 3);
+                    string fb;
+                    IndustrialNetworkSync.RequestMachineCommand(this, "cycle_bio_filter", null, out fb);
                     RedrawRightFireTexture();
-                    return LocalizationStore.Format("ctrl.fb.bio_filter_changed", "生物目标过滤已切换为: {0}", GetBioFilterCnName());
+                    return fb;
                 }
-                return ExecuteCannonPowerToggle(false);
+                return RequestCannonPowerToggle(false);
             }
 
             if (ctrlId == "RightActionB")
@@ -514,10 +514,86 @@ namespace IndustrialRaft.Machines
                 {
                     return LockNearestHostileOrBio();
                 }
-                return ExecuteCannonPowerToggle(true);
+                return RequestCannonPowerToggle(true);
             }
 
             return GetStatusLabel();
+        }
+
+        private string RequestSetLeftPage(LeftMfdPage page)
+        {
+            Dictionary<string, string> args = new Dictionary<string, string>(StringComparer.Ordinal);
+            args["page"] = StateCodec.FormatInt((int)page);
+            string fb;
+            IndustrialNetworkSync.RequestMachineCommand(this, "set_left_page", args, out fb);
+            RedrawLeftNavTexture();
+            return !string.IsNullOrEmpty(fb) ? fb : GetLeftPageFeedback(page);
+        }
+
+        private string RequestSetRightPage(RightMfdPage page)
+        {
+            Dictionary<string, string> args = new Dictionary<string, string>(StringComparer.Ordinal);
+            args["page"] = StateCodec.FormatInt((int)page);
+            string fb;
+            IndustrialNetworkSync.RequestMachineCommand(this, "set_right_page", args, out fb);
+            RedrawRightFireTexture();
+            return !string.IsNullOrEmpty(fb) ? fb : GetRightPageFeedback(page);
+        }
+
+        private string RequestCannonPowerToggle(bool forceAll)
+        {
+            Dictionary<string, string> args = new Dictionary<string, string>(StringComparer.Ordinal);
+            args["all"] = forceAll ? "1" : "0";
+            string fb;
+            IndustrialNetworkSync.RequestMachineCommand(this, "cannon_power_toggle", args, out fb);
+            RedrawRightFireTexture();
+            return fb;
+        }
+
+        private void RequestSelectEntityTarget(uint entityObjectIndex, string displayName, float tbx, float tbz)
+        {
+            Dictionary<string, string> args = new Dictionary<string, string>(StringComparer.Ordinal);
+            args["eid"] = StateCodec.FormatUInt(entityObjectIndex);
+            args["name"] = displayName ?? string.Empty;
+            args["tbx"] = tbx.ToString("F1", CultureInfo.InvariantCulture);
+            args["tbz"] = tbz.ToString("F1", CultureInfo.InvariantCulture);
+            string fb;
+            IndustrialNetworkSync.RequestMachineCommand(this, "select_entity", args, out fb);
+            RedrawMainScopeTexture();
+            RedrawRightFireTexture();
+        }
+
+        private void RequestSelectWorldPosTarget(Vector3 worldPos, float tbx, float tbz)
+        {
+            Vector3 raftLocal = RaftGameFacade.WorldToRaftLocal(worldPos);
+            Dictionary<string, string> args = new Dictionary<string, string>(StringComparer.Ordinal);
+            args["lx"] = raftLocal.x.ToString("F2", CultureInfo.InvariantCulture);
+            args["ly"] = raftLocal.y.ToString("F2", CultureInfo.InvariantCulture);
+            args["lz"] = raftLocal.z.ToString("F2", CultureInfo.InvariantCulture);
+            args["tbx"] = tbx.ToString("F1", CultureInfo.InvariantCulture);
+            args["tbz"] = tbz.ToString("F1", CultureInfo.InvariantCulture);
+            string fb;
+            IndustrialNetworkSync.RequestMachineCommand(this, "select_pos", args, out fb);
+            RedrawMainScopeTexture();
+            RedrawRightFireTexture();
+        }
+
+        private string RequestSelectCannonRow(List<CationCannonNode> cannons, int row, bool togglePower)
+        {
+            uint cobj = (row >= 0 && row < cannons.Count && cannons[row] != null)
+                ? MachineStateRegistry.GetBlockObjectIndex(cannons[row].transform)
+                : 0u;
+            Dictionary<string, string> args = new Dictionary<string, string>(StringComparer.Ordinal);
+            args["idx"] = StateCodec.FormatInt(row);
+            args["cobj"] = StateCodec.FormatUInt(cobj);
+            if (togglePower)
+            {
+                args["toggle"] = "1";
+            }
+            string fb;
+            IndustrialNetworkSync.RequestMachineCommand(this, "select_cannon", args, out fb);
+            RedrawRightFireTexture();
+            return fb;
         }
 
         public string HandlePpiScreenClick(float nx, float nz, bool shiftHeld)
@@ -530,8 +606,8 @@ namespace IndustrialRaft.Machines
             PlayControlAudio("PpiScreen", true);
 
             float activeRange = GetEffectiveScopeRange();
-            // 推动实体轨迹球朝点击方向转动
-            _trackballTargetEuler += new Vector3(nz * 65f, 0f, -nx * 65f);
+            float tbx = nz * 65f;
+            float tbz = -nx * 65f;
 
             // 1. 优先锁定点击点附近的生物光点
             List<RadarBioContact> bios = _linkedRadar.BioContacts;
@@ -555,14 +631,7 @@ namespace IndustrialRaft.Machines
             if (bestIdx >= 0)
             {
                 RadarBioContact hit = bios[bestIdx];
-                _hasSelectedEntity = true;
-                _selectedEntityIndex = hit.EntityObjectIndex;
-                _selectedEntityName = hit.DisplayName;
-                _hasMarkedWorldPos = false;
-                SyncCannonTrackingTargets();
-                SetFireShortStatus(LocalizationStore.Get("mfd.sts.locked", "目标锁定"));
-                RedrawMainScopeTexture();
-                RedrawRightFireTexture();
+                RequestSelectEntityTarget(hit.EntityObjectIndex, hit.DisplayName, tbx, tbz);
                 return LocalizationStore.Format(
                     "ctrl.fb.ppi_bio_locked",
                     "PPI 屏直点锁定生物: {0}（距离 {1:0}m，HP {2:0}/{3:0}）",
@@ -574,15 +643,9 @@ namespace IndustrialRaft.Machines
             float flatDist = Vector2.Distance(
                 new Vector2(_linkedRadar.transform.position.x, _linkedRadar.transform.position.z),
                 new Vector2(worldPoint.x, worldPoint.z));
-            _hasMarkedWorldPos = true;
-            _markedWorldPos = worldPoint;
-            _hasSelectedEntity = false;
-            _markedCoordLabel = LocalizationStore.Format("ctrl.fb.coord_label", "坐标 {0:0}m (高{1:0.0}m)", flatDist, worldPoint.y);
-            SyncCannonTrackingTargets();
-            SetFireShortStatus(LocalizationStore.Get("mfd.sts.marked", "坐标标记"));
-            RedrawMainScopeTexture();
-            RedrawRightFireTexture();
-            return LocalizationStore.Format("ctrl.fb.ppi_coord_marked", "PPI 屏已标记定点炮击坐标: {0}", _markedCoordLabel);
+            string coordLabel = LocalizationStore.Format("ctrl.fb.coord_label", "坐标 {0:0}m (高{1:0.0}m)", flatDist, worldPoint.y);
+            RequestSelectWorldPosTarget(worldPoint, tbx, tbz);
+            return LocalizationStore.Format("ctrl.fb.ppi_coord_marked", "PPI 屏已标记定点炮击坐标: {0}", coordLabel);
         }
 
         private string SendRadarFrequency(int[] freq)
@@ -638,9 +701,8 @@ namespace IndustrialRaft.Machines
         private string SetRadarMode(RadarDisplayMode mode, string cnName)
         {
             if (_linkedRadar == null) return LocalizationStore.Get("ctrl.common.no_radar", "未检测到相控阵雷达");
-            _linkedRadar.DisplayMode = mode;
             Dictionary<string, string> args = new Dictionary<string, string>(StringComparer.Ordinal);
-            args["mode"] = ((int)mode).ToString();
+            args["mode"] = ((int)mode).ToString(CultureInfo.InvariantCulture);
             string fb;
             IndustrialNetworkSync.RequestMachineCommand(_linkedRadar, "set_mode", args, out fb);
             RedrawMainScopeTexture();
@@ -657,11 +719,12 @@ namespace IndustrialRaft.Machines
             PlayControlAudio("LeftScreen", true);
             // 点击左屏本体直接轮换三页（导航 -> 电网 -> 舰船），方便快速巡检全舰状态
             int dir = shiftHeld ? 2 : 1;
-            _leftPage = (LeftMfdPage)(((int)_leftPage + dir) % 3);
+            Dictionary<string, string> args = new Dictionary<string, string>(StringComparer.Ordinal);
+            args["dir"] = StateCodec.FormatInt(dir);
+            string fb;
+            IndustrialNetworkSync.RequestMachineCommand(this, "cycle_left_page", args, out fb);
             RedrawLeftNavTexture();
-            if (_leftPage == LeftMfdPage.Nav) return LocalizationStore.Get("ctrl.fb.left_nav", "左屏已切换至: 导航与频率");
-            if (_leftPage == LeftMfdPage.Grid) return LocalizationStore.Get("ctrl.fb.left_grid", "左屏已切换至: 全船电网总控");
-            return LocalizationStore.Get("ctrl.fb.left_ship", "左屏已切换至: 推进与工业产线");
+            return !string.IsNullOrEmpty(fb) ? fb : GetLeftPageFeedback(_leftPage);
         }
 
         public string HandleRightScreenClick(float normY, bool shiftHeld)
@@ -690,20 +753,17 @@ namespace IndustrialRaft.Machines
                 if (cannons.Count == 0) return LocalizationStore.Get("ctrl.fb.no_cannon_deployed", "木筏上尚未部署舰载阳离子炮");
                 int row = Mathf.FloorToInt(((normY - 0.18f) / 0.64f) * 4f);
                 row = Mathf.Clamp(row, 0, cannons.Count - 1);
-                _selectedCannonIndex = row;
-                SyncCannonTrackingTargets();
+                string fb = RequestSelectCannonRow(cannons, row, shiftHeld);
                 if (shiftHeld)
                 {
-                    string fb;
-                    IndustrialNetworkSync.RequestMachineCommand(cannons[row], "toggle", null, out fb);
-                    RedrawRightFireTexture();
-                    return LocalizationStore.Format(
-                        "ctrl.fb.cannon_remote_fb",
-                        "阳离子炮 #{0}: {1}",
-                        row + 1,
-                        !string.IsNullOrEmpty(fb) ? fb : LocalizationStore.Get("ctrl.fb.cannon_pwr_switched", "电源已切换"));
+                    return !string.IsNullOrEmpty(fb)
+                        ? fb
+                        : LocalizationStore.Format(
+                            "ctrl.fb.cannon_remote_fb",
+                            "阳离子炮 #{0}: {1}",
+                            row + 1,
+                            LocalizationStore.Get("ctrl.fb.cannon_pwr_switched", "电源已切换"));
                 }
-                RedrawRightFireTexture();
                 return LocalizationStore.Format(
                     "ctrl.fb.cannon_selected_hint",
                     "已选中阳离子炮 #{0} ({1}) | 按左下单炮电源键或 Shift+E 开关该炮电源",
@@ -718,18 +778,14 @@ namespace IndustrialRaft.Machines
                 {
                     int row = Mathf.FloorToInt(((normY - 0.50f) / 0.36f) * 4f);
                     row = Mathf.Clamp(row, 0, cannons.Count - 1);
-                    _selectedCannonIndex = row;
-                    SyncCannonTrackingTargets();
-                    RedrawRightFireTexture();
+                    RequestSelectCannonRow(cannons, row, false);
                     return LocalizationStore.Format(
                         "ctrl.fb.cannon_fire_assign",
                         "火控指定阳离子炮 #{0} ({1})",
                         row + 1, cannons[row].GetCompactStatusText());
                 }
             }
-            _rightPage = RightMfdPage.BioList;
-            RedrawRightFireTexture();
-            return LocalizationStore.Get("ctrl.fb.right_bio", "右屏已切换至: 500m 生物威胁表");
+            return RequestSetRightPage(RightMfdPage.BioList);
         }
 
         private List<RadarBioContact> GetFilteredBioContacts()
@@ -754,7 +810,7 @@ namespace IndustrialRaft.Machines
             return LocalizationStore.Get("ctrl.bio_filter.all", "全部生物");
         }
 
-        private string ExecuteFleetBreakerReset()
+        private string ExecuteFleetBreakerResetHost()
         {
             int resetCount = 0;
             List<DeckCableNode> cables = PowerGridManager.GetCableNodesSnapshot();
@@ -803,16 +859,14 @@ namespace IndustrialRaft.Machines
                     }
                 }
             }
-            SetLeftShortStatus(resetCount > 0
-                ? LocalizationStore.Get("mfd.sts.reset_ok", "合闸成功")
-                : LocalizationStore.Get("mfd.sts.no_trip", "电网正常"));
+            SetLeftShortStatus(resetCount > 0 ? "RESET OK" : "NO TRIP");
             RedrawLeftNavTexture();
             return resetCount > 0
                 ? LocalizationStore.Format("ctrl.fb.breaker_reset_ok", "舰桥远程合闸：已复位 {0} 处过载跳闸配电节点！", resetCount)
                 : LocalizationStore.Get("ctrl.fb.breaker_no_trip", "全船配电节点状态正常，无跳闸节点。");
         }
 
-        private string ExecuteFleetLightsToggle()
+        private string ExecuteFleetLightsToggleHost()
         {
             List<IndustrialLampNode> lamps = PowerGridManager.GetIndustrialLampsSnapshot();
             int placedCount = 0;
@@ -843,16 +897,14 @@ namespace IndustrialRaft.Machines
                     toggled++;
                 }
             }
-            SetLeftShortStatus(anyOff
-                ? LocalizationStore.Get("mfd.sts.lights_on", "照明全开")
-                : LocalizationStore.Get("mfd.sts.lights_off", "照明全关"));
+            SetLeftShortStatus(anyOff ? "LIGHTS ON" : "LIGHTS OFF");
             RedrawLeftNavTexture();
             return anyOff
                 ? LocalizationStore.Format("ctrl.fb.lights_on", "舰桥照明总控：已点亮全船 {0} 盏工业电灯", toggled)
                 : LocalizationStore.Format("ctrl.fb.lights_off", "舰桥照明总控：已关闭全船 {0} 盏工业电灯", toggled);
         }
 
-        private string ExecuteFleetEnginesToggle()
+        private string ExecuteFleetEnginesToggleHost()
         {
             List<ElectricEngineNode> engines = PowerGridManager.GetElectricEnginesSnapshot();
             int placedCount = 0;
@@ -883,16 +935,14 @@ namespace IndustrialRaft.Machines
                     changed++;
                 }
             }
-            SetLeftShortStatus(anyStopped
-                ? LocalizationStore.Get("mfd.sts.eng_start", "引擎启动")
-                : LocalizationStore.Get("mfd.sts.eng_stop", "引擎停机"));
+            SetLeftShortStatus(anyStopped ? "ENG START" : "ENG STOP");
             RedrawLeftNavTexture();
             return anyStopped
                 ? LocalizationStore.Format("ctrl.fb.engines_start", "舰桥推进总控：已远程启动 {0} 台重型电动推进引擎！", changed)
                 : LocalizationStore.Format("ctrl.fb.engines_stop", "舰桥推进总控：已远程停机 {0} 台重型电动推进引擎", changed);
         }
 
-        private string ExecuteFleetEnginesReverse()
+        private string ExecuteFleetEnginesReverseHost()
         {
             List<ElectricEngineNode> engines = PowerGridManager.GetElectricEnginesSnapshot();
             int placedCount = 0;
@@ -918,34 +968,31 @@ namespace IndustrialRaft.Machines
                     changed++;
                 }
             }
-            SetLeftShortStatus(targetForward
-                ? LocalizationStore.Get("mfd.sts.dir_fwd", "正车前进")
-                : LocalizationStore.Get("mfd.sts.dir_rev", "倒车后退"));
+            SetLeftShortStatus(targetForward ? "DIR: FWD" : "DIR: REV");
             RedrawLeftNavTexture();
             return targetForward
                 ? LocalizationStore.Format("ctrl.fb.engines_fwd", "舰桥推进总控：全舰 {0} 台电推已切换至【正车前进】", changed)
                 : LocalizationStore.Format("ctrl.fb.engines_rev", "舰桥推进总控：全舰 {0} 台电推已切换至【倒车后退】", changed);
         }
 
-        private string ExecuteCannonPowerToggle(bool forceAll)
+        private string ExecuteCannonPowerToggleHost(bool forceAll)
         {
             List<CationCannonNode> cannons = CationCannonNode.GetActiveCannonsSnapshot();
             if (cannons.Count == 0) return LocalizationStore.Get("ctrl.fb.no_cannon_deployed", "木筏上尚未部署舰载阳离子炮");
 
-            if (!forceAll && _selectedCannonIndex >= 0 && _selectedCannonIndex < cannons.Count)
+            int selIdx = ResolveSelectedCannonIndex(cannons);
+            if (!forceAll && selIdx >= 0 && selIdx < cannons.Count)
             {
-                CationCannonNode c = cannons[_selectedCannonIndex];
+                CationCannonNode c = cannons[selIdx];
                 if (c == null) return LocalizationStore.Get("ctrl.fb.cannon_invalid", "所选阳离子炮失效");
                 string fb;
                 IndustrialNetworkSync.RequestMachineCommand(c, "toggle", null, out fb);
-                SetFireShortStatus(c.IsSwitchOn
-                    ? LocalizationStore.Get("mfd.sts.gun_on", "单炮开机")
-                    : LocalizationStore.Get("mfd.sts.gun_off", "单炮关机"));
+                SetFireShortStatus(c.IsSwitchOn ? "GUN ON" : "GUN OFF");
                 RedrawRightFireTexture();
                 return LocalizationStore.Format(
                     "ctrl.fb.cannon_remote_ctrl",
                     "远程控制阳离子炮 #{0}: {1}",
-                    _selectedCannonIndex + 1,
+                    selIdx + 1,
                     !string.IsNullOrEmpty(fb) ? fb : LocalizationStore.Get("ctrl.fb.cannon_pwr_switched", "电源已切换"));
             }
 
@@ -977,9 +1024,7 @@ namespace IndustrialRaft.Machines
                     changed++;
                 }
             }
-            SetFireShortStatus(anyOff
-                ? LocalizationStore.Get("mfd.sts.all_gun_on", "全舰开机")
-                : LocalizationStore.Get("mfd.sts.all_gun_off", "全舰关机"));
+            SetFireShortStatus(anyOff ? "ALL GUN ON" : "ALL GUN OFF");
             RedrawRightFireTexture();
             return anyOff
                 ? LocalizationStore.Format("ctrl.fb.all_cannons_on", "武器战备：已远程开启全舰 {0} 门阳离子炮进入充能状态！", changed)
@@ -990,6 +1035,7 @@ namespace IndustrialRaft.Machines
         {
             _leftShortStatus = text;
             _leftStatusTimer = 3.5f;
+            _leftStatusSeq++;
         }
 
         private string LockNearestHostileOrBio()
@@ -1030,7 +1076,11 @@ namespace IndustrialRaft.Machines
             List<RadarBioContact> bios = GetFilteredBioContacts();
             if (bios.Count == 0)
             {
-                _hasSelectedEntity = false;
+                if (_hasSelectedEntity)
+                {
+                    string fb;
+                    IndustrialNetworkSync.RequestMachineCommand(this, "clear_target", null, out fb);
+                }
                 return LocalizationStore.Format("ctrl.fb.no_bio_matching", "500m 内未探测到符合【{0}】条件的存活生物", GetBioFilterCnName());
             }
 
@@ -1056,15 +1106,7 @@ namespace IndustrialRaft.Machines
 
         private string SelectBioContact(RadarBioContact bio, int oneBasedIdx, int total)
         {
-            _hasSelectedEntity = true;
-            _selectedEntityIndex = bio.EntityObjectIndex;
-            _selectedEntityName = bio.DisplayName;
-            _hasMarkedWorldPos = false;
-            _trackballTargetEuler += new Vector3(38f, 0f, -45f);
-            SyncCannonTrackingTargets();
-            SetFireShortStatus(LocalizationStore.Get("mfd.sts.locked", "目标锁定"));
-            RedrawMainScopeTexture();
-            RedrawRightFireTexture();
+            RequestSelectEntityTarget(bio.EntityObjectIndex, bio.DisplayName, 38f, -45f);
             return LocalizationStore.Format(
                 "ctrl.fb.bio_locked",
                 "火控锁定 [{0}/{1}]: {2}（{3:0}m | 方位 {4:0}° | HP {5:0}/{6:0}）",
@@ -1079,7 +1121,8 @@ namespace IndustrialRaft.Machines
                 return;
             }
 
-            bool hasSpecificCannon = _selectedCannonIndex >= 0 && _selectedCannonIndex < cannons.Count;
+            int selIdx = ResolveSelectedCannonIndex(cannons);
+            bool hasSpecificCannon = selIdx >= 0 && selIdx < cannons.Count;
             bool hasTarget = _hasSelectedEntity || _hasMarkedWorldPos;
 
             for (int i = 0; i < cannons.Count; i++)
@@ -1087,7 +1130,7 @@ namespace IndustrialRaft.Machines
                 CationCannonNode c = cannons[i];
                 if (c == null || !c.IsPlaced) continue;
 
-                bool shouldTrack = hasTarget && (!hasSpecificCannon || i == _selectedCannonIndex);
+                bool shouldTrack = hasTarget && (!hasSpecificCannon || i == selIdx);
                 if (!shouldTrack)
                 {
                     c.RequestClearTrack();
@@ -1103,23 +1146,23 @@ namespace IndustrialRaft.Machines
             }
         }
 
-        private string ExecuteFireCommand(bool salvoAll)
+        private string ExecuteFireCommandHost(bool salvoAll)
         {
             if (!_weaponsArmed)
             {
-                SetFireShortStatus(LocalizationStore.Get("mfd.sts.safe_lock", "保险拦截"));
+                SetFireShortStatus("SAFE LOCK");
                 RedrawRightFireTexture();
                 return LocalizationStore.Get("ctrl.fb.fire_safe_blocked", "开火被保险拦截！请先按左侧【红色武器保险护罩】掀开保险！");
             }
             if (!IsDataLinkActive)
             {
-                SetFireShortStatus(LocalizationStore.Get("mfd.sts.no_link", "链路离线"));
+                SetFireShortStatus("NO LINK");
                 RedrawRightFireTexture();
                 return LocalizationStore.Get("ctrl.fb.fire_no_link", "火控离线：终端 (40W) 与相控阵雷达 (160W) 均需在线运行！");
             }
             if (!_hasSelectedEntity && !_hasMarkedWorldPos)
             {
-                SetFireShortStatus(LocalizationStore.Get("mfd.sts.no_target", "未锁目标"));
+                SetFireShortStatus("NO TARGET");
                 RedrawRightFireTexture();
                 return LocalizationStore.Get("ctrl.fb.fire_no_target", "开火取消：请先按目标切换键、轨迹球或直点主 PPI 屏锁定目标！");
             }
@@ -1127,17 +1170,18 @@ namespace IndustrialRaft.Machines
             List<CationCannonNode> cannons = CationCannonNode.GetActiveCannonsSnapshot();
             if (cannons.Count == 0)
             {
-                SetFireShortStatus(LocalizationStore.Get("mfd.sts.no_guns", "无炮可用"));
+                SetFireShortStatus("NO GUNS");
                 RedrawRightFireTexture();
                 return LocalizationStore.Get("ctrl.fb.fire_no_cannons", "木筏上尚未部署舰载阳离子炮！");
             }
 
             int fired = 0;
             string lastFb = string.Empty;
+            int selIdx = ResolveSelectedCannonIndex(cannons);
 
-            if (!salvoAll && _selectedCannonIndex >= 0 && _selectedCannonIndex < cannons.Count)
+            if (!salvoAll && selIdx >= 0 && selIdx < cannons.Count)
             {
-                CationCannonNode chosen = cannons[_selectedCannonIndex];
+                CationCannonNode chosen = cannons[selIdx];
                 if (chosen != null)
                 {
                     bool ok = FireOneCannon(chosen, out lastFb);
@@ -1166,14 +1210,12 @@ namespace IndustrialRaft.Machines
 
             if (fired > 0)
             {
-                SetFireShortStatus(salvoAll
-                    ? LocalizationStore.Get("mfd.sts.salvo", "全舰齐射!")
-                    : LocalizationStore.Get("mfd.sts.fire", "单炮开火!"));
+                SetFireShortStatus(salvoAll ? "SALVO!" : "FIRE!");
                 RedrawRightFireTexture();
                 return LocalizationStore.Format("ctrl.fb.fire_executed", "已下达打击指令：{0} 门舰载阳离子炮进入发射序列！（{1}）", fired, lastFb);
             }
 
-            SetFireShortStatus(LocalizationStore.Get("mfd.sts.charging", "电容充能中"));
+            SetFireShortStatus("CHARGING");
             RedrawRightFireTexture();
             return string.IsNullOrEmpty(lastFb)
                 ? LocalizationStore.Get("ctrl.fb.fire_charging", "当前没有充能就绪的阳离子炮（请检查供电与电容）")
@@ -1193,6 +1235,7 @@ namespace IndustrialRaft.Machines
         {
             _fireShortStatus = text;
             _fireStatusTimer = 3.5f;
+            _fireStatusSeq++;
         }
 
         private void TriggerControlPressAnim(string ctrlId)

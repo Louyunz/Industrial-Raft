@@ -269,14 +269,19 @@ def make_stylized_bake_mat(
     nt.links.new(mix_z_top.outputs["Result"], mix_rust.inputs["A"])
 
     # 4. Geometric Edge Wear via Bevel Normal Curvature (Cycles)
-    bevel_node = nt.nodes.new("ShaderNodeBevel")
-    bevel_node.samples = 4
-    bevel_node.inputs["Radius"].default_value = 0.024
+    bevel_wear = nt.nodes.new("ShaderNodeBevel")
+    bevel_wear.samples = 4
+    bevel_wear.inputs["Radius"].default_value = 0.020
+
+    # Tighter physical bevel normal (8mm) for tangent normal map baking so thin sheet-metal plates never invert
+    bevel_nrm = nt.nodes.new("ShaderNodeBevel")
+    bevel_nrm.samples = 4
+    bevel_nrm.inputs["Radius"].default_value = 0.008
 
     vec_dist = nt.nodes.new("ShaderNodeVectorMath")
     vec_dist.operation = 'DISTANCE'
     nt.links.new(geom.outputs["Normal"], vec_dist.inputs[0])
-    nt.links.new(bevel_node.outputs["Normal"], vec_dist.inputs[1])
+    nt.links.new(bevel_wear.outputs["Normal"], vec_dist.inputs[1])
 
     # Break up edge wear with mid+fine noise so it looks hand-chipped, not wireframe
     edge_noise_mul = nt.nodes.new("ShaderNodeMath")
@@ -376,30 +381,125 @@ def make_stylized_bake_mat(
     nt.links.new(edge_mask.outputs["Value"], final_roughness.inputs["Factor"])
     nt.links.new(rough_rust.outputs["Result"], final_roughness.inputs["A"])
 
-    # Pure AO output socket node for AO map pass
+    # Pure Contact AO + subtle vertical bottom-grime factor for Unity UV1 _DetailAlbedoMap overlay
+    # (1.0 = fully lit clean area, lower values = warm contact shadow in crevices & subtle oily base grime)
+    ao_with_z = nt.nodes.new("ShaderNodeMath")
+    ao_with_z.operation = 'MULTIPLY'
+    nt.links.new(ao_contrast.outputs["Result"], ao_with_z.inputs[0])
+
+    # Subtle vertical darkening near Z=0 (1.0 at top -> 0.80 near deck base; disabled for rotating parts)
+    if ao_only_local:
+        ao_with_z.inputs[1].default_value = 1.0
+    else:
+        z_ao_factor = nt.nodes.new("ShaderNodeMapRange")
+        z_ao_factor.inputs["From Min"].default_value = 0.05
+        z_ao_factor.inputs["From Max"].default_value = 1.35
+        z_ao_factor.inputs["To Min"].default_value = 0.80
+        z_ao_factor.inputs["To Max"].default_value = 1.00
+        z_ao_factor.clamp = True
+        nt.links.new(sep_pos.outputs["Z"], z_ao_factor.inputs["Value"])
+        nt.links.new(z_ao_factor.outputs["Result"], ao_with_z.inputs[1])
+
     out_ao_reroute = nt.nodes.new("ShaderNodeMath")
     out_ao_reroute.name = "OUT_AO"
     out_ao_reroute.operation = 'MULTIPLY'
     out_ao_reroute.inputs[1].default_value = 1.0
-    nt.links.new(ao_contrast.outputs["Result"], out_ao_reroute.inputs[0])
+    nt.links.new(ao_with_z.outputs["Value"], out_ao_reroute.inputs[0])
 
-    # 8. Micro-surface Bump (hammered iron / rust pitting / wood grain)
-    bump_mix = nt.nodes.new("ShaderNodeMath")
-    bump_mix.operation = 'MULTIPLY_ADD'
-    bump_mix.inputs[1].default_value = 0.55
-    nt.links.new(noise_mid.outputs["Fac"], bump_mix.inputs[0])
-    nt.links.new(noise_fine.outputs["Fac"], bump_mix.inputs[2])
+    # 8. Material- & Roughness-Aware Surface Normal:
+    #    - Clean machined metal / brass / dials: smooth specular (bevel chamfer + negligible micro-grain)
+    #    - Painted steel / hazard stripes: smooth enamel on intact paint; rough bump ONLY where rust or chipped paint edge occurs!
+    #    - Sand-cast iron: subtle fine cast texture + rust bump
+    #    - Wood: strictly elongated directional wood-fiber grooves along X, ZERO metal noise!
+    if style == "dial":
+        # Flat printed enamel gauge face: crisp rim bevel only, zero surface bump
+        nt.links.new(bevel_nrm.outputs["Normal"], bsdf.inputs["Normal"])
+    elif style == "wood":
+        # Directional wood-fiber relief along plank length (X) + fine fiber ridges
+        map_wood_fine = nt.nodes.new("ShaderNodeMapping")
+        map_wood_fine.inputs["Scale"].default_value = (1.2, 34.0, 30.0)
+        nt.links.new(geom.outputs["Position"], map_wood_fine.inputs["Vector"])
+        noise_wood_fine = nt.nodes.new("ShaderNodeTexNoise")
+        noise_wood_fine.inputs["Scale"].default_value = 4.5
+        noise_wood_fine.inputs["Detail"].default_value = 6.0
+        noise_wood_fine.inputs["Distortion"].default_value = 0.45
+        nt.links.new(map_wood_fine.outputs["Vector"], noise_wood_fine.inputs["Vector"])
 
-    bump_node = nt.nodes.new("ShaderNodeBump")
-    bump_node.inputs["Strength"].default_value = bump_strength
-    bump_node.inputs["Distance"].default_value = 0.008
-    nt.links.new(bump_mix.outputs["Value"], bump_node.inputs["Height"])
+        wood_h = nt.nodes.new("ShaderNodeMath")
+        wood_h.operation = 'MULTIPLY_ADD'
+        wood_h.inputs[1].default_value = 0.65
+        nt.links.new(noise_wood.outputs["Fac"], wood_h.inputs[0])
+        nt.links.new(noise_wood_fine.outputs["Fac"], wood_h.inputs[2])
 
-    # Wire into Principled BSDF
+        bump_node = nt.nodes.new("ShaderNodeBump")
+        bump_node.inputs["Strength"].default_value = 0.52
+        bump_node.inputs["Distance"].default_value = 0.012
+        nt.links.new(wood_h.outputs["Value"], bump_node.inputs["Height"])
+        nt.links.new(bevel_nrm.outputs["Normal"], bump_node.inputs["Normal"])
+        nt.links.new(bump_node.outputs["Normal"], bsdf.inputs["Normal"])
+    elif style == "machined":
+        # Sleek bare steel / manganese jaw / brass: preserve crisp metallic reflection, only subtle directional brush + bevel
+        map_brush = nt.nodes.new("ShaderNodeMapping")
+        map_brush.inputs["Scale"].default_value = (18.0, 2.5, 18.0)
+        nt.links.new(geom.outputs["Position"], map_brush.inputs["Vector"])
+        noise_brush = nt.nodes.new("ShaderNodeTexNoise")
+        noise_brush.inputs["Scale"].default_value = 3.0
+        noise_brush.inputs["Detail"].default_value = 4.0
+        nt.links.new(map_brush.outputs["Vector"], noise_brush.inputs["Vector"])
+
+        bump_node = nt.nodes.new("ShaderNodeBump")
+        bump_node.inputs["Strength"].default_value = 0.08
+        bump_node.inputs["Distance"].default_value = 0.004
+        nt.links.new(noise_brush.outputs["Fac"], bump_node.inputs["Height"])
+        nt.links.new(bevel_nrm.outputs["Normal"], bump_node.inputs["Normal"])
+        nt.links.new(bump_node.outputs["Normal"], bsdf.inputs["Normal"])
+    elif style == "rubber":
+        # Matte industrial rubber: very gentle fine vulcanized grain, no rocky noise
+        bump_node = nt.nodes.new("ShaderNodeBump")
+        bump_node.inputs["Strength"].default_value = 0.14
+        bump_node.inputs["Distance"].default_value = 0.004
+        nt.links.new(noise_fine.outputs["Fac"], bump_node.inputs["Height"])
+        nt.links.new(bevel_nrm.outputs["Normal"], bump_node.inputs["Normal"])
+        nt.links.new(bump_node.outputs["Normal"], bsdf.inputs["Normal"])
+    else:
+        # Painted metal / hazard / brushed steel / sand-cast iron:
+        # 1) Base surface undulation scaled by roughness (smooth paint/steel stays sleek; cast iron gets subtle fine cast grain)
+        base_bump_gain = 0.24 if style == "cast_iron" else 0.07
+        base_h = nt.nodes.new("ShaderNodeMath")
+        base_h.operation = 'MULTIPLY'
+        base_h.inputs[1].default_value = base_bump_gain
+        nt.links.new(noise_macro.outputs["Fac"] if style != "cast_iron" else noise_fine.outputs["Fac"], base_h.inputs[0])
+
+        # 2) Rough raised rust crust ONLY where rust actually exists (rust_mask * fine_noise)
+        rust_grain = nt.nodes.new("ShaderNodeMath")
+        rust_grain.operation = 'MULTIPLY'
+        nt.links.new(rust_mask.outputs["Value"], rust_grain.inputs[0])
+        nt.links.new(noise_fine.outputs["Fac"], rust_grain.inputs[1])
+
+        h_plus_rust = nt.nodes.new("ShaderNodeMath")
+        h_plus_rust.operation = 'MULTIPLY_ADD'
+        h_plus_rust.inputs[1].default_value = 0.65
+        nt.links.new(rust_grain.outputs["Value"], h_plus_rust.inputs[0])
+        nt.links.new(base_h.outputs["Value"], h_plus_rust.inputs[2])
+
+        # 3) Crisp paint-chip thickness step ONLY along chipped edge boundaries (-edge_mask)
+        h_final = nt.nodes.new("ShaderNodeMath")
+        h_final.operation = 'MULTIPLY_ADD'
+        h_final.inputs[1].default_value = -0.35
+        nt.links.new(edge_mask.outputs["Value"], h_final.inputs[0])
+        nt.links.new(h_plus_rust.outputs["Value"], h_final.inputs[2])
+
+        bump_node = nt.nodes.new("ShaderNodeBump")
+        bump_node.inputs["Strength"].default_value = 0.42 if style == "cast_iron" else 0.36
+        bump_node.inputs["Distance"].default_value = 0.010
+        nt.links.new(h_final.outputs["Value"], bump_node.inputs["Height"])
+        nt.links.new(bevel_nrm.outputs["Normal"], bump_node.inputs["Normal"])
+        nt.links.new(bump_node.outputs["Normal"], bsdf.inputs["Normal"])
+
+    # Wire Albedo, Metallic, Roughness into Principled BSDF
     nt.links.new(final_albedo.outputs["Result"], bsdf.inputs["Base Color"])
     nt.links.new(final_metallic.outputs["Result"], bsdf.inputs["Metallic"])
     nt.links.new(final_roughness.outputs["Result"], bsdf.inputs["Roughness"])
-    nt.links.new(bump_node.outputs["Normal"], bsdf.inputs["Normal"])
 
     return mat
 
@@ -596,15 +696,16 @@ def add_sloped_beam_x(bm, x0, x1, y_center, width_y, z0_bot, z0_top, z1_bot, z1_
 
 def bake_atlas_maps(bake_objs, source_mats):
     """
-    Pack all structural/mechanical objects into one shared non-overlapping UV atlas,
-    then run Cycles multi-pass baking to produce:
-      - ore_crusher_albedo.png   (sRGB, baked with AO + Edge Wear + Z-Gradient + Weathering)
-      - ore_crusher_normal.png   (Non-Color tangent-space normal map)
-      - ore_crusher_metgloss.png (Linear RGBA: R=G=B=Metallic, A=1-Roughness for Unity Standard)
-      - ore_crusher_ao.png       (Linear grayscale baked contact AO)
+    Hybrid AAA pipeline (UV0 Tileable Per-Material PBR + UV1 Cycles Contact AO Overlay):
+      1. Pack all structural/mechanical objects into one shared high-utilization non-overlapping UV atlas
+         (exported as OBJ `vt`, loaded into Unity UV1 for 1:1 Contact AO + bottom-grime overlay).
+      2. Bake ONLY the lightweight 1024x1024 Cycles Contact AO + vertical grime map (`ore_crusher_ao.png`).
+      3. PRESERVE every object's original per-material slot (`Mat_CastIron`, `Mat_CrusherHull`, `Mat_WoodTrim`,
+         `Mat_HazardYellow`, `Mat_ManganeseJaw`, `Mat_Brass`, etc.) in the exported OBJ so Unity binds
+         dedicated 512+ px/m tileable PBR materials on UV0 (metal looks like metal, wood looks like wood!).
     """
     t0 = time.time()
-    print(f"[OreCrusher] Smart-UV packing {len(bake_objs)} parts into shared {BAKE_RES}x{BAKE_RES} atlas...")
+    print(f"[OreCrusher] Smart-UV packing {len(bake_objs)} parts into shared {BAKE_RES}x{BAKE_RES} AO atlas...")
 
     bpy.ops.object.select_all(action='DESELECT')
     for o in bake_objs:
@@ -615,10 +716,20 @@ def bake_atlas_maps(bake_objs, source_mats):
     bpy.ops.mesh.select_all(action='SELECT')
     bpy.ops.uv.smart_project(
         angle_limit=math.radians(66.0),
-        island_margin=0.008,
+        island_margin=0.0,
         area_weight=0.0,
         correct_aspect=True,
-        scale_to_bounds=True,
+        scale_to_bounds=False,
+    )
+    bpy.ops.uv.average_islands_scale()
+    bpy.ops.uv.pack_islands(
+        rotate=True,
+        rotate_method='ANY',
+        scale=True,
+        merge_overlap=False,
+        margin_method='FRACTION',
+        margin=0.0015,
+        shape_method='CONCAVE',
     )
     bpy.ops.object.mode_set(mode='OBJECT')
 
@@ -628,143 +739,64 @@ def bake_atlas_maps(bake_objs, source_mats):
     scene.cycles.samples = 16
     scene.cycles.use_adaptive_sampling = False
     scene.cycles.use_denoising = False
-    scene.render.bake.margin = 6
+    scene.render.bake.margin = 4
+    if hasattr(scene.render.bake, "margin_type"):
+        scene.render.bake.margin_type = 'ADJACENT_FACES'
     scene.render.bake.use_clear = True
     scene.render.bake.use_selected_to_active = False
 
-    def _prepare_target_image(img_name, is_data=False):
-        img = bpy.data.images.new(img_name, width=BAKE_RES, height=BAKE_RES, alpha=False, float_buffer=False)
-        img.colorspace_settings.name = 'Non-Color' if is_data else 'sRGB'
-        for mat in source_mats:
-            nt = mat.node_tree
-            tex_node = nt.nodes.get("BAKE_TARGET_IMG")
-            if tex_node is None:
-                tex_node = nt.nodes.new("ShaderNodeTexImage")
-                tex_node.name = "BAKE_TARGET_IMG"
-            tex_node.image = img
-            for n in nt.nodes:
-                n.select = False
-            tex_node.select = True
-            nt.nodes.active = tex_node
-        return img
+    img_ao = bpy.data.images.new("Bake_AO", width=BAKE_RES, height=BAKE_RES, alpha=False, float_buffer=False)
+    img_ao.colorspace_settings.name = 'Non-Color'
 
-    def _bake_emit_channel(node_name, socket_name, img_name, is_data=False):
-        img = _prepare_target_image(img_name, is_data=is_data)
-        for mat in source_mats:
-            nt = mat.node_tree
-            out = nt.nodes.get("MatOutput")
-            src = nt.nodes.get(node_name)
-            emit = nt.nodes.get("BAKE_EMIT")
-            if emit is None:
-                emit = nt.nodes.new("ShaderNodeEmission")
-                emit.name = "BAKE_EMIT"
-            if src is not None and out is not None:
-                nt.links.new(src.outputs[socket_name], emit.inputs["Color"])
-                nt.links.new(emit.outputs["Emission"], out.inputs["Surface"])
-        bpy.ops.object.bake(type='EMIT')
-        return img
+    for mat in source_mats:
+        nt = mat.node_tree
+        tex_node = nt.nodes.get("BAKE_TARGET_IMG")
+        if tex_node is None:
+            tex_node = nt.nodes.new("ShaderNodeTexImage")
+            tex_node.name = "BAKE_TARGET_IMG"
+        tex_node.image = img_ao
+        for n in nt.nodes:
+            n.select = False
+        tex_node.select = True
+        nt.nodes.active = tex_node
 
-    # Pass 1: Albedo (sRGB)
-    print("[OreCrusher] Baking Pass 1/5: Stylized Albedo (AO + Edge Wear + Gradient + Grime)...")
-    img_albedo = _bake_emit_channel("OUT_ALBEDO", "Result", "Bake_Albedo", is_data=False)
-    albedo_path = os.path.join(OUT_DIR, "ore_crusher_albedo.png")
-    img_albedo.filepath_raw = albedo_path
-    img_albedo.file_format = 'PNG'
-    img_albedo.save()
+        out = nt.nodes.get("MatOutput")
+        src = nt.nodes.get("OUT_AO")
+        emit = nt.nodes.get("BAKE_EMIT")
+        if emit is None:
+            emit = nt.nodes.new("ShaderNodeEmission")
+            emit.name = "BAKE_EMIT"
+        if src is not None and out is not None:
+            nt.links.new(src.outputs["Value"], emit.inputs["Color"])
+            nt.links.new(emit.outputs["Emission"], out.inputs["Surface"])
 
-    # Pass 2: Metallic (Linear)
-    print("[OreCrusher] Baking Pass 2/5: Metallic...")
-    img_met = _bake_emit_channel("OUT_METALLIC", "Result", "Bake_Metallic", is_data=True)
+    print("[OreCrusher] Baking Cycles Contact AO + Vertical Grime Atlas (1024x1024)...")
+    bpy.ops.object.bake(type='EMIT')
 
-    # Pass 3: Roughness (Linear)
-    print("[OreCrusher] Baking Pass 3/5: Roughness...")
-    img_rough = _bake_emit_channel("OUT_ROUGHNESS", "Result", "Bake_Roughness", is_data=True)
-
-    # Pass 4: Pure Contact AO (Linear)
-    print("[OreCrusher] Baking Pass 4/5: Ambient Occlusion...")
-    img_ao = _bake_emit_channel("OUT_AO", "Value", "Bake_AO", is_data=True)
     ao_path = os.path.join(OUT_DIR, "ore_crusher_ao.png")
     img_ao.filepath_raw = ao_path
     img_ao.file_format = 'PNG'
     img_ao.save()
 
-    # Combine Metallic (RGB) + Smoothness (A = 1 - Roughness) for Unity Standard _MetallicGlossMap
-    print("[OreCrusher] Packing Unity _MetallicGlossMap (R=Metallic, A=Smoothness)...")
-    met_px = list(img_met.pixels)
-    rough_px = list(img_rough.pixels)
-    total_px = BAKE_RES * BAKE_RES
-    packed = [0.0] * (total_px * 4)
-    for i in range(total_px):
-        idx = i * 4
-        m = max(0.0, min(1.0, met_px[idx]))
-        s = max(0.0, min(1.0, 1.0 - rough_px[idx]))
-        packed[idx] = m
-        packed[idx + 1] = m
-        packed[idx + 2] = m
-        packed[idx + 3] = s
-
-    img_metgloss = bpy.data.images.new("Bake_MetGloss", width=BAKE_RES, height=BAKE_RES, alpha=True, float_buffer=False)
-    img_metgloss.colorspace_settings.name = 'Non-Color'
-    img_metgloss.pixels.foreach_set(packed)
-    metgloss_path = os.path.join(OUT_DIR, "ore_crusher_metgloss.png")
-    img_metgloss.filepath_raw = metgloss_path
-    img_metgloss.file_format = 'PNG'
-    img_metgloss.save()
-
-    # Pass 5: Tangent-Space Normal Map
-    print("[OreCrusher] Baking Pass 5/5: Tangent-Space Normal...")
+    # Restore Principled BSDF surface links for clean Blender previews (keeping per-material slots intact!)
     for mat in source_mats:
         nt = mat.node_tree
         out = nt.nodes.get("MatOutput")
         bsdf = nt.nodes.get("MainBSDF")
         if out is not None and bsdf is not None:
             nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
-    img_norm = _prepare_target_image("Bake_Normal", is_data=True)
-    bpy.ops.object.bake(type='NORMAL', normal_space='TANGENT')
-    normal_path = os.path.join(OUT_DIR, "ore_crusher_normal.png")
-    img_norm.filepath_raw = normal_path
-    img_norm.file_format = 'PNG'
-    img_norm.save()
 
-    # Create final unified baked preview/export material
-    mat_baked = bpy.data.materials.new(name="Mat_CrusherBaked")
-    mat_baked.use_nodes = True
-    nt = mat_baked.node_tree
-    nt.nodes.clear()
-    out_baked = nt.nodes.new("ShaderNodeOutputMaterial")
-    bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
-    nt.links.new(bsdf.outputs["BSDF"], out_baked.inputs["Surface"])
+    # Clean up obsolete legacy 4-map atlas PNGs if present so build.ps1 won't ship unused 12MB files
+    for legacy_name in ("ore_crusher_albedo.png", "ore_crusher_normal.png", "ore_crusher_metgloss.png"):
+        legacy_path = os.path.join(OUT_DIR, legacy_name)
+        if os.path.exists(legacy_path):
+            try:
+                os.remove(legacy_path)
+            except OSError:
+                pass
 
-    tex_alb = nt.nodes.new("ShaderNodeTexImage")
-    tex_alb.image = bpy.data.images.load(albedo_path)
-    tex_alb.image.colorspace_settings.name = 'sRGB'
-    nt.links.new(tex_alb.outputs["Color"], bsdf.inputs["Base Color"])
-
-    tex_mg = nt.nodes.new("ShaderNodeTexImage")
-    tex_mg.image = bpy.data.images.load(metgloss_path)
-    tex_mg.image.colorspace_settings.name = 'Non-Color'
-    nt.links.new(tex_mg.outputs["Color"], bsdf.inputs["Metallic"])
-
-    inv_smooth = nt.nodes.new("ShaderNodeMath")
-    inv_smooth.operation = 'SUBTRACT'
-    inv_smooth.inputs[0].default_value = 1.0
-    nt.links.new(tex_mg.outputs["Alpha"], inv_smooth.inputs[1])
-    nt.links.new(inv_smooth.outputs["Value"], bsdf.inputs["Roughness"])
-
-    tex_nrm = nt.nodes.new("ShaderNodeTexImage")
-    tex_nrm.image = bpy.data.images.load(normal_path)
-    tex_nrm.image.colorspace_settings.name = 'Non-Color'
-    nrm_map = nt.nodes.new("ShaderNodeNormalMap")
-    nrm_map.inputs["Strength"].default_value = 0.85
-    nt.links.new(tex_nrm.outputs["Color"], nrm_map.inputs["Color"])
-    nt.links.new(nrm_map.outputs["Normal"], bsdf.inputs["Normal"])
-
-    for o in bake_objs:
-        o.data.materials.clear()
-        o.data.materials.append(mat_baked)
-
-    print(f"[OreCrusher] Baked 4 atlas maps in {time.time() - t0:.1f}s -> {OUT_DIR}")
-    return mat_baked
+    print(f"[OreCrusher] Baked Contact AO atlas in {time.time() - t0:.1f}s -> {ao_path} (per-material slots preserved)")
+    return None
 
 
 def render_preview(cam_loc, target_loc, out_path):
@@ -802,22 +834,22 @@ def render_preview(cam_loc, target_loc, out_path):
 def build_ore_crusher():
     clear_scene()
 
-    # Stylized Raft-authentic source materials (sRGB colors -> auto-converted to linear for Cycles baking)
-    mat_iron = make_stylized_bake_mat("Mat_CastIron", (0.22, 0.24, 0.27), metallic=0.45, roughness=0.64, style="metal", bump_strength=0.30, edge_wear_strength=0.78, rust_amount=0.40)
-    mat_steel = make_stylized_bake_mat("Mat_WeatheredSteel", (0.44, 0.46, 0.48), metallic=0.40, roughness=0.60, style="metal", bump_strength=0.26, edge_wear_strength=0.75, rust_amount=0.42)
-    mat_hull = make_stylized_bake_mat("Mat_CrusherHull", (0.25, 0.37, 0.40), metallic=0.26, roughness=0.64, style="metal", bump_strength=0.28, edge_wear_strength=0.82, rust_amount=0.45)
-    mat_manganese = make_stylized_bake_mat("Mat_ManganeseJaw", (0.62, 0.65, 0.70), metallic=0.72, roughness=0.44, style="metal", bump_strength=0.22, edge_wear_strength=0.65, rust_amount=0.22, ao_only_local=True)
-    mat_flywheel = make_stylized_bake_mat("Mat_FlywheelRed", (0.58, 0.17, 0.13), metallic=0.22, roughness=0.64, style="metal", bump_strength=0.28, edge_wear_strength=0.85, rust_amount=0.36, ao_only_local=True)
-    mat_iron_rot = make_stylized_bake_mat("Mat_CastIronRot", (0.22, 0.24, 0.27), metallic=0.45, roughness=0.64, style="metal", bump_strength=0.30, edge_wear_strength=0.75, rust_amount=0.36, ao_only_local=True)
-    mat_wood = make_stylized_bake_mat("Mat_WoodTrim", (0.50, 0.33, 0.19), metallic=0.02, roughness=0.86, style="wood", bump_strength=0.45, edge_wear_strength=0.40, rust_amount=0.28)
-    mat_hazard = make_stylized_bake_mat("Mat_HazardYellow", (0.84, 0.63, 0.12), metallic=0.10, roughness=0.64, style="hazard", bump_strength=0.24, edge_wear_strength=0.70, rust_amount=0.36)
-    mat_rubber = make_stylized_bake_mat("Mat_RubberBelt", (0.12, 0.13, 0.14), metallic=0.04, roughness=0.80, style="metal", bump_strength=0.18, edge_wear_strength=0.22, rust_amount=0.15)
-    mat_dark = make_stylized_bake_mat("Mat_DarkPanel", (0.15, 0.17, 0.20), metallic=0.26, roughness=0.64, style="metal", bump_strength=0.24, edge_wear_strength=0.85, rust_amount=0.30)
-    mat_brass = make_stylized_bake_mat("Mat_Brass", (0.76, 0.58, 0.22), metallic=0.76, roughness=0.42, style="metal", bump_strength=0.18, edge_wear_strength=0.55, rust_amount=0.22)
-    mat_dial = make_stylized_bake_mat("Mat_InstrumentDial", (0.86, 0.83, 0.74), metallic=0.04, roughness=0.72, style="metal", bump_strength=0.06, edge_wear_strength=0.10, rust_amount=0.10)
-    mat_paint_red = make_stylized_bake_mat("Mat_InstrumentRed", (0.72, 0.16, 0.13), metallic=0.16, roughness=0.50, style="metal", bump_strength=0.14, edge_wear_strength=0.50, rust_amount=0.14, ao_only_local=True)
-    mat_paint_green = make_stylized_bake_mat("Mat_InstrumentGreen", (0.18, 0.54, 0.24), metallic=0.16, roughness=0.52, style="metal", bump_strength=0.14, edge_wear_strength=0.45, rust_amount=0.14, ao_only_local=True)
-    mat_paint_yellow = make_stylized_bake_mat("Mat_InstrumentYellow", (0.86, 0.66, 0.12), metallic=0.14, roughness=0.56, style="metal", bump_strength=0.18, edge_wear_strength=0.60, rust_amount=0.24)
+    # Physically-grounded Raft stylized source materials (distinct Metallic/Roughness & material-specific normals!)
+    mat_iron = make_stylized_bake_mat("Mat_CastIron", (0.22, 0.24, 0.27), metallic=0.72, roughness=0.48, style="cast_iron", bump_strength=0.25, edge_wear_strength=0.76, rust_amount=0.38)
+    mat_steel = make_stylized_bake_mat("Mat_WeatheredSteel", (0.48, 0.51, 0.54), metallic=0.80, roughness=0.36, style="metal", bump_strength=0.20, edge_wear_strength=0.72, rust_amount=0.34)
+    mat_hull = make_stylized_bake_mat("Mat_CrusherHull", (0.25, 0.37, 0.40), metallic=0.14, roughness=0.44, style="metal", bump_strength=0.20, edge_wear_strength=0.84, rust_amount=0.40)
+    mat_manganese = make_stylized_bake_mat("Mat_ManganeseJaw", (0.66, 0.69, 0.74), metallic=0.90, roughness=0.26, style="machined", bump_strength=0.10, edge_wear_strength=0.55, rust_amount=0.12, ao_only_local=True)
+    mat_flywheel = make_stylized_bake_mat("Mat_FlywheelRed", (0.58, 0.17, 0.13), metallic=0.12, roughness=0.42, style="metal", bump_strength=0.20, edge_wear_strength=0.85, rust_amount=0.32, ao_only_local=True)
+    mat_iron_rot = make_stylized_bake_mat("Mat_CastIronRot", (0.22, 0.24, 0.27), metallic=0.72, roughness=0.48, style="cast_iron", bump_strength=0.25, edge_wear_strength=0.74, rust_amount=0.34, ao_only_local=True)
+    mat_wood = make_stylized_bake_mat("Mat_WoodTrim", (0.50, 0.33, 0.19), metallic=0.00, roughness=0.84, style="wood", bump_strength=0.45, edge_wear_strength=0.32, rust_amount=0.20)
+    mat_hazard = make_stylized_bake_mat("Mat_HazardYellow", (0.84, 0.63, 0.12), metallic=0.08, roughness=0.46, style="hazard", bump_strength=0.18, edge_wear_strength=0.70, rust_amount=0.32)
+    mat_rubber = make_stylized_bake_mat("Mat_RubberBelt", (0.12, 0.13, 0.14), metallic=0.00, roughness=0.80, style="rubber", bump_strength=0.14, edge_wear_strength=0.16, rust_amount=0.10)
+    mat_dark = make_stylized_bake_mat("Mat_DarkPanel", (0.15, 0.17, 0.20), metallic=0.18, roughness=0.44, style="metal", bump_strength=0.18, edge_wear_strength=0.82, rust_amount=0.26)
+    mat_brass = make_stylized_bake_mat("Mat_Brass", (0.80, 0.62, 0.24), metallic=0.90, roughness=0.28, style="machined", bump_strength=0.08, edge_wear_strength=0.45, rust_amount=0.14)
+    mat_dial = make_stylized_bake_mat("Mat_InstrumentDial", (0.86, 0.83, 0.74), metallic=0.00, roughness=0.24, style="dial", bump_strength=0.0, edge_wear_strength=0.05, rust_amount=0.05)
+    mat_paint_red = make_stylized_bake_mat("Mat_InstrumentRed", (0.72, 0.16, 0.13), metallic=0.10, roughness=0.38, style="metal", bump_strength=0.10, edge_wear_strength=0.45, rust_amount=0.10, ao_only_local=True)
+    mat_paint_green = make_stylized_bake_mat("Mat_InstrumentGreen", (0.18, 0.54, 0.24), metallic=0.10, roughness=0.40, style="metal", bump_strength=0.10, edge_wear_strength=0.40, rust_amount=0.10, ao_only_local=True)
+    mat_paint_yellow = make_stylized_bake_mat("Mat_InstrumentYellow", (0.86, 0.66, 0.12), metallic=0.10, roughness=0.44, style="metal", bump_strength=0.12, edge_wear_strength=0.55, rust_amount=0.18)
 
     source_bake_mats = [
         mat_iron, mat_steel, mat_hull, mat_manganese, mat_flywheel,

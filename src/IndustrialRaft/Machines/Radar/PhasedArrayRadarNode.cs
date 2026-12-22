@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using IndustrialRaft.Compat;
 using IndustrialRaft.Core;
 using IndustrialRaft.Systems;
@@ -123,6 +124,7 @@ namespace IndustrialRaft.Machines
         private RadarDisplayMode _displayMode = RadarDisplayMode.Combined;
         private float _displayRange;
         private float _terrainScanRadius;
+        private int _terrainRescanSeq;
 
         private void Awake()
         {
@@ -166,7 +168,26 @@ namespace IndustrialRaft.Machines
                     ActiveRadars.RemoveAt(i);
                 }
             }
-            return new List<PhasedArrayRadarNode>(ActiveRadars);
+            List<PhasedArrayRadarNode> snapshot = new List<PhasedArrayRadarNode>(ActiveRadars);
+            snapshot.Sort(CompareRadarsDeterministic);
+            return snapshot;
+        }
+
+        private static int CompareRadarsDeterministic(PhasedArrayRadarNode a, PhasedArrayRadarNode b)
+        {
+            if (ReferenceEquals(a, b)) return 0;
+            if (a == null) return -1;
+            if (b == null) return 1;
+            uint idxA = MachineStateRegistry.GetBlockObjectIndex(a.transform);
+            uint idxB = MachineStateRegistry.GetBlockObjectIndex(b.transform);
+            if (idxA != idxB) return idxA.CompareTo(idxB);
+            Vector3 pa = PowerGridManager.GetRaftLocalPosition(a.transform.position);
+            Vector3 pb = PowerGridManager.GetRaftLocalPosition(b.transform.position);
+            int cmp = pa.x.CompareTo(pb.x);
+            if (cmp != 0) return cmp;
+            cmp = pa.z.CompareTo(pb.z);
+            if (cmp != 0) return cmp;
+            return pa.y.CompareTo(pb.y);
         }
 
         public static bool HasAnyRunningRadar()
@@ -485,11 +506,14 @@ namespace IndustrialRaft.Machines
         public void WriteState(Dictionary<string, string> data)
         {
             data["on"] = _switchOn ? "1" : "0";
-            data["f0"] = _frequency[0].ToString();
-            data["f1"] = _frequency[1].ToString();
-            data["f2"] = _frequency[2].ToString();
-            data["f3"] = _frequency[3].ToString();
-            data["mode"] = ((int)_displayMode).ToString();
+            data["f0"] = _frequency[0].ToString(CultureInfo.InvariantCulture);
+            data["f1"] = _frequency[1].ToString(CultureInfo.InvariantCulture);
+            data["f2"] = _frequency[2].ToString(CultureInfo.InvariantCulture);
+            data["f3"] = _frequency[3].ToString(CultureInfo.InvariantCulture);
+            data["mode"] = ((int)_displayMode).ToString(CultureInfo.InvariantCulture);
+            data["rng"] = _displayRange.ToString("F1", CultureInfo.InvariantCulture);
+            data["trng"] = _terrainScanRadius.ToString("F1", CultureInfo.InvariantCulture);
+            data["tseq"] = _terrainRescanSeq.ToString(CultureInfo.InvariantCulture);
         }
 
         public void ApplyState(Dictionary<string, string> data)
@@ -508,7 +532,27 @@ namespace IndustrialRaft.Machines
             {
                 _displayMode = (RadarDisplayMode)modeInt;
             }
+            float incomingRange = StateCodec.GetFloat(data, "rng", _displayRange);
+            if (incomingRange > 1f)
+            {
+                _displayRange = Mathf.Clamp(incomingRange, 150f, 3000f);
+            }
+            float incomingTerrainRange = StateCodec.GetFloat(data, "trng", _terrainScanRadius);
+            if (incomingTerrainRange > 1f)
+            {
+                TerrainScanRadius = incomingTerrainRange;
+            }
+            int incomingTerrainSeq = StateCodec.GetInt(data, "tseq", _terrainRescanSeq);
+            if (incomingTerrainSeq > _terrainRescanSeq)
+            {
+                _terrainRescanSeq = incomingTerrainSeq;
+                if (!RaftGameFacade.IsHost)
+                {
+                    ResetTerrainGrid();
+                }
+            }
             UpdateVisuals(0f);
+            RadarTerminalNode.NotifyRadarStateChanged(this);
         }
 
         public bool ExecuteHostCommand(string command, Dictionary<string, string> args, out string feedback)
@@ -519,6 +563,7 @@ namespace IndustrialRaft.Machines
                 _switchOn = !_switchOn;
                 PowerGridManager.RecalculatePowerGrid(0f);
                 UpdateVisuals(0f);
+                RadarTerminalNode.NotifyRadarStateChanged(this);
                 feedback = _switchOn ? "相控阵雷达已开机" : "相控阵雷达已关机";
                 return true;
             }
@@ -531,6 +576,7 @@ namespace IndustrialRaft.Machines
                 SyncFrequencyToVanillaReceivers();
                 EnsureMatchedStoryChunkSpawned();
                 ScanIslands();
+                RadarTerminalNode.NotifyRadarStateChanged(this);
                 feedback = "雷达频率已调谐至 #" + GetFrequencyString();
                 return true;
             }
@@ -538,7 +584,38 @@ namespace IndustrialRaft.Machines
             {
                 int m = Mathf.Clamp(StateCodec.GetInt(args, "mode", (int)_displayMode), 0, 3);
                 _displayMode = (RadarDisplayMode)m;
+                RadarTerminalNode.NotifyRadarStateChanged(this);
                 feedback = "雷达模式已切换";
+                return true;
+            }
+            if (command == "set_range" && args != null)
+            {
+                float r = StateCodec.GetFloat(args, "rng", _displayRange);
+                if (r > 1f)
+                {
+                    _displayRange = Mathf.Clamp(r, 150f, 3000f);
+                }
+                RadarTerminalNode.NotifyRadarStateChanged(this);
+                feedback = string.Format("雷达扫描量程已切换至 {0:0}m", _displayRange);
+                return true;
+            }
+            if (command == "set_terrain_range" && args != null)
+            {
+                float tr = StateCodec.GetFloat(args, "trng", _terrainScanRadius);
+                if (tr > 1f)
+                {
+                    TerrainScanRadius = tr;
+                }
+                RadarTerminalNode.NotifyRadarStateChanged(this);
+                feedback = string.Format("地形测绘量程已切换至 {0:0}m", _terrainScanRadius);
+                return true;
+            }
+            if (command == "rescan_terrain")
+            {
+                _terrainRescanSeq++;
+                ResetTerrainGrid();
+                RadarTerminalNode.NotifyRadarStateChanged(this);
+                feedback = "已启动周边地形高程重新测绘";
                 return true;
             }
             return false;

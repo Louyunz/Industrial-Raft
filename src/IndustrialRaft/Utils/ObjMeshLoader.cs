@@ -25,10 +25,11 @@ namespace IndustrialRaft.Utils
         private static readonly Dictionary<string, List<ParsedPart>> Cache =
             new Dictionary<string, List<ParsedPart>>(StringComparer.OrdinalIgnoreCase);
 
-        public static List<ParsedPart> LoadFromEmbeddedResource(string resourceName)
+        public static List<ParsedPart> LoadFromEmbeddedResource(string resourceName, bool tileableUv0WithAtlasUv1 = false)
         {
+            string cacheKey = tileableUv0WithAtlasUv1 ? (resourceName + "|tileable_uv0") : resourceName;
             List<ParsedPart> cached;
-            if (Cache.TryGetValue(resourceName, out cached))
+            if (Cache.TryGetValue(cacheKey, out cached))
             {
                 return cached;
             }
@@ -43,8 +44,8 @@ namespace IndustrialRaft.Utils
                 return new List<ParsedPart>();
             }
 
-            List<ParsedPart> parts = ParseObjText(text);
-            Cache[resourceName] = parts;
+            List<ParsedPart> parts = ParseObjText(text, tileableUv0WithAtlasUv1);
+            Cache[cacheKey] = parts;
             return parts;
         }
 
@@ -52,10 +53,11 @@ namespace IndustrialRaft.Utils
             string resourceName,
             Transform parent,
             Dictionary<string, Material> materialMap,
-            Material fallbackMaterial)
+            Material fallbackMaterial,
+            bool tileableUv0WithAtlasUv1 = false)
         {
             Dictionary<string, Renderer> result = new Dictionary<string, Renderer>(StringComparer.OrdinalIgnoreCase);
-            List<ParsedPart> parts = LoadFromEmbeddedResource(resourceName);
+            List<ParsedPart> parts = LoadFromEmbeddedResource(resourceName, tileableUv0WithAtlasUv1);
 
             for (int i = 0; i < parts.Count; i++)
             {
@@ -99,7 +101,7 @@ namespace IndustrialRaft.Utils
             public readonly Dictionary<long, int> VertexKeyMap = new Dictionary<long, int>();
         }
 
-        private static List<ParsedPart> ParseObjText(string text)
+        private static List<ParsedPart> ParseObjText(string text, bool tileableUv0WithAtlasUv1)
         {
             List<Vector3> rawVerts = new List<Vector3>(2048);
             List<Vector3> rawNormals = new List<Vector3>(2048);
@@ -207,8 +209,17 @@ namespace IndustrialRaft.Utils
                     continue;
                 }
 
+                // 为所有网格生成无拉伸 1m=1UV 的世界尺度盒式投影 UV（按三角面法线主轴划分，杜绝曲面跨越 45° 轴界时拉伸）
+                // - 无自带 UV 的模型：直接作为 UV0 使用
+                // - 自带烘焙图集 UV 的模型：UV0 保留烘焙图集，UV1 自动装载 1m=1UV 供 Unity Standard Detail Map 高频平铺使用
+                List<Vector2> worldBoxUv1 = BuildStretchFreeBoxUvs(b);
+
                 Mesh mesh = new Mesh();
                 mesh.name = b.ObjectName;
+                if (b.Vertices.Count > 65000)
+                {
+                    mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+                }
                 mesh.SetVertices(b.Vertices);
                 if (b.Normals.Count == b.Vertices.Count)
                 {
@@ -222,34 +233,36 @@ namespace IndustrialRaft.Utils
 
                 if (rawUvs.Count > 0 && b.Uvs.Count == b.Vertices.Count)
                 {
-                    mesh.SetUVs(0, b.Uvs);
-                }
-                else
-                {
-                    // 自动按面法线主轴生成 1m=1UV 的无拉伸盒式投影 UV，确保法线贴图与做旧贴图在所有网格上正常生效
-                    Vector3[] norms = mesh.normals;
-                    List<Vector2> autoUvs = new List<Vector2>(b.Vertices.Count);
-                    for (int vi = 0; vi < b.Vertices.Count; vi++)
+                    if (tileableUv0WithAtlasUv1)
                     {
-                        Vector3 v = b.Vertices[vi];
-                        Vector3 n = (norms != null && vi < norms.Length) ? norms[vi] : Vector3.up;
-                        float ax = Mathf.Abs(n.x);
-                        float ay = Mathf.Abs(n.y);
-                        float az = Mathf.Abs(n.z);
-                        if (ay >= ax && ay >= az)
+                        // 反转双 UV 架构（平铺锐度 + 烘焙立体感）：
+                        // - UV0 = 无拉伸 1m=1UV 世界尺度（驱动分材质 512+ px/m 高清平铺 PBR + 切线空间法线）
+                        // - UV1 = OBJ 自带的非重叠烘焙图集 UV（驱动 _DetailAlbedoMap 叠加 Cycles 接触 AO 与脏迹）
+                        // 注意：贴花片（Decal）本身需要完整 [0,1] UV0 映射警示牌图案，跳过 UV 互换
+                        bool isDecalPart = !string.IsNullOrEmpty(b.MaterialName) &&
+                            (b.MaterialName.IndexOf("Warning", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                             b.MaterialName.IndexOf("Decal", StringComparison.OrdinalIgnoreCase) >= 0);
+                        if (isDecalPart)
                         {
-                            autoUvs.Add(new Vector2(v.x, v.z));
-                        }
-                        else if (ax >= ay && ax >= az)
-                        {
-                            autoUvs.Add(new Vector2(v.z, v.y));
+                            mesh.SetUVs(0, b.Uvs);
+                            mesh.SetUVs(1, worldBoxUv1);
                         }
                         else
                         {
-                            autoUvs.Add(new Vector2(v.x, v.y));
+                            mesh.SetUVs(0, worldBoxUv1);
+                            mesh.SetUVs(1, b.Uvs);
                         }
                     }
-                    mesh.SetUVs(0, autoUvs);
+                    else
+                    {
+                        mesh.SetUVs(0, b.Uvs);
+                        mesh.SetUVs(1, worldBoxUv1);
+                    }
+                }
+                else
+                {
+                    mesh.SetUVs(0, worldBoxUv1);
+                    mesh.SetUVs(1, worldBoxUv1);
                 }
 
                 mesh.RecalculateTangents();
@@ -307,6 +320,116 @@ namespace IndustrialRaft.Utils
             builder.Normals.Add(nIdx >= 0 && nIdx < rawNormals.Count ? rawNormals[nIdx] : Vector3.up);
             builder.VertexKeyMap[key] = newIdx;
             return newIdx;
+        }
+
+        private static List<Vector2> BuildStretchFreeBoxUvs(PartBuilder b)
+        {
+            int origVertCount = b.Vertices.Count;
+            List<Vector2> uv1 = new List<Vector2>(origVertCount);
+            int[] assignedAxis = new int[origVertCount];
+            for (int i = 0; i < origVertCount; i++)
+            {
+                uv1.Add(Vector2.zero);
+                assignedAxis[i] = -1;
+            }
+
+            Dictionary<long, int> splitCache = null;
+            bool hasNormals = b.Normals.Count == origVertCount;
+            bool hasUvs = b.Uvs.Count == origVertCount;
+
+            for (int t = 0; t + 2 < b.Triangles.Count; t += 3)
+            {
+                int i0 = b.Triangles[t];
+                int i1 = b.Triangles[t + 1];
+                int i2 = b.Triangles[t + 2];
+
+                Vector3 v0 = b.Vertices[i0];
+                Vector3 v1 = b.Vertices[i1];
+                Vector3 v2 = b.Vertices[i2];
+                Vector3 fn = Vector3.Cross(v1 - v0, v2 - v0);
+
+                int axis;
+                float ax = Mathf.Abs(fn.x);
+                float ay = Mathf.Abs(fn.y);
+                float az = Mathf.Abs(fn.z);
+                if (ax + ay + az < 1e-10f && hasNormals)
+                {
+                    Vector3 n = b.Normals[i0];
+                    ax = Mathf.Abs(n.x);
+                    ay = Mathf.Abs(n.y);
+                    az = Mathf.Abs(n.z);
+                }
+
+                if (ay >= ax && ay >= az)
+                {
+                    axis = 0; // Y 主轴 -> (x, z)
+                }
+                else if (ax >= ay && ax >= az)
+                {
+                    axis = 1; // X 主轴 -> (z, y)
+                }
+                else
+                {
+                    axis = 2; // Z 主轴 -> (x, y)
+                }
+
+                for (int k = 0; k < 3; k++)
+                {
+                    int vi = b.Triangles[t + k];
+                    Vector3 v = b.Vertices[vi];
+                    Vector2 proj = ProjectBoxUv(v, axis);
+
+                    if (vi < origVertCount && assignedAxis[vi] == -1)
+                    {
+                        assignedAxis[vi] = axis;
+                        uv1[vi] = proj;
+                    }
+                    else if (vi < origVertCount && assignedAxis[vi] == axis)
+                    {
+                        // 已绑定同投影轴，直接复用顶点
+                    }
+                    else
+                    {
+                        if (splitCache == null)
+                        {
+                            splitCache = new Dictionary<long, int>(64);
+                        }
+                        long key = ((long)vi << 2) | (uint)axis;
+                        int dupIdx;
+                        if (!splitCache.TryGetValue(key, out dupIdx))
+                        {
+                            dupIdx = b.Vertices.Count;
+                            b.Vertices.Add(v);
+                            if (hasNormals)
+                            {
+                                b.Normals.Add(b.Normals[vi]);
+                            }
+                            if (hasUvs)
+                            {
+                                b.Uvs.Add(b.Uvs[vi]);
+                            }
+                            uv1.Add(proj);
+                            splitCache[key] = dupIdx;
+                        }
+                        b.Triangles[t + k] = dupIdx;
+                    }
+                }
+            }
+
+            return uv1;
+        }
+
+        private static Vector2 ProjectBoxUv(Vector3 v, int axis)
+        {
+            if (axis == 0)
+            {
+                return new Vector2(v.x, v.z);
+            }
+            if (axis == 1)
+            {
+                return new Vector2(v.z, v.y);
+            }
+            return new Vector2(v.x, v.y);
         }
 
         private static float ParseFloat(string s)

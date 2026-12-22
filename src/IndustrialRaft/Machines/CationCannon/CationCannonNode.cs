@@ -198,7 +198,26 @@ namespace IndustrialRaft.Machines
                     ActiveCannons.RemoveAt(i);
                 }
             }
-            return new List<CationCannonNode>(ActiveCannons);
+            List<CationCannonNode> snapshot = new List<CationCannonNode>(ActiveCannons);
+            snapshot.Sort(CompareCannonsDeterministic);
+            return snapshot;
+        }
+
+        private static int CompareCannonsDeterministic(CationCannonNode a, CationCannonNode b)
+        {
+            if (ReferenceEquals(a, b)) return 0;
+            if (a == null) return -1;
+            if (b == null) return 1;
+            uint idxA = MachineStateRegistry.GetBlockObjectIndex(a.transform);
+            uint idxB = MachineStateRegistry.GetBlockObjectIndex(b.transform);
+            if (idxA != idxB) return idxA.CompareTo(idxB);
+            Vector3 pa = PowerGridManager.GetRaftLocalPosition(a.transform.position);
+            Vector3 pb = PowerGridManager.GetRaftLocalPosition(b.transform.position);
+            int cmp = pa.x.CompareTo(pb.x);
+            if (cmp != 0) return cmp;
+            cmp = pa.z.CompareTo(pb.z);
+            if (cmp != 0) return cmp;
+            return pa.y.CompareTo(pb.y);
         }
 
         public static void ClearStaticCache()

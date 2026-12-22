@@ -384,21 +384,24 @@ namespace IndustrialRaft.Utils
             Texture2D albedoTex = new Texture2D(size, size, TextureFormat.RGBA32, true);
             albedoTex.name = name + "_Albedo";
             albedoTex.wrapMode = TextureWrapMode.Repeat;
-            albedoTex.filterMode = FilterMode.Bilinear;
+            albedoTex.filterMode = FilterMode.Trilinear;
+            albedoTex.anisoLevel = 8;
             albedoTex.SetPixels(pixels);
             albedoTex.Apply(true);
 
             Texture2D metGlossTex = new Texture2D(size, size, TextureFormat.RGBA32, true, true);
             metGlossTex.name = name + "_MetallicGloss";
             metGlossTex.wrapMode = TextureWrapMode.Repeat;
-            metGlossTex.filterMode = FilterMode.Bilinear;
+            metGlossTex.filterMode = FilterMode.Trilinear;
+            metGlossTex.anisoLevel = 8;
             metGlossTex.SetPixels(metGloss);
             metGlossTex.Apply(true);
 
             Texture2D occTex = new Texture2D(size, size, TextureFormat.RGBA32, true, true);
             occTex.name = name + "_Occlusion";
             occTex.wrapMode = TextureWrapMode.Repeat;
-            occTex.filterMode = FilterMode.Bilinear;
+            occTex.filterMode = FilterMode.Trilinear;
+            occTex.anisoLevel = 8;
             occTex.SetPixels(occPixels);
             occTex.Apply(true);
 
@@ -633,7 +636,8 @@ namespace IndustrialRaft.Utils
         }
 
         /// <summary>
-        /// 从嵌入式 PNG 资源加载 Blender 烘焙的统一 PBR 图集材质（Albedo + Tangent Normal + Metallic/Smoothness + Contact AO）。
+        /// 从嵌入式 PNG 资源加载 Blender 烘焙的统一 PBR 图集材质（Albedo + Tangent Normal + Metallic/Smoothness + Contact AO），
+        /// 可选叠加基于 UV1（1m=1UV 世界尺度）的 Unity Standard Secondary Detail 高频平铺微纹理（兼顾烘焙立体感与贴脸锐度）。
         /// </summary>
         public static Material CreateBakedPbrMaterial(
             string name,
@@ -642,7 +646,9 @@ namespace IndustrialRaft.Utils
             string metGlossResource,
             string aoResource,
             float bumpScale = 0.80f,
-            float occlusionStrength = 0.30f)
+            float occlusionStrength = 0.30f,
+            float detailTiling = 0f,
+            float detailNormalScale = 0.45f)
         {
             Material cached;
             if (WeatheredMaterialCache.TryGetValue(name, out cached) && cached != null)
@@ -687,7 +693,529 @@ namespace IndustrialRaft.Utils
                 }
             }
 
+            if (detailTiling > 0.001f)
+            {
+                Texture2D detailAlbedo;
+                Texture2D detailNormal;
+                GetOrCreateIndustrialDetailMaps(out detailAlbedo, out detailNormal);
+
+                // 基于烘焙 MetallicGloss 贴图里的逐像素粗糙度（Roughness = 1 - Smoothness）自动生成 _DetailMask：
+                // 光滑亮金属/黄铜/仪表盘/漆面露铁（低粗糙度）保持光滑高光，不叠颗粒噪声；
+                // 粗糙锈斑/风化铸铁（高粗糙度）才叠加高频细节，让金属像金属、锈面有粗糙颗粒！
+                Texture2D detailMask = metGlossTex != null
+                    ? BuildRoughnessDetailMask(metGlossTex, name + "_DetailMask")
+                    : null;
+
+                if (detailAlbedo != null && mat.HasProperty("_DetailAlbedoMap"))
+                {
+                    mat.EnableKeyword("_DETAIL_MULX2");
+                    mat.SetTexture("_DetailAlbedoMap", detailAlbedo);
+                    mat.SetTextureScale("_DetailAlbedoMap", new Vector2(detailTiling, detailTiling));
+                    if (mat.HasProperty("_UVSec"))
+                    {
+                        mat.SetFloat("_UVSec", 1f);
+                    }
+                }
+                if (detailNormal != null && mat.HasProperty("_DetailNormalMap"))
+                {
+                    mat.EnableKeyword("_DETAIL_MULX2");
+                    mat.SetTexture("_DetailNormalMap", detailNormal);
+                    mat.SetTextureScale("_DetailNormalMap", new Vector2(detailTiling, detailTiling));
+                    if (mat.HasProperty("_DetailNormalMapScale"))
+                    {
+                        mat.SetFloat("_DetailNormalMapScale", detailNormalScale);
+                    }
+                }
+                if (detailMask != null && mat.HasProperty("_DetailMask"))
+                {
+                    mat.SetTexture("_DetailMask", detailMask);
+                }
+
+                if (IndustrialRaft.Core.IndustrialRaftPlugin.Log != null)
+                {
+                    bool hasDetailKw = mat.shader != null && mat.shader.keywordSpace.FindKeyword("_DETAIL_MULX2").isValid;
+                    bool hasNormalKw = mat.shader != null && mat.shader.keywordSpace.FindKeyword("_NORMALMAP").isValid;
+                    IndustrialRaft.Core.IndustrialRaftPlugin.Log.LogInfo(string.Format(
+                        "[IndustrialRaft] BakedPBR '{0}': shader={1}, _NORMALMAP={2}, _DETAIL_MULX2={3}, roughnessMask={4}, detailTiling={5:F2}, detailNormalScale={6:F2}",
+                        name,
+                        mat.shader != null ? mat.shader.name : "null",
+                        hasNormalKw,
+                        hasDetailKw,
+                        detailMask != null,
+                        detailTiling,
+                        detailNormalScale));
+                }
+            }
+
             WeatheredMaterialCache[name] = mat;
+            return mat;
+        }
+
+        /// <summary>
+        /// 为已烘焙的木质部件（如木走道踏板）基于主烘焙材质派生木纹细节变体：
+        /// 共享全部 UV0 烘焙贴图（保留接触 AO 与阴影），仅将 UV1 Detail 层替换为沿木板长度方向拉伸的纯木纤维纹理。
+        /// </summary>
+        public static Material CreateBakedWoodDetailVariant(
+            string name,
+            Material baseBakedMat,
+            float woodDetailTilingX = 1.0f,
+            float woodDetailTilingY = 2.6f,
+            float woodDetailNormalScale = 0.55f)
+        {
+            if (baseBakedMat == null)
+            {
+                return null;
+            }
+            Material cached;
+            if (WeatheredMaterialCache.TryGetValue(name, out cached) && cached != null)
+            {
+                return cached;
+            }
+
+            Material mat = new Material(baseBakedMat);
+            mat.name = name;
+
+            Texture2D woodAlb;
+            Texture2D woodNrm;
+            GetOrCreateWoodDetailMaps(out woodAlb, out woodNrm);
+
+            if (woodAlb != null && mat.HasProperty("_DetailAlbedoMap"))
+            {
+                mat.EnableKeyword("_DETAIL_MULX2");
+                mat.SetTexture("_DetailAlbedoMap", woodAlb);
+                mat.SetTextureScale("_DetailAlbedoMap", new Vector2(woodDetailTilingX, woodDetailTilingY));
+                if (mat.HasProperty("_UVSec"))
+                {
+                    mat.SetFloat("_UVSec", 1f);
+                }
+            }
+            if (woodNrm != null && mat.HasProperty("_DetailNormalMap"))
+            {
+                mat.EnableKeyword("_DETAIL_MULX2");
+                mat.SetTexture("_DetailNormalMap", woodNrm);
+                mat.SetTextureScale("_DetailNormalMap", new Vector2(woodDetailTilingX, woodDetailTilingY));
+                if (mat.HasProperty("_DetailNormalMapScale"))
+                {
+                    mat.SetFloat("_DetailNormalMapScale", woodDetailNormalScale);
+                }
+            }
+            if (mat.HasProperty("_DetailMask"))
+            {
+                // 木板本身高粗糙度，直接移除金属粗糙度遮罩让全木面均匀呈现木纤维细节
+                mat.SetTexture("_DetailMask", null);
+            }
+
+            WeatheredMaterialCache[name] = mat;
+            return mat;
+        }
+
+        private static Texture2D BuildRoughnessDetailMask(Texture2D metGlossTex, string texName)
+        {
+            if (metGlossTex == null)
+            {
+                return null;
+            }
+            int w = metGlossTex.width;
+            int h = metGlossTex.height;
+            Color32[] src = metGlossTex.GetPixels32();
+            Color32[] dst = new Color32[src.Length];
+
+            for (int i = 0; i < src.Length; i++)
+            {
+                float metallic = src[i].r / 255f;
+                float smoothness = src[i].a / 255f;
+                float roughness = 1f - smoothness;
+
+                // 依据粗糙度与金属度决定高频微细节权重：
+                // - roughness <= 0.34（抛光黄铜/锰钢/表盘/露铁刮痕）-> 0.04（保持干净金属/光滑反光）
+                // - roughness ~ 0.42~0.50（工业烤漆/半光铸铁）       -> 0.14 ~ 0.28（克制微质感，不糊不砂纸）
+                // - roughness >= 0.72（锈斑/粗风化表面）            -> 0.65 ~ 0.90（明显粗糙锈蚀肌理）
+                float roughFactor = Smooth01((roughness - 0.32f) / 0.46f);
+                float mask = Mathf.Lerp(0.04f, 0.88f, roughFactor);
+
+                // 高金属度光滑区域进一步压低细节噪声，避免金属高光被噪点打碎失去金属感
+                if (metallic > 0.60f && roughness < 0.52f)
+                {
+                    mask *= 0.42f;
+                }
+
+                byte a = (byte)Mathf.RoundToInt(Mathf.Clamp01(mask) * 255f);
+                dst[i] = new Color32(255, 255, 255, a);
+            }
+
+            Texture2D maskTex = new Texture2D(w, h, TextureFormat.RGBA32, true, true);
+            maskTex.name = texName;
+            maskTex.wrapMode = TextureWrapMode.Clamp;
+            maskTex.filterMode = FilterMode.Bilinear;
+            maskTex.anisoLevel = 4;
+            maskTex.SetPixels32(dst);
+            maskTex.Apply(true, true);
+            return maskTex;
+        }
+
+        private static Texture2D _cachedIndustrialDetailAlbedo;
+        private static Texture2D _cachedIndustrialDetailNormal;
+        private static Texture2D _cachedWoodDetailAlbedo;
+        private static Texture2D _cachedWoodDetailNormal;
+
+        /// <summary>
+        /// 生成并缓存一套 512x512 克制细腻的工业金属/锈蚀高频微纹理（配合 _DetailMask 仅在粗糙区强显、光滑金属保持纯净）：
+        /// 严格以 sRGB 0.50 中性灰为均值 + DXT5nm 法线。
+        /// </summary>
+        private static void GetOrCreateIndustrialDetailMaps(out Texture2D detailAlbedo, out Texture2D detailNormal)
+        {
+            if (_cachedIndustrialDetailAlbedo != null && _cachedIndustrialDetailNormal != null)
+            {
+                detailAlbedo = _cachedIndustrialDetailAlbedo;
+                detailNormal = _cachedIndustrialDetailNormal;
+                return;
+            }
+
+            const int size = 512;
+            const int total = size * size;
+            float[] lum = new float[total];
+            float[] height = new float[total];
+
+            System.Random rng = new System.Random(2026);
+            const int scratchCount = 14;
+            float[] sx0 = new float[scratchCount];
+            float[] sy0 = new float[scratchCount];
+            float[] sdx = new float[scratchCount];
+            float[] sdy = new float[scratchCount];
+            float[] slen = new float[scratchCount];
+            float[] swid = new float[scratchCount];
+            for (int i = 0; i < scratchCount; i++)
+            {
+                sx0[i] = (float)rng.NextDouble();
+                sy0[i] = (float)rng.NextDouble();
+                float ang = (float)(rng.NextDouble() * System.Math.PI * 2.0);
+                sdx[i] = Mathf.Cos(ang);
+                sdy[i] = Mathf.Sin(ang);
+                slen[i] = 0.04f + (float)rng.NextDouble() * 0.10f;
+                swid[i] = 0.0018f + (float)rng.NextDouble() * 0.0020f;
+            }
+
+            double lumSum = 0.0;
+            for (int y = 0; y < size; y++)
+            {
+                float v = (float)y / size;
+                for (int x = 0; x < size; x++)
+                {
+                    float u = (float)x / size;
+                    // 克制的细颗粒微纹理（去除粗砂砾噪点，保留细腻锤击/铸铁/锈蚀微凹凸）
+                    float nMid = TileableFbm(u * 10f, v * 10f, 10, 401);
+                    float nFine = TileableFbm(u * 26f, v * 26f, 26, 439);
+                    float nMicro = TileableFbm(u * 52f, v * 52f, 52, 479);
+
+                    float val = 0.50f
+                        + (nMid - 0.5f) * 0.16f
+                        + (nFine - 0.5f) * 0.20f
+                        + (nMicro - 0.5f) * 0.14f;
+
+                    float h = 0.50f
+                        + (nMid - 0.5f) * 0.24f
+                        + (nFine - 0.5f) * 0.34f
+                        + (nMicro - 0.5f) * 0.22f;
+
+                    float scratchHit = 0f;
+                    for (int s = 0; s < scratchCount; s++)
+                    {
+                        float k = EvaluateSoftScratch(u, v, sx0[s], sy0[s], sdx[s], sdy[s], slen[s], swid[s], nFine);
+                        if (k > scratchHit) scratchHit = k;
+                    }
+                    if (scratchHit > 0.01f)
+                    {
+                        val += scratchHit * 0.10f;
+                        h -= scratchHit * 0.22f;
+                    }
+
+                    float pit = Smooth01((0.32f - (nFine * 0.55f + nMicro * 0.45f)) * 7.5f);
+                    if (pit > 0.01f)
+                    {
+                        val -= pit * 0.11f;
+                        h -= pit * 0.24f;
+                    }
+
+                    int idx = y * size + x;
+                    lum[idx] = val;
+                    height[idx] = Mathf.Clamp01(h);
+                    lumSum += val;
+                }
+            }
+
+            float bias = (float)(lumSum / total) - 0.50f;
+            Color32[] albPixels = new Color32[total];
+            for (int i = 0; i < total; i++)
+            {
+                float c = Mathf.Clamp(lum[i] - bias, 0.30f, 0.70f);
+                byte b = (byte)Mathf.RoundToInt(c * 255f);
+                albPixels[i] = new Color32(b, b, b, 255);
+            }
+
+            Texture2D albTex = new Texture2D(size, size, TextureFormat.RGBA32, true, false);
+            albTex.name = "IR_Shared_IndustrialDetailAlbedo";
+            albTex.wrapMode = TextureWrapMode.Repeat;
+            albTex.filterMode = FilterMode.Trilinear;
+            albTex.anisoLevel = 8;
+            albTex.SetPixels32(albPixels);
+            albTex.Apply(true, true);
+
+            Color32[] nrmPixels = BuildDxt5nmFromHeight(height, size, 3.6f);
+
+            Texture2D nrmTex = new Texture2D(size, size, TextureFormat.RGBA32, true, true);
+            nrmTex.name = "IR_Shared_IndustrialDetailNormal";
+            nrmTex.wrapMode = TextureWrapMode.Repeat;
+            nrmTex.filterMode = FilterMode.Trilinear;
+            nrmTex.anisoLevel = 8;
+            nrmTex.SetPixels32(nrmPixels);
+            nrmTex.Apply(true, true);
+
+            _cachedIndustrialDetailAlbedo = albTex;
+            _cachedIndustrialDetailNormal = nrmTex;
+            detailAlbedo = albTex;
+            detailNormal = nrmTex;
+        }
+
+        /// <summary>
+        /// 生成并缓存一套 512x512 沿 U 方向拉伸的纯木纹纤维 Detail 贴图对（Albedo 均值 0.50 + DXT5nm 法线），
+        /// 用于烘焙木踏板/木框架，杜绝木头表面出现金属颗粒噪点。
+        /// </summary>
+        private static void GetOrCreateWoodDetailMaps(out Texture2D detailAlbedo, out Texture2D detailNormal)
+        {
+            if (_cachedWoodDetailAlbedo != null && _cachedWoodDetailNormal != null)
+            {
+                detailAlbedo = _cachedWoodDetailAlbedo;
+                detailNormal = _cachedWoodDetailNormal;
+                return;
+            }
+
+            const int size = 512;
+            const int total = size * size;
+            float[] lum = new float[total];
+            float[] height = new float[total];
+
+            double lumSum = 0.0;
+            for (int y = 0; y < size; y++)
+            {
+                float v = (float)y / size;
+                for (int x = 0; x < size; x++)
+                {
+                    float u = (float)x / size;
+                    // 沿 U 方向大幅拉伸的木纤维年轮与细长木导管槽
+                    float warp = (TileableFbm(u * 2f, v * 6f, 6, 811) - 0.5f) * 0.08f;
+                    float fiberCoarse = TileableFbm(u * 3f, (v + warp) * 24f, 24, 823);
+                    float fiberFine = TileableFbm(u * 6f, (v + warp) * 56f, 56, 857);
+                    float pore = Smooth01((0.30f - TileableFbm(u * 10f, (v + warp) * 72f, 72, 881)) * 7.0f);
+
+                    float val = 0.50f
+                        + (fiberCoarse - 0.5f) * 0.28f
+                        + (fiberFine - 0.5f) * 0.22f
+                        - pore * 0.14f;
+
+                    float h = 0.50f
+                        + (fiberCoarse - 0.5f) * 0.42f
+                        + (fiberFine - 0.5f) * 0.34f
+                        - pore * 0.28f;
+
+                    int idx = y * size + x;
+                    lum[idx] = val;
+                    height[idx] = Mathf.Clamp01(h);
+                    lumSum += val;
+                }
+            }
+
+            float bias = (float)(lumSum / total) - 0.50f;
+            Color32[] albPixels = new Color32[total];
+            for (int i = 0; i < total; i++)
+            {
+                float c = Mathf.Clamp(lum[i] - bias, 0.28f, 0.72f);
+                byte b = (byte)Mathf.RoundToInt(c * 255f);
+                albPixels[i] = new Color32(b, b, b, 255);
+            }
+
+            Texture2D albTex = new Texture2D(size, size, TextureFormat.RGBA32, true, false);
+            albTex.name = "IR_Shared_WoodDetailAlbedo";
+            albTex.wrapMode = TextureWrapMode.Repeat;
+            albTex.filterMode = FilterMode.Trilinear;
+            albTex.anisoLevel = 8;
+            albTex.SetPixels32(albPixels);
+            albTex.Apply(true, true);
+
+            Color32[] nrmPixels = BuildDxt5nmFromHeight(height, size, 4.0f);
+
+            Texture2D nrmTex = new Texture2D(size, size, TextureFormat.RGBA32, true, true);
+            nrmTex.name = "IR_Shared_WoodDetailNormal";
+            nrmTex.wrapMode = TextureWrapMode.Repeat;
+            nrmTex.filterMode = FilterMode.Trilinear;
+            nrmTex.anisoLevel = 8;
+            nrmTex.SetPixels32(nrmPixels);
+            nrmTex.Apply(true, true);
+
+            _cachedWoodDetailAlbedo = albTex;
+            _cachedWoodDetailNormal = nrmTex;
+            detailAlbedo = albTex;
+            detailNormal = nrmTex;
+        }
+
+        private static Color32[] BuildDxt5nmFromHeight(float[] height, int size, float strength)
+        {
+            Color32[] nrmPixels = new Color32[size * size];
+            for (int y = 0; y < size; y++)
+            {
+                int ym = (y - 1 + size) % size;
+                int yp = (y + 1) % size;
+                for (int x = 0; x < size; x++)
+                {
+                    int xm = (x - 1 + size) % size;
+                    int xp = (x + 1) % size;
+
+                    float dx = (
+                        (height[ym * size + xp] + 2f * height[y * size + xp] + height[yp * size + xp]) -
+                        (height[ym * size + xm] + 2f * height[y * size + xm] + height[yp * size + xm])
+                    ) * 0.25f * strength;
+                    float dy = (
+                        (height[yp * size + xm] + 2f * height[yp * size + x] + height[yp * size + xp]) -
+                        (height[ym * size + xm] + 2f * height[ym * size + x] + height[ym * size + xp])
+                    ) * 0.25f * strength;
+                    Vector3 n = new Vector3(-dx, -dy, 1f).normalized;
+                    byte nx = (byte)Mathf.RoundToInt((n.x * 0.5f + 0.5f) * 255f);
+                    byte ny = (byte)Mathf.RoundToInt((n.y * 0.5f + 0.5f) * 255f);
+                    nrmPixels[y * size + x] = new Color32(255, ny, 255, nx);
+                }
+            }
+            return nrmPixels;
+        }
+
+        private static readonly System.Collections.Generic.Dictionary<string, Texture2D> BakedAoDetailCache =
+            new System.Collections.Generic.Dictionary<string, Texture2D>(System.StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// 加载 Blender Cycles 烘焙的接触 AO / 垂直污垢图，并自动按当前颜色空间（Linear/Gamma）编码为
+        /// Unity Standard `_DetailAlbedoMap` 乘算图（1.0 全亮处精确等于 1.0× 中性，缝隙处自然叠加暖棕色接触阴影），
+        /// 配合 UV0 高清平铺材质 + UV1 整机 AO 图集，实现“512+ px/m 贴脸锐度 + 真实 Cycles 接触阴影立体感”。
+        /// </summary>
+        public static Texture2D LoadBakedAoDetailTexture(
+            string aoResource,
+            string texName,
+            float aoStrength = 0.72f)
+        {
+            if (string.IsNullOrEmpty(aoResource))
+            {
+                return null;
+            }
+            string key = aoResource + "|" + aoStrength.ToString("F2", System.Globalization.CultureInfo.InvariantCulture);
+            Texture2D cached;
+            if (BakedAoDetailCache.TryGetValue(key, out cached) && cached != null)
+            {
+                return cached;
+            }
+
+            byte[] data = AssetResourceLoader.ReadAllBytes(aoResource);
+            if (data == null || data.Length == 0)
+            {
+                return null;
+            }
+
+            // 先按线性读出原始灰度 AO 值（0=深缝隙, 1=完全受光）
+            Texture2D raw = new Texture2D(2, 2, TextureFormat.RGBA32, false, true);
+            if (!ImageConversion.LoadImage(raw, data, false))
+            {
+                Object.DestroyImmediate(raw);
+                return null;
+            }
+
+            int w = raw.width;
+            int h = raw.height;
+            Color32[] src = raw.GetPixels32();
+            Object.DestroyImmediate(raw);
+
+            bool isLinear = QualitySettings.activeColorSpace == ColorSpace.Linear;
+            // Unity Standard Shader 中 DetailAlbedo 会乘以 unity_ColorSpaceDouble:
+            //   Linear 空间: unity_ColorSpaceDouble = 4.5947938（对应 sRGB 0.50 解码后的倒数）
+            //   Gamma  空间: unity_ColorSpaceDouble = 2.0
+            const float linearDoubleInv = 1f / 4.5947938f;
+            float s = Mathf.Clamp01(aoStrength);
+
+            // 暖棕工业阴影底色（避免纯黑死暗，保留 Raft 温暖手工风）
+            Color shadowTint = new Color(0.28f, 0.23f, 0.19f, 1f);
+            Color32[] dst = new Color32[src.Length];
+
+            for (int i = 0; i < src.Length; i++)
+            {
+                float ao = src[i].r / 255f;
+                // 混合阴影色与纯白（ao=1 -> (1,1,1), ao=0 -> Lerp(1, shadowTint, aoStrength)）
+                float factor = Mathf.Lerp(1f - s, 1f, ao);
+                float mr = Mathf.Lerp(shadowTint.r, 1f, ao);
+                float mg = Mathf.Lerp(shadowTint.g, 1f, ao);
+                float mb = Mathf.Lerp(shadowTint.b, 1f, ao);
+
+                mr = Mathf.Lerp(1f, mr, s);
+                mg = Mathf.Lerp(1f, mg, s);
+                mb = Mathf.Lerp(1f, mb, s);
+
+                // 轻压一点全局对比防止浅灰雾感
+                float gain = Mathf.Lerp(0.96f, 1.02f, factor);
+                mr *= gain;
+                mg *= gain;
+                mb *= gain;
+
+                float sr, sg, sb;
+                if (isLinear)
+                {
+                    sr = Mathf.LinearToGammaSpace(Mathf.Clamp01(mr * linearDoubleInv));
+                    sg = Mathf.LinearToGammaSpace(Mathf.Clamp01(mg * linearDoubleInv));
+                    sb = Mathf.LinearToGammaSpace(Mathf.Clamp01(mb * linearDoubleInv));
+                }
+                else
+                {
+                    sr = Mathf.Clamp01(mr * 0.5f);
+                    sg = Mathf.Clamp01(mg * 0.5f);
+                    sb = Mathf.Clamp01(mb * 0.5f);
+                }
+
+                dst[i] = new Color32(
+                    (byte)Mathf.RoundToInt(sr * 255f),
+                    (byte)Mathf.RoundToInt(sg * 255f),
+                    (byte)Mathf.RoundToInt(sb * 255f),
+                    255);
+            }
+
+            Texture2D detailTex = new Texture2D(w, h, TextureFormat.RGBA32, true, false);
+            detailTex.name = texName;
+            detailTex.wrapMode = TextureWrapMode.Clamp;
+            detailTex.filterMode = FilterMode.Bilinear;
+            detailTex.anisoLevel = 4;
+            detailTex.SetPixels32(dst);
+            detailTex.Apply(true, true);
+
+            BakedAoDetailCache[key] = detailTex;
+            return detailTex;
+        }
+
+        /// <summary>
+        /// 将 Cycles 烘焙的接触 AO 图集通过 UV1 `_DetailAlbedoMap` 叠加到任意分材质平铺 PBR 材质上。
+        /// </summary>
+        public static Material ApplyBakedAoOverlay(Material mat, Texture2D aoDetailTex)
+        {
+            if (mat == null || aoDetailTex == null)
+            {
+                return mat;
+            }
+            if (mat.HasProperty("_DetailAlbedoMap"))
+            {
+                mat.EnableKeyword("_DETAIL_MULX2");
+                mat.SetTexture("_DetailAlbedoMap", aoDetailTex);
+                mat.SetTextureScale("_DetailAlbedoMap", Vector2.one);
+                mat.SetTextureOffset("_DetailAlbedoMap", Vector2.zero);
+                if (mat.HasProperty("_UVSec"))
+                {
+                    mat.SetFloat("_UVSec", 1f);
+                }
+                if (mat.HasProperty("_DetailMask"))
+                {
+                    mat.SetTexture("_DetailMask", null);
+                }
+            }
             return mat;
         }
 
@@ -707,8 +1235,8 @@ namespace IndustrialRaft.Utils
             Texture2D tex = new Texture2D(2, 2, TextureFormat.RGBA32, true, linear);
             tex.name = texName;
             tex.wrapMode = TextureWrapMode.Clamp;
-            tex.filterMode = FilterMode.Bilinear;
-            tex.anisoLevel = 4;
+            tex.filterMode = FilterMode.Trilinear;
+            tex.anisoLevel = 8;
             if (!ImageConversion.LoadImage(tex, data, false))
             {
                 Object.DestroyImmediate(tex);
@@ -737,7 +1265,8 @@ namespace IndustrialRaft.Utils
             Texture2D normalTex = new Texture2D(size, size, TextureFormat.RGBA32, true, true);
             normalTex.name = texName;
             normalTex.wrapMode = TextureWrapMode.Repeat;
-            normalTex.filterMode = FilterMode.Bilinear;
+            normalTex.filterMode = FilterMode.Trilinear;
+            normalTex.anisoLevel = 8;
 
             Color[] np = new Color[size * size];
             for (int y = 0; y < size; y++)
