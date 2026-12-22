@@ -1,4 +1,4 @@
-# Industrial Raft 架构说明
+# Industrial Raft（木筏重工）架构说明
 
 面向《Raft》的 BepInEx + Harmony 工业化 Mod（当前版本 `0.5.0`，插件 GUID `com.industrialraft.core`）。
 

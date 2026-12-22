@@ -1,4 +1,4 @@
-# Industrial Raft
+# 木筏重工
 
 面向《Raft》的大型工业化 Mod 项目（基于 BepInEx + Harmony）。
 

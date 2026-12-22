@@ -481,7 +481,7 @@ namespace IndustrialRaft.UI
 
             float y = 22f;
             GUI.Label(new Rect(26f, y, 450f, 22f),
-                "<b>Industrial Raft 碰撞体 & 交互体调试</b>  [在 F8 调试面板中开关]", _textStyle);
+                "<b>木筏重工 碰撞体 & 交互体调试</b>  [在 F8 调试面板中开关]", _textStyle);
             y += 22f;
 
             GUI.Label(new Rect(26f, y, 450f, 22f),

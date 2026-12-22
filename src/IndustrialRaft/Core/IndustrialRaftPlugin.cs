@@ -39,7 +39,7 @@ namespace IndustrialRaft.Core
                 "Debug",
                 "DebugPanelKey",
                 KeyCode.F8,
-                "打开/关闭 Industrial Raft 调试面板的快捷键");
+                "打开/关闭 木筏重工 (Industrial Raft) 调试面板的快捷键");
 
             _colliderDebugOverlay = gameObject.AddComponent<ColliderDebugOverlay>();
             _debugPanelUI = gameObject.AddComponent<DebugPanelUI>();

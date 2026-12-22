@@ -328,7 +328,7 @@ namespace IndustrialRaft.UI
         {
             // 顶部标题栏（可拖动）
             GUILayout.BeginHorizontal();
-            GUILayout.Label("Industrial Raft 调试面板 [F8]", _titleStyle);
+            GUILayout.Label("木筏重工 调试面板 [F8]", _titleStyle);
             GUILayout.FlexibleSpace();
             if (GUILayout.Button("关闭 [Esc]", _dangerButtonStyle, GUILayout.Width(86f), GUILayout.Height(24f)))
             {
@@ -634,7 +634,7 @@ namespace IndustrialRaft.UI
             GUILayout.Space(14f);
             GUILayout.Label("线框颜色图例（半径 16m 内实时扫描）", _sectionStyle);
             GUILayout.Space(4f);
-            GUILayout.Label("<color=#33F259>■ 绿色</color>：Industrial Raft 机器实体碰撞体（Solid / Block）", _labelStyle);
+            GUILayout.Label("<color=#33F259>■ 绿色</color>：木筏重工 机器实体碰撞体（Solid / Block）", _labelStyle);
             GUILayout.Label("<color=#1AEBFF>■ 青色</color>：射线交互区（RaycastInteractable，如投料/取料/普通交互盒）", _labelStyle);
             GUILayout.Label("<color=#FFC71F>■ 橙黄</color>：控制台独立仪表与开关交互体（InstrumentInteractNode）", _labelStyle);
             GUILayout.Label("<color=#C25CFF>■ 淡紫</color>：放置重叠检测盒（AdvancedCollision OverlapBox）", _labelStyle);
