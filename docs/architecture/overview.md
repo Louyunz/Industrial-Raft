@@ -6,7 +6,7 @@
 
 ## 1. 运行时与构建模型
 
-- **双模兼容构建**：提供 SDK 风格 `src/IndustrialRaft/IndustrialRaft.csproj`（供 IDE 导航与重构），同时保留 `scripts/build.ps1` 直接调用 .NET Framework `csc.exe` 递归编译 `src/IndustrialRaft/**/*.cs`，输出轻量插件目录 `build/IndustrialRaft/`（`IndustrialRaft.dll` 约 `830 KB` + `Assets/`）并默认增量部署到 `Raft\BepInEx\plugins\IndustrialRaft\`。
+- **双模兼容构建**：提供 SDK 风格 `src/IndustrialRaft/IndustrialRaft.csproj`（供 IDE 导航与重构），同时保留 `scripts/build.ps1` 直接调用 .NET Framework `csc.exe` 递归编译 `src/IndustrialRaft/**/*.cs`，输出轻量插件目录 `build/IndustrialRaft/`（`IndustrialRaft.dll` 约 `784 KB` + `Assets/`）并默认增量部署到 `Raft\BepInEx\plugins\IndustrialRaft\`。
 - **依赖程序集**：Raft `Managed` 目录下的 `mscorlib`、`netstandard`、`System`、`System.Core`、`Assembly-CSharp`、`com.rlabrecque.steamworks.net`、`UnityEngine`（Core/ImageConversion/Physics/ParticleSystem/Animation/InputLegacy/IMGUI/TextRendering/UI）、`FMODUnity.dll` 以及 `BepInEx.dll`、`0Harmony.dll`。
 - **外置优先 + 内嵌兜底资源管线**：`scripts/build.ps1` 自动扫描 `assets/models/` 下除 `common_parts/` 外的 `.obj`、Cycles 烘焙贴图（`*_albedo.png` / `*_normal.png` / `*_metgloss.png` / `*_ao.png`）、仪表枢轴清单（`*_instruments.txt`）、`assets/textures/icons/icon_*.png` 物品图标、WAV 音频、`assets/localization/*.{txt,bin}` 语言表与字库以及 `assets/config/*.json` 数值配置，默认按 `models/`、`textures/`、`manifests/`、`icons/`、`audio/`、`localization/`、`config/` 增量同步到插件同级 `Assets/` 目录，由 `Utils/AssetResourceLoader.cs` 优先读取外部文件并自动回退到内嵌 Manifest 资源（传入 `-EmbedAssets` 仍可打包单文件自包含 DLL，传入 `-ExportIcons` 可在编译前自动增量导出图标）。
 
@@ -60,7 +60,7 @@
 | `UI/DebugPanelUI.cs` | **统一可视化调试面板（`F8`）**：集成了物品与套装发放、碰撞箱调试开关以及阳离子炮冲击帧分阶段预览与音效试听 |
 | `UI/ColliderDebugOverlay.cs` | **碰撞体与交互体实时可视化调试层**：由 `F8` 调试面板开关，基于 Unity `GL` 双通道渲染 16m 内实体碰撞体（绿）、交互区（青）、面板仪表/军用终端实体按钮（橙黄）与放置重叠盒（紫）线框，并在左上角 HUD 实时列出准星 5m 内按距离排序的射线命中详情 |
 | `Utils/AssetResourceLoader.cs` | **统一资源加载器**：优先从插件同级 `Assets/` 目录索引读取外部模型、PBR 贴图、仪表清单、WAV 音频、JSON 配置与本地化语言表，缺失时自动回退至内嵌 Manifest 资源；同时提供独立于 `Assets/` 之外的运行时二进制缓存目录 `GetCacheDirectory()`（`<pluginDir>/Cache/`，失败时回退 `%TEMP%\IndustrialRaftCache`）及外置文件元数据查询 `TryGetExternalFileInfo` 供缓存自动失效校验 |
-| `Utils/LocalizationStore.cs` | **全局唯一本地化加载与查询中心**（零 Unity 依赖，已纳入 `tests/` 单测）：统一负责 `assets/localization/zh_CN.txt` 的加载、转义解析与缓存，对外提供 `T(key)` / `T(key, args)`（兼容 `Get` / `Format`）驱动全部物品名/描述、玩家 HUD 准星提示、状态栏、Toast 与雷达 MFD 文本；缺失翻译文件、缺失条目或格式化失败时直接返回原始键名供游戏内显示，并按 key 去重记录错误日志 |
+| `Utils/LocalizationStore.cs` | **全局唯一本地化加载与查询中心**（零 Unity 依赖，已纳入 `tests/` 单测）：统一负责 `assets/localization/zh_CN.txt` 的加载、转义解析与缓存，对外提供 `T(key)` / `T(key, args)`（兼容 `Get` / `Format`）驱动全部物品名/描述、极简操作型玩家 HUD 提示与雷达 MFD 文本（当前 `311` 条活跃键，废弃键与死代码同步清理）；缺失翻译文件、缺失条目或格式化失败时直接返回原始键名供游戏内显示，并按 key 去重记录错误日志 |
 | `Utils/ObjMeshLoader.cs` | **高性能 OBJ 网格加载器**：零分配 ASCII 字节流解析 + 紧凑二进制磁盘缓存（`Cache/mesh_*.irmesh`，按源文件大小与修改时间自动失效）+ `ParsedPart` 懒加载网格构建（`InstantiateParts` 仅构建并计算实际命中的标准或平铺 UV0 Mesh 的切线）+ Blender 右手系到 Unity 左手系转换 |
 | `Utils/ProceduralAssetFactory.cs` / `*.Icons.cs` | 程序化 PBR 材质工厂与烘焙图集加载器：`CreateWeatheredMaterial` 支持 `Parallel.For` 多核并行生成、`Color32[]` 零冗余装箱、磁盘紧凑缓存（`Cache/mat_*.irmat`）及 `Apply(true, true)` 释放 CPU 贴图副本；`LoadBakedAoDetailTexture` 使用 256 项预计算 LUT 加速线性/伽马转换；`CreateBakedPbrMaterial` 处理 Cycles 烘焙 PBR 图集与 Windows DX11 DXT5nm 法线通道重排；物品图标通过 `LoadItemIcon(uniqueName)` 加载 `Assets/icons/icon_<UniqueName>.png` |
 
@@ -301,7 +301,7 @@ flowchart TD
 - **单一翻译加载器（`Utils/LocalizationStore.cs`）**：
   - 全项目**唯一**负责 `assets/localization/zh_CN.txt`（`IndustrialRaft.Assets.zh_CN.txt`）的读取、注释过滤、转义解析（`\n` / `\r` / `\t` / `\\`）与内存字典缓存；其余所有业务模块严禁自行加载翻译文件。
   - **极简操作导向玩家 HUD 原则（Action-Only HUD）**：所有显示在玩家准星/HUD 覆盖层上的提示文本必须极度精简，**只显示当前可执行的操作**（如 `开启`、`关闭`、`启动`、`暂停`、`换向`、`合闸`、`加燃料`、`加水`、`安装`、`拆下`、`筛选`、`左键选起点` 等）；**仅拾取与放入类交互附带物品名与数量**（统一写作 `捡到 2 铁矿` / `捡到 铁矿` / `放入 铁矿`，无括号与多余后缀）；**严禁在玩家 HUD 上显示建筑/机器名称、运行状态、功耗（W）、电量/液位/燃料百分比、距离/长度或表盘读数**；目标当前无可执行操作时（如未跳闸的电缆、纯读数仪表、无料可投/无成品可取的加工机等）必须调用 `RaftGameFacade.HideHud(...)` 保持静默，且操作后不再弹出状态/结果 Toast（反馈由 3D 动画、指示灯、仪表指针与音效自然呈现）。废弃的本地化键与对应源码必须同步删除，不得残留。此限制仅针对玩家 HUD，不影响背包/合成表物品名（`item.*`）、3D 实体 MFD 屏幕（`mfd.*` / `keycap.*`）与 `F8` 调试面板。
-  - **全量 HUD 覆盖**：物品名称与描述（`item.*`）、雷达终端键帽与三联 MFD 屏幕（`keycap.*` / `mfd.*` / `ctrl.*` / `term.*`）、岛屿与生物名称（`radar.*`），以及全部玩家 HUD 操作提示（`hud.*`）均通过 `LocalizationStore.T(key)` / `LocalizationStore.T(key, args)` 获取。
+  - **全量文案覆盖与 UTF-8 编码约束**：物品名称与描述（`item.*`）、雷达终端键帽与三联 MFD 屏幕（`keycap.*` / `mfd.*`）、岛屿与生物名称（`radar.*`），以及全部玩家 HUD 操作提示（`hud.*`）均通过 `LocalizationStore.T(key)` / `LocalizationStore.T(key, args)` 获取；编辑 `zh_CN.txt` 时必须严格使用 UTF-8 编码读写，禁止经由 PowerShell 5.1 原始中文字符串字面量直接覆写，防止出现 `??` 乱码。
   - **显式错误处理契约（不静默掩盖）**：
     - 缺失翻译文件时记录错误日志并标记 `IsFileMissing = true`；
     - 缺失翻译条目或 `string.Format` 参数不匹配时，**不再回退硬编码中文**，直接返回原始键名 `key` 在游戏内 HUD 显示，并通过按 `key` 去重的告警集合在日志中记录一次错误（`Reload()` 时重置），避免每帧准星刷新刷屏。

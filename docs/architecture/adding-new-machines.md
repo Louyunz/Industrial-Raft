@@ -12,7 +12,7 @@
 | :--- | :--- | :--- |
 | 1 | `src/IndustrialRaft/Core/PluginInfo.cs` | 分配连续 `ItemIndex*`（当前已用至 `29033`，安全区间 `29001..29999`）与 `ItemName*`（`IR_Placeable_*`） |
 | 2 | `src/IndustrialRaft/Items/Registry/CustomItemRegistry.cs` + 对应领域 partial + `Client/Decorators/ClientPrefabVisualDecorator.*.cs` | 增加静态字段与属性；在 `GetAllCustomItems()` 与 `CreateCustomItems()` 注册；在 `CustomItemRegistry` 仅构建逻辑骨架与碰撞体，OBJ/PBR/AO 与仪表盘等纯视觉装配放入 `Client/Decorators/`（确保 `ServerOnly` 零视觉开销） |
-| 3 | `src/IndustrialRaft/Items/Registry/CustomItemRegistry.Localization.cs` + `assets/localization/zh_CN.txt` | 在 `RefreshLocalization()` 调用 `ApplyLocalizedItem(_myMachineItem, "my_machine")`，并在 `zh_CN.txt` 补充 `item.<key>.name` / `item.<key>.desc` 与该机器全部 `hud.<machine>.*` 准星/反馈文案 |
+| 3 | `src/IndustrialRaft/Items/Registry/CustomItemRegistry.Localization.cs` + `assets/localization/zh_CN.txt` | 在 `RefreshLocalization()` 调用 `ApplyLocalizedItem(_myMachineItem, "my_machine")`，并在 `zh_CN.txt` 补充 `item.<key>.name` / `item.<key>.desc` 与该机器全部 `hud.<machine>.*` 极简操作提示 |
 | 4 | `src/IndustrialRaft/Machines/<YourMachineNode>.cs` | 实现机器 `MonoBehaviour`，按需组合即插即用能力接口与逻辑；所有面向玩家的 HUD 文本统一通过 `LocalizationStore.T(...)` 读取 |
 | 5 | `assets/models/<snake_name>/` + `assets/textures/icons/icons.manifest.json`（+ 纯逻辑单测） | 放入分材质多槽 `.obj` + 单张 `1024×1024` Cycles 接触 AO 图 `<name>_ao.png` + `*_instruments.txt` 并导出图标；若有零 Unity 纯逻辑类，加入 `scripts/test.ps1` 与 `tests/IndustrialRaft.Tests/Program.cs` |
 
@@ -166,14 +166,12 @@ public sealed class MyMachineNode : MonoBehaviour,
 
     public bool ExecuteHostCommand(string command, Dictionary<string, string> args, out string feedback)
     {
-        feedback = null;
+        feedback = string.Empty;
         if (command == "toggle")
         {
             _enabled = !_enabled;
             RefreshVisuals();
-            feedback = _enabled
-                ? LocalizationStore.T("hud.my_machine.turned_on")
-                : LocalizationStore.T("hud.my_machine.turned_off");
+            // Action-Only HUD：操作后不弹状态 Toast，由 3D 指示灯/动画/音效呈现反馈
             return true;
         }
         return false;
@@ -207,8 +205,8 @@ public sealed class MyMachineNode : MonoBehaviour,
   ```powershell
   .\scripts\export-icons.ps1 -Item IR_Placeable_MyMachine -Force
   ```
-- **本地化（单一加载器 + 全量 HUD 翻译）**：
-  - 在 `CustomItemRegistry.Localization.cs` 的 `RefreshLocalization()` 添加 `ApplyLocalizedItem(_myMachineItem, "my_machine")`，并在 `assets/localization/zh_CN.txt` 补充 `item.my_machine.name`、`item.my_machine.desc` 及所有 `hud.my_machine.*` 准星提示、状态栏与操作反馈文案。
+- **本地化（单一加载器 + 极简操作 HUD）**：
+  - 在 `CustomItemRegistry.Localization.cs` 的 `RefreshLocalization()` 添加 `ApplyLocalizedItem(_myMachineItem, "my_machine")`，并在 `assets/localization/zh_CN.txt` 补充 `item.my_machine.name`、`item.my_machine.desc` 及所有 `hud.my_machine.*` 极简操作提示（仅拾取/放入类交互附带物品名与数量，不加括号，不写状态栏或操作结果 Toast）。
   - 所有面向玩家的 HUD 文案均通过 `LocalizationStore.T("key")` / `LocalizationStore.T("key", args)` 读取；**严禁**在其他模块各自加载翻译文件，也不要在代码中写死回退中文——缺失翻译文件、缺失条目或格式化失败时，`LocalizationStore` 会直接返回原始键名显示在游戏内，并按 `key` 去重写入错误日志。
 
 ### 步骤 5：单元测试与编译部署
@@ -227,7 +225,7 @@ public sealed class MyMachineNode : MonoBehaviour,
 | :--- | :--- | :--- |
 | `GameReflection` | 集中式静态 `FieldInfo` / `MethodInfo` + `ValidateAll()` | 收口全部原版私有反射，启动期自检；**任何新反射必须登记在此** |
 | `ItemRegistryCompat` | `ValidateAndInjectItem` / `EnsureRecipeContract` / `RegisterPlacementTemplate` / `FindCleanPlaceableTemplate` / `FindWallPlaceableTemplate` | 校验 `short` 安全号段与防冲突、兜底 `NewCost` 防研究台崩溃、代理放置模板 |
-| `RaftGameFacade` | `LocalPlayer` / `IsHost` / `InMenuScene` / `IsGameLoading` / `RaftLockedPivot` / `WorldToRaftLocal` / `RaftLocalToWorld` / `ShowInteractPrompt` / `ShowToast` / `HideHud` / `GetSelectedHotbarItem` / `OnSessionCleanup` | 高频游戏运行时门面与唯一离局清理事件 |
+| `RaftGameFacade` | `LocalPlayer` / `IsHost` / `InMenuScene` / `IsGameLoading` / `RaftLockedPivot` / `WorldToRaftLocal` / `RaftLocalToWorld` / `ShowInteractPrompt` / `HideHud` / `GetItemDisplayName` / `FormatItemAmount` / `GetSelectedHotbarItem` / `OnSessionCleanup` | 高频游戏运行时门面、拾取/放入物品名与数量格式化、唯一离局清理事件 |
 | `VanillaInventoryCompat` | `CountRealItems` / `CanAccept` / `TryAddExact` / `TryRemoveExact` / `PeekFirstMatchingItem` / `RefreshStorageVisuals` | 安全读写原版 `Inventory` / `Storage_Small`，规避创造模式计数陷阱 |
 
 ### 3.2 即插即用能力接口
@@ -266,4 +264,4 @@ public sealed class MyMachineNode : MonoBehaviour,
 8. **严禁对非结构动态材质启用 UV0/UV1 互换**：`ObjMeshLoader.InstantiateParts(..., true)` 已改为按材质属性自动分流（仅对挂有 `_UVSec > 0.5` 且 `_DetailAlbedoMap != null` 的结构材质切换 `UV0=世界平铺 / UV1=AO`），因此**绝不可**对冷却液水柱、控制台按键文字、MFD 屏幕、滚动皮带、警示贴花调用 `ApplyBakedAoOverlay`。
 9. **玩家 HUD 极简操作原则与单一本地化加载**：
    - 玩家准星/HUD 上**只显示当前可执行的操作**（如 `开启`、`合闸`、`换向`）；**仅拾取/放入操作附带物品名与数量**（统一写作 `捡到 2 铁矿` / `捡到 铁矿` / `放入 铁矿`，不加括号）；**严禁显示建筑名称、运行状态、功耗（W）、液位/电量百分比或表盘读数**；无可执行操作时调用 `RaftGameFacade.HideHud(localPlayer)`，操作完成后也不弹出状态 Toast（通过 3D 模型、指示灯、动画与音效反馈），废弃的本地化键与死代码必须同步删除。
-   - 所有面向玩家的 HUD 动作文案必须定义在 `assets/localization/zh_CN.txt` 并经 `LocalizationStore.T(...)` 查询；翻译文件由 `Utils/LocalizationStore.cs`（在 `Core/GameConfigRuntime.cs` 统一初始化）全局唯一负责加载，严禁在代码中硬编码回退中文。
+   - 所有面向玩家的 HUD 动作文案必须定义在 `assets/localization/zh_CN.txt` 并经 `LocalizationStore.T(...)` 查询；翻译文件由 `Utils/LocalizationStore.cs`（在 `Core/GameConfigRuntime.cs` 统一初始化）全局唯一负责加载，严禁在代码中硬编码回退中文。编辑 `zh_CN.txt` 时须严格使用 UTF-8 编码读写，禁止用 PowerShell 5.1 原始中文字符串覆写以防乱码。

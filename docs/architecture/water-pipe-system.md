@@ -103,10 +103,10 @@ flowchart LR
 
 | 机器 | 需求类型 | 内部储罐容量 | 单批 / 单发耗水 | 缺水行为 |
 | :--- | :--- | :--- | :--- | :--- |
-| **工业洗矿磁选机** (`OreWasher`) | `AnyWater`（淡水/海水均可） | `100` | `10` / 批 | 暂停新批次加工，HUD 显示缺水状态 |
-| **工业化学电解槽** (`ChemicalElectrolyzer`) | `AnyWater`（淡水/海水均可） | `120` | `15` / 批 | 暂停新批次加工，HUD 显示缺水状态 |
+| **工业洗矿磁选机** (`OreWasher`) | `AnyWater`（淡水/海水均可） | `100` | `10` / 批 | 暂停新批次加工，通过 3D 液位管与运行指示灯反馈；玩家 HUD 仅在手持水容器时显示 `加水` |
+| **工业化学电解槽** (`ChemicalElectrolyzer`) | `AnyWater`（淡水/海水均可） | `120` | `15` / 批 | 暂停新批次加工，通过 3D 液位管与运行指示灯反馈；玩家 HUD 仅在手持水容器时显示 `加水` |
 | **舰载阳离子炮** (`CationCannon`) | `FreshWater`（仅限淡水） | `120` | `120` / 发 | 禁止充能/开火；雷达 MFD 区分 `未接水` 与 `缺淡水`；炮体液位视窗实时反映淡水占比 |
-| **小型洒水器** (`SmallSprinklerNode`) | `FreshWater`（仅限淡水） | `80` | `4` / 块耕地 | 停止本轮浇水；状态灯琥珀色慢闪，HUD 区分未接水管 / 水管无水源 / 缺淡水；前置液位玻璃管实时反映淡水占比 |
+| **小型洒水器** (`SmallSprinklerNode`) | `FreshWater`（仅限淡水） | `80` | `4` / 块耕地 | 停止本轮浇水；状态灯琥珀色慢闪，前置液位玻璃管实时反映淡水占比；玩家 HUD 仅显示可执行操作（`加水` / `开启` / `关闭`） |
 
 ### 6.2 手动水容器灌水（`FluidContainerCatalog`）
 
@@ -116,11 +116,11 @@ flowchart LR
 - **海水容器**：`PlasticCup_SaltWater`、`PlasticBottle_SaltWater`、`Canteen_SaltWater`（洗矿机与电解槽接受，阳离子炮拒绝并提示仅限淡水）。
 - **操作方式**：手持容器对准设备按 `E` 倒入 1 次，按 `Shift + E` 一次性倒满或倒空当前容器；所有注水操作经 `IndustrialNetworkSync.RequestMachineCommand` 路由至房主权威执行并同步全员。
 
-### 6.3 联机与 HUD 状态提示
+### 6.3 联机同步与极简操作提示
 
 - **拓扑评估与视觉**：房主与客机均可在本地运行 `EvaluateWaterInletConnection` 与 `EnsureConnectedPipeVisual`，确保全员看到的弯管视觉与连管状态一致。
 - **抽水与存档**：仅房主调用 `status.TryDrawFreshWater(remainingSpace)`（内部调用原版 `Tank.ModifyTankRPC(-take, null)`）扣减原版储水箱/净水器水量，随后写入自身 `FluidTankLogic` 并调用 `IndustrialNetworkSync.BroadcastMachineState(this)` 同步；机器内部水量通过 `IStatefulMachine.WriteState` / `ApplyState` 自动随 `.industrialraft` 存档持久化。
-- **HUD 细分状态**：加工机准星提示通过 `BuildFluidStatusSuffix()` 精确区分 6 种组合（液位充足/缺水 × 管网有源 / 管网无水源 / 未接水管），方便玩家快速定位是漏接水管还是上游水箱已空。
+- **Action-Only 玩家 HUD**：遵循全项目极简操作 HUD 约束，玩家准星不展示缺水/接管状态后缀或液位百分比，仅在手持可用水容器且储罐未满时显示 `加水`（其余无可执行操作时调用 `RaftGameFacade.HideHud` 保持静默）；管网连接与液位状态通过 3D 弯管联动、液位玻璃管、运行指示灯及雷达 MFD 呈现。
 
 ---
 
