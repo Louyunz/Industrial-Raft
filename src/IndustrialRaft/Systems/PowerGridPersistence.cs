@@ -68,6 +68,11 @@ namespace IndustrialRaft.Systems
         private static bool _pendingSyncLinksExact;
         private static float _pendingRetryTimer;
 
+        public static bool HasPendingRestore
+        {
+            get { return _pendingSnapshot != null && !_pendingSnapshot.IsEmpty; }
+        }
+
         public static void ClearPendingRestore()
         {
             _pendingSnapshot = null;
@@ -129,6 +134,9 @@ namespace IndustrialRaft.Systems
                 string statePath = ResolveStateFileForLoad();
                 if (string.IsNullOrEmpty(statePath) || !File.Exists(statePath))
                 {
+                    PowerGridManager.ClearAllTrips();
+                    PowerGridManager.RefreshAllCableVisuals();
+                    PowerGridManager.RecalculatePowerGrid(0f);
                     return;
                 }
 
@@ -245,9 +253,6 @@ namespace IndustrialRaft.Systems
             int prunedLinks;
             ApplySnapshot(snapshot, syncLinksExact, out appliedMachines, out appliedLinks, out prunedLinks);
 
-            PowerGridManager.RefreshAllCableVisuals();
-            PowerGridManager.RecalculatePowerGrid(0f);
-
             if (!snapshot.IsEmpty)
             {
                 _pendingSnapshot = snapshot;
@@ -259,6 +264,10 @@ namespace IndustrialRaft.Systems
             {
                 ClearPendingRestore();
             }
+
+            PowerGridManager.ClearAllTrips();
+            PowerGridManager.RefreshAllCableVisuals();
+            PowerGridManager.RecalculatePowerGrid(0f);
         }
 
         public static void TickPendingRestore()
@@ -268,7 +277,7 @@ namespace IndustrialRaft.Systems
 
         public static void TickPendingRestore(float dt)
         {
-            if (_pendingSnapshot == null || SaveAndLoad.IsGameLoading || dt <= 0f)
+            if (_pendingSnapshot == null || IndustrialRaft.Compat.RaftGameFacade.IsGameLoading || dt <= 0f)
             {
                 return;
             }
@@ -286,10 +295,10 @@ namespace IndustrialRaft.Systems
             int appliedMachines, appliedLinks, prunedLinks;
             ApplySnapshot(snapshot, syncExact, out appliedMachines, out appliedLinks, out prunedLinks);
 
+            PowerGridManager.ClearAllTrips();
             if (appliedMachines > 0 || appliedLinks > 0 || prunedLinks > 0)
             {
                 PowerGridManager.RefreshAllCableVisuals();
-                PowerGridManager.RecalculatePowerGrid(0f);
                 if (IndustrialRaftPlugin.Log != null)
                 {
                     IndustrialRaftPlugin.Log.LogInfo(string.Format(
@@ -297,6 +306,7 @@ namespace IndustrialRaft.Systems
                         appliedMachines, appliedLinks));
                 }
             }
+            PowerGridManager.RecalculatePowerGrid(0f);
         }
 
         internal static string EncodeEndpointToken(PowerEndpoint ep)

@@ -18,6 +18,11 @@ namespace IndustrialRaft.Systems
 
         public static void RecalculatePowerGrid(float dt)
         {
+            if (IndustrialRaft.Compat.RaftGameFacade.IsGameLoading)
+            {
+                return;
+            }
+
             // 先清理已经失效的跳闸引用
             PruneInvalidTrippedEndpoints();
 
@@ -434,6 +439,7 @@ namespace IndustrialRaft.Systems
             balanceInput.MaxStorageDischargeW = totalMaxDischargeW;
             balanceInput.HasAnyGenerator = state.HasAnyGenerator;
             balanceInput.WasTripped = alreadyTripped;
+            balanceInput.SuppressTrip = PowerGridPersistence.HasPendingRestore;
 
             PowerBalanceResult balance = PowerBalanceSolver.Solve(balanceInput);
             state.IsTripped = balance.IsTripped;

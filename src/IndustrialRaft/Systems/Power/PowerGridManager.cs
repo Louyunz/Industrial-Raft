@@ -742,6 +742,12 @@ namespace IndustrialRaft.Systems
             return true;
         }
 
+        public static void ClearAllTrips()
+        {
+            TrippedEndpoints.Clear();
+            TrippedBatteries.Clear();
+        }
+
         public static void ClearAll()
         {
             for (int i = 0; i < Links.Count; i++)
@@ -781,7 +787,7 @@ namespace IndustrialRaft.Systems
 
         public static void Tick(float deltaTime)
         {
-            if (deltaTime <= 0f)
+            if (deltaTime <= 0f || IndustrialRaft.Compat.RaftGameFacade.IsGameLoading)
             {
                 return;
             }

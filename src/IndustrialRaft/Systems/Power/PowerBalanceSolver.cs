@@ -14,6 +14,7 @@ namespace IndustrialRaft.Systems
         public float MaxStorageDischargeW;
         public bool HasAnyGenerator;
         public bool WasTripped;
+        public bool SuppressTrip;
     }
 
     /// <summary>
@@ -66,6 +67,20 @@ namespace IndustrialRaft.Systems
                 && demandW > EpsilonW
                 && demandW > totalAvailableSupplyW + EpsilonW)
             {
+                if (input.SuppressTrip)
+                {
+                    result.IsTripped = false;
+                    result.NewlyTripped = false;
+                    result.IsPowered = false;
+                    result.IsHighLoad = false;
+                    result.ConsumedW = 0f;
+                    result.StorageChargeW = 0f;
+                    result.StorageDischargeW = 0f;
+                    result.GeneratorLoadRatio = 0f;
+                    result.LoadRatio = totalAvailableSupplyW > EpsilonW ? (demandW / totalAvailableSupplyW) : 9.99f;
+                    return result;
+                }
+
                 tripped = true;
                 newlyTripped = true;
             }

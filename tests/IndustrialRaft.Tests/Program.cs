@@ -51,6 +51,7 @@ namespace IndustrialRaft.Tests
             Run("Solver_AlreadyTrippedStaysTripped", TestAlreadyTrippedStaysTripped);
             Run("Solver_HighLoadWarningAt85Percent", TestHighLoadWarningAt85Percent);
             Run("Solver_UnpoweredIdleGridDoesNotTrip", TestUnpoweredIdleGridDoesNotTrip);
+            Run("Solver_SuppressTripPreventsFalseLatchDuringRestore", TestSuppressTripPreventsFalseLatchDuringRestore);
             Run("Topology_HorizontalDeckGridNeighbors", TestHorizontalDeckGridNeighbors);
             Run("Topology_VerticalCrossFloorNeighbors", TestVerticalCrossFloorNeighbors);
             Run("Topology_WallCornerCableVsGenerator", TestWallCornerCableVsGenerator);
@@ -237,6 +238,34 @@ namespace IndustrialRaft.Tests
             AssertFalse(r.IsTripped, "IsTripped");
             AssertFalse(r.IsPowered, "IsPowered");
             AssertNear(r.ConsumedW, 0f, 0.01f, "ConsumedW");
+        }
+
+        private static void TestSuppressTripPreventsFalseLatchDuringRestore()
+        {
+            PowerBalanceInput loading = new PowerBalanceInput();
+            loading.GenerationW = 100f;
+            loading.DemandW = 220f;
+            loading.MaxStorageDischargeW = 0f;
+            loading.HasAnyGenerator = true;
+            loading.SuppressTrip = true;
+
+            PowerBalanceResult r1 = PowerBalanceSolver.Solve(loading);
+            AssertFalse(r1.IsTripped, "Should not trip during restore");
+            AssertFalse(r1.NewlyTripped, "Should not newly trip during restore");
+            AssertFalse(r1.IsPowered, "Should not power overloaded grid during restore");
+
+            PowerBalanceInput restored = new PowerBalanceInput();
+            restored.GenerationW = 100f;
+            restored.DemandW = 220f;
+            restored.MaxStorageDischargeW = 300f;
+            restored.HasAnyGenerator = true;
+            restored.WasTripped = r1.IsTripped;
+            restored.SuppressTrip = false;
+
+            PowerBalanceResult r2 = PowerBalanceSolver.Solve(restored);
+            AssertFalse(r2.IsTripped, "Should remain untripped after storage restored");
+            AssertTrue(r2.IsPowered, "Should be powered by gen + battery");
+            AssertNear(r2.StorageDischargeW, 120f, 0.01f, "StorageDischargeW");
         }
 
         private static void TestHorizontalDeckGridNeighbors()
