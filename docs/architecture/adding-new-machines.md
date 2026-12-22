@@ -12,8 +12,8 @@
 | :--- | :--- | :--- |
 | 1 | `src/IndustrialRaft/Core/PluginInfo.cs` | 分配连续 `ItemIndex*`（当前已用至 `29031`，安全区间 `29001..29999`）与 `ItemName*`（`IR_Placeable_*`） |
 | 2 | `src/IndustrialRaft/Items/Registry/CustomItemRegistry.cs` + 对应领域 partial（如 `*.LogisticsPrefabs.cs` / `*.PowerPrefabs.cs`） | 增加静态字段与属性；在 `GetAllCustomItems()` 与 `CreateCustomItems()` 注册；编写 `Build*Item` 与 `Create*Prefab` |
-| 3 | `src/IndustrialRaft/Items/Registry/CustomItemRegistry.Localization.cs` + `assets/localization/*.{txt,bin}` | 在 `RefreshLocalization()` 调用 `ApplyLocalizedItem(...)`，并补充 `item.<key>.name` / `item.<key>.desc` |
-| 4 | `src/IndustrialRaft/Machines/<YourMachineNode>.cs` | 实现机器 `MonoBehaviour`，按需组合即插即用能力接口与逻辑 |
+| 3 | `src/IndustrialRaft/Items/Registry/CustomItemRegistry.Localization.cs` + `assets/localization/zh_CN.txt` | 在 `RefreshLocalization()` 调用 `ApplyLocalizedItem(...)`，并在 `zh_CN.txt` 补充 `item.<key>.name` / `item.<key>.desc` 与该机器全部 `hud.<machine>.*` 准星/反馈文案 |
+| 4 | `src/IndustrialRaft/Machines/<YourMachineNode>.cs` | 实现机器 `MonoBehaviour`，按需组合即插即用能力接口与逻辑；所有面向玩家的 HUD 文本统一通过 `LocalizationStore.T(...)` 读取 |
 | 5 | `assets/models/<snake_name>/` + `assets/textures/icons/icons.manifest.json`（+ 纯逻辑单测） | 放入分材质多槽 `.obj` + 单张 `1024×1024` Cycles 接触 AO 图 `<name>_ao.png` + `*_instruments.txt` 并导出图标；若有零 Unity 纯逻辑类，加入 `scripts/test.ps1` 与 `tests/IndustrialRaft.Tests/Program.cs` |
 
 ### 已实现零样板自动发现——无需改动以下中心类
@@ -22,8 +22,9 @@
 - **工业扳手左键**：无需修改 `IndustrialWrenchBehaviour.cs`（实现 `IWrenchInteractable` 即可自动路由）。
 - **传送带吸附与物流**：无需修改 `ConveyorToolBehaviour.cs`、`LogisticsManager.cs`（挂 `AutomationPortNode` 并 `BindAndActivate` 即自动被 `GetComponentsInChildren<AutomationPortNode>()` 发现）。
 - **物流提示名称**：无需修改 `ConveyorNetworkManager.cs`（实现 `IMachineDisplayName` 即可自动展示中文名）。
-- **F7 调试发物面板**：无需修改 `DebugPanelUI.cs`（自动读取 `CustomItemRegistry.GetAllCustomItems()`）。
-- **构建与资源打包**：无需修改 `scripts/build.ps1`（自动递归发现 `src/IndustrialRaft/**/*.cs`、`assets/models/**` 下的模型/PBR 贴图/仪表清单、`icon_*.png` 与本地化文件）。
+- **本地化文件加载**：无需自行读取语言表或维护字典（由 `Utils/LocalizationStore.cs` 全局唯一加载并在 `Core/GameConfigRuntime.cs` 统一初始化）。
+- **F8 调试发物面板**：无需修改 `DebugPanelUI.cs`（自动读取 `CustomItemRegistry.GetAllCustomItems()`）。
+- **构建与资源打包**：无需修改 `scripts/build.ps1`（自动递归发现 `src/IndustrialRaft/**/*.cs`、`assets/models/**` 下的模型/PBR 贴图/仪表清单、`icon_*.png`、`assets/config/*.json` 与本地化文件）。
 
 ---
 
@@ -121,7 +122,7 @@ public sealed class MyMachineNode : MonoBehaviour,
     private bool _enabled = true;
 
     public string MachineTypeId { get { return "MYMACH"; } }
-    public string MachineDisplayName { get { return "我的机器"; } }
+    public string MachineDisplayName { get { return LocalizationStore.T("item.my_machine.name"); } }
     public bool IsPlaced { get { return _isPlaced; } }
     public Transform MachineTransform { get { return transform; } }
     public bool IsWrenchTargetActive { get { return _isPlaced; } }
@@ -166,7 +167,15 @@ public sealed class MyMachineNode : MonoBehaviour,
     public bool ExecuteHostCommand(string command, Dictionary<string, string> args, out string feedback)
     {
         feedback = null;
-        if (command == "toggle") { _enabled = !_enabled; RefreshVisuals(); feedback = _enabled ? "已开启" : "已关闭"; return true; }
+        if (command == "toggle")
+        {
+            _enabled = !_enabled;
+            RefreshVisuals();
+            feedback = _enabled
+                ? LocalizationStore.T("hud.my_machine.turned_on")
+                : LocalizationStore.T("hud.my_machine.turned_off");
+            return true;
+        }
         return false;
     }
 
@@ -198,13 +207,15 @@ public sealed class MyMachineNode : MonoBehaviour,
   ```powershell
   .\scripts\export-icons.ps1 -Item IR_Placeable_MyMachine -Force
   ```
-- **本地化**：在 `CustomItemRegistry.Localization.cs` 的 `RefreshLocalization()` 添加 `ApplyLocalizedItem(_myMachineItem, "my_machine", "我的机器")`，并在 `assets/localization/` 补充对应键值。
+- **本地化（单一加载器 + 全量 HUD 翻译）**：
+  - 在 `CustomItemRegistry.Localization.cs` 的 `RefreshLocalization()` 添加 `ApplyLocalizedItem(_myMachineItem, "my_machine", "我的机器")`，并在 `assets/localization/zh_CN.txt` 补充 `item.my_machine.name`、`item.my_machine.desc` 及所有 `hud.my_machine.*` 准星提示、状态栏与操作反馈文案。
+  - 所有面向玩家的 HUD 文案均通过 `LocalizationStore.T("key")` / `LocalizationStore.T("key", args)` 读取；**严禁**在其他模块各自加载翻译文件，也不要在代码中写死回退中文——缺失翻译文件、缺失条目或格式化失败时，`LocalizationStore` 会直接返回原始键名显示在游戏内，并按 `key` 去重写入错误日志。
 
 ### 步骤 5：单元测试与编译部署
 
 1. 将不依赖 Unity 的核心算法（配方、分拣、状态机、缓冲等）拆为纯 C# 文件，加入 `scripts/test.ps1` 与 `tests/IndustrialRaft.Tests/Program.cs`，运行 `.\scripts\test.ps1`。
 2. 运行 `.\scripts\build.ps1` 编译并自动同步 `IndustrialRaft.dll` 与 `Assets/` 到游戏目录（仅编译加 `-NoDeploy`，顺带导出图标加 `-ExportIcons`）。
-3. 进游戏按 `F7` 领取新物品，按 `F8` 开启 `ColliderDebugOverlay` 检查实体碰撞体（绿）、交互区（青）、仪表（橙黄）与重叠盒（紫）是否贴合且无遮挡。
+3. 进游戏按 `F8` 打开调试面板领取新物品，并在面板中开启 `ColliderDebugOverlay` 检查实体碰撞体（绿）、交互区（青）、仪表（橙黄）与重叠盒（紫）是否贴合且无遮挡。
 
 ---
 
@@ -252,3 +263,4 @@ public sealed class MyMachineNode : MonoBehaviour,
 6. **`Placeable = true` 不自动对齐 1.5m 地基网格**：基于家具模板的 `Placeable` 建筑默认自由放置；若大型建筑需要整格（1.5m）或偶数宽半格（0.75m）吸附，须参照 `PropulsionPatches` / `RadarCompatPatches` 拦截 `BlockCreator.SetGhostBlockPositionAndRotation`。
 7. **Blender → Unity 坐标系转换**：Blender 导出 OBJ 固定使用 `forward_axis='NEGATIVE_Z', up_axis='Y'`，轴向映射为 **Blender `-Y` → Unity `+Z`（Forward）、Blender `+Z` → Unity `+Y`（Up）、Blender `+X` → Unity `-X`（Left）**（注意 `ObjMeshLoader` 会做 `x = -x` 与绕序翻转；若 Prefab 对 `VisualRoot` 额外旋转了 `180°`，定位锚点与交互区后务必进游戏按 `F8` 目视复核）。
 8. **严禁对非结构动态材质启用 UV0/UV1 互换**：`ObjMeshLoader.InstantiateParts(..., true)` 已改为按材质属性自动分流（仅对挂有 `_UVSec > 0.5` 且 `_DetailAlbedoMap != null` 的结构材质切换 `UV0=世界平铺 / UV1=AO`），因此**绝不可**对冷却液水柱、控制台按键文字、MFD 屏幕、滚动皮带、警示贴花调用 `ApplyBakedAoOverlay`。
+9. **玩家 HUD 说明严禁硬编码，翻译文件严禁各自加载**：所有展示给玩家的准星说明、设备状态栏与 Toast 必须定义在 `assets/localization/zh_CN.txt` 并经 `LocalizationStore.T(...)` 查询；翻译文件由 `Utils/LocalizationStore.cs`（在 `Core/GameConfigRuntime.cs` 统一初始化）全局唯一负责加载，缺失文件或条目时将直接显示原始键名并在日志去重记录错误。

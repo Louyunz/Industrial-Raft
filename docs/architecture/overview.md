@@ -6,16 +6,17 @@
 
 ## 1. 运行时与构建模型
 
-- **双模兼容构建**：提供 SDK 风格 `src/IndustrialRaft/IndustrialRaft.csproj`（供 IDE 导航与重构），同时保留 `scripts/build.ps1` 直接调用 .NET Framework `csc.exe` 递归编译 `src/IndustrialRaft/**/*.cs`，输出轻量插件目录 `build/IndustrialRaft/`（`IndustrialRaft.dll` 约 `476 KB` + `Assets/`）并默认增量部署到 `Raft\BepInEx\plugins\IndustrialRaft\`。
+- **双模兼容构建**：提供 SDK 风格 `src/IndustrialRaft/IndustrialRaft.csproj`（供 IDE 导航与重构），同时保留 `scripts/build.ps1` 直接调用 .NET Framework `csc.exe` 递归编译 `src/IndustrialRaft/**/*.cs`，输出轻量插件目录 `build/IndustrialRaft/`（`IndustrialRaft.dll` 约 `725 KB` + `Assets/`）并默认增量部署到 `Raft\BepInEx\plugins\IndustrialRaft\`。
 - **依赖程序集**：Raft `Managed` 目录下的 `mscorlib`、`netstandard`、`System`、`System.Core`、`Assembly-CSharp`、`com.rlabrecque.steamworks.net`、`UnityEngine`（Core/ImageConversion/Physics/ParticleSystem/Animation/InputLegacy/IMGUI/TextRendering/UI）、`FMODUnity.dll` 以及 `BepInEx.dll`、`0Harmony.dll`。
-- **外置优先 + 内嵌兜底资源管线**：`scripts/build.ps1` 自动扫描 `assets/models/` 下除 `common_parts/` 外的 `.obj`、Cycles 烘焙 4 通道 PBR 贴图（`*_albedo.png` / `*_normal.png` / `*_metgloss.png` / `*_ao.png`）、仪表枢轴清单（`*_instruments.txt`）、`assets/textures/icons/icon_*.png` 物品图标与 WAV 音频，默认按 `models/`、`textures/`、`manifests/`、`icons/`、`audio/` 增量同步到插件同级 `Assets/` 目录，由 `Utils/AssetResourceLoader.cs` 优先读取外部文件并自动回退到内嵌 Manifest 资源（传入 `-EmbedAssets` 仍可打包单文件自包含 DLL，传入 `-ExportIcons` 可在编译前自动增量导出图标）。
+- **外置优先 + 内嵌兜底资源管线**：`scripts/build.ps1` 自动扫描 `assets/models/` 下除 `common_parts/` 外的 `.obj`、Cycles 烘焙贴图（`*_albedo.png` / `*_normal.png` / `*_metgloss.png` / `*_ao.png`）、仪表枢轴清单（`*_instruments.txt`）、`assets/textures/icons/icon_*.png` 物品图标、WAV 音频、`assets/localization/*.{txt,bin}` 语言表与字库以及 `assets/config/*.json` 数值配置，默认按 `models/`、`textures/`、`manifests/`、`icons/`、`audio/`、`localization/`、`config/` 增量同步到插件同级 `Assets/` 目录，由 `Utils/AssetResourceLoader.cs` 优先读取外部文件并自动回退到内嵌 Manifest 资源（传入 `-EmbedAssets` 仍可打包单文件自包含 DLL，传入 `-ExportIcons` 可在编译前自动增量导出图标）。
 
 ## 2. 模块分层与职责
 
 | 目录 / 文件 | 核心职责 |
 | :--- | :--- |
-| `Core/PluginInfo.cs` | 插件元信息与自定义物品号段常量（`29001`–`29030`，位于 `RGD_Slot` `short` 安全区间） |
-| `Core/IndustrialRaftPlugin.cs` | BepInEx 入口：配置项绑定（`F8` 开关碰撞体/交互体调试层、`F7` 发放测试套装）、启动期反射自检、全部 Harmony 补丁注册、统一离局清理订阅、`Update` 驱动持久化延迟恢复、联机同步与 `PowerGridManager.Tick()` |
+| `Core/PluginInfo.cs` | 插件元信息与自定义物品号段常量（`29001`–`29031`，位于 `RGD_Slot` `short` 安全区间） |
+| `Core/GameConfigRuntime.cs` | **统一外部配置与本地化运行时桥接器**：在 `Awake` 阶段集中将纯 C# `GameConfigStore` 与 `LocalizationStore` 绑定到 `AssetResourceLoader.ReadAllText` 和 BepInEx 日志通道，并执行启动期一次性加载，确保全项目配置与翻译文件均由单一入口加载 |
+| `Core/IndustrialRaftPlugin.cs` | BepInEx 入口：启动期调用 `GameConfigRuntime.EnsureInitialized()`、配置项绑定（`F8` 开关调试面板）、启动期反射自检、全部 Harmony 补丁注册、统一离局清理订阅、`Update` 驱动持久化延迟恢复、联机同步、`PowerGridManager.Tick()` 与 `ConveyorNetworkManager.Tick()` |
 | `Compat/GameReflection.cs` | **原版私有反射适配层**：统一收口全项目全部 38 处原版私有字段/方法反射绑定，并在 `Awake` 执行一次性 `ValidateAll()` 自检告警 |
 | `Compat/ItemRegistryCompat.cs` | **原版物品与存档契约兼容层**：强制校验 `short` 安全号段（`1..32766`）与防原版 ID 冲突、兜底 `ItemInstance_Recipe.NewCost` 防研究台异常、统一管理放置模板映射，并透明迁移旧存档 `90001..90025` 与历史溢出号段 `24465..24489` |
 | `Compat/RaftGameFacade.cs` | **运行时高频游戏门面**：统一封装 HUD 提示/隐藏、木筏 `lockedPivot` 坐标转换、Layer 常量、主机/读档状态与唯一 `OnSessionCleanup` 离局清理事件 |
@@ -32,6 +33,7 @@
 | `Systems/MachineStateRegistry.cs` | 机器实例注册表（按 `Block.ObjectIndex` 主定位 + Raft 本地坐标兜底定位）与 `StateCodec`（`InvariantCulture` 无区域性 KV 编解码） |
 | `Systems/PowerGridPersistence.cs` | 世界级快照引擎（`VERSION=2` 通用格式，兼容 `VERSION=1`）：统一服务磁盘 Sidecar 存档持久化与联机全量快照序列化/应用 |
 | `Systems/IndustrialNetworkSync.cs` | 房主权威联机同步层：指令转发、单机增量状态广播、3 秒周期全量快照收敛、末端接线与跳闸复位同步 |
+| `Systems/Config/*` | **零 Unity 依赖 JSON 数值配置子模块**（`GameConfigModels.cs`、`GameConfigStore.cs`）：统一解析 `assets/config/items.json`、`machines.json`、`recipes.json`（已纳入 `tests/` 单测）；缺失文件或畸形字段保持空值并去重记录错误日志 |
 | `Systems/Power/*` | **工业电网子模块**：含端点/连线模型 `PowerEndpoint.cs`、零 Unity 依赖纯数值求解器与拓扑几何判定 `PowerBalanceSolver.cs`（已纳入 `tests/` 单元测试）、电网注册/接线门面 `PowerGridManager.cs`、邻接图与 BFS 拓扑 `PowerGridManager.Topology.cs`、子网能量结算与跳闸 `PowerGridManager.Evaluation.cs`、功率换算基准 `PowerRatings.cs` 及 3D 电缆视觉 `PowerWireVisual.cs` |
 | `Systems/Logistics/*` | **组合式自动化物流与连续传送带底座**：物理端口子物体 `AutomationPortNode.cs`、统一能力接口 `AutomationPortTypes.cs`、纯 C# 通用缓冲仓 `MachineItemBuffer.cs`、零 Unity 依赖 3D 样条路径规划器 `ConveyorPathMath.cs`（支持 `StraightFirst` 优先直线圆角与 `ShortestPath` 最短路径）与可变长度车道/分拣路由器 `ConveyorLaneSimulator.cs`（均已纳入 `tests/` 单测）、程序化连续样条传送带网格生成器 `ConveyorSplineMeshBuilder.cs`、原版储物箱适配器 `VanillaStoragePortAdapter.cs`、全局端口管理器 `LogisticsManager.cs` 及连续传送带网络总控 `ConveyorNetworkManager.cs` |
 | `Systems/OreProcessingRecipes.cs` | 现实世界矿物倍增配方表（粉碎 1→2 矿粉 + 伴生沙子、电弧炉免木板高速冶炼与砂烧玻璃） |
@@ -47,8 +49,11 @@
 | `Machines/InstrumentInteractNode.cs` | **控制件射线交互代理**：自动挂载于仪表/开关子碰撞体上，处理准星实时查表与按 `E` 触发拉闸、急停、切档、启停操作 |
 | `Machines/Radar/*` | **相控阵雷达与军用 CIC 终端子模块**：含独立式相控阵雷达塔 `PhasedArrayRadarNode.cs`（`RADAR`，`160W`）、纯实体三联屏终端 `RadarTerminalNode.cs`（按职责拆为核心状态、`*.Controls.cs` 物理控件与远程舰控、`*.MfdScreens.cs` 三联屏光栅绘制、`*.PixelCanvas.cs` 5×7 点阵字库与绘图原语）及物理交互代理 `RadarTerminalControlNode.cs` |
 | `Machines/CationCannon/*` | **舰载阳离子炮子模块**：核心火控与状态 `CationCannonNode.cs`（`CANNON`，充能 `320W` / 待机 `20W`，雷达选定目标后即刻带惯性重型持续追踪 `24°/s` 水平、`14°/s` 俯仰，发射前 `0.52s` 同步前置击穿音效 `cseq`，500 直接 + 12m 220 溅射伤害），以及独立特效组件 `CationBeamVfx.cs`（击穿/发射音效 100m 线性衰减、全员爆炸声、木筏/落点近距离开火与起爆视角摇晃、纵向多点与宽限窗口冲击帧判定）、`CationImpactFrameOverlay.cs`（4 阶段漫画冲击帧与独立无漂移震屏）、`CationEvaCrossExplosion.cs`（2D 赛璐璐 EVA 十字光柱爆炸） |
-| `UI/ColliderDebugOverlay.cs` | **碰撞体与交互体实时可视化调试层（`F8`）**：基于 Unity `GL` 双通道渲染 16m 内实体碰撞体（绿）、交互区（青）、面板仪表/军用终端实体按钮（橙黄）与放置重叠盒（紫）线框，并在左上角 HUD 实时列出准星 5m 内按距离排序的射线命中详情 |
-| `Utils/AssetResourceLoader.cs` | **统一资源加载器**：优先从插件同级 `Assets/` 目录索引读取外部模型、PBR 贴图、仪表清单与 WAV 音频，缺失时自动回退至内嵌 Manifest 资源 |
+| `Machines/Logistics/*` | **物流自动化节点子模块**：连续样条传送带 `ConveyorBeltSpan.cs`、三向分拣分流器 `ConveyorSplitterNode.cs` 与原版储物箱侧挂自动化漏斗 `StorageHopperNode.cs` |
+| `UI/DebugPanelUI.cs` | **统一可视化调试面板（`F8`）**：集成了物品与套装发放、碰撞箱调试开关以及阳离子炮冲击帧分阶段预览与音效试听 |
+| `UI/ColliderDebugOverlay.cs` | **碰撞体与交互体实时可视化调试层**：由 `F8` 调试面板开关，基于 Unity `GL` 双通道渲染 16m 内实体碰撞体（绿）、交互区（青）、面板仪表/军用终端实体按钮（橙黄）与放置重叠盒（紫）线框，并在左上角 HUD 实时列出准星 5m 内按距离排序的射线命中详情 |
+| `Utils/AssetResourceLoader.cs` | **统一资源加载器**：优先从插件同级 `Assets/` 目录索引读取外部模型、PBR 贴图、仪表清单、WAV 音频、JSON 配置与本地化语言表，缺失时自动回退至内嵌 Manifest 资源 |
+| `Utils/LocalizationStore.cs` | **全局唯一本地化加载与查询中心**（零 Unity 依赖，已纳入 `tests/` 单测）：统一负责 `assets/localization/zh_CN.txt` 的加载、转义解析与缓存，对外提供 `T(key)` / `T(key, args)`（兼容 `Get` / `Format`）驱动全部物品名/描述、玩家 HUD 准星提示、状态栏、Toast 与雷达 MFD 文本；缺失翻译文件、缺失条目或格式化失败时直接返回原始键名供游戏内显示，并按 key 去重记录错误日志 |
 | `Utils/ObjMeshLoader.cs` | 轻量 OBJ 解析器与网格缓存（处理 Blender 右手系到 Unity 左手系转换） |
 | `Utils/ProceduralAssetFactory.cs` / `*.Icons.cs` | 程序化材质、Cycles 烘焙 PBR 图集加载（`CreateBakedPbrMaterial` + Windows DX11 DXT5nm 法线通道重排）与层设置辅助；物品图标统一通过 `LoadItemIcon(uniqueName)` 加载离线导出的 3D 渲染 / SVG 光栅化 PNG 图标（`Assets/icons/icon_<UniqueName>.png`） |
 
@@ -61,7 +66,7 @@ flowchart TD
     BepInEx --> NetSync["IndustrialNetworkSync.Tick()"]
     BepInEx --> Persist["PowerGridPersistence.TickPendingRestore()"]
 
-    Harmony --> Reg["CustomItemRegistry (29001-29027)"]
+    Harmony --> Reg["CustomItemRegistry (29001-29031)"]
     Harmony --> BatPatch["BatteryPowerPatches"]
     Harmony --> SavePatch["SaveLoadPatches"] --> Persist
     Harmony --> NetPatch["NetworkSyncPatches"] --> NetSync
@@ -110,6 +115,7 @@ flowchart TD
 | `29028` | `IR_Placeable_RadarTerminal` | 相控阵雷达终端 | `DPS.Floor` | 金属锭 x6 + 铜锭 x6 + 电路板 x4 + 玻璃 x4 + 塑料 x6 | 约 2×1 甲板 × 1 层高（`2.08m × 1.18m × 1.94m`），额定 `40W`，现实舰桥 CIC 三联屏战术雷达与阳离子炮火控台（带轨迹球、4 位调频旋钮、护罩火控面板、抗风浪不锈钢扶手与 3 块动态程序化屏幕），可独立布置在船桥舱室 |
 | `29029` | `IR_Placeable_ConveyorBelt` | 自动化传送带 | 手持铺设工具 | 废料 x2 + 塑料 x2 + 木板 x1 + 铜锭 x1 | 连续点对点工业传送带（单件最长 `10.0m`，可接力延长）；左键选定起点/终点实时 3D 预览，按 `R` 切换**优先直线连接 / 优先最短路径**；零地面碰撞与甲板电缆自由共位，机器内产物沿 9 滚筒平滑滚抵接口后无缝上带 |
 | `29030` | `IR_Placeable_ConveyorSplitter` | 智能分拣分流器 | `DPS.Floor` | 金属锭 x2 + 铜锭 x2 + 塑料 x2 + 电路板 x1 + 玻璃 x1 | 1×1 甲板三向工业分拣枢纽（后进，前/左/右三出，碰撞体底部抬高 `14cm` 与甲板电线无碰撞共位），内置气动摆动拨板与装甲观察顶窗；默认三向轮询均衡分流，对准左/右青色过滤箱手持物品按 `E` 设定专属分拣过滤并悬浮展示 3D 图标 |
+| `29031` | `IR_Placeable_StorageHopper` | 工业漏斗 | `DPS.Wall`（箱侧附着） | 金属锭 x2 + 铜锭 x1 + 塑料 x2 + 电路板 x1 | 安装在原版小/中/大储物箱侧面的自动化装卸漏斗；接入传送带后自动识别提取（箱→带）/放入（带→箱）方向，支持顶部过滤盒物品筛选与扳手切速 |
 
 ### 模板复用与放置规则代理
 
@@ -278,8 +284,21 @@ flowchart TD
    - 新增 4 件工具类物品：`IR_Tool_ElectricKnife`（29008 电动高频刀）、`IR_Tool_ElectricBow`（29009 电磁复合弓）、`IR_Tool_ElectricAxe`（29010 电动链锯斧）、`IR_Tool_ElectricShovel`（29011 电动震动铲），均参照现实工业原型在 Blender 中建模（`assets/models/electric_tools/electric_*.obj`）并嵌入 DLL，保留原版手部骨骼动画与 `AnimationEventCaller` 事件绑定。
    - 以原生 `ItemInstance.Uses` 映射电量条，通过 `PlayerInventory.RemoveStacksFromSlot` 拦截保证电量耗尽（`Uses == 1`）不损毁工具且禁止继续使用；支持放入 `ToolChargingStationNode` 磁感应充电或手持按 `R` 消耗背包原版电池应急充能。
 
-## 9. 当前边界与演进方向
+## 9. 统一外置配置与本地化架构
+
+为避免各功能模块分散读盘或硬编码游戏内展示文案，所有外部 JSON 参数与本地化语言表均收敛到单一启动桥接与单一加载器：
+
+- **统一启动桥接（`Core/GameConfigRuntime.cs`）**：在 `IndustrialRaftPlugin.Awake()` 阶段调用 `GameConfigRuntime.EnsureInitialized()`，集中为纯 C# `GameConfigStore` 与 `LocalizationStore` 注入 `AssetResourceLoader.ReadAllText` 读取器与 BepInEx 日志通道并执行一次性初始化加载。
+- **单一翻译加载器（`Utils/LocalizationStore.cs`）**：
+  - 全项目**唯一**负责 `assets/localization/zh_CN.txt`（`IndustrialRaft.Assets.zh_CN.txt`）的读取、注释过滤、转义解析（`\n` / `\r` / `\t` / `\\`）与内存字典缓存；其余所有业务模块严禁自行加载翻译文件。
+  - **全量 HUD 覆盖**：物品名称与描述（`item.*`）、雷达终端键帽与三联 MFD 屏幕（`keycap.*` / `mfd.*` / `ctrl.*` / `term.*`）、岛屿与生物名称（`radar.*`），以及全部玩家 HUD 准星提示、设备状态栏、仪表盘读数、工具提示与系统 Toast（`hud.*`）均通过 `LocalizationStore.T(key)` / `LocalizationStore.T(key, args)` 获取。
+  - **显式错误处理契约（不静默掩盖）**：
+    - 缺失翻译文件时记录错误日志并标记 `IsFileMissing = true`；
+    - 缺失翻译条目或 `string.Format` 参数不匹配时，**不再回退硬编码中文**，直接返回原始键名 `key` 在游戏内 HUD 显示，并通过按 `key` 去重的告警集合在日志中记录一次错误（`Reload()` 时重置），避免每帧准星刷新刷屏。
+- **外置数值配置（`Systems/Config/GameConfigStore.cs`）**：统一加载 `assets/config/items.json`、`machines.json`、`recipes.json`；字段缺失或语法异常时保持空值并记录错误日志，便于直接修改外置 JSON 调参而无需重新编译。
+
+## 10. 当前边界与演进方向
 
 - **大木筏快照分包**：当前全量快照通过单条可靠 P2P 消息发送（Raft 底层 `FastBufferWriter` 自带 LZ4 压缩），可轻松覆盖数百台设备；若未来超大型工厂达到数千台机器，可在 `IndustrialNetworkSync` 传输层无缝增加分片重组（对上层 `IStatefulMachine` 零影响）。
-- **测试覆盖**：`tests/` 目录预留给脱离 Unity 的纯逻辑测试，后续可将电网图调度、`StateCodec` 与功率计算从 `MonoBehaviour` 耦合中抽离以支持自动化单元测试。
-- **后续工业产线扩展**：依托已就绪的 `IStatefulMachine` 与统一电网架构，后续可平滑接入电力熔炉、自动矿石处理线、配电盘/断路器与自动化物流节点。
+- **纯逻辑单元测试覆盖**：`tests/IndustrialRaft.Tests`（经 `scripts/test.ps1` 编译运行）已覆盖 **37 项**脱离 Unity 的纯逻辑单元测试，涵盖外置 JSON 配置校验、`LocalizationStore` 缺失文件/缺失条目/格式错误回退原始键名与去重日志、电网平衡求解与拓扑几何、物流缓冲仓/传送带路径与车道/分拣路由/漏斗逻辑以及分步出料器。
+- **后续工业产线扩展**：依托已就绪的 `IStatefulMachine`、统一电网、组合式物流与单一本地化架构，后续可平滑接入更多加工产线、配电盘/断路器与多语言翻译表切换。
