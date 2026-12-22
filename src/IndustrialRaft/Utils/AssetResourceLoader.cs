@@ -21,6 +21,7 @@ namespace IndustrialRaft.Utils
         private static readonly object IndexLock = new object();
         private static bool _indexBuilt;
         private static string _externalAssetsRoot;
+        private static string _cacheDirectory;
         private static Dictionary<string, string> _externalFileIndex;
 
         public static string ExternalAssetsRoot
@@ -47,7 +48,98 @@ namespace IndustrialRaft.Utils
             {
                 _indexBuilt = false;
                 _externalAssetsRoot = null;
+                _cacheDirectory = null;
                 _externalFileIndex = null;
+            }
+        }
+
+        /// <summary>
+        /// 获取运行时二进制缓存目录（位于插件同级 Cache/ 目录，独立于 Assets/ 之外，避免被构建脚本清理）。
+        /// 若插件目录不可写则自动回退到系统临时目录。
+        /// </summary>
+        public static string GetCacheDirectory()
+        {
+            if (!string.IsNullOrEmpty(_cacheDirectory))
+            {
+                return _cacheDirectory;
+            }
+
+            lock (IndexLock)
+            {
+                if (!string.IsNullOrEmpty(_cacheDirectory))
+                {
+                    return _cacheDirectory;
+                }
+
+                string candidate = null;
+                try
+                {
+                    string asmLocation = Assembly.GetExecutingAssembly().Location;
+                    string pluginDir = !string.IsNullOrEmpty(asmLocation) ? Path.GetDirectoryName(asmLocation) : null;
+                    if (!string.IsNullOrEmpty(pluginDir))
+                    {
+                        candidate = Path.Combine(pluginDir, "Cache");
+                        if (!Directory.Exists(candidate))
+                        {
+                            Directory.CreateDirectory(candidate);
+                        }
+                        _cacheDirectory = candidate;
+                        return _cacheDirectory;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    if (IndustrialRaftPlugin.Log != null)
+                    {
+                        IndustrialRaftPlugin.Log.LogWarning("[IndustrialRaft] Failed to create plugin Cache dir '" + candidate + "', falling back to temp: " + ex.Message);
+                    }
+                }
+
+                try
+                {
+                    string fallback = Path.Combine(Path.GetTempPath(), "IndustrialRaftCache");
+                    if (!Directory.Exists(fallback))
+                    {
+                        Directory.CreateDirectory(fallback);
+                    }
+                    _cacheDirectory = fallback;
+                    return _cacheDirectory;
+                }
+                catch
+                {
+                    return null;
+                }
+            }
+        }
+
+        /// <summary>
+        /// 查询外置资源文件的文件大小与最后修改时间（UTC Ticks），供二进制缓存自动失效校验使用。
+        /// </summary>
+        public static bool TryGetExternalFileInfo(string resourceName, out long length, out long lastWriteUtcTicks)
+        {
+            length = 0;
+            lastWriteUtcTicks = 0;
+
+            string filePath;
+            if (!TryResolveExternalFilePath(resourceName, out filePath))
+            {
+                return false;
+            }
+
+            try
+            {
+                FileInfo fi = new FileInfo(filePath);
+                if (!fi.Exists)
+                {
+                    return false;
+                }
+                length = fi.Length;
+                lastWriteUtcTicks = fi.LastWriteTimeUtc.Ticks;
+                return true;
+            }
+            catch
+            {
+                return false;
             }
         }
 

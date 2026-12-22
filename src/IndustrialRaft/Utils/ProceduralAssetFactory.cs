@@ -106,9 +106,226 @@ namespace IndustrialRaft.Utils
         private static readonly System.Collections.Generic.Dictionary<string, Material> WeatheredMaterialCache =
             new System.Collections.Generic.Dictionary<string, Material>(System.StringComparer.OrdinalIgnoreCase);
 
+        private const uint WeatheredCacheMagic = 0x54414D52u; // "RMAT"
+        private const int WeatheredCacheVersion = 1;
+
+        public static long WeatheredMaterialTotalMs;
+        public static int WeatheredMaterialCacheHits;
+        public static int WeatheredMaterialCacheMisses;
+        public static long AoLutTotalMs;
+        public static int AoLutCount;
+
+        public static void ResetStartupProfilingStats()
+        {
+            WeatheredMaterialTotalMs = 0;
+            WeatheredMaterialCacheHits = 0;
+            WeatheredMaterialCacheMisses = 0;
+            AoLutTotalMs = 0;
+            AoLutCount = 0;
+        }
+
+        private static byte FloatToByte(float v)
+        {
+            if (v <= 0f) return 0;
+            if (v >= 1f) return 255;
+            return (byte)(v * 255f + 0.5f);
+        }
+
+        private static ulong HashFloat(ulong hash, float value)
+        {
+            byte[] bytes = System.BitConverter.GetBytes(value);
+            for (int i = 0; i < bytes.Length; i++)
+            {
+                hash ^= bytes[i];
+                hash *= 1099511628211UL;
+            }
+            return hash;
+        }
+
+        private static ulong HashInt(ulong hash, int value)
+        {
+            hash ^= (uint)value & 0xFFu; hash *= 1099511628211UL;
+            hash ^= ((uint)value >> 8) & 0xFFu; hash *= 1099511628211UL;
+            hash ^= ((uint)value >> 16) & 0xFFu; hash *= 1099511628211UL;
+            hash ^= ((uint)value >> 24) & 0xFFu; hash *= 1099511628211UL;
+            return hash;
+        }
+
+        private static ulong ComputeWeatheredMaterialHash(
+            int size, WeatheringStyle style, int seed, Color baseColor, float metallic, float smoothness)
+        {
+            ulong h = 14695981039346656037UL;
+            h = HashInt(h, WeatheredCacheVersion);
+            h = HashInt(h, size);
+            h = HashInt(h, (int)style);
+            h = HashInt(h, seed);
+            h = HashFloat(h, baseColor.r);
+            h = HashFloat(h, baseColor.g);
+            h = HashFloat(h, baseColor.b);
+            h = HashFloat(h, baseColor.a);
+            h = HashFloat(h, metallic);
+            h = HashFloat(h, smoothness);
+            return h;
+        }
+
+        private static bool TryLoadWeatheredMaterialCache(
+            string cachePath,
+            int size,
+            WeatheringStyle style,
+            int seed,
+            Color baseColor,
+            float metallic,
+            float smoothness,
+            out Color32[] albedoPixels,
+            out Color32[] metGlossPixels,
+            out Color32[] occPixels,
+            out Color32[] normalPixels)
+        {
+            albedoPixels = null;
+            metGlossPixels = null;
+            occPixels = null;
+            normalPixels = null;
+
+            if (string.IsNullOrEmpty(cachePath) || !System.IO.File.Exists(cachePath))
+            {
+                return false;
+            }
+
+            try
+            {
+                int total = size * size;
+                int expectedPayloadBytes = total * 9;
+                const int headerBytes = 44;
+
+                byte[] raw = System.IO.File.ReadAllBytes(cachePath);
+                if (raw == null || raw.Length != headerBytes + expectedPayloadBytes)
+                {
+                    return false;
+                }
+
+                using (System.IO.MemoryStream ms = new System.IO.MemoryStream(raw, 0, headerBytes, false))
+                using (System.IO.BinaryReader br = new System.IO.BinaryReader(ms))
+                {
+                    if (br.ReadUInt32() != WeatheredCacheMagic) return false;
+                    if (br.ReadInt32() != WeatheredCacheVersion) return false;
+                    if (br.ReadInt32() != size) return false;
+                    if (br.ReadInt32() != (int)style) return false;
+                    if (br.ReadInt32() != seed) return false;
+                    if (br.ReadSingle() != baseColor.r) return false;
+                    if (br.ReadSingle() != baseColor.g) return false;
+                    if (br.ReadSingle() != baseColor.b) return false;
+                    if (br.ReadSingle() != baseColor.a) return false;
+                    if (br.ReadSingle() != metallic) return false;
+                    if (br.ReadSingle() != smoothness) return false;
+                }
+
+                albedoPixels = new Color32[total];
+                metGlossPixels = new Color32[total];
+                occPixels = new Color32[total];
+                normalPixels = new Color32[total];
+
+                int p = headerBytes;
+                for (int i = 0; i < total; i++)
+                {
+                    albedoPixels[i] = new Color32(raw[p], raw[p + 1], raw[p + 2], 255);
+                    byte mc = raw[p + 3];
+                    byte sc = raw[p + 4];
+                    metGlossPixels[i] = new Color32(mc, mc, mc, sc);
+                    byte aoc = raw[p + 5];
+                    occPixels[i] = new Color32(aoc, aoc, aoc, 255);
+                    normalPixels[i] = new Color32(raw[p + 6], raw[p + 7], raw[p + 8], 255);
+                    p += 9;
+                }
+
+                return true;
+            }
+            catch
+            {
+                albedoPixels = null;
+                metGlossPixels = null;
+                occPixels = null;
+                normalPixels = null;
+                return false;
+            }
+        }
+
+        private static void SaveWeatheredMaterialCache(
+            string cachePath,
+            int size,
+            WeatheringStyle style,
+            int seed,
+            Color baseColor,
+            float metallic,
+            float smoothness,
+            Color32[] albedoPixels,
+            Color32[] metGlossPixels,
+            Color32[] occPixels,
+            Color32[] normalPixels)
+        {
+            if (string.IsNullOrEmpty(cachePath))
+            {
+                return;
+            }
+
+            try
+            {
+                int total = size * size;
+                const int headerBytes = 44;
+                byte[] buffer = new byte[headerBytes + total * 9];
+
+                using (System.IO.MemoryStream ms = new System.IO.MemoryStream(buffer, 0, headerBytes, true))
+                using (System.IO.BinaryWriter bw = new System.IO.BinaryWriter(ms))
+                {
+                    bw.Write(WeatheredCacheMagic);
+                    bw.Write(WeatheredCacheVersion);
+                    bw.Write(size);
+                    bw.Write((int)style);
+                    bw.Write(seed);
+                    bw.Write(baseColor.r);
+                    bw.Write(baseColor.g);
+                    bw.Write(baseColor.b);
+                    bw.Write(baseColor.a);
+                    bw.Write(metallic);
+                    bw.Write(smoothness);
+                }
+
+                int p = headerBytes;
+                for (int i = 0; i < total; i++)
+                {
+                    Color32 alb = albedoPixels[i];
+                    Color32 mg = metGlossPixels[i];
+                    Color32 occ = occPixels[i];
+                    Color32 nrm = normalPixels[i];
+                    buffer[p] = alb.r;
+                    buffer[p + 1] = alb.g;
+                    buffer[p + 2] = alb.b;
+                    buffer[p + 3] = mg.r;
+                    buffer[p + 4] = mg.a;
+                    buffer[p + 5] = occ.r;
+                    buffer[p + 6] = nrm.r;
+                    buffer[p + 7] = nrm.g;
+                    buffer[p + 8] = nrm.b;
+                    p += 9;
+                }
+
+                string tmpPath = cachePath + ".tmp";
+                System.IO.File.WriteAllBytes(tmpPath, buffer);
+                if (System.IO.File.Exists(cachePath))
+                {
+                    System.IO.File.Delete(cachePath);
+                }
+                System.IO.File.Move(tmpPath, cachePath);
+            }
+            catch
+            {
+                // 缓存写入失败不影响正常运行
+            }
+        }
+
         /// <summary>
         /// 创建带 Raft 风格做旧反照率贴图 + 切线空间法线贴图（_BumpMap）+ 逐像素金属度/光滑度贴图（_MetallicGlossMap）+ 环境光遮蔽贴图（_OcclusionMap）的工业 PBR 材质：
         /// 包含铆钉钢板拼缝、手工锤击波纹、海盐结壳/锈斑垂流、酸蚀麻点、铜绿氧化与漆面剥落金属露底。
+        /// 支持多核并行生成、磁盘二进制缓存（.irmat）与 Apply(true, true) 释放 CPU 贴图副本。
         /// </summary>
         public static Material CreateWeatheredMaterial(
             string name,
@@ -126,259 +343,296 @@ namespace IndustrialRaft.Utils
                 return cached;
             }
 
+            System.Diagnostics.Stopwatch sw = System.Diagnostics.Stopwatch.StartNew();
+
             const int size = 512;
-            float[] height = new float[size * size];
-            Color[] pixels = new Color[size * size];
-            Color[] metGloss = new Color[size * size];
-            Color[] occPixels = new Color[size * size];
+            const int total = size * size;
+            string cacheDir = AssetResourceLoader.GetCacheDirectory();
+            ulong cacheHash = ComputeWeatheredMaterialHash(size, style, seed, baseColor, metallic, smoothness);
+            string cachePath = !string.IsNullOrEmpty(cacheDir)
+                ? System.IO.Path.Combine(cacheDir, "mat_" + cacheHash.ToString("x16") + ".irmat")
+                : null;
 
-            // 预生成少量微细擦痕（带两端渐隐与断续，避免生硬的“乱刀砍”直线）
-            System.Random rng = new System.Random(seed);
-            int scratchCount = (style == WeatheringStyle.WeatheredMetal || style == WeatheringStyle.ChemicalTank) ? 7
-                : ((style == WeatheringStyle.HazardStripes || style == WeatheringStyle.DarkConsole || style == WeatheringStyle.OxidizedCopper) ? 4 : 0);
-            float[] sx0 = new float[scratchCount];
-            float[] sy0 = new float[scratchCount];
-            float[] sdx = new float[scratchCount];
-            float[] sdy = new float[scratchCount];
-            float[] slen = new float[scratchCount];
-            float[] swid = new float[scratchCount];
-            for (int i = 0; i < scratchCount; i++)
+            Color32[] albedoPixels;
+            Color32[] metGlossPixels;
+            Color32[] occPixels;
+            Color32[] normalPixels;
+
+            if (TryLoadWeatheredMaterialCache(
+                cachePath, size, style, seed, baseColor, metallic, smoothness,
+                out albedoPixels, out metGlossPixels, out occPixels, out normalPixels))
             {
-                sx0[i] = (float)rng.NextDouble();
-                sy0[i] = (float)rng.NextDouble();
-                float ang = (float)(rng.NextDouble() * System.Math.PI * 2.0);
-                sdx[i] = Mathf.Cos(ang);
-                sdy[i] = Mathf.Sin(ang);
-                slen[i] = 0.05f + (float)rng.NextDouble() * 0.14f;
-                swid[i] = 0.0042f + (float)rng.NextDouble() * 0.0042f;
+                WeatheredMaterialCacheHits++;
             }
-
-            for (int y = 0; y < size; y++)
+            else
             {
-                float v = (float)y / size;
-                for (int x = 0; x < size; x++)
+                WeatheredMaterialCacheMisses++;
+
+                float[] height = new float[total];
+                albedoPixels = new Color32[total];
+                metGlossPixels = new Color32[total];
+                occPixels = new Color32[total];
+
+                // 预生成少量微细擦痕（带两端渐隐与断续，避免生硬的“乱刀砍”直线）
+                System.Random rng = new System.Random(seed);
+                int scratchCount = (style == WeatheringStyle.WeatheredMetal || style == WeatheringStyle.ChemicalTank) ? 7
+                    : ((style == WeatheringStyle.HazardStripes || style == WeatheringStyle.DarkConsole || style == WeatheringStyle.OxidizedCopper) ? 4 : 0);
+                float[] sx0 = new float[scratchCount];
+                float[] sy0 = new float[scratchCount];
+                float[] sdx = new float[scratchCount];
+                float[] sdy = new float[scratchCount];
+                float[] slen = new float[scratchCount];
+                float[] swid = new float[scratchCount];
+                for (int i = 0; i < scratchCount; i++)
                 {
-                    float u = (float)x / size;
-                    float nLow = TileableFbm(u * 4f, v * 4f, 4, seed);
-                    float nMid = TileableFbm(u * 10f, v * 10f, 10, seed + 17);
-                    float nFine = TileableFbm(u * 24f, v * 24f, 24, seed + 53);
-                    float streak = TileableFbm(u * 16f, v * 3f, 16, seed + 91);
+                    sx0[i] = (float)rng.NextDouble();
+                    sy0[i] = (float)rng.NextDouble();
+                    float ang = (float)(rng.NextDouble() * System.Math.PI * 2.0);
+                    sdx[i] = Mathf.Cos(ang);
+                    sdy[i] = Mathf.Sin(ang);
+                    slen[i] = 0.05f + (float)rng.NextDouble() * 0.14f;
+                    swid[i] = 0.0042f + (float)rng.NextDouble() * 0.0042f;
+                }
 
-                    Color col = baseColor;
-                    float h = 0.50f + (nLow - 0.5f) * 0.14f + (nMid - 0.5f) * 0.14f + (nFine - 0.5f) * 0.06f;
-                    float met = metallic;
-                    float smo = smoothness + (nMid - 0.5f) * 0.08f;
-                    float ao = 0.96f + (nLow - 0.5f) * 0.06f;
+                Color32[] albDst = albedoPixels;
+                Color32[] mgDst = metGlossPixels;
+                Color32[] occDst = occPixels;
+                float[] hDst = height;
 
-                    if (style == WeatheringStyle.WeatheredMetal || style == WeatheringStyle.DarkConsole || style == WeatheringStyle.ChemicalTank)
+                System.Threading.Tasks.Parallel.For(0, size, y =>
+                {
+                    float v = (float)y / size;
+                    int rowOffset = y * size;
+                    for (int x = 0; x < size; x++)
                     {
-                        bool isChem = (style == WeatheringStyle.ChemicalTank);
-                        bool isDark = (style == WeatheringStyle.DarkConsole);
+                        float u = (float)x / size;
+                        float nLow = TileableFbm(u * 4f, v * 4f, 4, seed);
+                        float nMid = TileableFbm(u * 10f, v * 10f, 10, seed + 17);
+                        float nFine = TileableFbm(u * 24f, v * 24f, 24, seed + 53);
+                        float streak = TileableFbm(u * 16f, v * 3f, 16, seed + 91);
 
-                        // 1. 柔和表面锤击与风化色斑（保持电弧熔炉同档干净块面感）
-                        float mottle = (nLow - 0.5f) * 0.16f + (nMid - 0.5f) * 0.08f;
-                        col = OffsetColor(col, mottle);
+                        Color col = baseColor;
+                        float h = 0.50f + (nLow - 0.5f) * 0.14f + (nMid - 0.5f) * 0.14f + (nFine - 0.5f) * 0.06f;
+                        float met = metallic;
+                        float smo = smoothness + (nMid - 0.5f) * 0.08f;
+                        float ao = 0.96f + (nLow - 0.5f) * 0.06f;
 
-                        // 2. 适度海盐氧化锈斑（柔和渐变过渡 + 哑光粗糙微凸起）
-                        float rustMask = Smooth01((nLow * 0.65f + nMid * 0.35f - 0.60f) * 3.4f);
-                        if (isDark) rustMask *= 0.40f;
-                        if (rustMask > 0.01f)
+                        if (style == WeatheringStyle.WeatheredMetal || style == WeatheringStyle.DarkConsole || style == WeatheringStyle.ChemicalTank)
                         {
-                            Color rustCol = new Color(0.38f, 0.19f, 0.09f, 1f);
-                            col = Color.Lerp(col, rustCol, rustMask * 0.62f);
-                            h += rustMask * 0.14f;
-                            met = Mathf.Lerp(met, 0.12f, rustMask * 0.72f);
-                            smo = Mathf.Lerp(smo, 0.16f, rustMask * 0.72f);
-                            ao = Mathf.Lerp(ao, 0.80f, rustMask * 0.30f);
-                        }
+                            bool isChem = (style == WeatheringStyle.ChemicalTank);
+                            bool isDark = (style == WeatheringStyle.DarkConsole);
 
-                        // 3. 轻度向下垂流油污与烟熏
-                        float grimeMask = Smooth01((streak * 0.70f + nLow * 0.30f - 0.62f) * 3.2f);
-                        if (grimeMask > 0.01f)
-                        {
-                            col = Color.Lerp(col, new Color(0.06f, 0.06f, 0.07f, 1f), grimeMask * 0.48f);
-                            h -= grimeMask * 0.05f;
-                            met = Mathf.Lerp(met, 0.22f, grimeMask * 0.50f);
-                            ao = Mathf.Lerp(ao, 0.76f, grimeMask * 0.35f);
-                        }
+                            // 1. 柔和表面锤击与风化色斑（保持电弧熔炉同档干净块面感）
+                            float mottle = (nLow - 0.5f) * 0.16f + (nMid - 0.5f) * 0.08f;
+                            col = OffsetColor(col, mottle);
 
-                        // 4. 化学槽极轻微碱盐水痕（仅高位柔和点缀，避免脏旧感）
-                        if (isChem)
-                        {
-                            float saltMask = Smooth01((streak * 0.55f + nFine * 0.45f - 0.73f) * 4.2f);
-                            if (saltMask > 0.01f)
+                            // 2. 适度海盐氧化锈斑（柔和渐变过渡 + 哑光粗糙微凸起）
+                            float rustMask = Smooth01((nLow * 0.65f + nMid * 0.35f - 0.60f) * 3.4f);
+                            if (isDark) rustMask *= 0.40f;
+                            if (rustMask > 0.01f)
                             {
-                                col = Color.Lerp(col, new Color(0.70f, 0.76f, 0.76f, 1f), saltMask * 0.22f);
-                                h += saltMask * 0.05f;
-                                smo = Mathf.Lerp(smo, 0.16f, saltMask * 0.55f);
+                                Color rustCol = new Color(0.38f, 0.19f, 0.09f, 1f);
+                                col = Color.Lerp(col, rustCol, rustMask * 0.62f);
+                                h += rustMask * 0.14f;
+                                met = Mathf.Lerp(met, 0.12f, rustMask * 0.72f);
+                                smo = Mathf.Lerp(smo, 0.16f, rustMask * 0.72f);
+                                ao = Mathf.Lerp(ao, 0.80f, rustMask * 0.30f);
+                            }
+
+                            // 3. 轻度向下垂流油污与烟熏
+                            float grimeMask = Smooth01((streak * 0.70f + nLow * 0.30f - 0.62f) * 3.2f);
+                            if (grimeMask > 0.01f)
+                            {
+                                col = Color.Lerp(col, new Color(0.06f, 0.06f, 0.07f, 1f), grimeMask * 0.48f);
+                                h -= grimeMask * 0.05f;
+                                met = Mathf.Lerp(met, 0.22f, grimeMask * 0.50f);
+                                ao = Mathf.Lerp(ao, 0.76f, grimeMask * 0.35f);
+                            }
+
+                            // 4. 化学槽极轻微碱盐水痕（仅高位柔和点缀，避免脏旧感）
+                            if (isChem)
+                            {
+                                float saltMask = Smooth01((streak * 0.55f + nFine * 0.45f - 0.73f) * 4.2f);
+                                if (saltMask > 0.01f)
+                                {
+                                    col = Color.Lerp(col, new Color(0.70f, 0.76f, 0.76f, 1f), saltMask * 0.22f);
+                                    h += saltMask * 0.05f;
+                                    smo = Mathf.Lerp(smo, 0.16f, saltMask * 0.55f);
+                                }
+                            }
+
+                            // 5. 漆面自然小剥落（柔和露金属边）
+                            float chipMask = Smooth01((nMid * 0.55f + nFine * 0.45f - 0.75f) * 5.2f);
+                            if (chipMask > 0.01f)
+                            {
+                                Color bareSteel = new Color(0.56f, 0.59f, 0.63f, 1f);
+                                col = Color.Lerp(col, bareSteel, chipMask * 0.36f);
+                                h -= chipMask * 0.10f;
+                                met = Mathf.Lerp(met, 0.86f, chipMask * 0.65f);
+                                smo = Mathf.Lerp(smo, 0.62f, chipMask * 0.55f);
+                            }
+                        }
+                        else if (style == WeatheringStyle.OxidizedCopper)
+                        {
+                            // 干净拉丝工业铜排/黄铜（参照电弧熔炉鲜明铜色，仅留极轻氧化暗纹与细微铜绿）
+                            float brush = TileableFbm(u * 26f, v * 4f, 26, seed + 41);
+                            col = OffsetColor(col, (brush - 0.5f) * 0.09f + (nLow - 0.5f) * 0.08f);
+                            h += (brush - 0.5f) * 0.06f;
+
+                            float tarnish = Smooth01((nLow * 0.65f + nMid * 0.35f - 0.64f) * 3.0f);
+                            col = Color.Lerp(col, new Color(0.36f, 0.22f, 0.12f, 1f), tarnish * 0.24f);
+                            smo = Mathf.Lerp(smo, 0.40f, tarnish * 0.35f);
+
+                            float patina = Smooth01((nLow * 0.55f + nMid * 0.45f - 0.78f) * 4.5f);
+                            if (patina > 0.01f)
+                            {
+                                col = Color.Lerp(col, new Color(0.24f, 0.54f, 0.46f, 1f), patina * 0.22f);
+                                met = Mathf.Lerp(met, 0.28f, patina * 0.45f);
+                                smo = Mathf.Lerp(smo, 0.28f, patina * 0.45f);
+                            }
+                        }
+                        else if (style == WeatheringStyle.WeatheredCeramic)
+                        {
+                            // 清爽高压绝缘瓷瓶（参照电弧熔炉米白瓷瓶，仅留极轻釉色变化与轻微阴影）
+                            col = OffsetColor(col, (nLow - 0.5f) * 0.05f);
+                            float grime = Smooth01((streak * 0.6f + nMid * 0.4f - 0.72f) * 3.2f);
+                            col = Color.Lerp(col, new Color(0.56f, 0.52f, 0.46f, 1f), grime * 0.18f);
+                            smo = Mathf.Lerp(smo, 0.46f, grime * 0.35f);
+                        }
+                        else if (style == WeatheringStyle.RefractoryBrick)
+                        {
+                            // 大块重型耐火砖（4行×2列错缝砌筑）+ 自然柔和灰缝倒角 + 砖角缺损剥落 + 砖面凹凸起伏 + 烟熏热斑
+                            const int rows = 4;
+                            const int cols = 2;
+
+                            float warpU = (nMid - 0.5f) * 0.032f;
+                            float warpV = (nLow - 0.5f) * 0.024f;
+                            float gy = (v + warpV) * rows;
+                            int rowIdx = Mathf.FloorToInt(gy);
+                            float fy = gy - rowIdx;
+                            int wrapRow = ((rowIdx % rows) + rows) % rows;
+
+                            float gx = (u + warpU) * cols + ((wrapRow & 1) == 1 ? 0.5f : 0f);
+                            int colIdx = Mathf.FloorToInt(gx);
+                            float fx = gx - colIdx;
+                            int wrapCol = ((colIdx % cols) + cols) % cols;
+
+                            float edgeY = Mathf.Min(fy, 1f - fy);
+                            float edgeX = Mathf.Min(fx, 1f - fx);
+                            float bevelY = Smooth01((edgeY - 0.055f) / 0.075f);
+                            float bevelX = Smooth01((edgeX - 0.032f) / 0.055f);
+                            float brickMask = bevelX * bevelY;
+
+                            float brickHash = Hash2D(wrapCol + wrapRow * 13, wrapRow * 7 + seed);
+                            float brickHash2 = Hash2D(wrapCol * 17 + 3, wrapRow * 11 + seed + 29);
+
+                            Color brickCol = OffsetColor(baseColor, (brickHash - 0.5f) * 0.15f + (nMid - 0.5f) * 0.09f);
+                            float brickElev = 0.62f + (brickHash2 - 0.5f) * 0.14f + (nLow - 0.5f) * 0.08f + (nFine - 0.5f) * 0.12f;
+
+                            float cornerProx = 1f - Mathf.Clamp01(Mathf.Min(edgeX * 2.1f, edgeY * 1.4f));
+                            float chipNoise = nMid * 0.62f + nFine * 0.38f;
+                            float cornerChip = Smooth01((chipNoise + cornerProx * 0.36f - 0.86f) * 5.0f);
+                            float faceSpall = Smooth01((nLow * 0.45f + nMid * 0.55f - 0.77f) * 5.5f) * brickMask;
+                            float totalDamage = Mathf.Clamp01(Mathf.Max(cornerChip, faceSpall * 0.85f));
+
+                            if (totalDamage > 0.01f)
+                            {
+                                Color innerCore = new Color(0.28f, 0.22f, 0.18f, 1f);
+                                brickCol = Color.Lerp(brickCol, innerCore, totalDamage * 0.72f);
+                                brickElev -= totalDamage * 0.26f;
+                            }
+
+                            float soot = Smooth01((nLow - 0.54f) * 2.5f);
+                            brickCol = Color.Lerp(brickCol, new Color(0.15f, 0.13f, 0.12f, 1f), soot * 0.48f);
+
+                            Color mortarCol = new Color(0.22f, 0.20f, 0.18f, 1f);
+                            float mortarH = 0.14f + nFine * 0.08f;
+
+                            col = Color.Lerp(mortarCol, brickCol, brickMask);
+                            h = Mathf.Lerp(mortarH, brickElev, brickMask);
+                            ao = Mathf.Lerp(0.42f, 0.96f, brickMask);
+                            smo = Mathf.Lerp(0.06f, smoothness, brickMask);
+                        }
+                        else if (style == WeatheringStyle.WeatheredWood)
+                        {
+                            // Raft 漂流木板条纹理 + 盐渍发白 + 柔和板缝凹陷与压暗
+                            float plankDist = Mathf.Abs((v * 4f) - Mathf.Round(v * 4f));
+                            float plankMask = Smooth01((plankDist - 0.020f) / 0.030f);
+                            float grain = TileableFbm(u * 4f, v * 28f, 28, seed + 31);
+                            Color woodCol = OffsetColor(baseColor, (grain - 0.5f) * 0.24f + (nLow - 0.5f) * 0.12f);
+                            // 海水盐渍泛白
+                            float saltBleach = Smooth01((nLow * 0.6f + grain * 0.4f - 0.64f) * 3.4f);
+                            woodCol = Color.Lerp(woodCol, new Color(0.62f, 0.58f, 0.52f, 1f), saltBleach * 0.35f);
+                            col = Color.Lerp(woodCol * 0.36f, woodCol, plankMask);
+                            h = Mathf.Lerp(0.14f, 0.56f + (grain - 0.5f) * 0.24f, plankMask);
+                            ao = Mathf.Lerp(0.38f, 0.95f, plankMask);
+                            met = 0.02f;
+                            smo = Mathf.Lerp(0.06f, smoothness, plankMask);
+                        }
+                        else if (style == WeatheringStyle.HazardStripes)
+                        {
+                            // 工业黑黄斜警示条纹 + 轻度掉漆与油渍
+                            float stripePhase = (u * 4f + v * 4f);
+                            float stripeFrac = stripePhase - Mathf.Floor(stripePhase);
+                            bool isBlack = stripeFrac < 0.46f;
+                            col = isBlack ? new Color(0.13f, 0.13f, 0.14f, 1f) : baseColor;
+                            float grime = Smooth01((nLow * 0.6f + nMid * 0.4f - 0.58f) * 2.8f);
+                            col = Color.Lerp(col, new Color(0.18f, 0.14f, 0.10f, 1f), grime * 0.50f);
+                            smo = Mathf.Lerp(smo, 0.18f, grime * 0.55f);
+                            float chip = Smooth01((nFine - 0.74f) * 5.2f);
+                            if (chip > 0.01f)
+                            {
+                                col = Color.Lerp(col, new Color(0.46f, 0.48f, 0.52f, 1f), chip * 0.50f);
+                                h -= chip * 0.12f;
+                                met = Mathf.Lerp(met, 0.80f, chip * 0.65f);
+                                smo = Mathf.Lerp(smo, 0.58f, chip * 0.60f);
                             }
                         }
 
-                        // 5. 漆面自然小剥落（柔和露金属边）
-                        float chipMask = Smooth01((nMid * 0.55f + nFine * 0.45f - 0.75f) * 5.2f);
-                        if (chipMask > 0.01f)
+                        // 叠加柔和过渡、两端渐隐且带断续感的微细擦痕
+                        if (scratchCount > 0)
                         {
-                            Color bareSteel = new Color(0.56f, 0.59f, 0.63f, 1f);
-                            col = Color.Lerp(col, bareSteel, chipMask * 0.36f);
-                            h -= chipMask * 0.10f;
-                            met = Mathf.Lerp(met, 0.86f, chipMask * 0.65f);
-                            smo = Mathf.Lerp(smo, 0.62f, chipMask * 0.55f);
-                        }
-                    }
-                    else if (style == WeatheringStyle.OxidizedCopper)
-                    {
-                        // 干净拉丝工业铜排/黄铜（参照电弧熔炉鲜明铜色，仅留极轻氧化暗纹与细微铜绿）
-                        float brush = TileableFbm(u * 26f, v * 4f, 26, seed + 41);
-                        col = OffsetColor(col, (brush - 0.5f) * 0.09f + (nLow - 0.5f) * 0.08f);
-                        h += (brush - 0.5f) * 0.06f;
-
-                        float tarnish = Smooth01((nLow * 0.65f + nMid * 0.35f - 0.64f) * 3.0f);
-                        col = Color.Lerp(col, new Color(0.36f, 0.22f, 0.12f, 1f), tarnish * 0.24f);
-                        smo = Mathf.Lerp(smo, 0.40f, tarnish * 0.35f);
-
-                        float patina = Smooth01((nLow * 0.55f + nMid * 0.45f - 0.78f) * 4.5f);
-                        if (patina > 0.01f)
-                        {
-                            col = Color.Lerp(col, new Color(0.24f, 0.54f, 0.46f, 1f), patina * 0.22f);
-                            met = Mathf.Lerp(met, 0.28f, patina * 0.45f);
-                            smo = Mathf.Lerp(smo, 0.28f, patina * 0.45f);
-                        }
-                    }
-                    else if (style == WeatheringStyle.WeatheredCeramic)
-                    {
-                        // 清爽高压绝缘瓷瓶（参照电弧熔炉米白瓷瓶，仅留极轻釉色变化与轻微阴影）
-                        col = OffsetColor(col, (nLow - 0.5f) * 0.05f);
-                        float grime = Smooth01((streak * 0.6f + nMid * 0.4f - 0.72f) * 3.2f);
-                        col = Color.Lerp(col, new Color(0.56f, 0.52f, 0.46f, 1f), grime * 0.18f);
-                        smo = Mathf.Lerp(smo, 0.46f, grime * 0.35f);
-                    }
-                    else if (style == WeatheringStyle.RefractoryBrick)
-                    {
-                        // 大块重型耐火砖（4行×2列错缝砌筑）+ 自然柔和灰缝倒角 + 砖角缺损剥落 + 砖面凹凸起伏 + 烟熏热斑
-                        const int rows = 4;
-                        const int cols = 2;
-
-                        float warpU = (nMid - 0.5f) * 0.032f;
-                        float warpV = (nLow - 0.5f) * 0.024f;
-                        float gy = (v + warpV) * rows;
-                        int rowIdx = Mathf.FloorToInt(gy);
-                        float fy = gy - rowIdx;
-                        int wrapRow = ((rowIdx % rows) + rows) % rows;
-
-                        float gx = (u + warpU) * cols + ((wrapRow & 1) == 1 ? 0.5f : 0f);
-                        int colIdx = Mathf.FloorToInt(gx);
-                        float fx = gx - colIdx;
-                        int wrapCol = ((colIdx % cols) + cols) % cols;
-
-                        float edgeY = Mathf.Min(fy, 1f - fy);
-                        float edgeX = Mathf.Min(fx, 1f - fx);
-                        float bevelY = Smooth01((edgeY - 0.055f) / 0.075f);
-                        float bevelX = Smooth01((edgeX - 0.032f) / 0.055f);
-                        float brickMask = bevelX * bevelY;
-
-                        float brickHash = Hash2D(wrapCol + wrapRow * 13, wrapRow * 7 + seed);
-                        float brickHash2 = Hash2D(wrapCol * 17 + 3, wrapRow * 11 + seed + 29);
-
-                        Color brickCol = OffsetColor(baseColor, (brickHash - 0.5f) * 0.15f + (nMid - 0.5f) * 0.09f);
-                        float brickElev = 0.62f + (brickHash2 - 0.5f) * 0.14f + (nLow - 0.5f) * 0.08f + (nFine - 0.5f) * 0.12f;
-
-                        float cornerProx = 1f - Mathf.Clamp01(Mathf.Min(edgeX * 2.1f, edgeY * 1.4f));
-                        float chipNoise = nMid * 0.62f + nFine * 0.38f;
-                        float cornerChip = Smooth01((chipNoise + cornerProx * 0.36f - 0.86f) * 5.0f);
-                        float faceSpall = Smooth01((nLow * 0.45f + nMid * 0.55f - 0.77f) * 5.5f) * brickMask;
-                        float totalDamage = Mathf.Clamp01(Mathf.Max(cornerChip, faceSpall * 0.85f));
-
-                        if (totalDamage > 0.01f)
-                        {
-                            Color innerCore = new Color(0.28f, 0.22f, 0.18f, 1f);
-                            brickCol = Color.Lerp(brickCol, innerCore, totalDamage * 0.72f);
-                            brickElev -= totalDamage * 0.26f;
+                            float scratchHit = 0f;
+                            for (int s = 0; s < scratchCount; s++)
+                            {
+                                float k = EvaluateSoftScratch(u, v, sx0[s], sy0[s], sdx[s], sdy[s], slen[s], swid[s], nFine);
+                                if (k > scratchHit) scratchHit = k;
+                            }
+                            if (scratchHit > 0.01f)
+                            {
+                                Color scratchSteel = new Color(0.60f, 0.63f, 0.67f, 1f);
+                                col = Color.Lerp(col, scratchSteel, scratchHit * 0.26f);
+                                h -= scratchHit * 0.075f;
+                                met = Mathf.Lerp(met, 0.86f, scratchHit * 0.65f);
+                                smo = Mathf.Lerp(smo, 0.66f, scratchHit * 0.60f);
+                            }
                         }
 
-                        float soot = Smooth01((nLow - 0.54f) * 2.5f);
-                        brickCol = Color.Lerp(brickCol, new Color(0.15f, 0.13f, 0.12f, 1f), soot * 0.48f);
-
-                        Color mortarCol = new Color(0.22f, 0.20f, 0.18f, 1f);
-                        float mortarH = 0.14f + nFine * 0.08f;
-
-                        col = Color.Lerp(mortarCol, brickCol, brickMask);
-                        h = Mathf.Lerp(mortarH, brickElev, brickMask);
-                        ao = Mathf.Lerp(0.42f, 0.96f, brickMask);
-                        smo = Mathf.Lerp(0.06f, smoothness, brickMask);
+                        int idx = rowOffset + x;
+                        albDst[idx] = new Color32(FloatToByte(col.r), FloatToByte(col.g), FloatToByte(col.b), 255);
+                        hDst[idx] = Mathf.Clamp01(h);
+                        byte mc = FloatToByte(met);
+                        byte sc = FloatToByte(smo);
+                        mgDst[idx] = new Color32(mc, mc, mc, sc);
+                        byte aoc = FloatToByte(ao);
+                        occDst[idx] = new Color32(aoc, aoc, aoc, 255);
                     }
-                    else if (style == WeatheringStyle.WeatheredWood)
-                    {
-                        // Raft 漂流木板条纹理 + 盐渍发白 + 柔和板缝凹陷与压暗
-                        float plankDist = Mathf.Abs((v * 4f) - Mathf.Round(v * 4f));
-                        float plankMask = Smooth01((plankDist - 0.020f) / 0.030f);
-                        float grain = TileableFbm(u * 4f, v * 28f, 28, seed + 31);
-                        Color woodCol = OffsetColor(baseColor, (grain - 0.5f) * 0.24f + (nLow - 0.5f) * 0.12f);
-                        // 海水盐渍泛白
-                        float saltBleach = Smooth01((nLow * 0.6f + grain * 0.4f - 0.64f) * 3.4f);
-                        woodCol = Color.Lerp(woodCol, new Color(0.62f, 0.58f, 0.52f, 1f), saltBleach * 0.35f);
-                        col = Color.Lerp(woodCol * 0.36f, woodCol, plankMask);
-                        h = Mathf.Lerp(0.14f, 0.56f + (grain - 0.5f) * 0.24f, plankMask);
-                        ao = Mathf.Lerp(0.38f, 0.95f, plankMask);
-                        met = 0.02f;
-                        smo = Mathf.Lerp(0.06f, smoothness, plankMask);
-                    }
-                    else if (style == WeatheringStyle.HazardStripes)
-                    {
-                        // 工业黑黄斜警示条纹 + 轻度掉漆与油渍
-                        float stripePhase = (u * 4f + v * 4f);
-                        float stripeFrac = stripePhase - Mathf.Floor(stripePhase);
-                        bool isBlack = stripeFrac < 0.46f;
-                        col = isBlack ? new Color(0.13f, 0.13f, 0.14f, 1f) : baseColor;
-                        float grime = Smooth01((nLow * 0.6f + nMid * 0.4f - 0.58f) * 2.8f);
-                        col = Color.Lerp(col, new Color(0.18f, 0.14f, 0.10f, 1f), grime * 0.50f);
-                        smo = Mathf.Lerp(smo, 0.18f, grime * 0.55f);
-                        float chip = Smooth01((nFine - 0.74f) * 5.2f);
-                        if (chip > 0.01f)
-                        {
-                            col = Color.Lerp(col, new Color(0.46f, 0.48f, 0.52f, 1f), chip * 0.50f);
-                            h -= chip * 0.12f;
-                            met = Mathf.Lerp(met, 0.80f, chip * 0.65f);
-                            smo = Mathf.Lerp(smo, 0.58f, chip * 0.60f);
-                        }
-                    }
+                });
 
-                    // 叠加柔和过渡、两端渐隐且带断续感的微细擦痕
-                    if (scratchCount > 0)
-                    {
-                        float scratchHit = 0f;
-                        for (int s = 0; s < scratchCount; s++)
-                        {
-                            float k = EvaluateSoftScratch(u, v, sx0[s], sy0[s], sdx[s], sdy[s], slen[s], swid[s], nFine);
-                            if (k > scratchHit) scratchHit = k;
-                        }
-                        if (scratchHit > 0.01f)
-                        {
-                            Color scratchSteel = new Color(0.60f, 0.63f, 0.67f, 1f);
-                            col = Color.Lerp(col, scratchSteel, scratchHit * 0.26f);
-                            h -= scratchHit * 0.075f;
-                            met = Mathf.Lerp(met, 0.86f, scratchHit * 0.65f);
-                            smo = Mathf.Lerp(smo, 0.66f, scratchHit * 0.60f);
-                        }
-                    }
-
-                    col.a = 1f;
-                    int idx = y * size + x;
-                    pixels[idx] = col;
-                    height[idx] = Mathf.Clamp01(h);
-                    float mc = Mathf.Clamp01(met);
-                    float sc = Mathf.Clamp01(smo);
-                    metGloss[idx] = new Color(mc, mc, mc, sc);
-                    float aoc = Mathf.Clamp01(ao);
-                    occPixels[idx] = new Color(aoc, aoc, aoc, 1f);
+                // 对金属与警示条高度图做一次轻量 3x3 柔化滤波，使法线过渡更圆润自然
+                if (style == WeatheringStyle.WeatheredMetal || style == WeatheringStyle.DarkConsole
+                    || style == WeatheringStyle.HazardStripes || style == WeatheringStyle.ChemicalTank
+                    || style == WeatheringStyle.OxidizedCopper)
+                {
+                    height = SmoothHeightField(height, size);
                 }
-            }
 
-            // 对金属与警示条高度图做一次轻量 3x3 柔化滤波，使法线过渡更圆润自然
-            if (style == WeatheringStyle.WeatheredMetal || style == WeatheringStyle.DarkConsole
-                || style == WeatheringStyle.HazardStripes || style == WeatheringStyle.ChemicalTank
-                || style == WeatheringStyle.OxidizedCopper)
-            {
-                height = SmoothHeightField(height, size);
+                float normalStrength = (style == WeatheringStyle.RefractoryBrick) ? 2.75f : 1.75f;
+                normalPixels = BuildNormalPixelsFromHeight(height, size, normalStrength);
+
+                SaveWeatheredMaterialCache(
+                    cachePath, size, style, seed, baseColor, metallic, smoothness,
+                    albedoPixels, metGlossPixels, occPixels, normalPixels);
             }
 
             Texture2D albedoTex = new Texture2D(size, size, TextureFormat.RGBA32, true);
@@ -386,27 +640,32 @@ namespace IndustrialRaft.Utils
             albedoTex.wrapMode = TextureWrapMode.Repeat;
             albedoTex.filterMode = FilterMode.Trilinear;
             albedoTex.anisoLevel = 8;
-            albedoTex.SetPixels(pixels);
-            albedoTex.Apply(true);
+            albedoTex.SetPixels32(albedoPixels);
+            albedoTex.Apply(true, true);
 
             Texture2D metGlossTex = new Texture2D(size, size, TextureFormat.RGBA32, true, true);
             metGlossTex.name = name + "_MetallicGloss";
             metGlossTex.wrapMode = TextureWrapMode.Repeat;
             metGlossTex.filterMode = FilterMode.Trilinear;
             metGlossTex.anisoLevel = 8;
-            metGlossTex.SetPixels(metGloss);
-            metGlossTex.Apply(true);
+            metGlossTex.SetPixels32(metGlossPixels);
+            metGlossTex.Apply(true, true);
 
             Texture2D occTex = new Texture2D(size, size, TextureFormat.RGBA32, true, true);
             occTex.name = name + "_Occlusion";
             occTex.wrapMode = TextureWrapMode.Repeat;
             occTex.filterMode = FilterMode.Trilinear;
             occTex.anisoLevel = 8;
-            occTex.SetPixels(occPixels);
-            occTex.Apply(true);
+            occTex.SetPixels32(occPixels);
+            occTex.Apply(true, true);
 
-            float normalStrength = (style == WeatheringStyle.RefractoryBrick) ? 2.75f : 1.75f;
-            Texture2D normalTex = BuildNormalMapFromHeight(height, size, name + "_Normal", normalStrength);
+            Texture2D normalTex = new Texture2D(size, size, TextureFormat.RGBA32, true, true);
+            normalTex.name = name + "_Normal";
+            normalTex.wrapMode = TextureWrapMode.Repeat;
+            normalTex.filterMode = FilterMode.Trilinear;
+            normalTex.anisoLevel = 8;
+            normalTex.SetPixels32(normalPixels);
+            normalTex.Apply(true, true);
 
             Material mat = CreateSolidMaterial(name, Color.white, metallic, smoothness, Color.black);
             mat.mainTexture = albedoTex;
@@ -442,6 +701,8 @@ namespace IndustrialRaft.Utils
             }
 
             WeatheredMaterialCache[name] = mat;
+            sw.Stop();
+            WeatheredMaterialTotalMs += sw.ElapsedMilliseconds;
             return mat;
         }
 
@@ -1269,6 +1530,8 @@ namespace IndustrialRaft.Utils
                 return cached;
             }
 
+            System.Diagnostics.Stopwatch sw = System.Diagnostics.Stopwatch.StartNew();
+
             byte[] data = AssetResourceLoader.ReadAllBytes(aoResource);
             if (data == null || data.Length == 0)
             {
@@ -1297,12 +1560,12 @@ namespace IndustrialRaft.Utils
 
             // 暖棕工业阴影底色（避免纯黑死暗，保留 Raft 温暖手工风）
             Color shadowTint = new Color(0.28f, 0.23f, 0.19f, 1f);
-            Color32[] dst = new Color32[src.Length];
 
-            for (int i = 0; i < src.Length; i++)
+            // 预计算 256 项查找表（LUT），将 1024×1024 的 300 万次 LinearToGammaSpace 幂运算降为 256 次
+            Color32[] lut = new Color32[256];
+            for (int v = 0; v < 256; v++)
             {
-                float ao = src[i].r / 255f;
-                // 混合阴影色与纯白（ao=1 -> (1,1,1), ao=0 -> Lerp(1, shadowTint, aoStrength)）
+                float ao = v / 255f;
                 float factor = Mathf.Lerp(1f - s, 1f, ao);
                 float mr = Mathf.Lerp(shadowTint.r, 1f, ao);
                 float mg = Mathf.Lerp(shadowTint.g, 1f, ao);
@@ -1332,11 +1595,17 @@ namespace IndustrialRaft.Utils
                     sb = Mathf.Clamp01(mb * 0.5f);
                 }
 
-                dst[i] = new Color32(
+                lut[v] = new Color32(
                     (byte)Mathf.RoundToInt(sr * 255f),
                     (byte)Mathf.RoundToInt(sg * 255f),
                     (byte)Mathf.RoundToInt(sb * 255f),
                     255);
+            }
+
+            Color32[] dst = new Color32[src.Length];
+            for (int i = 0; i < src.Length; i++)
+            {
+                dst[i] = lut[src[i].r];
             }
 
             Texture2D detailTex = new Texture2D(w, h, TextureFormat.RGBA32, true, false);
@@ -1348,6 +1617,9 @@ namespace IndustrialRaft.Utils
             detailTex.Apply(true, true);
 
             BakedAoDetailCache[key] = detailTex;
+            sw.Stop();
+            AoLutTotalMs += sw.ElapsedMilliseconds;
+            AoLutCount++;
             return detailTex;
         }
 
@@ -1419,6 +1691,37 @@ namespace IndustrialRaft.Utils
             return tex;
         }
 
+        private static Color32[] BuildNormalPixelsFromHeight(float[] height, int size, float strength)
+        {
+            Color32[] np = new Color32[size * size];
+            System.Threading.Tasks.Parallel.For(0, size, y =>
+            {
+                int ym = (y - 1 + size) % size;
+                int yp = (y + 1) % size;
+                int row = y * size;
+                int rowM = ym * size;
+                int rowP = yp * size;
+                for (int x = 0; x < size; x++)
+                {
+                    int xm = (x - 1 + size) % size;
+                    int xp = (x + 1) % size;
+
+                    float dx = (height[row + xp] - height[row + xm]) * strength;
+                    float dy = (height[rowP + x] - height[rowM + x]) * strength;
+                    float invLen = 1f / Mathf.Sqrt(dx * dx + dy * dy + 1f);
+                    float nx = -dx * invLen;
+                    float ny = -dy * invLen;
+                    float nz = invLen;
+                    np[row + x] = new Color32(
+                        FloatToByte(nx * 0.5f + 0.5f),
+                        FloatToByte(ny * 0.5f + 0.5f),
+                        FloatToByte(nz * 0.5f + 0.5f),
+                        255);
+                }
+            });
+            return np;
+        }
+
         private static Texture2D BuildNormalMapFromHeight(float[] height, int size, string texName, float strength)
         {
             Texture2D normalTex = new Texture2D(size, size, TextureFormat.RGBA32, true, true);
@@ -1427,24 +1730,9 @@ namespace IndustrialRaft.Utils
             normalTex.filterMode = FilterMode.Trilinear;
             normalTex.anisoLevel = 8;
 
-            Color[] np = new Color[size * size];
-            for (int y = 0; y < size; y++)
-            {
-                int ym = (y - 1 + size) % size;
-                int yp = (y + 1) % size;
-                for (int x = 0; x < size; x++)
-                {
-                    int xm = (x - 1 + size) % size;
-                    int xp = (x + 1) % size;
-
-                    float dx = (height[y * size + xp] - height[y * size + xm]) * strength;
-                    float dy = (height[yp * size + x] - height[ym * size + x]) * strength;
-                    Vector3 n = new Vector3(-dx, -dy, 1f).normalized;
-                    np[y * size + x] = new Color(n.x * 0.5f + 0.5f, n.y * 0.5f + 0.5f, n.z * 0.5f + 0.5f, 1f);
-                }
-            }
-            normalTex.SetPixels(np);
-            normalTex.Apply(true);
+            Color32[] np = BuildNormalPixelsFromHeight(height, size, strength);
+            normalTex.SetPixels32(np);
+            normalTex.Apply(true, true);
             return normalTex;
         }
 
@@ -1515,21 +1803,24 @@ namespace IndustrialRaft.Utils
         private static float[] SmoothHeightField(float[] src, int size)
         {
             float[] dst = new float[size * size];
-            for (int y = 0; y < size; y++)
+            System.Threading.Tasks.Parallel.For(0, size, y =>
             {
                 int ym = (y - 1 + size) % size;
                 int yp = (y + 1) % size;
+                int row = y * size;
+                int rowM = ym * size;
+                int rowP = yp * size;
                 for (int x = 0; x < size; x++)
                 {
                     int xm = (x - 1 + size) % size;
                     int xp = (x + 1) % size;
                     float sum =
-                        src[y * size + x] * 4f +
-                        (src[y * size + xm] + src[y * size + xp] + src[ym * size + x] + src[yp * size + x]) * 2f +
-                        (src[ym * size + xm] + src[ym * size + xp] + src[yp * size + xm] + src[yp * size + xp]);
-                    dst[y * size + x] = sum / 16f;
+                        src[row + x] * 4f +
+                        (src[row + xm] + src[row + xp] + src[rowM + x] + src[rowP + x]) * 2f +
+                        (src[rowM + xm] + src[rowM + xp] + src[rowP + xm] + src[rowP + xp]);
+                    dst[row + x] = sum * 0.0625f;
                 }
-            }
+            });
             return dst;
         }
 

@@ -54,10 +54,10 @@
 | `Machines/SmallSprinkler*.cs` | **小型洒水器子模块**：零 Unity 纯逻辑 `SmallSprinklerLogic.cs`（5×5 正方形覆盖、跨层高度过滤、功率需求与 1×1 入水口几何）与运行时节点 `SmallSprinklerNode.cs`（`SPRNK`，喷洒 `60W` / 待机 `10W`，后方 `-Z` 蓝色法兰直连原版淡水管网、仅限淡水、前置液位视窗与顶部旋转喷头） |
 | `UI/DebugPanelUI.cs` | **统一可视化调试面板（`F8`）**：集成了物品与套装发放、碰撞箱调试开关以及阳离子炮冲击帧分阶段预览与音效试听 |
 | `UI/ColliderDebugOverlay.cs` | **碰撞体与交互体实时可视化调试层**：由 `F8` 调试面板开关，基于 Unity `GL` 双通道渲染 16m 内实体碰撞体（绿）、交互区（青）、面板仪表/军用终端实体按钮（橙黄）与放置重叠盒（紫）线框，并在左上角 HUD 实时列出准星 5m 内按距离排序的射线命中详情 |
-| `Utils/AssetResourceLoader.cs` | **统一资源加载器**：优先从插件同级 `Assets/` 目录索引读取外部模型、PBR 贴图、仪表清单、WAV 音频、JSON 配置与本地化语言表，缺失时自动回退至内嵌 Manifest 资源 |
+| `Utils/AssetResourceLoader.cs` | **统一资源加载器**：优先从插件同级 `Assets/` 目录索引读取外部模型、PBR 贴图、仪表清单、WAV 音频、JSON 配置与本地化语言表，缺失时自动回退至内嵌 Manifest 资源；同时提供独立于 `Assets/` 之外的运行时二进制缓存目录 `GetCacheDirectory()`（`<pluginDir>/Cache/`，失败时回退 `%TEMP%\IndustrialRaftCache`）及外置文件元数据查询 `TryGetExternalFileInfo` 供缓存自动失效校验 |
 | `Utils/LocalizationStore.cs` | **全局唯一本地化加载与查询中心**（零 Unity 依赖，已纳入 `tests/` 单测）：统一负责 `assets/localization/zh_CN.txt` 的加载、转义解析与缓存，对外提供 `T(key)` / `T(key, args)`（兼容 `Get` / `Format`）驱动全部物品名/描述、玩家 HUD 准星提示、状态栏、Toast 与雷达 MFD 文本；缺失翻译文件、缺失条目或格式化失败时直接返回原始键名供游戏内显示，并按 key 去重记录错误日志 |
-| `Utils/ObjMeshLoader.cs` | 轻量 OBJ 解析器与网格缓存（处理 Blender 右手系到 Unity 左手系转换） |
-| `Utils/ProceduralAssetFactory.cs` / `*.Icons.cs` | 程序化材质、Cycles 烘焙 PBR 图集加载（`CreateBakedPbrMaterial` + Windows DX11 DXT5nm 法线通道重排）与层设置辅助；物品图标统一通过 `LoadItemIcon(uniqueName)` 加载离线导出的 3D 渲染 / SVG 光栅化 PNG 图标（`Assets/icons/icon_<UniqueName>.png`） |
+| `Utils/ObjMeshLoader.cs` | **高性能 OBJ 网格加载器**：零分配 ASCII 字节流解析 + 紧凑二进制磁盘缓存（`Cache/mesh_*.irmesh`，按源文件大小与修改时间自动失效）+ `ParsedPart` 懒加载网格构建（`InstantiateParts` 仅构建并计算实际命中的标准或平铺 UV0 Mesh 的切线）+ Blender 右手系到 Unity 左手系转换 |
+| `Utils/ProceduralAssetFactory.cs` / `*.Icons.cs` | 程序化 PBR 材质工厂与烘焙图集加载器：`CreateWeatheredMaterial` 支持 `Parallel.For` 多核并行生成、`Color32[]` 零冗余装箱、磁盘紧凑缓存（`Cache/mat_*.irmat`）及 `Apply(true, true)` 释放 CPU 贴图副本；`LoadBakedAoDetailTexture` 使用 256 项预计算 LUT 加速线性/伽马转换；`CreateBakedPbrMaterial` 处理 Cycles 烘焙 PBR 图集与 Windows DX11 DXT5nm 法线通道重排；物品图标通过 `LoadItemIcon(uniqueName)` 加载 `Assets/icons/icon_<UniqueName>.png` |
 
 ## 3. 核心交互与数据流
 
