@@ -488,3 +488,36 @@ meter.dev.fluid=液位: {0:0}%
 meter.dev.charge=充能: {0:0}%
 meter.dev.freshwater=淡水: {0:0}%
 meter.dev.slot_pct=工具: {0:0}%
+
+# =========================================================================
+# 16. 电磁弹射座椅 (item.ejection_seat.* / hud.ejection_seat.* / mfd.ejection.*)
+# =========================================================================
+item.ejection_seat.name=电磁弹射座椅
+item.ejection_seat.desc=甲板电磁线性弹射座椅，简单操作后即可发射，注意：本产品不保证乘员的生命与财产安全
+hud.ejection_seat.sit=坐下
+hud.ejection_seat.power_on=开启
+hud.ejection_seat.power_off=关闭
+hud.ejection_seat.pitch_up=增大仰角
+hud.ejection_seat.pitch_down=减小仰角
+hud.ejection_seat.yaw_right=顺时针转向
+hud.ejection_seat.yaw_left=逆时针转向
+hud.ejection_seat.speed_up=提高速度
+hud.ejection_seat.speed_down=降低速度
+hud.ejection_seat.timer_up=增加倒计时
+hud.ejection_seat.timer_down=减少倒计时
+mfd.ejection.title=电磁弹射终端
+mfd.ejection.state.off=已关机
+mfd.ejection.state.nopower=无供电
+mfd.ejection.state.charging=充能中
+mfd.ejection.state.ready=就绪
+mfd.ejection.state.countdown=倒计时 {0:0.0}s
+mfd.ejection.state.firing=弹射中
+mfd.ejection.pitch=仰角 {0:0}度
+mfd.ejection.apex=顶高 {0:0}m
+mfd.ejection.yaw=方向 {0:0}度
+mfd.ejection.range=射程 {0:0}m
+mfd.ejection.speed=速度 {0:0}m/s
+mfd.ejection.timer=倒计 {0}s
+mfd.ejection.charge=电容 {0:0}%
+mfd.ejection.hint.ready=请登上座椅
+mfd.ejection.hint.armed=按C取消弹射

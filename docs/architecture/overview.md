@@ -14,7 +14,7 @@
 
 | 目录 / 文件 | 核心职责 |
 | :--- | :--- |
-| `Core/PluginInfo.cs` | 插件元信息与自定义物品号段常量（`29001`–`29035`，位于 `RGD_Slot` `short` 安全区间） |
+| `Core/PluginInfo.cs` | 插件元信息与自定义物品号段常量（`29001`–`29036`，位于 `RGD_Slot` `short` 安全区间） |
 | `Core/GameConfigRuntime.cs` | **统一外部配置与本地化运行时桥接器**：在 `Awake` 阶段集中将纯 C# `GameConfigStore` 与 `LocalizationStore` 绑定到 `AssetResourceLoader.ReadAllText` 和 BepInEx 日志通道，并执行启动期一次性加载，确保全项目配置与翻译文件均由单一入口加载 |
 | `Core/IndustrialRaftPlugin.cs` | BepInEx 入口：启动期解析运行角色（`ServerOnly` / `ListenHost` / `ClientOnly`）、调用 `GameConfigRuntime.EnsureInitialized()`、配置项绑定（`F8` 开关调试面板）、启动期反射自检、按角色装配 `ServerModule` 与 `ClientModule`、统一离局清理订阅及 `Update` 驱动 |
 | `Core/RuntimeRole.cs` & `IRuntimeModule.cs` & `ServerModule.cs` & `ClientModule.cs` & `RuntimeServices.cs` | **S-C 分离运行时骨架**：根据配置与无头服务器信号自动解析运行角色（已纳入 `tests/` 单测）；`ServerModule` 承接权威电网/传送带 Tick、持久化与联机同步，`ClientModule` 承接表现装饰、HUD/VFX/Audio 服务与客户端专属补丁，通过 `RuntimeServices` 注入真实实现或 `NullServices` |
@@ -59,6 +59,7 @@
 | `Machines/Logistics/*` | **物流自动化节点子模块**：连续样条传送带 `ConveyorBeltSpan.cs`、三向分拣分流器 `ConveyorSplitterNode.cs` 与原版储物箱侧挂自动化漏斗 `StorageHopperNode.cs` |
 | `Machines/SmallSprinkler*.cs` | **小型洒水器子模块**：零 Unity 纯逻辑 `SmallSprinklerLogic.cs`（5×5 正方形覆盖、跨层高度过滤、功率需求与 1×1 入水口几何）与运行时节点 `SmallSprinklerNode.cs`（`SPRNK`，喷洒 `60W` / 待机 `10W`，后方 `-Z` 蓝色法兰直连原版淡水管网、仅限淡水、前置液位视窗与顶部旋转喷头） |
 | `Machines/InductionCooker*.cs` & `Client/Presenters/InductionCookerVisualPresenter.cs` | **烹饪锅燃料槽电磁炉子模块（严格 S-C 架构）**：零 Unity 纯逻辑 `InductionCookerLogic.cs`、共享/服务端权威节点 `InductionCookerNode.cs`（`INDCOOK`，烹饪 `120W` / 待机 `10W`，挂载于原版 `CookingTable_Pot` 并接入工业电网，通电免木板无限燃料）、共享/客户端分离补丁 `Patches/InductionCookerPatches.cs`（`InductionCookerSharedPatches` / `InductionCookerClientPatches`）与客户端专属视觉呈现器 `InductionCookerVisualPresenter.cs`（`ServerOnly` 零网格开销） |
+| `Machines/EjectionSeat/*` | **电磁弹射座椅子模块**：零 Unity 纯逻辑 `EjectionSeatLogic.cs`（参数步进/限幅、弹道顶点高度与水平射程估算、硬地面高速撞击动能追加伤害曲线）、运行时主控 `EjectionSeatNode.cs`（`EJECT`，充能 `280W` / 满能待机 `25W`，4s 电容充能、平滑转向/俯仰、1.45m 电磁滑车弹射与附属 3D 终端实时 CJK LCD + 9 键物理调参）、交互代理 `EjectionSeatInteractZone.cs` 与抛射飞行驱动 `EjectionFlightController.cs`（突破原版水平速度钳制、保留原版重力与落水无伤、高空硬地面砸落致死）；座椅在客户端自动克隆原版 `Placeable_Sofa` 模型并剥离交互脚本 |
 | `UI/DebugPanelUI.cs` | **统一可视化调试面板（`F8`）**：集成了物品与套装发放、碰撞箱调试开关以及阳离子炮冲击帧分阶段预览与音效试听 |
 | `UI/ColliderDebugOverlay.cs` | **碰撞体与交互体实时可视化调试层**：由 `F8` 调试面板开关，基于 Unity `GL` 双通道渲染 16m 内实体碰撞体（绿）、交互区（青）、面板仪表/军用终端实体按钮（橙黄）与放置重叠盒（紫）线框，并在左上角 HUD 实时列出准星 5m 内按距离排序的射线命中详情 |
 | `Utils/AssetResourceLoader.cs` | **统一资源加载器**：优先从插件同级 `Assets/` 目录索引读取外部模型、PBR 贴图、仪表清单、WAV 音频、JSON 配置与本地化语言表，缺失时自动回退至内嵌 Manifest 资源；同时提供独立于 `Assets/` 之外的运行时二进制缓存目录 `GetCacheDirectory()`（`<pluginDir>/Cache/`，失败时回退 `%TEMP%\IndustrialRaftCache`）及外置文件元数据查询 `TryGetExternalFileInfo` 供缓存自动失效校验 |
@@ -129,6 +130,7 @@ flowchart TD
 | `29033` | `IR_InductionCooker` | 电磁炉 | 嵌入原版烹饪锅燃料槽 | 金属锭 x4 + 铜锭 x4 + 电路板 x2 + 玻璃 x2 + 塑料 x4 | 堆叠 5；手持对准原版 `CookingTable_Pot` 燃料槽按 `E` 嵌入（`Shift+E` 拆下返还），支持甲板电缆自动并网或电缆连接头手动接线；烹饪 `120W` / 待机 `10W`，通电且未跳闸即视作无限燃料不消耗木板，断电或跳闸自动停热；严格 S-C 架构（`InductionCookerNode` 纯逻辑 + `InductionCookerVisualPresenter` 客户端 3D 渲染） |
 | `29034` | `IR_Multimeter` | 万用表 | 手持工具 | 塑料 x4 + 铜锭 x2 + 玻璃 x1 + 废料 x2 | 堆叠 1；手持对准甲板电缆、悬空飞线、电缆连接头或任意并网设备按左键，抬起 3D 万用表至眼前并在 256×256 自发光 LCD 屏幕上实时显示当前子网的发电功率、当前负载/超载需求、16 段负载率条、发电/用电设备数及储能电量与充放电功率；右键收起 |
 | `29035` | `IR_Placeable_CapacitorBank` | 电容模块 | `DPS.Floor` | 铜锭 x12 + 金属锭 x6 + 钛锭 x4 + 电路板 x4 + 塑料 x6 + 玻璃 x4 | 1×1 地基，堆叠 5；容量 `6Wh`，最大充/放 `720W / 1200W`，基准自放电 `1.5W`；开放式钢架 + 6 支圆柱高压电容罐 + 瓷瓶铜排 + 5 段电光青电量灯条，与电池组按最大功率比例分摊充放电，自然承接瞬时峰值负载 |
+| `29036` | `IR_Placeable_EjectionSeat` | 电磁弹射座椅 | `DPS.Floor` | 金属锭 x16 + 铜锭 x16 + 钛锭 x6 + 电路板 x6 + 高级电池 x2 + 塑料 x8 | 2×2 甲板，堆叠 1；充能 `280W` / 满能待机 `25W`（4s 满能）；下方为重型转向盘 + 俯仰液压机构 + 双轨电磁加速线圈（Blender 建模 + Contact AO），座舱复用原版沙发（`Placeable_Sofa`）模型；右前角附带 3D 参数终端（实时 LCD 弹道预览 + 9 颗物理键调仰角 `15°–80°`、方向 `0°–355°`、速度 `15–75 m/s`、倒计时 `0–10s`），坐上即自动倒计时弹射，落水无伤、高速砸硬地面生死有命 |
 
 ### 模板复用与放置规则代理
 

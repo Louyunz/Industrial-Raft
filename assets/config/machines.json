@@ -115,6 +115,20 @@
     "activePowerW": 120.0,
     "standbyPowerW": 10.0
   },
+  "ejectionSeat": {
+    "chargingPowerW": 280.0,
+    "standbyPowerW": 25.0,
+    "chargeDurationSeconds": 4.0,
+    "minPitchDeg": 15.0,
+    "maxPitchDeg": 80.0,
+    "defaultPitchDeg": 45.0,
+    "minSpeedMps": 15.0,
+    "maxSpeedMps": 75.0,
+    "defaultSpeedMps": 35.0,
+    "minCountdownSec": 0,
+    "maxCountdownSec": 10,
+    "defaultCountdownSec": 3
+  },
   "logistics": {
     "conveyorBelt": {
       "speed1xMetersPerSec": 0.65,

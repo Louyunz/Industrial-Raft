@@ -93,7 +93,7 @@ namespace IndustrialRaft.Systems
         }
 
         public static void RefreshAllCableVisuals()
-        {
+        {//狗屎，神经病啊写一百个for
             Dictionary<DeckCableNode, List<CableArmTarget>> applianceArmsByCable =
                 new Dictionary<DeckCableNode, List<CableArmTarget>>();
 
@@ -215,6 +215,16 @@ namespace IndustrialRaft.Systems
                 }
                 Vector3 icBasePos = InductionCookers[ic].GetCableBaseWorldPosition();
                 AddApplianceArmTarget(applianceArmsByCable, FindNearestCableNodeForAppliance(icBasePos), icBasePos);
+            }
+
+            for (int ej = 0; ej < EjectionSeats.Count; ej++)
+            {
+                if (EjectionSeats[ej] == null || !EjectionSeats[ej].IsPlaced)
+                {
+                    continue;
+                }
+                Vector3 ejBasePos = EjectionSeats[ej].GetCableBaseWorldPosition();
+                AddApplianceArmTarget(applianceArmsByCable, FindNearestCableNodeForAppliance(ejBasePos), ejBasePos);
             }
 
             for (int cb = 0; cb < ConnectedBatteries.Count; cb++)
@@ -453,6 +463,20 @@ namespace IndustrialRaft.Systems
                     PowerEndpoint epCooker = PowerEndpoint.FromInductionCooker(cooker);
                     AddEdge(adj, epCable, epCooker);
                     AddEdge(adj, epCooker, epCable);
+                }
+            }
+
+            for (int ej = 0; ej < EjectionSeats.Count; ej++)
+            {
+                EjectionSeatNode seat = EjectionSeats[ej];
+                if (seat == null || !seat.IsPlaced) continue;
+                DeckCableNode nearest = FindNearestCableNodeForAppliance(seat.GetCableBaseWorldPosition());
+                if (nearest != null)
+                {
+                    PowerEndpoint epCable = PowerEndpoint.FromCableNode(nearest);
+                    PowerEndpoint epSeat = PowerEndpoint.FromEjectionSeat(seat);
+                    AddEdge(adj, epCable, epSeat);
+                    AddEdge(adj, epSeat, epCable);
                 }
             }
 

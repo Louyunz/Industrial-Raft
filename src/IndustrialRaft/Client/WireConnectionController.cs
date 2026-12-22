@@ -259,7 +259,7 @@ namespace IndustrialRaft.Client
             PowerEndpoint best = default(PowerEndpoint);
             float bestDist = float.MaxValue;
             bool found = false;
-
+            //一坨狗屎
             for (int i = 0; i < hits.Length; i++)
             {
                 Collider col = hits[i].collider;
@@ -385,6 +385,15 @@ namespace IndustrialRaft.Client
                 {
                     bestDist = hits[i].distance;
                     best = PowerEndpoint.FromSmallSprinkler(sprinkler);
+                    found = true;
+                    continue;
+                }
+
+                EjectionSeatNode seat = col.GetComponentInParent<EjectionSeatNode>();
+                if (seat != null && seat.IsPlaced && hits[i].distance < bestDist)
+                {
+                    bestDist = hits[i].distance;
+                    best = PowerEndpoint.FromEjectionSeat(seat);
                     found = true;
                     continue;
                 }

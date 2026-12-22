@@ -205,6 +205,22 @@ namespace IndustrialRaft.Systems.Config
         public float StandbyPowerW;
     }
 
+    public sealed class EjectionSeatConfig
+    {
+        public float ChargingPowerW;
+        public float StandbyPowerW;
+        public float ChargeDurationSeconds;
+        public float MinPitchDeg;
+        public float MaxPitchDeg;
+        public float DefaultPitchDeg;
+        public float MinSpeedMps;
+        public float MaxSpeedMps;
+        public float DefaultSpeedMps;
+        public int MinCountdownSec;
+        public int MaxCountdownSec;
+        public int DefaultCountdownSec;
+    }
+
     public sealed class ConveyorBeltConfig
     {
         public float Speed1xMetersPerSec;
@@ -244,6 +260,7 @@ namespace IndustrialRaft.Systems.Config
         public CationCannonConfig CationCannon;
         public SmallSprinklerConfig SmallSprinkler;
         public InductionCookerConfig InductionCooker;
+        public EjectionSeatConfig EjectionSeat;
         public LogisticsConfig Logistics;
     }
 

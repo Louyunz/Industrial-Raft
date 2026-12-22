@@ -14,6 +14,7 @@ namespace IndustrialRaft.Systems
     /// 1. 自动序列化所有已注册的 IStatefulMachine（未来新增任何机器无需修改此类）；
     /// 2. 自动序列化所有末端电缆连接头（PowerWireLink，支持原版多槽 Battery 端点）；
     /// 3. 同一份快照格式同时用于本地世界存档（IndustrialRaftState.txt）与房主→客机联机全量同步。
+    /// 一坨狗屎-usr
     /// </summary>
     public static class PowerGridPersistence
     {
@@ -361,9 +362,10 @@ namespace IndustrialRaft.Systems
             List<RadarTerminalNode> terminals = PowerGridManager.GetRadarTerminalsSnapshot();
             List<SmallSprinklerNode> sprinklers = PowerGridManager.GetSmallSprinklersSnapshot();
             List<InductionCookerNode> cookers = PowerGridManager.GetInductionCookersSnapshot();
+            List<EjectionSeatNode> ejectionSeats = PowerGridManager.GetEjectionSeatsSnapshot();
             Battery[] allBatteries = r.Kind == PowerEndpointKind.Battery ? UnityEngine.Object.FindObjectsOfType<Battery>() : null;
 
-            return TryResolveEndpoint(r, cables, gens, banks, caps, lamps, engines, stations, processors, radars, cannons, terminals, sprinklers, cookers, allBatteries, out endpoint);
+            return TryResolveEndpoint(r, cables, gens, banks, caps, lamps, engines, stations, processors, radars, cannons, terminals, sprinklers, cookers, ejectionSeats, allBatteries, out endpoint);
         }
 
         private static string GetCurrentWorldDirectory()
@@ -459,7 +461,7 @@ namespace IndustrialRaft.Systems
 
             epRef.Kind = ep.Kind;
             switch (ep.Kind)
-            {
+            {//一坨狗屎，要是有一百个物品是不是要一百个case
                 case PowerEndpointKind.Battery:
                     epRef.BlockObjectIndex = MachineStateRegistry.GetBlockObjectIndex(ep.Battery.transform);
                     epRef.SubIndex = ep.Battery.BatteryIndex;
@@ -529,6 +531,11 @@ namespace IndustrialRaft.Systems
                     epRef.BlockObjectIndex = MachineStateRegistry.GetBlockObjectIndex(ep.InductionCooker.transform);
                     epRef.SubIndex = 0;
                     epRef.LocalPos = PowerGridManager.GetRaftLocalPosition(ep.InductionCooker.transform.position);
+                    return true;
+                case PowerEndpointKind.EjectionSeat:
+                    epRef.BlockObjectIndex = MachineStateRegistry.GetBlockObjectIndex(ep.EjectionSeat.transform);
+                    epRef.SubIndex = 0;
+                    epRef.LocalPos = PowerGridManager.GetRaftLocalPosition(ep.EjectionSeat.transform.position);
                     return true;
                 default:
                     return false;
@@ -684,6 +691,7 @@ namespace IndustrialRaft.Systems
             List<RadarTerminalNode> terminals = PowerGridManager.GetRadarTerminalsSnapshot();
             List<SmallSprinklerNode> sprinklers = PowerGridManager.GetSmallSprinklersSnapshot();
             List<InductionCookerNode> cookers = PowerGridManager.GetInductionCookersSnapshot();
+            List<EjectionSeatNode> ejectionSeats = PowerGridManager.GetEjectionSeatsSnapshot();
             Battery[] allBatteries = snapshot.Links.Count > 0 ? UnityEngine.Object.FindObjectsOfType<Battery>() : null;
 
             List<KeyValuePair<PowerEndpoint, PowerEndpoint>> resolvedPairs = syncLinksExact
@@ -694,8 +702,8 @@ namespace IndustrialRaft.Systems
             {
                 SavedLinkState s = snapshot.Links[i];
                 PowerEndpoint epA, epB;
-                if (TryResolveEndpoint(s.EndpointA, cables, gens, banks, caps, lamps, engines, stations, processors, radars, cannons, terminals, sprinklers, cookers, allBatteries, out epA)
-                    && TryResolveEndpoint(s.EndpointB, cables, gens, banks, caps, lamps, engines, stations, processors, radars, cannons, terminals, sprinklers, cookers, allBatteries, out epB))
+                if (TryResolveEndpoint(s.EndpointA, cables, gens, banks, caps, lamps, engines, stations, processors, radars, cannons, terminals, sprinklers, cookers, ejectionSeats, allBatteries, out epA)
+                    && TryResolveEndpoint(s.EndpointB, cables, gens, banks, caps, lamps, engines, stations, processors, radars, cannons, terminals, sprinklers, cookers, ejectionSeats, allBatteries, out epB))
                 {
                     if (resolvedPairs != null)
                     {
@@ -841,6 +849,7 @@ namespace IndustrialRaft.Systems
             List<RadarTerminalNode> terminals,
             List<SmallSprinklerNode> sprinklers,
             List<InductionCookerNode> cookers,
+            List<EjectionSeatNode> ejectionSeats,
             Battery[] allBatteries,
             out PowerEndpoint endpoint)
         {
@@ -960,6 +969,15 @@ namespace IndustrialRaft.Systems
                     if (cooker != null)
                     {
                         endpoint = PowerEndpoint.FromInductionCooker(cooker);
+                        return true;
+                    }
+                    return false;
+
+                case PowerEndpointKind.EjectionSeat:
+                    EjectionSeatNode seat = MatchComponent(ejectionSeats, epRef.BlockObjectIndex, epRef.LocalPos);
+                    if (seat != null)
+                    {
+                        endpoint = PowerEndpoint.FromEjectionSeat(seat);
                         return true;
                     }
                     return false;

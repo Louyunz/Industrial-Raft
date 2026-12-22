@@ -29,7 +29,7 @@ namespace IndustrialRaft.Client.Decorators
             {
                 return;
             }
-
+            //狗屎
             switch (itemIndex)
             {
                 case PluginInfo.ItemIndexPrototypeGenerator:
@@ -82,6 +82,9 @@ namespace IndustrialRaft.Client.Decorators
                     break;
                 case PluginInfo.ItemIndexSmallSprinkler:
                     DecorateSmallSprinkler(prefabRoot);
+                    break;
+                case PluginInfo.ItemIndexEjectionSeat:
+                    DecorateEjectionSeat(prefabRoot, allItems);
                     break;
             }
         }

@@ -541,6 +541,24 @@
           { "item": "Scrap", "amount": 2 }
         ]
       }
+    },
+    "IR_Placeable_EjectionSeat": {
+      "stackSize": 2,
+      "crafting": {
+        "craftable": true,
+        "category": "Resources",
+        "learned": true,
+        "learnedFromBeginning": true,
+        "amountToCraft": 1,
+        "costs": [
+          { "item": "MetalIngot", "amount": 16 },
+          { "item": "CopperIngot", "amount": 16 },
+          { "item": "TitaniumIngot", "amount": 6 },
+          { "item": "CircuitBoard", "amount": 6 },
+          { "item": "Battery_Advanced", "amount": 2 },
+          { "item": "Plastic", "amount": 8 }
+        ]
+      }
     }
   }
 }

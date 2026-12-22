@@ -40,6 +40,7 @@ namespace IndustrialRaft.Tests
             Run("SmallSprinkler_CoverageSquareCornersSixthTileAndVertical", TestSmallSprinklerCoverageSquareAndVerticalFilter);
             Run("SmallSprinkler_InletGeometryPowerAndConfig", TestSmallSprinklerInletGeometryAndPowerDemand);
             Run("InductionCooker_InfiniteFuelPowerAndConfig", TestInductionCookerInfiniteFuelPowerAndConfig);
+            Run("EjectionSeat_BallisticsParamsImpactAndConfig", TestEjectionSeatBallisticsParamsImpactAndConfig);
 
             LoadRealConfigForTests();
 
@@ -884,9 +885,10 @@ namespace IndustrialRaft.Tests
             AssertTrue(GameConfigStore.Machines.IsLoaded, "machines.json loaded");
             AssertTrue(GameConfigStore.Recipes.IsLoaded, "recipes.json loaded");
 
-            AssertTrue(GameConfigStore.Items.Items.Count == 35, "expected 35 items, got " + GameConfigStore.Items.Items.Count);
+            AssertTrue(GameConfigStore.Items.Items.Count == 36, "expected 36 items, got " + GameConfigStore.Items.Items.Count);
             AssertTrue(GameConfigStore.Items.Items.ContainsKey("IR_Multimeter"), "IR_Multimeter config exists");
             AssertTrue(GameConfigStore.Items.Items.ContainsKey("IR_Placeable_CapacitorBank"), "IR_Placeable_CapacitorBank config exists");
+            AssertTrue(GameConfigStore.Items.Items.ContainsKey("IR_Placeable_EjectionSeat"), "IR_Placeable_EjectionSeat config exists");
             AssertTrue(GameConfigStore.Recipes.Recipes.Count == 26, "expected 26 recipes, got " + GameConfigStore.Recipes.Recipes.Count);
 
             BatteryBankConfig batteryCfg = GameConfigStore.GetBatteryBankConfig();
@@ -1520,6 +1522,48 @@ namespace IndustrialRaft.Tests
             AssertTrue(cfg != null, "machines.json -> inductionCooker config loaded");
             AssertNear(cfg.ActivePowerW, 120f, 0.001f, "inductionCooker.activePowerW == 120");
             AssertNear(cfg.StandbyPowerW, 10f, 0.001f, "inductionCooker.standbyPowerW == 10");
+        }
+
+        private static void TestEjectionSeatBallisticsParamsImpactAndConfig()
+        {
+            // Pitch clamping & stepping
+            AssertNear(EjectionSeatLogic.StepPitch(45f, 1, false, 15f, 80f), 50f, 0.001f, "pitch normal +5");
+            AssertNear(EjectionSeatLogic.StepPitch(75f, 1, true, 15f, 80f), 80f, 0.001f, "pitch fast clamped at max 80");
+            AssertNear(EjectionSeatLogic.StepPitch(20f, -1, true, 15f, 80f), 15f, 0.001f, "pitch fast clamped at min 15");
+
+            // Yaw wraparound
+            AssertNear(EjectionSeatLogic.StepYaw(0f, -1, false), 345f, 0.001f, "yaw 0 - 15 wraps to 345");
+            AssertNear(EjectionSeatLogic.StepYaw(330f, 1, true), 15f, 0.001f, "yaw 330 + 45 wraps to 15");
+            AssertNear(EjectionSeatLogic.NormalizeYaw(360f), 0f, 0.001f, "yaw 360 normalizes to 0");
+
+            // Speed & countdown clamping
+            AssertNear(EjectionSeatLogic.StepSpeed(35f, 1, true, 15f, 75f), 50f, 0.001f, "speed fast +15");
+            AssertNear(EjectionSeatLogic.StepSpeed(70f, 1, true, 15f, 75f), 75f, 0.001f, "speed clamped at 75");
+            AssertTrue(EjectionSeatLogic.StepCountdown(1, -1, true, 0, 10) == 0, "countdown clamped at 0");
+            AssertTrue(EjectionSeatLogic.StepCountdown(8, 1, true, 0, 10) == 10, "countdown clamped at 10");
+
+            // Ballistics for g = 20 m/s^2: v = 40 m/s at 30 deg -> vy = 20, vx = 34.641
+            // Apex H = vy^2 / (2g) = 400 / 40 = 10 m; T = 2*vy/g = 2 s; R = vx * T = 69.282 m
+            AssertNear(EjectionSeatLogic.ComputeApexHeightMeters(40f, 30f), 10f, 0.02f, "apex height 40m/s @ 30deg == 10m");
+            AssertNear(EjectionSeatLogic.ComputeFlightTimeSeconds(40f, 30f), 2f, 0.01f, "flight time 40m/s @ 30deg == 2s");
+            AssertNear(EjectionSeatLogic.ComputeHorizontalRangeMeters(40f, 30f), 69.282f, 0.1f, "range 40m/s @ 30deg ~= 69.3m");
+
+            // Impact damage curve: water always 0; hard ground < 24 m/s == 0; >= 45 m/s lethal (> 90 extra)
+            AssertNear(EjectionSeatLogic.ComputeImpactExtraDamage(70f, true), 0f, 0.001f, "water splashdown extra damage == 0");
+            AssertNear(EjectionSeatLogic.ComputeImpactExtraDamage(20f, false), 0f, 0.001f, "low speed hard landing == 0");
+            AssertTrue(EjectionSeatLogic.ComputeImpactExtraDamage(34f, false) > 40f, "medium-high speed hard landing deals extra damage");
+            AssertTrue(EjectionSeatLogic.ComputeImpactExtraDamage(55f, false) >= 120f, "extreme speed hard landing hits lethal cap");
+
+            // Config sanity check from real machines.json
+            LoadRealConfigForTests();
+            EjectionSeatConfig cfg = GameConfigStore.GetEjectionSeatConfig();
+            AssertTrue(cfg != null, "machines.json -> ejectionSeat config loaded");
+            AssertNear(cfg.ChargingPowerW, 280f, 0.001f, "ejectionSeat.chargingPowerW == 280");
+            AssertNear(cfg.StandbyPowerW, 25f, 0.001f, "ejectionSeat.standbyPowerW == 25");
+            AssertNear(cfg.ChargeDurationSeconds, 4f, 0.001f, "ejectionSeat.chargeDurationSeconds == 4");
+            AssertNear(cfg.DefaultPitchDeg, 45f, 0.001f, "ejectionSeat.defaultPitchDeg == 45");
+            AssertNear(cfg.DefaultSpeedMps, 35f, 0.001f, "ejectionSeat.defaultSpeedMps == 35");
+            AssertTrue(cfg.DefaultCountdownSec == 3, "ejectionSeat.defaultCountdownSec == 3");
         }
     }
 }

@@ -44,6 +44,7 @@ namespace IndustrialRaft.Core
         public const int ItemIndexInductionCooker = 29033;
         public const int ItemIndexMultimeter = 29034;
         public const int ItemIndexCapacitorBank = 29035;
+        public const int ItemIndexEjectionSeat = 29036;
 
         public const string ItemNameWrench = "IR_IndustrialWrench";
         public const string ItemNamePrototypeGenerator = "IR_Placeable_PrototypeGenerator";
@@ -80,5 +81,6 @@ namespace IndustrialRaft.Core
         public const string ItemNameInductionCooker = "IR_InductionCooker";
         public const string ItemNameMultimeter = "IR_Multimeter";
         public const string ItemNameCapacitorBank = "IR_Placeable_CapacitorBank";
+        public const string ItemNameEjectionSeat = "IR_Placeable_EjectionSeat";
     }
 }

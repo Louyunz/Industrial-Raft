@@ -354,6 +354,18 @@ namespace IndustrialRaft.Systems.Config
             return _machines.InductionCooker;
         }
 
+        public static EjectionSeatConfig GetEjectionSeatConfig()
+        {
+            EnsureLoaded();
+            if (_machines.EjectionSeat == null)
+            {
+                ReportErrorOnce(
+                    "missing_section:machines.ejectionSeat",
+                    "machines.json 中缺少 'ejectionSeat' 配置，电磁弹射座椅参数将留空。");
+            }
+            return _machines.EjectionSeat;
+        }
+
         public static ConveyorBeltConfig GetConveyorBeltConfig()
         {
             EnsureLoaded();
@@ -830,6 +842,24 @@ namespace IndustrialRaft.Systems.Config
                 TryGetRequiredFloat(sec, "activePowerW", "machines.json -> inductionCooker", out c.ActivePowerW);
                 TryGetRequiredFloat(sec, "standbyPowerW", "machines.json -> inductionCooker", out c.StandbyPowerW);
                 root.InductionCooker = c;
+            }
+
+            if (TryGetRequiredObject(obj, "ejectionSeat", "machines.json", out sec))
+            {
+                EjectionSeatConfig c = new EjectionSeatConfig();
+                TryGetRequiredFloat(sec, "chargingPowerW", "machines.json -> ejectionSeat", out c.ChargingPowerW);
+                TryGetRequiredFloat(sec, "standbyPowerW", "machines.json -> ejectionSeat", out c.StandbyPowerW);
+                TryGetRequiredFloat(sec, "chargeDurationSeconds", "machines.json -> ejectionSeat", out c.ChargeDurationSeconds);
+                TryGetRequiredFloat(sec, "minPitchDeg", "machines.json -> ejectionSeat", out c.MinPitchDeg);
+                TryGetRequiredFloat(sec, "maxPitchDeg", "machines.json -> ejectionSeat", out c.MaxPitchDeg);
+                TryGetRequiredFloat(sec, "defaultPitchDeg", "machines.json -> ejectionSeat", out c.DefaultPitchDeg);
+                TryGetRequiredFloat(sec, "minSpeedMps", "machines.json -> ejectionSeat", out c.MinSpeedMps);
+                TryGetRequiredFloat(sec, "maxSpeedMps", "machines.json -> ejectionSeat", out c.MaxSpeedMps);
+                TryGetRequiredFloat(sec, "defaultSpeedMps", "machines.json -> ejectionSeat", out c.DefaultSpeedMps);
+                TryGetRequiredInt(sec, "minCountdownSec", "machines.json -> ejectionSeat", out c.MinCountdownSec);
+                TryGetRequiredInt(sec, "maxCountdownSec", "machines.json -> ejectionSeat", out c.MaxCountdownSec);
+                TryGetRequiredInt(sec, "defaultCountdownSec", "machines.json -> ejectionSeat", out c.DefaultCountdownSec);
+                root.EjectionSeat = c;
             }
 
             if (TryGetRequiredObject(obj, "logistics", "machines.json", out sec))

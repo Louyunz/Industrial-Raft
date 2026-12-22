@@ -1611,6 +1611,54 @@ namespace IndustrialRaft.Items
                 return true;
             }
 
+            if (ep.Kind == PowerEndpointKind.EjectionSeat && ep.EjectionSeat != null)
+            {
+                EjectionSeatNode seat = ep.EjectionSeat;
+                bool tripped = seat.IsGridTripped || gridTripped;
+                bool powered = seat.IsGridPowered && !tripped;
+                float drawW = (powered && seat.SwitchOn) ? seat.CurrentPowerDemandW : 0f;
+
+                snap.Title = LocalizationStore.T("item.ejection_seat.name");
+                snap.ModeLine = LocalizationStore.T(
+                    "meter.switch_prefix",
+                    LocalizationStore.T(seat.SwitchOn ? "meter.mode.on" : "meter.mode.off"));
+                snap.PowerText = LocalizationStore.T("meter.power_w", drawW);
+                snap.PowerColor = drawW > 0.5f ? cyan : dim;
+                snap.DetailLeft = LocalizationStore.T("meter.dev.charge", seat.ChargeFraction * 100f);
+                snap.HasProgressBar = true;
+                snap.ProgressRatio = Mathf.Clamp01(seat.ChargeFraction);
+                snap.ProgressColor = seat.ChargeFraction >= 0.999f ? green : cyan;
+
+                if (tripped)
+                {
+                    snap.StateText = LocalizationStore.T("meter.status.trip");
+                    snap.StateColor = red;
+                }
+                else if (!seat.SwitchOn)
+                {
+                    snap.StateText = LocalizationStore.T("meter.dev.state.off");
+                    snap.StateColor = dim;
+                }
+                else if (!seat.IsGridPowered)
+                {
+                    snap.StateText = LocalizationStore.T("meter.dev.state.no_power");
+                    snap.StateColor = dim;
+                }
+                else if (seat.ChargeFraction >= 0.999f)
+                {
+                    snap.StateText = LocalizationStore.T("meter.dev.state.ready");
+                    snap.StateColor = green;
+                }
+                else
+                {
+                    snap.StateText = LocalizationStore.T("meter.dev.state.charging");
+                    snap.StateColor = amber;
+                }
+
+                SetLedForState(tripped, powered && seat.SwitchOn, false, out snap.LedBaseColor, out snap.LedEmissionColor);
+                return true;
+            }
+
             return false;
         }
 
@@ -1789,6 +1837,16 @@ namespace IndustrialRaft.Items
                     best = PowerEndpoint.FromInductionCooker(cooker);
                     bestLabel = GetEndpointTargetLabel(best);
                     found = true;
+                    continue;
+                }
+
+                EjectionSeatNode ejectionSeat = col.GetComponentInParent<EjectionSeatNode>();
+                if (ejectionSeat != null && ejectionSeat.IsPlaced)
+                {
+                    bestDist = hits[i].distance;
+                    best = PowerEndpoint.FromEjectionSeat(ejectionSeat);
+                    bestLabel = GetEndpointTargetLabel(best);
+                    found = true;
                 }
             }
 
@@ -1888,6 +1946,8 @@ namespace IndustrialRaft.Items
                     return LocalizationStore.T("item.small_sprinkler.name");
                 case PowerEndpointKind.InductionCooker:
                     return LocalizationStore.T("item.induction_cooker.name");
+                case PowerEndpointKind.EjectionSeat:
+                    return LocalizationStore.T("item.ejection_seat.name");
                 case PowerEndpointKind.Battery:
                 {
                     if (ep.Battery != null)

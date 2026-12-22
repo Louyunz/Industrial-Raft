@@ -23,7 +23,8 @@ namespace IndustrialRaft.Systems
         RadarTerminal = 11,
         SmallSprinkler = 12,
         InductionCooker = 13,
-        CapacitorBank = 14
+        CapacitorBank = 14,
+        EjectionSeat = 15
     }
 
     public class PowerGridNetworkState
@@ -60,6 +61,7 @@ namespace IndustrialRaft.Systems
         public SmallSprinklerNode SmallSprinkler;
         public InductionCookerNode InductionCooker;
         public CapacitorBankNode CapacitorBank;
+        public EjectionSeatNode EjectionSeat;
 
         public bool IsValid
         {
@@ -121,6 +123,10 @@ namespace IndustrialRaft.Systems
                 {
                     return CapacitorBank != null;
                 }
+                if (Kind == PowerEndpointKind.EjectionSeat)
+                {
+                    return EjectionSeat != null;
+                }
                 return false;
             }
         }
@@ -156,7 +162,8 @@ namespace IndustrialRaft.Systems
                     || Kind == PowerEndpointKind.CationCannon
                     || Kind == PowerEndpointKind.RadarTerminal
                     || Kind == PowerEndpointKind.SmallSprinkler
-                    || Kind == PowerEndpointKind.InductionCooker;
+                    || Kind == PowerEndpointKind.InductionCooker
+                    || Kind == PowerEndpointKind.EjectionSeat;
             }
         }
 
@@ -272,6 +279,14 @@ namespace IndustrialRaft.Systems
             return ep;
         }
 
+        public static PowerEndpoint FromEjectionSeat(EjectionSeatNode seat)
+        {
+            PowerEndpoint ep = new PowerEndpoint();
+            ep.Kind = PowerEndpointKind.EjectionSeat;
+            ep.EjectionSeat = seat;
+            return ep;
+        }
+
         public bool IsWindTurbineSlot()
         {
             return Kind == PowerEndpointKind.Battery
@@ -360,6 +375,10 @@ namespace IndustrialRaft.Systems
             if (Kind == PowerEndpointKind.InductionCooker && InductionCooker != null)
             {
                 return InductionCooker.GetFuelSlotWorldPosition() + Vector3.up * 0.05f;
+            }
+            if (Kind == PowerEndpointKind.EjectionSeat && EjectionSeat != null)
+            {
+                return EjectionSeat.GetCableBaseWorldPosition();
             }
             return Vector3.zero;
         }
@@ -551,6 +570,16 @@ namespace IndustrialRaft.Systems
                 return;
             }
 
+            if (Kind == PowerEndpointKind.EjectionSeat && EjectionSeat != null)
+            {
+                Transform t = EjectionSeat.transform;
+                posRed = t.TransformPoint(new Vector3(-0.11f, 0.26f, -1.27f));
+                posBlue = t.TransformPoint(new Vector3(0.11f, 0.26f, -1.27f));
+                posJunction = t.TransformPoint(new Vector3(0f, 0.22f, -1.38f));
+                exitDir = (-t.forward - t.up * 0.20f).normalized;
+                return;
+            }
+
             posRed = Vector3.zero;
             posBlue = Vector3.zero;
             posJunction = Vector3.zero;
@@ -618,6 +647,10 @@ namespace IndustrialRaft.Systems
             if (Kind == PowerEndpointKind.CapacitorBank)
             {
                 return CapacitorBank == other.CapacitorBank;
+            }
+            if (Kind == PowerEndpointKind.EjectionSeat)
+            {
+                return EjectionSeat == other.EjectionSeat;
             }
             return true;
         }
@@ -688,6 +721,10 @@ namespace IndustrialRaft.Systems
             if (Kind == PowerEndpointKind.CapacitorBank && CapacitorBank != null)
             {
                 return CapacitorBank.GetInstanceID();
+            }
+            if (Kind == PowerEndpointKind.EjectionSeat && EjectionSeat != null)
+            {
+                return EjectionSeat.GetInstanceID();
             }
             return 0;
         }
