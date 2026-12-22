@@ -194,6 +194,18 @@ namespace IndustrialRaft.Items
                         continue;
                     }
                 }
+                CapacitorBankNode cap = col.GetComponentInParent<CapacitorBankNode>();
+                if (cap != null && cap.IsPlaced)
+                {
+                    PowerEndpoint capEp = PowerEndpoint.FromCapacitorBank(cap);
+                    if (PowerGridManager.HasAnyWire(capEp) && hits[i].distance < bestDist)
+                    {
+                        bestDist = hits[i].distance;
+                        targetEndpoint = capEp;
+                        foundTarget = true;
+                        continue;
+                    }
+                }
                 IndustrialLampNode lamp = col.GetComponentInParent<IndustrialLampNode>();
                 if (lamp != null && lamp.IsPlaced)
                 {

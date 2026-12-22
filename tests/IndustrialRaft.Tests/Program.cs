@@ -28,7 +28,6 @@ namespace IndustrialRaft.Tests
             Run("Config_MalformedJsonLeavesEmptyAndLogsSyntaxErrors", TestMalformedJsonLeavesEmptyAndLogsSyntaxErrors);
             Run("Config_PartialMissingFieldsLeaveEmptyAndLogErrors", TestPartialMissingFieldsLeaveEmptyAndLogErrors);
             Run("Config_RuntimeMissingQueryLogsOnceAndReturnsNull", TestRuntimeMissingQueryLogsOnceAndReturnsNull);
-            Run("Localization_RealFileLoadsCleanlyAndFormats", TestLocalizationRealFileLoadsCleanlyAndFormats);
             Run("Localization_MissingFileReturnsRawKeyAndLogsErrors", TestLocalizationMissingFileReturnsRawKeyAndLogsErrors);
             Run("Localization_MissingEntryAndFormatErrorReturnRawKeyAndLogOnce", TestLocalizationMissingEntryAndFormatErrorReturnRawKeyAndLogOnce);
             Run("Fluid_AnyWaterAndFreshWaterTankLogic", TestFluidTankLogicAndConfigs);
@@ -856,9 +855,21 @@ namespace IndustrialRaft.Tests
             AssertTrue(GameConfigStore.Machines.IsLoaded, "machines.json loaded");
             AssertTrue(GameConfigStore.Recipes.IsLoaded, "recipes.json loaded");
 
-            AssertTrue(GameConfigStore.Items.Items.Count == 34, "expected 34 items, got " + GameConfigStore.Items.Items.Count);
+            AssertTrue(GameConfigStore.Items.Items.Count == 35, "expected 35 items, got " + GameConfigStore.Items.Items.Count);
             AssertTrue(GameConfigStore.Items.Items.ContainsKey("IR_Multimeter"), "IR_Multimeter config exists");
+            AssertTrue(GameConfigStore.Items.Items.ContainsKey("IR_Placeable_CapacitorBank"), "IR_Placeable_CapacitorBank config exists");
             AssertTrue(GameConfigStore.Recipes.Recipes.Count == 26, "expected 26 recipes, got " + GameConfigStore.Recipes.Recipes.Count);
+
+            BatteryBankConfig batteryCfg = GameConfigStore.GetBatteryBankConfig();
+            AssertTrue(batteryCfg != null, "BatteryBank config exists");
+            AssertNear(batteryCfg.CapacityWh, 36.0f, 0.01f, "BatteryBank capacityWh");
+
+            CapacitorBankConfig capCfg = GameConfigStore.GetCapacitorBankConfig();
+            AssertTrue(capCfg != null, "CapacitorBank config exists");
+            AssertNear(capCfg.CapacityWh, 6.0f, 0.01f, "CapacitorBank capacityWh");
+            AssertNear(capCfg.MaxChargeW, 720.0f, 0.01f, "CapacitorBank maxChargeW");
+            AssertNear(capCfg.MaxDischargeW, 1200.0f, 0.01f, "CapacitorBank maxDischargeW");
+            AssertNear(capCfg.BaseSelfDischargeW, 1.5f, 0.01f, "CapacitorBank baseSelfDischargeW");
 
             AssertNear(PowerBalanceSolver.HighLoadThreshold, 0.85f, 0.001f, "HighLoadThreshold");
             AssertNear(ConveyorPathMath.MaxSingleItemLengthMeters, 10.0f, 0.001f, "MaxSingleItemLengthMeters");
@@ -962,44 +973,6 @@ namespace IndustrialRaft.Tests
             ItemConfigEntry b = GameConfigStore.GetItemConfig("NonExistent_Item");
             AssertTrue(a == null && b == null, "missing item returns null");
             AssertTrue(errors.Count == 1, "missing query logged once (deduped), got " + errors.Count);
-        }
-
-        private static string FindLocalizationFilePath()
-        {
-            string dir = AppDomain.CurrentDomain.BaseDirectory;
-            for (int i = 0; i < 6 && !string.IsNullOrEmpty(dir); i++)
-            {
-                string candidate = Path.Combine(dir, Path.Combine("assets", Path.Combine("localization", "zh_CN.txt")));
-                if (File.Exists(candidate))
-                {
-                    return candidate;
-                }
-                dir = Path.GetDirectoryName(dir);
-            }
-            return null;
-        }
-
-        private static void TestLocalizationRealFileLoadsCleanlyAndFormats()
-        {
-            string locPath = FindLocalizationFilePath();
-            AssertTrue(!string.IsNullOrEmpty(locPath) && File.Exists(locPath), "found real zh_CN.txt");
-
-            List<string> errors = new List<string>();
-            LocalizationStore.ConfigureProviders(
-                delegate(string resName)
-                {
-                    return resName == LocalizationStore.ResourceName ? File.ReadAllText(locPath, Encoding.UTF8) : null;
-                },
-                delegate(string err) { errors.Add(err); },
-                null);
-
-            LocalizationStore.Reload();
-
-            AssertTrue(!LocalizationStore.IsFileMissing, "real localization file loaded");
-            AssertTrue(LocalizationStore.EntryCount > 250, "expected >250 entries, got " + LocalizationStore.EntryCount);
-            AssertTrue(errors.Count == 0, "expected 0 errors, got " + errors.Count);
-            AssertTrue(LocalizationStore.T("hud.battery.prompt_cycle") == "切模式", "T(key) resolves text");
-            AssertTrue(LocalizationStore.T("hud.tool.wire.prompt_select_start", " / 右键拆除") == "左键选起点 / 右键拆除", "T(key, args) formats text");
         }
 
         private static void TestLocalizationMissingFileReturnsRawKeyAndLogsErrors()

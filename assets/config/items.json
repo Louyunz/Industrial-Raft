@@ -82,6 +82,24 @@
         ]
       }
     },
+    "IR_Placeable_CapacitorBank": {
+      "stackSize": 5,
+      "crafting": {
+        "craftable": true,
+        "category": "Resources",
+        "learned": true,
+        "learnedFromBeginning": true,
+        "amountToCraft": 1,
+        "costs": [
+          { "item": "CopperIngot", "amount": 12 },
+          { "item": "MetalIngot", "amount": 6 },
+          { "item": "TitaniumIngot", "amount": 4 },
+          { "item": "CircuitBoard", "amount": 4 },
+          { "item": "Plastic", "amount": 6 },
+          { "item": "Glass", "amount": 4 }
+        ]
+      }
+    },
     "IR_Placeable_IndustrialLamp": {
       "stackSize": 10,
       "crafting": {

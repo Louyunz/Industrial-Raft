@@ -30,6 +30,7 @@ namespace IndustrialRaft.Systems
             HashSet<PowerEndpoint> globalVisited = new HashSet<PowerEndpoint>();
             HashSet<PrototypeGeneratorAnimator> handledGenerators = new HashSet<PrototypeGeneratorAnimator>();
             HashSet<BatteryBankNode> handledBanks = new HashSet<BatteryBankNode>();
+            HashSet<CapacitorBankNode> handledCapacitors = new HashSet<CapacitorBankNode>();
             HashSet<IndustrialLampNode> handledLamps = new HashSet<IndustrialLampNode>();
             HashSet<ElectricEngineNode> handledEngines = new HashSet<ElectricEngineNode>();
             HashSet<ToolChargingStationNode> handledStations = new HashSet<ToolChargingStationNode>();
@@ -69,7 +70,7 @@ namespace IndustrialRaft.Systems
                     }
                 }
 
-                EvaluateSubnetwork(comp, dt, handledGenerators, handledBanks, handledLamps, handledEngines, handledStations, handledProcessors, handledRadars, handledCannons, handledTerminals, handledSprinklers, handledCookers);
+                EvaluateSubnetwork(comp, dt, handledGenerators, handledBanks, handledCapacitors, handledLamps, handledEngines, handledStations, handledProcessors, handledRadars, handledCannons, handledTerminals, handledSprinklers, handledCookers);
             }
 
             // 未连接任何电网的独立发电机，恢复单机遥测
@@ -89,6 +90,16 @@ namespace IndustrialRaft.Systems
                 if (bank != null && !handledBanks.Contains(bank))
                 {
                     bank.SetTelemetry(false, false, 0f, 0f, bank.StoredWh > 0.01f ? bank.selfDischargeW : 0f);
+                }
+            }
+
+            // 未连接任何电网的独立电容模块，交由本地 Update 维持独立自放电
+            for (int i = 0; i < CapacitorBanks.Count; i++)
+            {
+                CapacitorBankNode cap = CapacitorBanks[i];
+                if (cap != null && !handledCapacitors.Contains(cap))
+                {
+                    cap.SetTelemetry(false, false, 0f, 0f, cap.StoredWh > 0.01f ? cap.selfDischargeW : 0f);
                 }
             }
 
@@ -199,6 +210,7 @@ namespace IndustrialRaft.Systems
             float dt,
             HashSet<PrototypeGeneratorAnimator> handledGenerators,
             HashSet<BatteryBankNode> handledBanks,
+            HashSet<CapacitorBankNode> handledCapacitors,
             HashSet<IndustrialLampNode> handledLamps,
             HashSet<ElectricEngineNode> handledEngines,
             HashSet<ToolChargingStationNode> handledStations,
@@ -215,6 +227,7 @@ namespace IndustrialRaft.Systems
             List<Battery> consumerBatteries = new List<Battery>();
             List<DeckCableNode> cableNodes = new List<DeckCableNode>();
             List<BatteryBankNode> batteryBanks = new List<BatteryBankNode>();
+            List<CapacitorBankNode> capacitorBanks = new List<CapacitorBankNode>();
             List<IndustrialLampNode> industrialLamps = new List<IndustrialLampNode>();
             List<ElectricEngineNode> electricEngines = new List<ElectricEngineNode>();
             List<ToolChargingStationNode> chargingStations = new List<ToolChargingStationNode>();
@@ -251,6 +264,17 @@ namespace IndustrialRaft.Systems
                     state.TotalCapacityWh += bank.capacityWh;
                     totalMaxDischargeW += bank.GetAvailableDischargeW();
                     totalMaxChargeW += bank.GetRequestedChargeW();
+                    continue;
+                }
+
+                if (ep.Kind == PowerEndpointKind.CapacitorBank && ep.CapacitorBank != null && ep.CapacitorBank.IsPlaced)
+                {
+                    CapacitorBankNode cap = ep.CapacitorBank;
+                    capacitorBanks.Add(cap);
+                    state.TotalStoredWh += cap.StoredWh;
+                    state.TotalCapacityWh += cap.capacityWh;
+                    totalMaxDischargeW += cap.GetAvailableDischargeW();
+                    totalMaxChargeW += cap.GetRequestedChargeW();
                     continue;
                 }
 
@@ -462,6 +486,14 @@ namespace IndustrialRaft.Systems
                     bank.ApplyEnergyStep(0f, 0f, dt);
                 }
 
+                for (int i = 0; i < capacitorBanks.Count; i++)
+                {
+                    CapacitorBankNode cap = capacitorBanks[i];
+                    handledCapacitors.Add(cap);
+                    cap.SetTelemetry(true, true, 0f, 0f, cap.StoredWh > 0.01f ? cap.selfDischargeW : 0f);
+                    cap.ApplyEnergyStep(0f, 0f, dt);
+                }
+
                 ApplyConsumerGridStates(
                     false, true,
                     industrialLamps, handledLamps,
@@ -549,6 +581,27 @@ namespace IndustrialRaft.Systems
                     bank.ApplyEnergyStep(bankChargeW, bankDischargeW, dt);
                 }
 
+                // 按充/放电功率能力比例分配各电容模块的充/放电功率（电容高功率自然优先承担瞬态峰值）
+                for (int i = 0; i < capacitorBanks.Count; i++)
+                {
+                    CapacitorBankNode cap = capacitorBanks[i];
+                    handledCapacitors.Add(cap);
+
+                    float capChargeW = 0f;
+                    float capDischargeW = 0f;
+                    if (actualChargeW > 0.01f && totalMaxChargeW > 0.01f)
+                    {
+                        capChargeW = actualChargeW * (cap.GetRequestedChargeW() / totalMaxChargeW);
+                    }
+                    else if (actualDischargeW > 0.01f && totalMaxDischargeW > 0.01f)
+                    {
+                        capDischargeW = actualDischargeW * (cap.GetAvailableDischargeW() / totalMaxDischargeW);
+                    }
+
+                    cap.SetTelemetry(true, false, capChargeW, capDischargeW, cap.StoredWh > 0.01f ? cap.selfDischargeW : 0f);
+                    cap.ApplyEnergyStep(capChargeW, capDischargeW, dt);
+                }
+
                 ApplyConsumerGridStates(
                     true, false,
                     industrialLamps, handledLamps,
@@ -584,6 +637,14 @@ namespace IndustrialRaft.Systems
                     handledBanks.Add(bank);
                     bank.SetTelemetry(true, false, 0f, 0f, bank.StoredWh > 0.01f ? bank.selfDischargeW : 0f);
                     bank.ApplyEnergyStep(0f, 0f, dt);
+                }
+
+                for (int i = 0; i < capacitorBanks.Count; i++)
+                {
+                    CapacitorBankNode cap = capacitorBanks[i];
+                    handledCapacitors.Add(cap);
+                    cap.SetTelemetry(true, false, 0f, 0f, cap.StoredWh > 0.01f ? cap.selfDischargeW : 0f);
+                    cap.ApplyEnergyStep(0f, 0f, dt);
                 }
 
                 ApplyConsumerGridStates(

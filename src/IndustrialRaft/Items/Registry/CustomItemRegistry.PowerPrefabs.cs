@@ -209,6 +209,105 @@ namespace IndustrialRaft.Items
             return block;
         }
 
+        private static Item_Base BuildCapacitorBankItem(List<Item_Base> allItems)
+        {
+            Item_Base item = ScriptableObject.CreateInstance<Item_Base>();
+            item.name = PluginInfo.ItemNameCapacitorBank;
+            item.Initialize(PluginInfo.ItemIndexCapacitorBank, PluginInfo.ItemNameCapacitorBank, 1);
+
+            InitDefaultEmptySettings(item);
+
+            Sprite icon = RuntimeServices.VisualDecorator.LoadItemIcon(PluginInfo.ItemNameCapacitorBank);
+            item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/CapacitorBank", ResolveConfiguredStackSize(PluginInfo.ItemNameCapacitorBank));
+
+            Item_Base templateItem;
+            Block template = FindCleanPlaceableTemplate(allItems, out templateItem);
+            if (templateItem != null)
+            {
+                RegisterPlacementTemplate(item.UniqueIndex, templateItem);
+            }
+            Block customPrefab = CreateCapacitorBankPrefab(template, item, allItems);
+
+            item.settings_buildable = new ItemInstance_Buildable(customPrefab, true, true, false);
+            item.settings_usable = new ItemInstance_Usable(
+                "LMB",
+                0.2f,
+                0,
+                true,
+                false,
+                PlayerAnimation.Index_1_Point,
+                PlayerAnimation.None,
+                false,
+                false,
+                false,
+                string.Empty);
+
+            item.settings_recipe = BuildConfiguredRecipe(allItems, PluginInfo.ItemNameCapacitorBank);
+            return item;
+        }
+
+        private static Block CreateCapacitorBankPrefab(Block template, Item_Base item, List<Item_Base> allItems)
+        {
+            PlaceableBlockPrefabContext ctx = CreateBasePlaceableBlockPrefab(
+                template,
+                item,
+                "IR_Prefab_CapacitorBank",
+                DPS.Floor,
+                true,
+                false,
+                Axis.Y,
+                true);
+            GameObject rootObj = ctx.RootObj;
+            Block block = ctx.Block;
+
+            BoxCollider mainCollider = AddSolidBoxCollider(
+                rootObj.transform,
+                "CapacitorBankBodyCollider",
+                new Vector3(0f, 0.48f, 0f),
+                new Vector3(0.92f, 0.96f, 0.78f));
+
+            AddOverlapBox(
+                rootObj.transform,
+                "CapacitorBankOverlapBox",
+                ctx.OverlapLayer,
+                new Vector3(0f, 0.48f, 0f),
+                new Vector3(0.92f, 0.96f, 0.78f));
+
+            CapacitorBankNode capNode = rootObj.AddComponent<CapacitorBankNode>();
+
+            RaycastInteractable raycast = rootObj.GetComponent<RaycastInteractable>();
+            if (raycast == null)
+            {
+                raycast = rootObj.AddComponent<RaycastInteractable>();
+            }
+            raycast.InitRaycastables();
+
+            GameObject interactObj = new GameObject("CapacitorBankInteractTrigger");
+            interactObj.transform.SetParent(rootObj.transform, false);
+            interactObj.transform.localPosition = Vector3.zero;
+            int interactLayer = LayerMask.NameToLayer("RaycastInteractable");
+            if (interactLayer >= 0)
+            {
+                interactObj.layer = interactLayer;
+            }
+            BoxCollider interactCol = interactObj.AddComponent<BoxCollider>();
+            interactCol.isTrigger = true;
+            interactCol.center = new Vector3(0f, 0.49f, 0f);
+            interactCol.size = new Vector3(0.98f, 1.00f, 0.84f);
+            RaycastInteractable_Redirect redirect = interactObj.AddComponent<RaycastInteractable_Redirect>();
+            redirect.SetRaycastInteractableTarget(raycast);
+            capNode.interactTriggerObject = interactObj;
+
+            RuntimeServices.VisualDecorator.DecoratePrefab(item.UniqueIndex, rootObj, allItems);
+
+            FinalizePlaceableBlockPrefab(
+                block,
+                new BoxCollider[] { mainCollider },
+                new Collider[] { mainCollider, interactCol });
+
+            return block;
+        }
+
         private static Item_Base BuildIndustrialLampItem(List<Item_Base> allItems)
         {
             Item_Base item = ScriptableObject.CreateInstance<Item_Base>();

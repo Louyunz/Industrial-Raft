@@ -41,6 +41,9 @@ namespace IndustrialRaft.Client.Decorators
                 case PluginInfo.ItemIndexBatteryBank:
                     DecorateBatteryBank(prefabRoot);
                     break;
+                case PluginInfo.ItemIndexCapacitorBank:
+                    DecorateCapacitorBank(prefabRoot);
+                    break;
                 case PluginInfo.ItemIndexIndustrialLamp:
                     DecorateIndustrialLamp(prefabRoot);
                     break;
@@ -100,8 +103,9 @@ namespace IndustrialRaft.Client.Decorators
             Transform logicParent = handBone != null ? handBone : controller.transform;
             int fallbackLayer = controller.gameObject.layer;
             ItemConnection hammerConn = null;
+            ItemConnection metalDetectorConn = null;
 
-            // 查找 Hammer（或 Axe）的连接，以复用角色手部骨骼上的工具挂点（objs）
+            // 查找 Hammer（或 Axe）以及 MetalDetector 的连接，以复用角色手部骨骼上的工具挂点（objs）
             if (controller.allConnections != null)
             {
                 for (int i = 0; i < controller.allConnections.Count; i++)
@@ -117,11 +121,14 @@ namespace IndustrialRaft.Client.Decorators
                         if (existing.inventoryItem != null && existing.inventoryItem.UniqueName == "Hammer")
                         {
                             hammerConn = existing;
-                            break;
                         }
-                        if (hammerConn == null && existing.inventoryItem != null && existing.inventoryItem.UniqueName == "Axe")
+                        else if (hammerConn == null && existing.inventoryItem != null && existing.inventoryItem.UniqueName == "Axe")
                         {
                             hammerConn = existing;
+                        }
+                        if (existing.inventoryItem != null && existing.inventoryItem.UniqueName == "MetalDetector")
+                        {
+                            metalDetectorConn = existing;
                         }
                     }
                 }
@@ -244,22 +251,25 @@ namespace IndustrialRaft.Client.Decorators
                 }
             }
 
-            // 4. 注册工业万用表手持连接
+            // 4. 注册工业万用表手持连接（优先复用原版 MetalDetector 手部挂点与 Index_32_MetalDetector 动画）
             Item_Base multimeter = CustomItemRegistry.MultimeterItem;
             if (multimeter != null && !dict.ContainsKey(multimeter.UniqueName))
             {
                 List<GameObject> meterVisuals = new List<GameObject>();
+                List<Transform> meterHolders = new List<Transform>();
                 List<Renderer> lcdRenderers = new List<Renderer>();
                 List<Renderer> ledRenderers = new List<Renderer>();
                 List<Transform> dialTransforms = new List<Transform>();
 
-                if (hammerConn != null && hammerConn.objs != null && hammerConn.objs.Count > 0)
+                ItemConnection meterTemplateConn = metalDetectorConn != null ? metalDetectorConn : hammerConn;
+                if (meterTemplateConn != null && meterTemplateConn.objs != null && meterTemplateConn.objs.Count > 0)
                 {
-                    for (int i = 0; i < hammerConn.objs.Count; i++)
+                    for (int i = 0; i < meterTemplateConn.objs.Count; i++)
                     {
-                        GameObject refVisual = hammerConn.objs[i];
+                        GameObject refVisual = meterTemplateConn.objs[i];
                         if (refVisual != null && refVisual.transform.parent != null)
                         {
+                            Transform holderTr;
                             Renderer lcdRend;
                             Renderer ledRend;
                             Transform dialTr;
@@ -268,15 +278,39 @@ namespace IndustrialRaft.Client.Decorators
                                 refVisual.transform.localPosition,
                                 refVisual.transform.localRotation,
                                 refVisual.layer,
+                                out holderTr,
                                 out lcdRend,
                                 out ledRend,
                                 out dialTr);
                             meterVisuals.Add(meterVisual);
+                            if (holderTr != null) meterHolders.Add(holderTr);
                             if (lcdRend != null) lcdRenderers.Add(lcdRend);
                             if (ledRend != null) ledRenderers.Add(ledRend);
                             if (dialTr != null) dialTransforms.Add(dialTr);
                         }
                     }
+                }
+
+                if (meterVisuals.Count == 0 && meterTemplateConn != null && meterTemplateConn.obj != null && meterTemplateConn.obj.transform.parent != null)
+                {
+                    Transform holderTr;
+                    Renderer lcdRend;
+                    Renderer ledRend;
+                    Transform dialTr;
+                    GameObject meterVisual = CreateMultimeterVisualModel(
+                        meterTemplateConn.obj.transform.parent,
+                        meterTemplateConn.obj.transform.localPosition,
+                        meterTemplateConn.obj.transform.localRotation,
+                        meterTemplateConn.obj.layer,
+                        out holderTr,
+                        out lcdRend,
+                        out ledRend,
+                        out dialTr);
+                    meterVisuals.Add(meterVisual);
+                    if (holderTr != null) meterHolders.Add(holderTr);
+                    if (lcdRend != null) lcdRenderers.Add(lcdRend);
+                    if (ledRend != null) ledRenderers.Add(ledRend);
+                    if (dialTr != null) dialTransforms.Add(dialTr);
                 }
 
                 bool needFallbackMeterVisual = meterVisuals.Count == 0;
@@ -285,6 +319,7 @@ namespace IndustrialRaft.Client.Decorators
                     fallbackLayer,
                     needFallbackMeterVisual,
                     meterVisuals,
+                    meterHolders,
                     lcdRenderers,
                     ledRenderers,
                     dialTransforms);
@@ -299,7 +334,7 @@ namespace IndustrialRaft.Client.Decorators
 
                 if (IndustrialRaftPlugin.Log != null)
                 {
-                    IndustrialRaftPlugin.Log.LogInfo("[IndustrialRaft] Registered Multimeter hand connection on UseItemController.");
+                    IndustrialRaftPlugin.Log.LogInfo("[IndustrialRaft] Registered Multimeter hand connection on UseItemController (template=" + (metalDetectorConn != null ? "MetalDetector" : "Hammer") + ", visuals=" + meterVisuals.Count + ").");
                 }
             }
 
@@ -369,6 +404,7 @@ namespace IndustrialRaft.Client.Decorators
             Vector3 localPos,
             Quaternion localRot,
             int layer,
+            out Transform holderTransform,
             out Renderer lcdRenderer,
             out Renderer ledRenderer,
             out Transform dialTransform)
@@ -381,9 +417,10 @@ namespace IndustrialRaft.Client.Decorators
 
             GameObject holder = new GameObject("MultimeterHandModel");
             holder.transform.SetParent(visualRoot.transform, false);
-            holder.transform.localPosition = new Vector3(0f, 0.04f, 0.01f);
-            holder.transform.localRotation = Quaternion.Euler(14f, 165f, -8f);
-            holder.transform.localScale = Vector3.one * 0.92f;
+            holder.transform.localPosition = new Vector3(0f, 0.05f, 0.02f);
+            holder.transform.localRotation = Quaternion.Euler(12f, 172f, -4f);
+            holder.transform.localScale = Vector3.one * 1.12f;
+            holderTransform = holder.transform;
 
             MultimeterBehaviour.BuildMultimeterBody(
                 holder.transform,
@@ -403,6 +440,7 @@ namespace IndustrialRaft.Client.Decorators
             int layer,
             bool includeFallbackVisual,
             List<GameObject> handVisuals,
+            List<Transform> handModelHolders,
             List<Renderer> lcdRenderers,
             List<Renderer> ledRenderers,
             List<Transform> dialTransforms)
@@ -419,6 +457,10 @@ namespace IndustrialRaft.Client.Decorators
             {
                 behaviour.handVisuals.AddRange(handVisuals);
             }
+            if (handModelHolders != null)
+            {
+                behaviour.handModelHolders.AddRange(handModelHolders);
+            }
             if (lcdRenderers != null)
             {
                 behaviour.handLcdRenderers.AddRange(lcdRenderers);
@@ -434,19 +476,22 @@ namespace IndustrialRaft.Client.Decorators
 
             if (includeFallbackVisual)
             {
+                Transform holderTr;
                 Renderer lcdRend;
                 Renderer ledRend;
                 Transform dialTr;
                 GameObject fallbackVisual = CreateMultimeterVisualModel(
                     root.transform,
-                    new Vector3(0.30f, -0.24f, 0.54f),
-                    Quaternion.Euler(12f, -18f, 10f),
+                    new Vector3(0.28f, -0.22f, 0.48f),
+                    Quaternion.Euler(12f, -14f, 8f),
                     layer,
+                    out holderTr,
                     out lcdRend,
                     out ledRend,
                     out dialTr);
                 fallbackVisual.SetActive(true);
                 behaviour.handVisuals.Add(fallbackVisual);
+                if (holderTr != null) behaviour.handModelHolders.Add(holderTr);
                 if (lcdRend != null) behaviour.handLcdRenderers.Add(lcdRend);
                 if (ledRend != null) behaviour.handLedRenderers.Add(ledRend);
                 if (dialTr != null) behaviour.handDialTransforms.Add(dialTr);

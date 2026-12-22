@@ -57,7 +57,7 @@ namespace IndustrialRaft.Items
                 0,
                 true,
                 false,
-                PlayerAnimation.Index_5_HoldItem,
+                PlayerAnimation.Index_32_MetalDetector,
                 PlayerAnimation.None,
                 false,
                 false,

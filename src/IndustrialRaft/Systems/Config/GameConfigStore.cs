@@ -193,6 +193,18 @@ namespace IndustrialRaft.Systems.Config
             return _machines.BatteryBank;
         }
 
+        public static CapacitorBankConfig GetCapacitorBankConfig()
+        {
+            EnsureLoaded();
+            if (_machines.CapacitorBank == null)
+            {
+                ReportErrorOnce(
+                    "missing_section:machines.capacitorBank",
+                    "machines.json 中缺少 'capacitorBank' 配置，电容模块参数将留空。");
+            }
+            return _machines.CapacitorBank;
+        }
+
         public static IndustrialLampConfig GetIndustrialLampConfig()
         {
             EnsureLoaded();
@@ -670,6 +682,16 @@ namespace IndustrialRaft.Systems.Config
                 TryGetRequiredFloat(sec, "maxDischargeW", "machines.json -> batteryBank", out c.MaxDischargeW);
                 TryGetRequiredFloat(sec, "baseSelfDischargeW", "machines.json -> batteryBank", out c.BaseSelfDischargeW);
                 root.BatteryBank = c;
+            }
+
+            if (TryGetRequiredObject(obj, "capacitorBank", "machines.json", out sec))
+            {
+                CapacitorBankConfig c = new CapacitorBankConfig();
+                TryGetRequiredFloat(sec, "capacityWh", "machines.json -> capacitorBank", out c.CapacityWh);
+                TryGetRequiredFloat(sec, "maxChargeW", "machines.json -> capacitorBank", out c.MaxChargeW);
+                TryGetRequiredFloat(sec, "maxDischargeW", "machines.json -> capacitorBank", out c.MaxDischargeW);
+                TryGetRequiredFloat(sec, "baseSelfDischargeW", "machines.json -> capacitorBank", out c.BaseSelfDischargeW);
+                root.CapacitorBank = c;
             }
 
             if (TryGetRequiredObject(obj, "industrialLamp", "machines.json", out sec))

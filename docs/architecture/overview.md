@@ -14,7 +14,7 @@
 
 | 目录 / 文件 | 核心职责 |
 | :--- | :--- |
-| `Core/PluginInfo.cs` | 插件元信息与自定义物品号段常量（`29001`–`29034`，位于 `RGD_Slot` `short` 安全区间） |
+| `Core/PluginInfo.cs` | 插件元信息与自定义物品号段常量（`29001`–`29035`，位于 `RGD_Slot` `short` 安全区间） |
 | `Core/GameConfigRuntime.cs` | **统一外部配置与本地化运行时桥接器**：在 `Awake` 阶段集中将纯 C# `GameConfigStore` 与 `LocalizationStore` 绑定到 `AssetResourceLoader.ReadAllText` 和 BepInEx 日志通道，并执行启动期一次性加载，确保全项目配置与翻译文件均由单一入口加载 |
 | `Core/IndustrialRaftPlugin.cs` | BepInEx 入口：启动期解析运行角色（`ServerOnly` / `ListenHost` / `ClientOnly`）、调用 `GameConfigRuntime.EnsureInitialized()`、配置项绑定（`F8` 开关调试面板）、启动期反射自检、按角色装配 `ServerModule` 与 `ClientModule`、统一离局清理订阅及 `Update` 驱动 |
 | `Core/RuntimeRole.cs` & `IRuntimeModule.cs` & `ServerModule.cs` & `ClientModule.cs` & `RuntimeServices.cs` | **S-C 分离运行时骨架**：根据配置与无头服务器信号自动解析运行角色（已纳入 `tests/` 单测）；`ServerModule` 承接权威电网/传送带 Tick、持久化与联机同步，`ClientModule` 承接表现装饰、HUD/VFX/Audio 服务与客户端专属补丁，通过 `RuntimeServices` 注入真实实现或 `NullServices` |
@@ -26,7 +26,7 @@
 | `Compat/RaftGameFacade.cs` | **运行时高频游戏门面**：统一封装 HUD 提示/隐藏、木筏 `lockedPivot` 坐标转换、Layer 常量、主机/读档状态与唯一 `OnSessionCleanup` 离局清理事件 |
 | `Items/Registry/*` | **自定义物品与建筑注册子模块**（`CustomItemRegistry` 拆分为 11 个 partial 文件：核心目录/注册 `CustomItemRegistry.cs`、数据化中文本地化 `*.Localization.cs`、模板/碰撞体/粒子公共助手 `*.PrefabHelpers.cs`，以及按领域拆分的 `*.ToolsAndPropulsion.cs`、`*.PowerPrefabs.cs`、`*.DryProcessorPrefabs.cs`、`*.WetProcessorPrefabs.cs`、`*.RadarPrefabs.cs`、`*.CannonPrefabs.cs`、`*.LogisticsPrefabs.cs`、`*.SprinklerPrefab.cs`） |
 | `Items/IndustrialWrenchBehaviour.cs` | 工业扳手：左键调速/换向/查电网/合闸复位/开关电灯，右键拆除端点连接头并返还（所有变更均经 `IndustrialNetworkSync` 路由） |
-| `Items/MultimeterBehaviour.cs` | **工业万用表**：手持对准甲板电缆、悬空连接线（`PowerWireVisual.TryHitRay` 贝塞尔曲线射线命中）、电缆连接头或任意并网设备按左键，抬起 3D 万用表并在自身 256×256 背光 LCD 上实时渲染该子网的发电、负载、负载率进度条与储能充放电状态（右键或切槽收起，HUD 仅保留极简操作提示） |
+| `Items/MultimeterBehaviour.cs` | **工业万用表**：加载 Blender 建模资产（`multimeter.obj` + 烘焙 Contact AO `multimeter_ao.png`），复用原版 `MetalDetector` 手部挂点与 `Index_32_MetalDetector` 动画始终持握在手中；对准甲板电缆、悬空连接线（`PowerWireVisual.TryHitRay` 贝塞尔曲线射线命中）、电缆连接头或任意并网设备按左键，触发 `ItemHit` 手臂前伸并将手中万用表平滑举至玩家面前，在自身 256×256 背光 LCD 上实时渲染该子网的发电、负载、负载率进度条与储能充放电状态（右键或切槽收回，HUD 仅保留极简操作提示） |
 | `Client/WireConnectionController.cs` & `Items/WireToolBehaviour.cs` | **客户端全局接线控制器（严格 S-C 分离）**：仅在 `HasClient` 角色下由 `ClientModule` 挂载（`ServerOnly` 零开销）；按 `E` 放入电池槽时消耗 1 个连接头，无需再手持或额外扣物品，直接对准已安装的连接头按左键即可起线并实时预览、左键点击目标端点完成连线、右键取消或断线（不返还额外物品，取回统一按 `E` 从电池槽拿取） |
 | `Patches/ItemRegistrationPatches.cs` | `ItemManager` 生命周期与旧号段 `GetItemByIndex` 兼容映射、唯一 `Helper.OnLeaveGame` 清理广播、`Settings.LocalizeItemsDirectly`、建筑放置规则代理（`SO_BlockQuadType` / `SO_BlockCollisionMask`）、`UseItemController.Awake` 手持挂点注入 |
 | `Patches/BatteryPowerPatches.cs` | **电池槽电缆连接头挂载与电网供电（S-C 分离）**：向原版 `Battery.itemEnabler.itemConnections` 注入 `IR_CableConnector`（与普通电池互斥，一槽一接头，原生 `RGD_Battery` 持久化），客户端经 `RuntimeServices.VisualDecorator.DecorateCableConnectorSlotModel` 挂载木板双极 3D 模型（`ServerOnly` 零视觉开销），在插入连接头且电网供电期间免扣耐久驱动设备并屏蔽 `BatteryCharger` 对连接头充电 |
@@ -45,7 +45,8 @@
 | `Systems/OreProcessingRecipes.cs` | 现实世界矿物倍增配方表（粉碎 1→2 矿粉 + 伴生沙子、电弧炉免木板高速冶炼与砂烧玻璃） |
 | `Machines/DeckCableNode.cs` | 贴面甲板/墙面电缆节点：动态 6 向管段拉伸（支持电器全长贴合臂）、直通/弯头/接线盒形态切换与电网状态指示灯 |
 | `Machines/PrototypeGeneratorAnimator.cs` | 工业原型电机（实现 `IStatefulMachine`，组合挂载 `fuel_in` `AutomationPortNode`）：燃料管理、1x/2x/3x 挡位、按电网负载动态调耗油与动画、房主权威自动化供料 |
-| `Machines/BatteryBankNode.cs` | 工业储电模块（实现 `IStatefulMachine`）：Wh 容量、三档模式（自动/仅充电/仅放电）、涓流自放电与 5 段电量灯条（专注电网储能，不再直接为电动工具充电） |
+| `Machines/BatteryBankNode.cs` | 工业储电模块（实现 `IStatefulMachine`）：`36Wh` 长效储能、三档模式（自动/仅充电/仅放电）、低自放电（`0.2W`）与 5 段电量灯条 |
+| `Machines/CapacitorBankNode.cs` | 电容模块（实现 `IStatefulMachine`，TypeId `CAP`）：`6Wh` 脉冲电容、超高充放倍率（`720W` 充电 / `1200W` 放电）、较高自放电（`1.5W`）、三档模式与电光青 5 段电量灯条，用于吸收阳离子炮与超频产线瞬间高峰用电 |
 | `Machines/IndustrialLampNode.cs` | 航海工业电灯（实现 `IStatefulMachine`）：25W 负载、开关控制、兼容 `RaftAAALighting` 阴影代理的点光源与视觉同步 |
 | `Machines/ElectricEngineNode.cs` | 重型电动推进引擎（实现 `IStatefulMachine`）：3×3 中央大明轮、320W 负载、250 地基承重（冗余 300 半速）、前进/倒船换向与明轮/操纵杆动画 |
 | `Machines/ToolChargingStationNode.cs` | 工具充电站（实现 `IStatefulMachine`，TypeId `CHRG`）：额定 `120W` 磁感应充电台（充满自动 `0W` 待机），按 `E` 放入/取回电动工具、实时 3D 展示槽内工具与 5 段进度灯条，拆毁自动返还工具 |
@@ -74,7 +75,7 @@ flowchart TD
     BepInEx --> NetSync["IndustrialNetworkSync.Tick()"]
     BepInEx --> Persist["PowerGridPersistence.TickPendingRestore()"]
 
-    Harmony --> Reg["CustomItemRegistry (29001-29034)"]
+    Harmony --> Reg["CustomItemRegistry (29001-29035)"]
     Harmony --> BatPatch["BatteryPowerPatches"]
     Harmony --> SavePatch["SaveLoadPatches"] --> Persist
     Harmony --> NetPatch["NetworkSyncPatches"] --> NetSync
@@ -106,7 +107,7 @@ flowchart TD
 | `29002` | `IR_Placeable_PrototypeGenerator` | 工业原型电机 | `DPS.Floor` | 木板 x2 + 塑料 x2 | `1x=120W / 2x=240W / 3x=360W`，燃料上限 `180s`（生物燃料 `+90s` / 木板 `+30s`） |
 | `29003` | `IR_Placeable_PowerCable` | 甲板电缆 | `DPS.Floor` + `DPS.Wall` | 树叶 x2 + 铜锭 x1 | 贴面高 `1.7cm`，直径 `3.2cm`，最多 6 条动态邻接臂 |
 | `29004` | `IR_CableConnector` | 电缆连接头 | 电池槽放置 + 手持拉线 | 树叶 x1 + 铜锭 x1 | 像电池一样按 `E` 放入原版电池槽（一槽一接头、与电池互斥、贴合原版 `BatteryHolder.001` 充电线），支持就近甲板电缆自动并网或手持左键拉线（最大 `5.0m`），使用 `cable_connector.obj` + `cable_connector_ao.png` |
-| `29005` | `IR_Placeable_BatteryBank` | 工业储电模块 | `DPS.Floor` | 塑料 x4 + 铜锭 x4 | 容量 `3600Wh`，最大充/放 `240W / 360W`，基准自放电 `0.15W` |
+| `29005` | `IR_Placeable_BatteryBank` | 工业储电模块 | `DPS.Floor` | 塑料 x4 + 铜锭 x4 | 容量 `36Wh`，最大充/放 `240W / 360W`，基准自放电 `0.2W` |
 | `29006` | `IR_Placeable_IndustrialLamp` | 航海工业电灯 | `DPS.Floor` | 木板 x2 + 塑料 x1 + 铜锭 x1 + 玻璃 x1 | 额定耗电 `25W`，暖金点光源（`range=14`，`intensity=2.4`） |
 | `29007` | `IR_Placeable_ElectricEngine` | 重型电动推进引擎 | `DPS.Floor` | 木板 x12 + 塑料 x8 + 铜锭 x8 | 3×3 中央大明轮，额定 `320W`，承重 `250` 地基（冗余至 `300` 半速），支持前进/倒船与原版引擎叠加推力 |
 | `29008`–`29011` | `IR_Tool_Electric*` | 电动高频刀 / 电磁复合弓 / 电动链锯斧 / 电动震动铲 | 手持工具 | 金属锭 + 螺栓 + 电路板 + 电池 | 高效率充能工具，耗尽停在 `Uses=1` 不损毁，通过工具充电站或按 `R` 消耗背包电池充能 |
@@ -127,6 +128,7 @@ flowchart TD
 | `29032` | `IR_Placeable_SmallSprinkler` | 小型洒水器 | `DPS.Floor` | 金属锭 x4 + 铜锭 x4 + 塑料 x6 + 电路板 x1 + 玻璃 x2 + 螺栓 x4 | 1×1 地基奇数格居中，5×5 正方形（±3.85m、垂直 ±1.21m）自动浇水；水电双供（喷洒 `60W` / 待机 `10W` / 关闭 `0W`，仅限淡水，容量 `120`、每块耕地耗水 `6`），后方 `-Z` 蓝色标准入水法兰 `(0, 0.14, -0.75)` 直连原版淡水管网，前方 `+Z` 双极接线柱 `(±0.06, 0.255, +0.438)` 接入工业电网，支持手持淡水容器按 `E` / `Shift+E` 手动灌水 |
 | `29033` | `IR_InductionCooker` | 电磁炉 | 嵌入原版烹饪锅燃料槽 | 金属锭 x4 + 铜锭 x4 + 电路板 x2 + 玻璃 x2 + 塑料 x4 | 堆叠 5；手持对准原版 `CookingTable_Pot` 燃料槽按 `E` 嵌入（`Shift+E` 拆下返还），支持甲板电缆自动并网或电缆连接头手动接线；烹饪 `120W` / 待机 `10W`，通电且未跳闸即视作无限燃料不消耗木板，断电或跳闸自动停热；严格 S-C 架构（`InductionCookerNode` 纯逻辑 + `InductionCookerVisualPresenter` 客户端 3D 渲染） |
 | `29034` | `IR_Multimeter` | 万用表 | 手持工具 | 塑料 x4 + 铜锭 x2 + 玻璃 x1 + 废料 x2 | 堆叠 1；手持对准甲板电缆、悬空飞线、电缆连接头或任意并网设备按左键，抬起 3D 万用表至眼前并在 256×256 自发光 LCD 屏幕上实时显示当前子网的发电功率、当前负载/超载需求、16 段负载率条、发电/用电设备数及储能电量与充放电功率；右键收起 |
+| `29035` | `IR_Placeable_CapacitorBank` | 电容模块 | `DPS.Floor` | 铜锭 x12 + 金属锭 x6 + 钛锭 x4 + 电路板 x4 + 塑料 x6 + 玻璃 x4 | 1×1 地基，堆叠 5；容量 `6Wh`，最大充/放 `720W / 1200W`，基准自放电 `1.5W`；开放式钢架 + 6 支圆柱高压电容罐 + 瓷瓶铜排 + 5 段电光青电量灯条，与电池组按最大功率比例分摊充放电，自然承接瞬时峰值负载 |
 
 ### 模板复用与放置规则代理
 
@@ -139,7 +141,7 @@ flowchart TD
 
 ### 5.1 拓扑构建与视觉贴合
 
-`PowerGridManager` 以 `PowerEndpoint`（支持 `Battery`、`PrototypeGenerator`、`DeckCable`、`BatteryBank`、`IndustrialLamp`、`ElectricEngine`、`ChargingStation`、`Processor`、`PhasedArrayRadar`、`CationCannon`、`RadarTerminal`、`SmallSprinkler`、`InductionCooker` 十三类）为图节点，边来自三部分：
+`PowerGridManager` 以 `PowerEndpoint`（支持 `Battery`、`PrototypeGenerator`、`DeckCable`、`BatteryBank`、`CapacitorBank`、`IndustrialLamp`、`ElectricEngine`、`ChargingStation`、`Processor`、`PhasedArrayRadar`、`CationCannon`、`RadarTerminal`、`SmallSprinkler`、`InductionCooker` 十四类）为图节点，边来自三部分：
 
 1. **电缆间自动邻接**：转换到 `GameManager.Singleton.lockedPivot` 的 Raft 本地坐标判定（随木筏航行/旋转稳定）：
    - 水平相邻：`ay < 0.55` 且单轴间距 `(0.70, 1.95)`、另一轴偏移 `< 0.55`。

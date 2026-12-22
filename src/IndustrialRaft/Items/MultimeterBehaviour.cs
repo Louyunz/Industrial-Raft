@@ -11,8 +11,8 @@ namespace IndustrialRaft.Items
 {
     /// <summary>
     /// 工业万用表手持与线路检测逻辑：
-    /// 1. 挂在 UseItemController 注册的 ItemConnection.obj 上，响应 OnSelect / OnUse / OnDeSelect；
-    /// 2. 对准甲板电缆、悬空飞线、电缆连接头或任意并网设备按左键，抬起 3D 万用表至眼前并实时读取该子网的发电、负载与储能；
+    /// 1. 挂在 UseItemController 注册的 ItemConnection.obj 上，复用原版 MetalDetector 手部挂点与 Index_32_MetalDetector 动画；
+    /// 2. 始终持握在玩家手中；对准甲板电缆、悬空飞线、电缆连接头或任意并网设备按左键，触发 ItemHit 手臂前伸并将手中万用表平滑举至玩家面前实时读数；
     /// 3. 读数全部渲染在万用表自身的 3D 背光 LCD 屏幕上（遵循 HUD 极简规范，不在 HUD 显示任何数值或状态）。
     /// </summary>
     public class MultimeterBehaviour : MonoBehaviour
@@ -23,15 +23,17 @@ namespace IndustrialRaft.Items
         private const float WireHitRadius = 0.14f;
         private const float RedrawInterval = 0.15f;
 
-        private static readonly Vector3 InspectLocalPos = new Vector3(0.22f, -0.055f, 0.39f);
-        private static readonly Vector3 HiddenLocalPos = new Vector3(0.26f, -0.34f, 0.36f);
-        private static readonly Quaternion InspectLocalRot = Quaternion.Euler(4f, -14f, 1.5f);
-        private static readonly Quaternion HiddenLocalRot = Quaternion.Euler(32f, -20f, 8f);
+        private static readonly Vector3 InspectCameraOffset = new Vector3(0f, -0.088f, 0.34f);
 
         public List<GameObject> handVisuals = new List<GameObject>();
+        public List<Transform> handModelHolders = new List<Transform>();
         public List<Renderer> handLcdRenderers = new List<Renderer>();
         public List<Renderer> handLedRenderers = new List<Renderer>();
         public List<Transform> handDialTransforms = new List<Transform>();
+
+        private readonly List<Vector3> _holderIdleLocalPos = new List<Vector3>();
+        private readonly List<Quaternion> _holderIdleLocalRot = new List<Quaternion>();
+        private bool _idlePosesCaptured;
 
         private Network_Player _playerNetwork;
         private bool _isSelected;
@@ -48,22 +50,18 @@ namespace IndustrialRaft.Items
         private Color32[] _lcdPx;
         private Material _lcdMat;
         private Material _ledMat;
-
-        private GameObject _inspectRoot;
-        private Renderer _inspectLcdRenderer;
-        private Renderer _inspectLedRenderer;
-        private Transform _inspectDialTransform;
         private float _dialAngle;
 
         private void Awake()
         {
             _playerNetwork = GetComponentInParent<Network_Player>();
+            CaptureIdleHolderPoses();
             EnsureLcdResources();
         }
 
         private void OnDestroy()
         {
-            DestroyInspectVisual();
+            SetItemHitAnimation(false);
             if (_lcdMat != null) Destroy(_lcdMat);
             if (_ledMat != null) Destroy(_ledMat);
             if (_lcdTex != null) Destroy(_lcdTex);
@@ -75,6 +73,7 @@ namespace IndustrialRaft.Items
             {
                 _playerNetwork = GetComponentInParent<Network_Player>();
             }
+            CaptureIdleHolderPoses();
             _isSelected = true;
             _isInspecting = false;
             _inspectBlend = 0f;
@@ -82,10 +81,12 @@ namespace IndustrialRaft.Items
             _measuredEndpoint = default(PowerEndpoint);
             _measuredLabel = null;
             _redrawTimer = 0f;
+            _dialAngle = 0f;
 
+            SetItemHitAnimation(false);
+            RestoreIdleHolderPoses();
             EnsureLcdResources();
             ApplySharedMaterialsToHandVisuals();
-            SetHandVisualsVisible(true);
             RedrawIdleLcd();
         }
 
@@ -126,7 +127,7 @@ namespace IndustrialRaft.Items
                 _hasMeasuredTarget = true;
                 _isInspecting = true;
                 _dialAngle = (_dialAngle < 15f) ? 32f : -28f;
-                EnsureInspectVisual(cam);
+                SetItemHitAnimation(true);
                 RedrawMeasuredLcd();
                 _redrawTimer = RedrawInterval;
             }
@@ -184,7 +185,9 @@ namespace IndustrialRaft.Items
                 }
             }
 
-            UpdateInspectPose(cam);
+            float targetBlend = _isInspecting ? 1f : 0f;
+            _inspectBlend = Mathf.MoveTowards(_inspectBlend, targetBlend, Time.deltaTime * 6.5f);
+            UpdateHandDialRotation();
 
             if (_isInspecting)
             {
@@ -199,6 +202,54 @@ namespace IndustrialRaft.Items
             UpdateHudPrompt(cam);
         }
 
+        private void LateUpdate()
+        {
+            if (!_isSelected)
+            {
+                return;
+            }
+            if (_playerNetwork == null || !_playerNetwork.IsLocalPlayer)
+            {
+                return;
+            }
+
+            CaptureIdleHolderPoses();
+            RestoreIdleHolderPoses();
+
+            if (_inspectBlend <= 0.001f)
+            {
+                return;
+            }
+
+            Camera viewCam = _playerNetwork.HandCamera != null
+                ? _playerNetwork.HandCamera
+                : (_playerNetwork.Camera != null ? _playerNetwork.Camera : Helper.MainCamera);
+            if (viewCam == null)
+            {
+                return;
+            }
+
+            float eased = 1f - (1f - _inspectBlend) * (1f - _inspectBlend);
+            Vector3 targetWorldPos = viewCam.transform.TransformPoint(InspectCameraOffset);
+            Quaternion targetWorldRot = viewCam.transform.rotation;
+
+            for (int i = 0; i < handModelHolders.Count; i++)
+            {
+                Transform holder = handModelHolders[i];
+                if (holder == null || !holder.gameObject.activeInHierarchy)
+                {
+                    continue;
+                }
+                // 仅对第一人称 HandCamera 可见的手持模型执行正对视线微调，第三人称模型完全交由原版动画驱动
+                if ((viewCam.cullingMask & (1 << holder.gameObject.layer)) == 0)
+                {
+                    continue;
+                }
+                holder.position = Vector3.Lerp(holder.position, targetWorldPos, eased);
+                holder.rotation = Quaternion.Slerp(holder.rotation, targetWorldRot, eased);
+            }
+        }
+
         private void StopInspecting(bool immediate)
         {
             _isInspecting = false;
@@ -206,121 +257,74 @@ namespace IndustrialRaft.Items
             _measuredEndpoint = default(PowerEndpoint);
             _measuredLabel = null;
             _dialAngle = 0f;
+            SetItemHitAnimation(false);
 
             if (immediate)
             {
                 _inspectBlend = 0f;
-                if (_inspectRoot != null)
-                {
-                    _inspectRoot.SetActive(false);
-                }
-                SetHandVisualsVisible(true);
+                RestoreIdleHolderPoses();
             }
 
             RedrawIdleLcd();
         }
 
-        private void UpdateInspectPose(Camera cam)
+        private void SetItemHitAnimation(bool active)
         {
-            float targetBlend = _isInspecting ? 1f : 0f;
-            _inspectBlend = Mathf.MoveTowards(_inspectBlend, targetBlend, Time.deltaTime * 6.5f);
-
-            if (_inspectBlend <= 0.001f)
+            if (_playerNetwork != null && _playerNetwork.IsLocalPlayer && _playerNetwork.Animator != null && _playerNetwork.Animator.anim != null)
             {
-                if (_inspectRoot != null && _inspectRoot.activeSelf)
-                {
-                    _inspectRoot.SetActive(false);
-                }
-                SetHandVisualsVisible(true);
-                return;
+                _playerNetwork.Animator.anim.SetBool("ItemHit", active);
             }
+        }
 
-            if (cam == null)
+        private void CaptureIdleHolderPoses()
+        {
+            if (_idlePosesCaptured && _holderIdleLocalPos.Count == handModelHolders.Count)
             {
                 return;
             }
-
-            EnsureInspectVisual(cam);
-            if (_inspectRoot != null)
+            _holderIdleLocalPos.Clear();
+            _holderIdleLocalRot.Clear();
+            for (int i = 0; i < handModelHolders.Count; i++)
             {
-                if (!_inspectRoot.activeSelf)
+                Transform holder = handModelHolders[i];
+                if (holder != null)
                 {
-                    _inspectRoot.SetActive(true);
+                    _holderIdleLocalPos.Add(holder.localPosition);
+                    _holderIdleLocalRot.Add(holder.localRotation);
                 }
-                SetHandVisualsVisible(false);
-
-                float eased = 1f - (1f - _inspectBlend) * (1f - _inspectBlend);
-                _inspectRoot.transform.localPosition = Vector3.Lerp(HiddenLocalPos, InspectLocalPos, eased);
-                _inspectRoot.transform.localRotation = Quaternion.Slerp(HiddenLocalRot, InspectLocalRot, eased);
-
-                if (_inspectDialTransform != null)
+                else
                 {
-                    Quaternion targetDial = Quaternion.Euler(0f, 0f, _dialAngle);
-                    _inspectDialTransform.localRotation = Quaternion.Slerp(
-                        _inspectDialTransform.localRotation, targetDial, Time.deltaTime * 12f);
+                    _holderIdleLocalPos.Add(Vector3.zero);
+                    _holderIdleLocalRot.Add(Quaternion.identity);
+                }
+            }
+            _idlePosesCaptured = true;
+        }
+
+        private void RestoreIdleHolderPoses()
+        {
+            int count = Mathf.Min(handModelHolders.Count, _holderIdleLocalPos.Count);
+            for (int i = 0; i < count; i++)
+            {
+                Transform holder = handModelHolders[i];
+                if (holder != null)
+                {
+                    holder.localPosition = _holderIdleLocalPos[i];
+                    holder.localRotation = _holderIdleLocalRot[i];
                 }
             }
         }
 
-        private void SetHandVisualsVisible(bool visible)
+        private void UpdateHandDialRotation()
         {
-            for (int i = 0; i < handVisuals.Count; i++)
+            Quaternion targetDial = Quaternion.Euler(0f, 0f, _dialAngle);
+            for (int i = 0; i < handDialTransforms.Count; i++)
             {
-                if (handVisuals[i] != null && handVisuals[i].activeSelf != visible)
+                Transform dial = handDialTransforms[i];
+                if (dial != null)
                 {
-                    handVisuals[i].SetActive(visible);
+                    dial.localRotation = Quaternion.Slerp(dial.localRotation, targetDial, Time.deltaTime * 12f);
                 }
-            }
-        }
-
-        private void EnsureInspectVisual(Camera cam)
-        {
-            if (cam == null)
-            {
-                return;
-            }
-
-            if (_inspectRoot == null)
-            {
-                _inspectRoot = new GameObject("IR_Multimeter_InspectView");
-                _inspectRoot.transform.SetParent(cam.transform, false);
-                _inspectRoot.transform.localPosition = HiddenLocalPos;
-                _inspectRoot.transform.localRotation = HiddenLocalRot;
-                _inspectRoot.transform.localScale = Vector3.one * 0.92f;
-
-                BuildMultimeterBody(
-                    _inspectRoot.transform,
-                    0,
-                    true,
-                    out _inspectLcdRenderer,
-                    out _inspectLedRenderer,
-                    out _inspectDialTransform);
-
-                EnsureLcdResources();
-                if (_inspectLcdRenderer != null && _lcdMat != null)
-                {
-                    _inspectLcdRenderer.sharedMaterial = _lcdMat;
-                }
-                if (_inspectLedRenderer != null && _ledMat != null)
-                {
-                    _inspectLedRenderer.sharedMaterial = _ledMat;
-                }
-            }
-            else if (_inspectRoot.transform.parent != cam.transform)
-            {
-                _inspectRoot.transform.SetParent(cam.transform, false);
-            }
-        }
-
-        private void DestroyInspectVisual()
-        {
-            if (_inspectRoot != null)
-            {
-                Destroy(_inspectRoot);
-                _inspectRoot = null;
-                _inspectLcdRenderer = null;
-                _inspectLedRenderer = null;
-                _inspectDialTransform = null;
             }
         }
 
@@ -397,8 +401,91 @@ namespace IndustrialRaft.Items
         }
 
         // =========================================================================
-        // 3D 万用表实体外观构建（手持与眼前读数复用同一模型结构）
+        // 3D 万用表实体外观构建（Blender 导出 multimeter.obj + 烘焙 Contact AO）
         // =========================================================================
+
+        private static Dictionary<string, Material> _cachedBodyMaterials;
+        private static Material _cachedFallbackMat;
+
+        private static void EnsureBodyMaterials()
+        {
+            if (_cachedBodyMaterials != null && _cachedFallbackMat != null)
+            {
+                return;
+            }
+
+            Texture2D aoOverlay = ProceduralAssetFactory.LoadBakedAoDetailTexture(
+                "IndustrialRaft.Assets.multimeter_ao.png",
+                "IR_Multimeter_ContactAO_Overlay",
+                0.72f);
+
+            Material matHolster = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Meter_Holster", new Color(0.92f, 0.62f, 0.08f, 1f), 0.06f, 0.36f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.16f, 3401, 1.30f),
+                aoOverlay);
+            Material matBody = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Meter_Body", new Color(0.14f, 0.17f, 0.21f, 1f), 0.14f, 0.42f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.18f, 3407, 1.25f),
+                aoOverlay);
+            Material matBezel = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateSolidMaterial(
+                    "IR_Meter_Bezel", new Color(0.08f, 0.10f, 0.12f, 1f), 0.18f, 0.48f, Color.black),
+                aoOverlay);
+            Material matDial = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Meter_Dial", new Color(0.24f, 0.28f, 0.33f, 1f), 0.22f, 0.50f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.14f, 3413, 1.20f),
+                aoOverlay);
+            Material matBtnAccent = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateSolidMaterial(
+                    "IR_Meter_BtnAccent", new Color(0.92f, 0.52f, 0.10f, 1f), 0.08f, 0.42f, Color.black),
+                aoOverlay);
+            Material matBtnDark = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateSolidMaterial(
+                    "IR_Meter_BtnDark", new Color(0.22f, 0.25f, 0.30f, 1f), 0.10f, 0.40f, Color.black),
+                aoOverlay);
+            Material matRed = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateSolidMaterial(
+                    "IR_Meter_Red", new Color(0.84f, 0.15f, 0.14f, 1f), 0.10f, 0.45f, Color.black),
+                aoOverlay);
+            Material matBlack = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateSolidMaterial(
+                    "IR_Meter_Black", new Color(0.10f, 0.11f, 0.13f, 1f), 0.10f, 0.42f, Color.black),
+                aoOverlay);
+            Material matSteel = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Meter_Steel", new Color(0.82f, 0.86f, 0.90f, 1f), 0.86f, 0.74f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.12f, 3433, 1.40f),
+                aoOverlay);
+            Material matBrass = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Meter_Brass", new Color(0.86f, 0.68f, 0.28f, 1f), 0.85f, 0.70f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.14f, 3449, 1.30f),
+                aoOverlay);
+
+            Material matLcdStatic = ProceduralAssetFactory.CreateSolidMaterial(
+                "IR_Meter_LcdStatic", new Color(0.06f, 0.16f, 0.18f, 1f), 0.05f, 0.25f, Color.black);
+            Material matLedStatic = ProceduralAssetFactory.CreateSolidMaterial(
+                "IR_Meter_LedStatic", new Color(0.18f, 0.30f, 0.28f, 1f), 0.10f, 0.70f, new Color(0.06f, 0.25f, 0.22f, 1f));
+
+            _cachedBodyMaterials = new Dictionary<string, Material>(System.StringComparer.OrdinalIgnoreCase);
+            _cachedBodyMaterials["Mat_HolsterYellow"] = matHolster;
+            _cachedBodyMaterials["Mat_DarkBody"] = matBody;
+            _cachedBodyMaterials["Mat_BezelDark"] = matBezel;
+            _cachedBodyMaterials["Mat_LcdScreen"] = matLcdStatic;
+            _cachedBodyMaterials["Mat_StatusLed"] = matLedStatic;
+            _cachedBodyMaterials["Mat_BtnAccent"] = matBtnAccent;
+            _cachedBodyMaterials["Mat_BtnDark"] = matBtnDark;
+            _cachedBodyMaterials["Mat_DialDark"] = matDial;
+            _cachedBodyMaterials["Mat_DialPointer"] = matHolster;
+            _cachedBodyMaterials["Mat_RedProbe"] = matRed;
+            _cachedBodyMaterials["Mat_BlackProbe"] = matBlack;
+            _cachedBodyMaterials["Mat_Steel"] = matSteel;
+            _cachedBodyMaterials["Mat_Brass"] = matBrass;
+            _cachedFallbackMat = matBody;
+        }
 
         internal static GameObject BuildMultimeterBody(
             Transform parent,
@@ -408,128 +495,84 @@ namespace IndustrialRaft.Items
             out Renderer ledRenderer,
             out Transform dialTransform)
         {
+            EnsureBodyMaterials();
+
             GameObject root = new GameObject("IR_MultimeterBody");
             root.transform.SetParent(parent, false);
             root.transform.localPosition = Vector3.zero;
             root.transform.localRotation = Quaternion.identity;
             root.transform.localScale = Vector3.one;
 
-            Material holsterMat = ProceduralAssetFactory.CreateSolidMaterial(
-                "IR_Meter_Holster", new Color(0.90f, 0.62f, 0.10f, 1f), 0.08f, 0.36f, Color.black);
-            Material bodyMat = ProceduralAssetFactory.CreateSolidMaterial(
-                "IR_Meter_Body", new Color(0.14f, 0.17f, 0.20f, 1f), 0.18f, 0.42f, Color.black);
-            Material bezelMat = ProceduralAssetFactory.CreateSolidMaterial(
-                "IR_Meter_Bezel", new Color(0.08f, 0.10f, 0.12f, 1f), 0.20f, 0.48f, Color.black);
-            Material dialMat = ProceduralAssetFactory.CreateSolidMaterial(
-                "IR_Meter_Dial", new Color(0.24f, 0.28f, 0.33f, 1f), 0.25f, 0.50f, Color.black);
-            Material redMat = ProceduralAssetFactory.CreateSolidMaterial(
-                "IR_Meter_Red", new Color(0.84f, 0.16f, 0.16f, 1f), 0.12f, 0.45f, Color.black);
-            Material blackMat = ProceduralAssetFactory.CreateSolidMaterial(
-                "IR_Meter_Black", new Color(0.10f, 0.11f, 0.13f, 1f), 0.12f, 0.42f, Color.black);
-            Material steelMat = ProceduralAssetFactory.CreateSolidMaterial(
-                "IR_Meter_Steel", new Color(0.82f, 0.86f, 0.90f, 1f), 0.85f, 0.72f, Color.black);
+            ObjMeshLoader.InstantiateParts(
+                "IndustrialRaft.Assets.multimeter.obj",
+                root.transform,
+                _cachedBodyMaterials,
+                _cachedFallbackMat,
+                true);
 
-            // 黄色防摔橡胶护套外壳
-            CreatePart("Holster", PrimitiveType.Cube, root.transform,
-                new Vector3(0f, 0f, 0.004f), new Vector3(0.118f, 0.188f, 0.036f), Quaternion.identity, holsterMat, disableShadows);
-            // 深灰主机壳体（前表面位于 z = -0.017，朝向 -Z 面对玩家）
-            CreatePart("CoreBody", PrimitiveType.Cube, root.transform,
-                new Vector3(0f, 0f, -0.002f), new Vector3(0.104f, 0.172f, 0.030f), Quaternion.identity, bodyMat, disableShadows);
+            // 隐藏静态 LCD 占位网格，避免与实时 256x256 背光 LCD Quad 发生 Z-fighting
+            Transform staticLcd = root.transform.Find("Meter_LcdScreen");
+            if (staticLcd != null)
+            {
+                staticLcd.gameObject.SetActive(false);
+            }
 
-            // 上半区 LCD 屏幕外框
-            CreatePart("LcdBezel", PrimitiveType.Cube, root.transform,
-                new Vector3(0f, 0.034f, -0.0175f), new Vector3(0.094f, 0.094f, 0.004f), Quaternion.identity, bezelMat, disableShadows);
+            // 绑定顶部状态指示灯 LED 渲染器
+            ledRenderer = null;
+            Transform ledTr = root.transform.Find("Meter_StatusLed");
+            if (ledTr != null)
+            {
+                ledRenderer = ledTr.GetComponent<Renderer>();
+            }
 
-            // 3D 背光 LCD 屏幕 Quad（面向 -Z 即朝向玩家摄像机）
+            // 将量程旋钮与指针重挂到旋转轴心 (0, -0.050, -0.0205) 下，实现档位动态旋转
+            Vector3 dialCenter = new Vector3(0f, -0.050f, -0.0205f);
+            GameObject dialPivot = new GameObject("DialPivot");
+            dialPivot.transform.SetParent(root.transform, false);
+            dialPivot.transform.localPosition = dialCenter;
+            dialPivot.transform.localRotation = Quaternion.identity;
+            dialPivot.transform.localScale = Vector3.one;
+
+            Transform dialKnob = root.transform.Find("Meter_DialKnob");
+            if (dialKnob != null)
+            {
+                dialKnob.SetParent(dialPivot.transform, false);
+                dialKnob.localPosition = -dialCenter;
+            }
+            Transform dialPointer = root.transform.Find("Meter_DialPointer");
+            if (dialPointer != null)
+            {
+                dialPointer.SetParent(dialPivot.transform, false);
+                dialPointer.localPosition = -dialCenter;
+            }
+            dialTransform = dialPivot.transform;
+
+            // 3D 实时背光 LCD 屏幕 Quad（面向 -Z 朝向玩家摄像机）
             GameObject lcdObj = GameObject.CreatePrimitive(PrimitiveType.Quad);
             lcdObj.name = "LcdScreen";
             lcdObj.transform.SetParent(root.transform, false);
-            lcdObj.transform.localPosition = new Vector3(0f, 0.034f, -0.0202f);
+            lcdObj.transform.localPosition = new Vector3(0f, 0.038f, -0.0198f);
             lcdObj.transform.localRotation = Quaternion.identity;
-            lcdObj.transform.localScale = new Vector3(0.088f, 0.088f, 1f);
+            lcdObj.transform.localScale = new Vector3(0.086f, 0.086f, 1f);
             Collider lcdCol = lcdObj.GetComponent<Collider>();
             if (lcdCol != null) DestroyImmediate(lcdCol);
             lcdRenderer = lcdObj.GetComponent<MeshRenderer>();
-            if (lcdRenderer != null && disableShadows)
+
+            if (disableShadows)
             {
-                lcdRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                lcdRenderer.receiveShadows = false;
+                Renderer[] allRends = root.GetComponentsInChildren<Renderer>(true);
+                for (int i = 0; i < allRends.Length; i++)
+                {
+                    if (allRends[i] != null)
+                    {
+                        allRends[i].shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                        allRends[i].receiveShadows = false;
+                    }
+                }
             }
-
-            // 顶部状态指示灯 LED
-            GameObject ledObj = CreatePart("StatusLed", PrimitiveType.Cube, root.transform,
-                new Vector3(0.038f, 0.082f, -0.0175f), new Vector3(0.014f, 0.006f, 0.004f), Quaternion.identity, bezelMat, disableShadows);
-            ledRenderer = ledObj.GetComponent<MeshRenderer>();
-
-            // 三枚功能键
-            CreatePart("BtnHold", PrimitiveType.Cube, root.transform,
-                new Vector3(-0.028f, -0.020f, -0.0185f), new Vector3(0.020f, 0.009f, 0.005f), Quaternion.identity, holsterMat, disableShadows);
-            CreatePart("BtnRange", PrimitiveType.Cube, root.transform,
-                new Vector3(0f, -0.020f, -0.0185f), new Vector3(0.020f, 0.009f, 0.005f), Quaternion.identity, dialMat, disableShadows);
-            CreatePart("BtnMode", PrimitiveType.Cube, root.transform,
-                new Vector3(0.028f, -0.020f, -0.0185f), new Vector3(0.020f, 0.009f, 0.005f), Quaternion.identity, dialMat, disableShadows);
-
-            // 中央量程旋钮
-            GameObject dialPivot = new GameObject("RotaryDial");
-            dialPivot.transform.SetParent(root.transform, false);
-            dialPivot.transform.localPosition = new Vector3(0f, -0.050f, -0.018f);
-            dialPivot.transform.localRotation = Quaternion.identity;
-            CreatePart("DialBase", PrimitiveType.Cylinder, dialPivot.transform,
-                Vector3.zero, new Vector3(0.036f, 0.004f, 0.036f), Quaternion.Euler(90f, 0f, 0f), dialMat, disableShadows);
-            CreatePart("DialPointer", PrimitiveType.Cube, dialPivot.transform,
-                new Vector3(0f, 0.003f, -0.004f), new Vector3(0.007f, 0.028f, 0.006f), Quaternion.identity, holsterMat, disableShadows);
-            dialTransform = dialPivot.transform;
-
-            // 底部香蕉插孔（黑 COM / 红 V·W）
-            CreatePart("JackCom", PrimitiveType.Cylinder, root.transform,
-                new Vector3(-0.024f, -0.076f, -0.0175f), new Vector3(0.013f, 0.003f, 0.013f), Quaternion.Euler(90f, 0f, 0f), blackMat, disableShadows);
-            CreatePart("JackPos", PrimitiveType.Cylinder, root.transform,
-                new Vector3(0.024f, -0.076f, -0.0175f), new Vector3(0.013f, 0.003f, 0.013f), Quaternion.Euler(90f, 0f, 0f), redMat, disableShadows);
-
-            // 两侧收纳式红/黑表笔探针
-            CreatePart("ProbeRedHandle", PrimitiveType.Cylinder, root.transform,
-                new Vector3(0.064f, 0.015f, 0.002f), new Vector3(0.011f, 0.042f, 0.011f), Quaternion.identity, redMat, disableShadows);
-            CreatePart("ProbeRedTip", PrimitiveType.Cylinder, root.transform,
-                new Vector3(0.064f, 0.072f, 0.002f), new Vector3(0.0035f, 0.018f, 0.0035f), Quaternion.identity, steelMat, disableShadows);
-
-            CreatePart("ProbeBlackHandle", PrimitiveType.Cylinder, root.transform,
-                new Vector3(-0.064f, 0.015f, 0.002f), new Vector3(0.011f, 0.042f, 0.011f), Quaternion.identity, blackMat, disableShadows);
-            CreatePart("ProbeBlackTip", PrimitiveType.Cylinder, root.transform,
-                new Vector3(-0.064f, 0.072f, 0.002f), new Vector3(0.0035f, 0.018f, 0.0035f), Quaternion.identity, steelMat, disableShadows);
 
             ProceduralAssetFactory.SetLayerRecursively(root, layer);
             return root;
-        }
-
-        private static GameObject CreatePart(
-            string name,
-            PrimitiveType primitive,
-            Transform parent,
-            Vector3 localPos,
-            Vector3 localScale,
-            Quaternion localRot,
-            Material mat,
-            bool disableShadows)
-        {
-            GameObject part = GameObject.CreatePrimitive(primitive);
-            part.name = name;
-            part.transform.SetParent(parent, false);
-            part.transform.localPosition = localPos;
-            part.transform.localRotation = localRot;
-            part.transform.localScale = localScale;
-            Collider col = part.GetComponent<Collider>();
-            if (col != null) DestroyImmediate(col);
-            Renderer rend = part.GetComponent<Renderer>();
-            if (rend != null)
-            {
-                if (mat != null) rend.sharedMaterial = mat;
-                if (disableShadows)
-                {
-                    rend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                    rend.receiveShadows = false;
-                }
-            }
-            return part;
         }
 
         // =========================================================================
@@ -848,6 +891,16 @@ namespace IndustrialRaft.Items
                     continue;
                 }
 
+                CapacitorBankNode cap = col.GetComponentInParent<CapacitorBankNode>();
+                if (cap != null && cap.IsPlaced)
+                {
+                    bestDist = hits[i].distance;
+                    best = PowerEndpoint.FromCapacitorBank(cap);
+                    bestLabel = GetEndpointTargetLabel(best);
+                    found = true;
+                    continue;
+                }
+
                 IndustrialLampNode lamp = col.GetComponentInParent<IndustrialLampNode>();
                 if (lamp != null && lamp.IsPlaced)
                 {
@@ -1014,6 +1067,8 @@ namespace IndustrialRaft.Items
                     return LocalizationStore.T("item.generator.name");
                 case PowerEndpointKind.BatteryBank:
                     return LocalizationStore.T("item.battery_bank.name");
+                case PowerEndpointKind.CapacitorBank:
+                    return LocalizationStore.T("item.capacitor_bank.name");
                 case PowerEndpointKind.IndustrialLamp:
                     return LocalizationStore.T("item.industrial_lamp.name");
                 case PowerEndpointKind.ElectricEngine:

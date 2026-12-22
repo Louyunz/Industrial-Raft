@@ -22,7 +22,8 @@ namespace IndustrialRaft.Systems
         CationCannon = 10,
         RadarTerminal = 11,
         SmallSprinkler = 12,
-        InductionCooker = 13
+        InductionCooker = 13,
+        CapacitorBank = 14
     }
 
     public class PowerGridNetworkState
@@ -58,6 +59,7 @@ namespace IndustrialRaft.Systems
         public RadarTerminalNode RadarTerminal;
         public SmallSprinklerNode SmallSprinkler;
         public InductionCookerNode InductionCooker;
+        public CapacitorBankNode CapacitorBank;
 
         public bool IsValid
         {
@@ -115,6 +117,10 @@ namespace IndustrialRaft.Systems
                 {
                     return InductionCooker != null;
                 }
+                if (Kind == PowerEndpointKind.CapacitorBank)
+                {
+                    return CapacitorBank != null;
+                }
                 return false;
             }
         }
@@ -129,7 +135,8 @@ namespace IndustrialRaft.Systems
             {
                 return Kind == PowerEndpointKind.PrototypeGenerator
                     || Kind == PowerEndpointKind.DeckCable
-                    || Kind == PowerEndpointKind.BatteryBank;
+                    || Kind == PowerEndpointKind.BatteryBank
+                    || Kind == PowerEndpointKind.CapacitorBank;
             }
         }
 
@@ -140,6 +147,7 @@ namespace IndustrialRaft.Systems
                 return Kind == PowerEndpointKind.Battery
                     || Kind == PowerEndpointKind.PrototypeGenerator
                     || Kind == PowerEndpointKind.BatteryBank
+                    || Kind == PowerEndpointKind.CapacitorBank
                     || Kind == PowerEndpointKind.IndustrialLamp
                     || Kind == PowerEndpointKind.ElectricEngine
                     || Kind == PowerEndpointKind.ToolChargingStation
@@ -181,6 +189,14 @@ namespace IndustrialRaft.Systems
             PowerEndpoint ep = new PowerEndpoint();
             ep.Kind = PowerEndpointKind.BatteryBank;
             ep.BatteryBank = bank;
+            return ep;
+        }
+
+        public static PowerEndpoint FromCapacitorBank(CapacitorBankNode cap)
+        {
+            PowerEndpoint ep = new PowerEndpoint();
+            ep.Kind = PowerEndpointKind.CapacitorBank;
+            ep.CapacitorBank = cap;
             return ep;
         }
 
@@ -305,6 +321,10 @@ namespace IndustrialRaft.Systems
             {
                 return BatteryBank.transform.position + Vector3.up * 0.25f;
             }
+            if (Kind == PowerEndpointKind.CapacitorBank && CapacitorBank != null)
+            {
+                return CapacitorBank.transform.position + Vector3.up * 0.25f;
+            }
             if (Kind == PowerEndpointKind.IndustrialLamp && IndustrialLamp != null)
             {
                 return IndustrialLamp.transform.position + Vector3.up * 0.14f;
@@ -398,6 +418,17 @@ namespace IndustrialRaft.Systems
             if (Kind == PowerEndpointKind.BatteryBank && BatteryBank != null)
             {
                 Transform t = BatteryBank.transform;
+                Vector3 baseOrigin = t.position + t.up * 0.16f + t.forward * 0.42f;
+                posRed = baseOrigin - t.right * 0.08f;
+                posBlue = baseOrigin + t.right * 0.08f;
+                posJunction = baseOrigin + t.forward * 0.10f - t.up * 0.03f;
+                exitDir = (t.forward - t.up * 0.20f).normalized;
+                return;
+            }
+
+            if (Kind == PowerEndpointKind.CapacitorBank && CapacitorBank != null)
+            {
+                Transform t = CapacitorBank.transform;
                 Vector3 baseOrigin = t.position + t.up * 0.16f + t.forward * 0.42f;
                 posRed = baseOrigin - t.right * 0.08f;
                 posBlue = baseOrigin + t.right * 0.08f;
@@ -584,6 +615,10 @@ namespace IndustrialRaft.Systems
             {
                 return InductionCooker == other.InductionCooker;
             }
+            if (Kind == PowerEndpointKind.CapacitorBank)
+            {
+                return CapacitorBank == other.CapacitorBank;
+            }
             return true;
         }
 
@@ -649,6 +684,10 @@ namespace IndustrialRaft.Systems
             if (Kind == PowerEndpointKind.InductionCooker && InductionCooker != null)
             {
                 return InductionCooker.GetInstanceID();
+            }
+            if (Kind == PowerEndpointKind.CapacitorBank && CapacitorBank != null)
+            {
+                return CapacitorBank.GetInstanceID();
             }
             return 0;
         }

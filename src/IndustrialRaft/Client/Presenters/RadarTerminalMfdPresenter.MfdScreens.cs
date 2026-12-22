@@ -361,19 +361,31 @@ namespace IndustrialRaft.Client.Presenters
                 FillRect(_leftPx, AuxW, AuxH, 16, AuxH - 98, barW, 14, barBg);
                 FillRect(_leftPx, AuxW, AuxH, 16, AuxH - 98, Mathf.RoundToInt(barW * Mathf.Clamp01(load)), 14, loadCol);
 
-                // 全船储能总览
+                // 全船储能总览（储电模块 + 电容模块）
                 List<BatteryBankNode> banks = PowerGridManager.GetBatteryBanksSnapshot();
+                List<CapacitorBankNode> caps = PowerGridManager.GetCapacitorBanksSnapshot();
                 float stored = 0f, cap = 0f, chg = 0f, dis = 0f;
+                int storageCount = 0;
                 for (int i = 0; i < banks.Count; i++)
                 {
                     if (banks[i] == null || !banks[i].IsPlaced) continue;
+                    storageCount++;
                     stored += banks[i].StoredWh;
                     cap += banks[i].capacityWh;
                     chg += banks[i].LastChargeW;
                     dis += banks[i].LastDischargeW;
                 }
+                for (int i = 0; i < caps.Count; i++)
+                {
+                    if (caps[i] == null || !caps[i].IsPlaced) continue;
+                    storageCount++;
+                    stored += caps[i].StoredWh;
+                    cap += caps[i].capacityWh;
+                    chg += caps[i].LastChargeW;
+                    dis += caps[i].LastDischargeW;
+                }
                 float soc = cap > 0.1f ? Mathf.Clamp01(stored / cap) : 0f;
-                DrawText(_leftPx, AuxW, AuxH, 16, AuxH - 124, LocalizationStore.T("mfd.left.grid.bat", banks.Count, soc * 100f), cyan, 1);
+                DrawText(_leftPx, AuxW, AuxH, 16, AuxH - 124, LocalizationStore.T("mfd.left.grid.bat", storageCount, soc * 100f), cyan, 1);
                 string batFlow = chg > 0.5f
                     ? LocalizationStore.T("mfd.left.grid.bat_chg", chg)
                     : (dis > 0.5f

@@ -308,6 +308,15 @@ namespace IndustrialRaft.Client
                     continue;
                 }
 
+                CapacitorBankNode cap = col.GetComponentInParent<CapacitorBankNode>();
+                if (cap != null && cap.IsPlaced && hits[i].distance < bestDist)
+                {
+                    bestDist = hits[i].distance;
+                    best = PowerEndpoint.FromCapacitorBank(cap);
+                    found = true;
+                    continue;
+                }
+
                 IndustrialLampNode lamp = col.GetComponentInParent<IndustrialLampNode>();
                 if (lamp != null && lamp.IsPlaced && hits[i].distance < bestDist)
                 {

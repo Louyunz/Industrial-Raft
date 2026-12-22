@@ -104,6 +104,14 @@ namespace IndustrialRaft.Systems.Config
         public float BaseSelfDischargeW;
     }
 
+    public sealed class CapacitorBankConfig
+    {
+        public float CapacityWh;
+        public float MaxChargeW;
+        public float MaxDischargeW;
+        public float BaseSelfDischargeW;
+    }
+
     public sealed class IndustrialLampConfig
     {
         public float RatedPowerW;
@@ -226,6 +234,7 @@ namespace IndustrialRaft.Systems.Config
         public PowerGridConfig PowerGrid;
         public PrototypeGeneratorConfig PrototypeGenerator;
         public BatteryBankConfig BatteryBank;
+        public CapacitorBankConfig CapacitorBank;
         public IndustrialLampConfig IndustrialLamp;
         public ElectricEngineConfig ElectricEngine;
         public ToolChargingStationConfig ToolChargingStation;

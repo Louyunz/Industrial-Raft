@@ -52,6 +52,18 @@
         "Mat_ChargeBar": { "base_color": [0.14, 0.92, 0.56], "emission": [0.14, 0.92, 0.56], "emission_strength": 2.4 }
       }
     },
+    "IR_Placeable_CapacitorBank": {
+      "mode": "3d",
+      "source": "assets/models/capacitor_bank/capacitor_bank.blend",
+      "azimuth": 34,
+      "elevation": 22,
+      "lens": 52,
+      "padding": 0.06,
+      "material_overrides": {
+        "Mat_StatusLed": { "emission": [0.14, 0.88, 1.0], "emission_strength": 3.8 },
+        "Mat_ChargeBar": { "base_color": [0.12, 0.84, 1.0], "emission": [0.12, 0.84, 1.0], "emission_strength": 2.6 }
+      }
+    },
     "IR_Placeable_IndustrialLamp": {
       "mode": "3d",
       "source": "assets/models/industrial_lamp/industrial_lamp.blend",
@@ -340,8 +352,16 @@
       }
     },
     "IR_Multimeter": {
-      "mode": "svg",
-      "source": "assets/textures/icons/svg/IR_Multimeter.svg"
+      "mode": "3d",
+      "source": "assets/models/multimeter/multimeter.blend",
+      "azimuth": 162,
+      "elevation": 16,
+      "lens": 55,
+      "padding": 0.06,
+      "material_overrides": {
+        "Mat_LcdScreen": { "base_color": [0.06, 0.22, 0.20], "emission": [0.14, 0.85, 0.65], "emission_strength": 2.4 },
+        "Mat_StatusLed": { "base_color": [0.12, 0.96, 0.56], "emission": [0.16, 0.98, 0.58], "emission_strength": 4.2 }
+      }
     }
   }
 }

@@ -341,6 +341,7 @@ namespace IndustrialRaft.Systems
             List<DeckCableNode> cables = PowerGridManager.GetCableNodesSnapshot();
             List<PrototypeGeneratorAnimator> gens = PowerGridManager.GetGeneratorsSnapshot();
             List<BatteryBankNode> banks = PowerGridManager.GetBatteryBanksSnapshot();
+            List<CapacitorBankNode> caps = PowerGridManager.GetCapacitorBanksSnapshot();
             List<IndustrialLampNode> lamps = PowerGridManager.GetIndustrialLampsSnapshot();
             List<ElectricEngineNode> engines = PowerGridManager.GetElectricEnginesSnapshot();
             List<ToolChargingStationNode> stations = PowerGridManager.GetToolChargingStationsSnapshot();
@@ -352,7 +353,7 @@ namespace IndustrialRaft.Systems
             List<InductionCookerNode> cookers = PowerGridManager.GetInductionCookersSnapshot();
             Battery[] allBatteries = r.Kind == PowerEndpointKind.Battery ? UnityEngine.Object.FindObjectsOfType<Battery>() : null;
 
-            return TryResolveEndpoint(r, cables, gens, banks, lamps, engines, stations, processors, radars, cannons, terminals, sprinklers, cookers, allBatteries, out endpoint);
+            return TryResolveEndpoint(r, cables, gens, banks, caps, lamps, engines, stations, processors, radars, cannons, terminals, sprinklers, cookers, allBatteries, out endpoint);
         }
 
         private static string GetCurrentWorldDirectory()
@@ -468,6 +469,11 @@ namespace IndustrialRaft.Systems
                     epRef.BlockObjectIndex = MachineStateRegistry.GetBlockObjectIndex(ep.BatteryBank.transform);
                     epRef.SubIndex = 0;
                     epRef.LocalPos = PowerGridManager.GetRaftLocalPosition(ep.BatteryBank.transform.position);
+                    return true;
+                case PowerEndpointKind.CapacitorBank:
+                    epRef.BlockObjectIndex = MachineStateRegistry.GetBlockObjectIndex(ep.CapacitorBank.transform);
+                    epRef.SubIndex = 0;
+                    epRef.LocalPos = PowerGridManager.GetRaftLocalPosition(ep.CapacitorBank.transform.position);
                     return true;
                 case PowerEndpointKind.IndustrialLamp:
                     epRef.BlockObjectIndex = MachineStateRegistry.GetBlockObjectIndex(ep.IndustrialLamp.transform);
@@ -658,6 +664,7 @@ namespace IndustrialRaft.Systems
             List<DeckCableNode> cables = PowerGridManager.GetCableNodesSnapshot();
             List<PrototypeGeneratorAnimator> gens = PowerGridManager.GetGeneratorsSnapshot();
             List<BatteryBankNode> banks = PowerGridManager.GetBatteryBanksSnapshot();
+            List<CapacitorBankNode> caps = PowerGridManager.GetCapacitorBanksSnapshot();
             List<IndustrialLampNode> lamps = PowerGridManager.GetIndustrialLampsSnapshot();
             List<ElectricEngineNode> engines = PowerGridManager.GetElectricEnginesSnapshot();
             List<ToolChargingStationNode> stations = PowerGridManager.GetToolChargingStationsSnapshot();
@@ -677,8 +684,8 @@ namespace IndustrialRaft.Systems
             {
                 SavedLinkState s = snapshot.Links[i];
                 PowerEndpoint epA, epB;
-                if (TryResolveEndpoint(s.EndpointA, cables, gens, banks, lamps, engines, stations, processors, radars, cannons, terminals, sprinklers, cookers, allBatteries, out epA)
-                    && TryResolveEndpoint(s.EndpointB, cables, gens, banks, lamps, engines, stations, processors, radars, cannons, terminals, sprinklers, cookers, allBatteries, out epB))
+                if (TryResolveEndpoint(s.EndpointA, cables, gens, banks, caps, lamps, engines, stations, processors, radars, cannons, terminals, sprinklers, cookers, allBatteries, out epA)
+                    && TryResolveEndpoint(s.EndpointB, cables, gens, banks, caps, lamps, engines, stations, processors, radars, cannons, terminals, sprinklers, cookers, allBatteries, out epB))
                 {
                     if (resolvedPairs != null)
                     {
@@ -814,6 +821,7 @@ namespace IndustrialRaft.Systems
             List<DeckCableNode> cables,
             List<PrototypeGeneratorAnimator> gens,
             List<BatteryBankNode> banks,
+            List<CapacitorBankNode> caps,
             List<IndustrialLampNode> lamps,
             List<ElectricEngineNode> engines,
             List<ToolChargingStationNode> stations,
@@ -852,6 +860,15 @@ namespace IndustrialRaft.Systems
                     if (bank != null)
                     {
                         endpoint = PowerEndpoint.FromBatteryBank(bank);
+                        return true;
+                    }
+                    return false;
+
+                case PowerEndpointKind.CapacitorBank:
+                    CapacitorBankNode cap = MatchComponent(caps, epRef.BlockObjectIndex, epRef.LocalPos);
+                    if (cap != null)
+                    {
+                        endpoint = PowerEndpoint.FromCapacitorBank(cap);
                         return true;
                     }
                     return false;

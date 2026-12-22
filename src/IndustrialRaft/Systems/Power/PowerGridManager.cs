@@ -30,6 +30,7 @@ namespace IndustrialRaft.Systems
         private static readonly List<DeckCableNode> CableNodes = new List<DeckCableNode>();
         private static readonly List<PrototypeGeneratorAnimator> Generators = new List<PrototypeGeneratorAnimator>();
         private static readonly List<BatteryBankNode> BatteryBanks = new List<BatteryBankNode>();
+        private static readonly List<CapacitorBankNode> CapacitorBanks = new List<CapacitorBankNode>();
         private static readonly List<IndustrialLampNode> IndustrialLamps = new List<IndustrialLampNode>();
         private static readonly List<ElectricEngineNode> ElectricEngines = new List<ElectricEngineNode>();
         private static readonly List<ToolChargingStationNode> ToolChargingStations = new List<ToolChargingStationNode>();
@@ -84,6 +85,11 @@ namespace IndustrialRaft.Systems
         internal static List<BatteryBankNode> GetBatteryBanksSnapshot()
         {
             return new List<BatteryBankNode>(BatteryBanks);
+        }
+
+        internal static List<CapacitorBankNode> GetCapacitorBanksSnapshot()
+        {
+            return new List<CapacitorBankNode>(CapacitorBanks);
         }
 
         internal static List<IndustrialLampNode> GetIndustrialLampsSnapshot()
@@ -329,6 +335,31 @@ namespace IndustrialRaft.Systems
             }
             BatteryBanks.Remove(bank);
             PowerEndpoint ep = PowerEndpoint.FromBatteryBank(bank);
+            TrippedEndpoints.Remove(ep);
+            DisconnectAllFrom(ep);
+            RefreshAllCableVisuals();
+            RecalculatePowerGrid(0f);
+        }
+
+        public static void RegisterCapacitorBank(CapacitorBankNode cap)
+        {
+            if (cap == null || CapacitorBanks.Contains(cap))
+            {
+                return;
+            }
+            CapacitorBanks.Add(cap);
+            RefreshAllCableVisuals();
+            RecalculatePowerGrid(0f);
+        }
+
+        public static void UnregisterCapacitorBank(CapacitorBankNode cap)
+        {
+            if (cap == null)
+            {
+                return;
+            }
+            CapacitorBanks.Remove(cap);
+            PowerEndpoint ep = PowerEndpoint.FromCapacitorBank(cap);
             TrippedEndpoints.Remove(ep);
             DisconnectAllFrom(ep);
             RefreshAllCableVisuals();
@@ -724,6 +755,7 @@ namespace IndustrialRaft.Systems
             CableNodes.Clear();
             Generators.Clear();
             BatteryBanks.Clear();
+            CapacitorBanks.Clear();
             IndustrialLamps.Clear();
             ElectricEngines.Clear();
             ToolChargingStations.Clear();
@@ -789,6 +821,14 @@ namespace IndustrialRaft.Systems
                 if (BatteryBanks[i] == null)
                 {
                     BatteryBanks.RemoveAt(i);
+                    pruned = true;
+                }
+            }
+            for (int i = CapacitorBanks.Count - 1; i >= 0; i--)
+            {
+                if (CapacitorBanks[i] == null)
+                {
+                    CapacitorBanks.RemoveAt(i);
                     pruned = true;
                 }
             }

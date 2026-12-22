@@ -178,7 +178,7 @@ mfd.sts.dir_rev=倒车后退
 # 5. 自定义物品与建筑名称与说明 (item.*)
 # =========================================================================
 item.wrench.name=工业扳手
-item.wrench.desc=工业化基础工具。左键切换工业机器转速与启停，右键拆除设备上的电缆连接头。
+item.wrench.desc=工业化基础工具。左键切换工业机器转速与启停，右键拆除设备上的电缆连接头
 item.generator.name=工业原型电机
 item.generator.desc=需要燃料驱动的工业发电机原型
 item.power_cable.name=电缆
@@ -187,6 +187,8 @@ item.cable_connector.name=电缆连接头
 item.cable_connector.desc=按 E 放入原版设备电池槽即可就近并网，对准已安装的连接头按左键可直接拉线连接远处电缆
 item.battery_bank.name=储电模块
 item.battery_bank.desc=电网储能电池组
+item.capacitor_bank.name=电容模块
+item.capacitor_bank.desc=大功率快充快放电容，削峰填谷
 item.industrial_lamp.name=电灯
 item.industrial_lamp.desc=废土航海风鹅颈搪瓷铁笼立灯
 item.electric_engine.name=重型电动推进引擎
@@ -277,7 +279,8 @@ hud.electric_tool.depleted=按 R 充电
 hud.generator.prompt_tripped=合闸
 hud.generator.prompt_normal=加燃料
 
-hud.battery.prompt_cycle=切模式
+hud.battery.prompt_cycle=切换模式
+hud.capacitor.prompt_cycle=切换模式
 
 hud.cable.tripped=合闸
 
@@ -287,7 +290,7 @@ hud.lamp.prompt_on=开启
 hud.charger.prompt_docked=捡到 {0}
 hud.charger.prompt_insert=放入 {0}
 
-hud.power.grid_tripped_toast=电路离线
+hud.power.grid_tripped_toast=电网离线
 
 # =========================================================================
 # 9. 电动推进、相控阵雷达与阳离子炮 HUD (hud.engine.* / hud.radar.* / hud.cannon.* / radar.*)
@@ -411,17 +414,17 @@ hud.radar.prompt_on=开启
 # =========================================================================
 item.multimeter.name=万用表
 item.multimeter.desc=工业线路检测仪。手持对准电缆、飞线或供电设备按左键，即可查看当前线路的发电与负载情况
-hud.tool.multimeter.prompt_measure=左键测电
+hud.tool.multimeter.prompt_measure=左键测量
 hud.tool.multimeter.prompt_release=右键收起
-hud.tool.multimeter.prompt_measure_or_release=左键测电 / 右键收起
+hud.tool.multimeter.prompt_measure_or_release=左键测量 / 右键收起
 
 meter.title=线路检测
 meter.idle=对准线路按左键
 meter.no_grid=未接入电网
 meter.status.ok=正常
-meter.status.high=高负载
+meter.status.high=负载高
 meter.status.trip=过载跳闸
-meter.status.off=无供电
+meter.status.off=电网离线
 meter.gen=发电: {0:0}W
 meter.load=负载: {0:0}W
 meter.demand=需求: {0:0}W
@@ -434,4 +437,4 @@ meter.bat_none=储能: 无
 meter.nodes=发电:{0} 用电:{1}/{2}
 meter.target_wire=连接线
 meter.target_cable=甲板电缆
-meter.target_prefix=测点: {0}
+meter.target_prefix=测量点: {0}

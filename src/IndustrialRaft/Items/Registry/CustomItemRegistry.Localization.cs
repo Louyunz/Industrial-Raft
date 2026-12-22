@@ -11,6 +11,7 @@ namespace IndustrialRaft.Items
             ApplyLocalizedItem(_powerCableItem, "power_cable");
             ApplyLocalizedItem(_cableConnectorItem, "cable_connector");
             ApplyLocalizedItem(_batteryBankItem, "battery_bank");
+            ApplyLocalizedItem(_capacitorBankItem, "capacitor_bank");
             ApplyLocalizedItem(_industrialLampItem, "industrial_lamp");
             ApplyLocalizedItem(_electricEngineItem, "electric_engine");
             ApplyLocalizedItem(_electricKnifeItem, "electric_knife");

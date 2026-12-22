@@ -51,6 +51,7 @@ namespace IndustrialRaft.Items
         private static Item_Base _smallSprinklerItem;
         private static Item_Base _inductionCookerItem;
         private static Item_Base _multimeterItem;
+        private static Item_Base _capacitorBankItem;
         private static bool _initialized;
 
         private static void RegisterPlacementTemplate(int uniqueIndex, Item_Base templateItem)
@@ -233,6 +234,11 @@ namespace IndustrialRaft.Items
             get { return _multimeterItem; }
         }
 
+        public static Item_Base CapacitorBankItem
+        {
+            get { return _capacitorBankItem; }
+        }
+
         public static void EnsureRegistered()
         {
             GameConfigRuntime.EnsureInitialized();
@@ -295,7 +301,8 @@ namespace IndustrialRaft.Items
                 _storageHopperItem,
                 _smallSprinklerItem,
                 _inductionCookerItem,
-                _multimeterItem
+                _multimeterItem,
+                _capacitorBankItem
             };
         }
 
@@ -455,6 +462,7 @@ namespace IndustrialRaft.Items
                 "电磁炉",
                 "可嵌入原版烹饪锅燃料槽的工业电磁加热模组。接入电网并通电即可视作无限燃料持续烹饪，无需消耗木板；断电或电网跳闸时自动停止加热。");
             _multimeterItem = BuildMultimeterItem(allItems);
+            _capacitorBankItem = BuildCapacitorBankItem(allItems);
             Systems.Logistics.StorageHopperMountHelper.GetOrCreateHopperQuadType();
             totalSw.Stop();
 

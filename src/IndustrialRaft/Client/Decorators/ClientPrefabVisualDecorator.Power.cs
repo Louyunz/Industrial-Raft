@@ -297,6 +297,121 @@ namespace IndustrialRaft.Client.Decorators
             bankNode.chargeBarRenderers = chargeBarRenderers;
         }
 
+        private static void DecorateCapacitorBank(GameObject rootObj)
+        {
+            CapacitorBankNode capNode = rootObj.GetComponent<CapacitorBankNode>();
+            if (capNode == null) return;
+
+            Transform visualRoot = EnsureVisualRoot(rootObj);
+            visualRoot.localPosition = Vector3.zero;
+            visualRoot.localRotation = Quaternion.identity;
+
+            Texture2D capAoOverlay = ProceduralAssetFactory.LoadBakedAoDetailTexture(
+                "IndustrialRaft.Assets.capacitor_bank_ao.png",
+                "IR_Cap_ContactAO_Overlay",
+                0.74f);
+
+            Dictionary<string, Material> matMap = new Dictionary<string, Material>(StringComparer.OrdinalIgnoreCase);
+            Material matIron = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Cap_CastIron", new Color(0.20f, 0.22f, 0.25f, 1f), 0.74f, 0.50f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.44f, 1103, 1.10f),
+                capAoOverlay);
+            Material matSteel = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Cap_Steel", new Color(0.50f, 0.54f, 0.58f, 1f), 0.82f, 0.62f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.30f, 1213, 1.20f),
+                capAoOverlay);
+            Material matHull = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Cap_Hull", new Color(0.16f, 0.25f, 0.44f, 1f), 0.22f, 0.56f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.28f, 1307, 1.15f),
+                capAoOverlay);
+            Material matCan = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Cap_Cylinder", new Color(0.36f, 0.46f, 0.58f, 1f), 0.78f, 0.68f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.18f, 1409, 1.30f),
+                capAoOverlay);
+            Material matDark = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Cap_DarkPanel", new Color(0.13f, 0.15f, 0.19f, 1f), 0.30f, 0.48f,
+                    ProceduralAssetFactory.WeatheringStyle.DarkConsole, 0.26f, 1511, 1.20f),
+                capAoOverlay);
+            Material matCopper = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Cap_Copper", new Color(0.86f, 0.48f, 0.22f, 1f), 0.90f, 0.74f,
+                    ProceduralAssetFactory.WeatheringStyle.OxidizedCopper, 0.14f, 1607, 1.35f),
+                capAoOverlay);
+            Material matBrass = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Cap_Brass", new Color(0.82f, 0.64f, 0.24f, 1f), 0.86f, 0.72f,
+                    ProceduralAssetFactory.WeatheringStyle.OxidizedCopper, 0.14f, 1709, 1.35f),
+                capAoOverlay);
+            Material matCeramic = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Cap_Ceramic", new Color(0.90f, 0.89f, 0.85f, 1f), 0.04f, 0.76f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredCeramic, 0.12f, 1801, 1.40f),
+                capAoOverlay);
+            Material matWood = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Cap_Wood", new Color(0.46f, 0.31f, 0.19f, 1f), 0.00f, 0.22f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredWood, 0.88f, 1907, 1.25f),
+                capAoOverlay);
+            Material matHazard = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Cap_Hazard", new Color(0.90f, 0.68f, 0.14f, 1f), 0.12f, 0.46f,
+                    ProceduralAssetFactory.WeatheringStyle.HazardStripes, 0.36f, 2003, 1.50f),
+                capAoOverlay);
+            Material matRubber = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateSolidMaterial("IR_Cap_Rubber", new Color(0.11f, 0.12f, 0.13f, 1f), 0.04f, 0.26f, Color.black),
+                capAoOverlay);
+
+            Material redTermMat = ProceduralAssetFactory.CreateSolidMaterial("IR_Cap_RedTerm", new Color(0.86f, 0.18f, 0.15f, 1f), 0.40f, 0.62f, Color.black);
+            Material blueTermMat = ProceduralAssetFactory.CreateSolidMaterial("IR_Cap_BlueTerm", new Color(0.16f, 0.44f, 0.88f, 1f), 0.40f, 0.62f, Color.black);
+            Material barOffMat = ProceduralAssetFactory.CreateSolidMaterial("IR_Cap_BarOff", new Color(0.16f, 0.18f, 0.22f, 1f), 0.10f, 0.76f, Color.black);
+            Material ledMat = ProceduralAssetFactory.CreateSolidMaterial("IR_Cap_Led", new Color(0.55f, 0.14f, 0.14f, 1f), 0.08f, 0.86f, new Color(0.25f, 0.05f, 0.05f, 1f));
+            Material warnHvMat = ProceduralAssetFactory.CreateWarningDecalMaterial("IR_Cap_WarnHV", 0);
+
+            matMap["Mat_CastIron"] = matIron;
+            matMap["Mat_WeatheredSteel"] = matSteel;
+            matMap["Mat_CapHull"] = matHull;
+            matMap["Mat_CapCylinder"] = matCan;
+            matMap["Mat_DarkPanel"] = matDark;
+            matMap["Mat_CopperCoil"] = matCopper;
+            matMap["Mat_Brass"] = matBrass;
+            matMap["Mat_Ceramic"] = matCeramic;
+            matMap["Mat_WoodTrim"] = matWood;
+            matMap["Mat_HazardYellow"] = matHazard;
+            matMap["Mat_Rubber"] = matRubber;
+            matMap["Mat_RedTerminal"] = redTermMat;
+            matMap["Mat_BlueTerminal"] = blueTermMat;
+            matMap["Mat_ChargeBar"] = barOffMat;
+            matMap["Mat_StatusLed"] = ledMat;
+            matMap["Mat_WarningHV"] = warnHvMat;
+
+            Dictionary<string, Renderer> parts = ObjMeshLoader.InstantiateParts(
+                "IndustrialRaft.Assets.capacitor_bank.obj",
+                visualRoot,
+                matMap,
+                matIron,
+                true);
+
+            Renderer[] chargeBarRenderers = new Renderer[5];
+            Renderer tmpRend;
+            for (int i = 0; i < 5; i++)
+            {
+                if (parts.TryGetValue("Cap_ChargeBar_" + i, out tmpRend))
+                {
+                    chargeBarRenderers[i] = tmpRend;
+                }
+            }
+            Renderer statusLedRend = null;
+            parts.TryGetValue("Cap_StatusLed", out statusLedRend);
+
+            capNode.indicatorRenderer = statusLedRend;
+            capNode.chargeBarRenderers = chargeBarRenderers;
+        }
+
         private static void DecorateIndustrialLamp(GameObject rootObj)
         {
             IndustrialLampNode lampNode = rootObj.GetComponent<IndustrialLampNode>();

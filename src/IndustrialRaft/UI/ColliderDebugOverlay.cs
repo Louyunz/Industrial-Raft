@@ -207,6 +207,7 @@ namespace IndustrialRaft.UI
             if (col.GetComponentInParent<IndustrialProcessorNode>() != null
                 || col.GetComponentInParent<ElectricEngineNode>() != null
                 || col.GetComponentInParent<BatteryBankNode>() != null
+                || col.GetComponentInParent<CapacitorBankNode>() != null
                 || col.GetComponentInParent<IndustrialLampNode>() != null
                 || col.GetComponentInParent<ToolChargingStationNode>() != null
                 || col.GetComponentInParent<PrototypeGeneratorAnimator>() != null

@@ -117,6 +117,16 @@ namespace IndustrialRaft.Systems
                 AddApplianceArmTarget(applianceArmsByCable, FindNearestCableNodeForAppliance(bankBasePos), bankBasePos);
             }
 
+            for (int cbIdx = 0; cbIdx < CapacitorBanks.Count; cbIdx++)
+            {
+                if (CapacitorBanks[cbIdx] == null || !CapacitorBanks[cbIdx].IsPlaced)
+                {
+                    continue;
+                }
+                Vector3 capBasePos = GetApplianceCableBasePosition(CapacitorBanks[cbIdx].transform);
+                AddApplianceArmTarget(applianceArmsByCable, FindNearestCableNodeForAppliance(capBasePos), capBasePos);
+            }
+
             for (int l = 0; l < IndustrialLamps.Count; l++)
             {
                 if (IndustrialLamps[l] == null || !IndustrialLamps[l].IsPlaced)
@@ -303,6 +313,20 @@ namespace IndustrialRaft.Systems
                     PowerEndpoint epBank = PowerEndpoint.FromBatteryBank(bank);
                     AddEdge(adj, epCable, epBank);
                     AddEdge(adj, epBank, epCable);
+                }
+            }
+
+            for (int cbIdx = 0; cbIdx < CapacitorBanks.Count; cbIdx++)
+            {
+                CapacitorBankNode cap = CapacitorBanks[cbIdx];
+                if (cap == null || !cap.IsPlaced) continue;
+                DeckCableNode nearest = FindNearestCableNodeForAppliance(GetApplianceCableBasePosition(cap.transform));
+                if (nearest != null)
+                {
+                    PowerEndpoint epCable = PowerEndpoint.FromCableNode(nearest);
+                    PowerEndpoint epCap = PowerEndpoint.FromCapacitorBank(cap);
+                    AddEdge(adj, epCable, epCap);
+                    AddEdge(adj, epCap, epCable);
                 }
             }
 
