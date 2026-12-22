@@ -882,3 +882,32 @@ hud.debug.collider_enabled=调试视图已开启：显示碰撞体与交互体
 hud.debug.collider_disabled=调试视图已关闭
 hud.debug.kit_survival_toast=已发放生存测试全套
 hud.debug.kit_cannon_toast=已发放阳离子炮 + 雷达供电套装
+
+# =========================================================================
+# 13. 小型洒水器 (item.small_sprinkler.* & hud.small_sprinkler.*)
+# =========================================================================
+item.small_sprinkler.name=小型洒水器
+item.small_sprinkler.desc=工业 5×5 正方形区域自动洒水器（水电双供：喷洒 30W / 待机 5W，仅限淡水）。支持后方 -Z 接入原版淡水管网自动供水，或手持淡水容器按 E / Shift+E 手动灌水。
+hud.endpoint.small_sprinkler=小型洒水器 ({0:0}W)
+hud.small_sprinkler.turned_on=小型洒水器已开启（5×5 区域自动灌溉）
+hud.small_sprinkler.turned_off=小型洒水器已关闭
+hud.small_sprinkler.fresh_water_only=仅接受淡水！无法向小型洒水器注入海水
+hud.small_sprinkler.tank_full=小型洒水器淡水箱已满
+hud.small_sprinkler.water_added=已注入 {0:0} 单位淡水（{1:0}/{2:0}）
+hud.small_sprinkler.water_requested=已请求注入 {0:0} 单位淡水
+hud.small_sprinkler.state_tripped=电网过载跳闸
+hud.small_sprinkler.state_off=已关闭
+hud.small_sprinkler.state_no_power=缺电 (需 {0:0}W)
+hud.small_sprinkler.state_watering=喷洒中 ({0:0}W | 5×5)
+hud.small_sprinkler.state_standby=待机通电 ({0:0}W | 5×5)
+hud.small_sprinkler.status_line=小型洒水器 [{0} | {1}]
+hud.small_sprinkler.pipe_unconnected=未接水管
+hud.small_sprinkler.pipe_no_source=水管无水源
+hud.small_sprinkler.pipe_connected=管网供水
+hud.small_sprinkler.water_empty=缺淡水 {0:0}/{1:0} ({2})
+hud.small_sprinkler.water_level=淡水 {0:0}/{1:0} ({2})
+hud.small_sprinkler.prompt_reject_salt=不要海水
+hud.small_sprinkler.prompt_pour=倒入 {1} | {0}（Shift+E 倒满）
+hud.small_sprinkler.prompt_full={0} | 淡水箱已满
+hud.small_sprinkler.prompt_off=关闭 {0}
+hud.small_sprinkler.prompt_on=开启 {0}

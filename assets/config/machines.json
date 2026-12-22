@@ -96,6 +96,15 @@
     "freshWaterCapacity": 120.0,
     "freshWaterPerShot": 120.0
   },
+  "smallSprinkler": {
+    "activePowerW": 30.0,
+    "standbyPowerW": 5.0,
+    "freshWaterCapacity": 80.0,
+    "freshWaterPerPlot": 4.0,
+    "scanIntervalSeconds": 5.0,
+    "coverageHalfExtentMeters": 3.85,
+    "verticalToleranceMeters": 1.21
+  },
   "logistics": {
     "conveyorBelt": {
       "speed1xMetersPerSec": 0.65,

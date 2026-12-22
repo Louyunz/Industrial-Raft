@@ -20,7 +20,8 @@ namespace IndustrialRaft.Systems
         Processor = 8,
         PhasedArrayRadar = 9,
         CationCannon = 10,
-        RadarTerminal = 11
+        RadarTerminal = 11,
+        SmallSprinkler = 12
     }
 
     public class PowerGridNetworkState
@@ -54,6 +55,7 @@ namespace IndustrialRaft.Systems
         public PhasedArrayRadarNode PhasedArrayRadar;
         public CationCannonNode CationCannon;
         public RadarTerminalNode RadarTerminal;
+        public SmallSprinklerNode SmallSprinkler;
 
         public bool IsValid
         {
@@ -103,6 +105,10 @@ namespace IndustrialRaft.Systems
                 {
                     return RadarTerminal != null;
                 }
+                if (Kind == PowerEndpointKind.SmallSprinkler)
+                {
+                    return SmallSprinkler != null;
+                }
                 return false;
             }
         }
@@ -134,7 +140,8 @@ namespace IndustrialRaft.Systems
                     || Kind == PowerEndpointKind.Processor
                     || Kind == PowerEndpointKind.PhasedArrayRadar
                     || Kind == PowerEndpointKind.CationCannon
-                    || Kind == PowerEndpointKind.RadarTerminal;
+                    || Kind == PowerEndpointKind.RadarTerminal
+                    || Kind == PowerEndpointKind.SmallSprinkler;
             }
         }
 
@@ -226,6 +233,14 @@ namespace IndustrialRaft.Systems
             return ep;
         }
 
+        public static PowerEndpoint FromSmallSprinkler(SmallSprinklerNode sprinkler)
+        {
+            PowerEndpoint ep = new PowerEndpoint();
+            ep.Kind = PowerEndpointKind.SmallSprinkler;
+            ep.SmallSprinkler = sprinkler;
+            return ep;
+        }
+
         public bool IsWindTurbineSlot()
         {
             return Kind == PowerEndpointKind.Battery
@@ -298,6 +313,10 @@ namespace IndustrialRaft.Systems
             if (Kind == PowerEndpointKind.RadarTerminal && RadarTerminal != null)
             {
                 return RadarTerminal.transform.TransformPoint(new Vector3(0.68f, 0.24f, 0.48f));
+            }
+            if (Kind == PowerEndpointKind.SmallSprinkler && SmallSprinkler != null)
+            {
+                return SmallSprinkler.transform.TransformPoint(new Vector3(0f, 0.182f, 0.422f));
             }
             return Vector3.zero;
         }
@@ -472,6 +491,16 @@ namespace IndustrialRaft.Systems
                 return;
             }
 
+            if (Kind == PowerEndpointKind.SmallSprinkler && SmallSprinkler != null)
+            {
+                Transform t = SmallSprinkler.transform;
+                posRed = t.TransformPoint(new Vector3(-0.075f, 0.182f, 0.422f));
+                posBlue = t.TransformPoint(new Vector3(0.075f, 0.182f, 0.422f));
+                posJunction = t.TransformPoint(new Vector3(0f, 0.16f, 0.52f));
+                exitDir = (t.forward - t.up * 0.20f).normalized;
+                return;
+            }
+
             posRed = Vector3.zero;
             posBlue = Vector3.zero;
             posJunction = Vector3.zero;
@@ -530,6 +559,11 @@ namespace IndustrialRaft.Systems
             if (Kind == PowerEndpointKind.RadarTerminal && RadarTerminal != null)
             {
                 return IndustrialRaft.Utils.LocalizationStore.T("hud.endpoint.terminal", RadarTerminalNode.RatedPowerW);
+            }
+
+            if (Kind == PowerEndpointKind.SmallSprinkler && SmallSprinkler != null)
+            {
+                return IndustrialRaft.Utils.LocalizationStore.T("hud.endpoint.small_sprinkler", SmallSprinklerNode.ActivePowerW);
             }
 
             if (Kind == PowerEndpointKind.PrototypeGenerator && Generator != null)
@@ -617,6 +651,10 @@ namespace IndustrialRaft.Systems
             {
                 return RadarTerminal == other.RadarTerminal;
             }
+            if (Kind == PowerEndpointKind.SmallSprinkler)
+            {
+                return SmallSprinkler == other.SmallSprinkler;
+            }
             return true;
         }
 
@@ -674,6 +712,10 @@ namespace IndustrialRaft.Systems
             if (Kind == PowerEndpointKind.RadarTerminal && RadarTerminal != null)
             {
                 return RadarTerminal.GetInstanceID();
+            }
+            if (Kind == PowerEndpointKind.SmallSprinkler && SmallSprinkler != null)
+            {
+                return SmallSprinkler.GetInstanceID();
             }
             return 0;
         }

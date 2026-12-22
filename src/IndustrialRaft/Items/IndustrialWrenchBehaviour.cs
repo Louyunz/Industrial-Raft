@@ -285,6 +285,18 @@ namespace IndustrialRaft.Items
                         bestDist = hits[i].distance;
                         targetEndpoint = termEp;
                         foundTarget = true;
+                        continue;
+                    }
+                }
+                SmallSprinklerNode spr = col.GetComponentInParent<SmallSprinklerNode>();
+                if (spr != null && spr.IsPlaced)
+                {
+                    PowerEndpoint sprEp = PowerEndpoint.FromSmallSprinkler(spr);
+                    if (PowerGridManager.HasAnyWire(sprEp) && hits[i].distance < bestDist)
+                    {
+                        bestDist = hits[i].distance;
+                        targetEndpoint = sprEp;
+                        foundTarget = true;
                     }
                 }
             }

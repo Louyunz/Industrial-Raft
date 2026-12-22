@@ -318,6 +318,18 @@ namespace IndustrialRaft.Systems.Config
             return _machines.CationCannon;
         }
 
+        public static SmallSprinklerConfig GetSmallSprinklerConfig()
+        {
+            EnsureLoaded();
+            if (_machines.SmallSprinkler == null)
+            {
+                ReportErrorOnce(
+                    "missing_section:machines.smallSprinkler",
+                    "machines.json 中缺少 'smallSprinkler' 配置，小型洒水器参数将留空。");
+            }
+            return _machines.SmallSprinkler;
+        }
+
         public static ConveyorBeltConfig GetConveyorBeltConfig()
         {
             EnsureLoaded();
@@ -763,6 +775,19 @@ namespace IndustrialRaft.Systems.Config
                 TryGetOptionalFloat(sec, "freshWaterCapacity", "machines.json -> cationCannon", out c.FreshWaterCapacity);
                 TryGetOptionalFloat(sec, "freshWaterPerShot", "machines.json -> cationCannon", out c.FreshWaterPerShot);
                 root.CationCannon = c;
+            }
+
+            if (TryGetRequiredObject(obj, "smallSprinkler", "machines.json", out sec))
+            {
+                SmallSprinklerConfig c = new SmallSprinklerConfig();
+                TryGetRequiredFloat(sec, "activePowerW", "machines.json -> smallSprinkler", out c.ActivePowerW);
+                TryGetRequiredFloat(sec, "standbyPowerW", "machines.json -> smallSprinkler", out c.StandbyPowerW);
+                TryGetRequiredFloat(sec, "freshWaterCapacity", "machines.json -> smallSprinkler", out c.FreshWaterCapacity);
+                TryGetRequiredFloat(sec, "freshWaterPerPlot", "machines.json -> smallSprinkler", out c.FreshWaterPerPlot);
+                TryGetRequiredFloat(sec, "scanIntervalSeconds", "machines.json -> smallSprinkler", out c.ScanIntervalSeconds);
+                TryGetRequiredFloat(sec, "coverageHalfExtentMeters", "machines.json -> smallSprinkler", out c.CoverageHalfExtentMeters);
+                TryGetRequiredFloat(sec, "verticalToleranceMeters", "machines.json -> smallSprinkler", out c.VerticalToleranceMeters);
+                root.SmallSprinkler = c;
             }
 
             if (TryGetRequiredObject(obj, "logistics", "machines.json", out sec))

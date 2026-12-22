@@ -186,6 +186,16 @@ namespace IndustrialRaft.Systems
                 AddApplianceArmTarget(applianceArmsByCable, FindNearestCableNodeForAppliance(termBasePos), termBasePos);
             }
 
+            for (int sp = 0; sp < SmallSprinklers.Count; sp++)
+            {
+                if (SmallSprinklers[sp] == null || !SmallSprinklers[sp].IsPlaced)
+                {
+                    continue;
+                }
+                Vector3 spBasePos = SmallSprinklers[sp].GetCableBaseWorldPosition();
+                AddApplianceArmTarget(applianceArmsByCable, FindNearestCableNodeForAppliance(spBasePos), spBasePos);
+            }
+
             for (int i = 0; i < CableNodes.Count; i++)
             {
                 DeckCableNode node = CableNodes[i];
@@ -369,6 +379,20 @@ namespace IndustrialRaft.Systems
                     PowerEndpoint epTerm = PowerEndpoint.FromRadarTerminal(term);
                     AddEdge(adj, epCable, epTerm);
                     AddEdge(adj, epTerm, epCable);
+                }
+            }
+
+            for (int sp = 0; sp < SmallSprinklers.Count; sp++)
+            {
+                SmallSprinklerNode sprinkler = SmallSprinklers[sp];
+                if (sprinkler == null || !sprinkler.IsPlaced) continue;
+                DeckCableNode nearest = FindNearestCableNodeForAppliance(sprinkler.GetCableBaseWorldPosition());
+                if (nearest != null)
+                {
+                    PowerEndpoint epCable = PowerEndpoint.FromCableNode(nearest);
+                    PowerEndpoint epSp = PowerEndpoint.FromSmallSprinkler(sprinkler);
+                    AddEdge(adj, epCable, epSp);
+                    AddEdge(adj, epSp, epCable);
                 }
             }
 

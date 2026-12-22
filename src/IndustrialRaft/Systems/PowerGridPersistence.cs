@@ -343,9 +343,10 @@ namespace IndustrialRaft.Systems
             List<PhasedArrayRadarNode> radars = PowerGridManager.GetPhasedArrayRadarsSnapshot();
             List<CationCannonNode> cannons = PowerGridManager.GetCationCannonsSnapshot();
             List<RadarTerminalNode> terminals = PowerGridManager.GetRadarTerminalsSnapshot();
+            List<SmallSprinklerNode> sprinklers = PowerGridManager.GetSmallSprinklersSnapshot();
             Battery[] allBatteries = r.Kind == PowerEndpointKind.Battery ? UnityEngine.Object.FindObjectsOfType<Battery>() : null;
 
-            return TryResolveEndpoint(r, cables, gens, banks, lamps, engines, stations, processors, radars, cannons, terminals, allBatteries, out endpoint);
+            return TryResolveEndpoint(r, cables, gens, banks, lamps, engines, stations, processors, radars, cannons, terminals, sprinklers, allBatteries, out endpoint);
         }
 
         private static string GetCurrentWorldDirectory()
@@ -496,6 +497,11 @@ namespace IndustrialRaft.Systems
                     epRef.BlockObjectIndex = MachineStateRegistry.GetBlockObjectIndex(ep.RadarTerminal.transform);
                     epRef.SubIndex = 0;
                     epRef.LocalPos = PowerGridManager.GetRaftLocalPosition(ep.RadarTerminal.transform.position);
+                    return true;
+                case PowerEndpointKind.SmallSprinkler:
+                    epRef.BlockObjectIndex = MachineStateRegistry.GetBlockObjectIndex(ep.SmallSprinkler.transform);
+                    epRef.SubIndex = 0;
+                    epRef.LocalPos = PowerGridManager.GetRaftLocalPosition(ep.SmallSprinkler.transform.position);
                     return true;
                 default:
                     return false;
@@ -648,6 +654,7 @@ namespace IndustrialRaft.Systems
             List<PhasedArrayRadarNode> radars = PowerGridManager.GetPhasedArrayRadarsSnapshot();
             List<CationCannonNode> cannons = PowerGridManager.GetCationCannonsSnapshot();
             List<RadarTerminalNode> terminals = PowerGridManager.GetRadarTerminalsSnapshot();
+            List<SmallSprinklerNode> sprinklers = PowerGridManager.GetSmallSprinklersSnapshot();
             Battery[] allBatteries = snapshot.Links.Count > 0 ? UnityEngine.Object.FindObjectsOfType<Battery>() : null;
 
             List<KeyValuePair<PowerEndpoint, PowerEndpoint>> resolvedPairs = syncLinksExact
@@ -658,8 +665,8 @@ namespace IndustrialRaft.Systems
             {
                 SavedLinkState s = snapshot.Links[i];
                 PowerEndpoint epA, epB;
-                if (TryResolveEndpoint(s.EndpointA, cables, gens, banks, lamps, engines, stations, processors, radars, cannons, terminals, allBatteries, out epA)
-                    && TryResolveEndpoint(s.EndpointB, cables, gens, banks, lamps, engines, stations, processors, radars, cannons, terminals, allBatteries, out epB))
+                if (TryResolveEndpoint(s.EndpointA, cables, gens, banks, lamps, engines, stations, processors, radars, cannons, terminals, sprinklers, allBatteries, out epA)
+                    && TryResolveEndpoint(s.EndpointB, cables, gens, banks, lamps, engines, stations, processors, radars, cannons, terminals, sprinklers, allBatteries, out epB))
                 {
                     if (resolvedPairs != null)
                     {
@@ -802,6 +809,7 @@ namespace IndustrialRaft.Systems
             List<PhasedArrayRadarNode> radars,
             List<CationCannonNode> cannons,
             List<RadarTerminalNode> terminals,
+            List<SmallSprinklerNode> sprinklers,
             Battery[] allBatteries,
             out PowerEndpoint endpoint)
         {
@@ -894,6 +902,15 @@ namespace IndustrialRaft.Systems
                     if (term != null)
                     {
                         endpoint = PowerEndpoint.FromRadarTerminal(term);
+                        return true;
+                    }
+                    return false;
+
+                case PowerEndpointKind.SmallSprinkler:
+                    SmallSprinklerNode spr = MatchComponent(sprinklers, epRef.BlockObjectIndex, epRef.LocalPos);
+                    if (spr != null)
+                    {
+                        endpoint = PowerEndpoint.FromSmallSprinkler(spr);
                         return true;
                     }
                     return false;

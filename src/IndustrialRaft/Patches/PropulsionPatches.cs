@@ -195,7 +195,8 @@ namespace IndustrialRaft.Patches
             int idx = selected.buildableItem.UniqueIndex;
             bool snapOddFoundationCenter = (idx == PluginInfo.ItemIndexElectricEngine
                 || idx == PluginInfo.ItemIndexOreWasher
-                || idx == PluginInfo.ItemIndexChemicalElectrolyzer);
+                || idx == PluginInfo.ItemIndexChemicalElectrolyzer
+                || idx == PluginInfo.ItemIndexSmallSprinkler);
             if (!snapOddFoundationCenter)
             {
                 return;

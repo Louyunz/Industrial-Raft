@@ -244,6 +244,12 @@ namespace IndustrialRaft.Systems.Fluids
         public const float WetProcessorInletFlangeY = 0.14f;
         public const float WetProcessorInletFlangeZ = -2.25f;
 
+        // 1×1 小型洒水器后方中央入水口（锚点 (0, 0, 0)，朝 -Z 对接 (0, 0.14, -1.50)）
+        public const float SmallSprinklerInletAnchorX = 0f;
+        public const float SmallSprinklerInletAnchorZ = 0f;
+        public const float SmallSprinklerInletFlangeY = 0.14f;
+        public const float SmallSprinklerInletFlangeZ = -0.75f;
+
         /// <summary>
         /// Raft 地基中心位于 (n + 0.5) * 1.5m，地基边缘缝隙交点位于 n * 1.5m。
         /// 4×4 / 4×6 等偶数格宽/深建筑必须吸附到 n * 1.5m 缝隙交点，四边才会严丝合缝对齐整格地基。
@@ -280,6 +286,17 @@ namespace IndustrialRaft.Systems.Fluids
         public static bool IsPipeAtWetProcessorInlet(float localX, float localY, float localZ)
         {
             GridVec3 anchor = GridVec3.SnapToRaftPipeGrid(WetProcessorInletAnchorX, 0f, WetProcessorInletAnchorZ);
+            GridVec3 pipePos = GridVec3.SnapToRaftPipeGrid(localX, localY, localZ);
+            return WaterPipeNetworkSolver.IsPortConnectedToPipe(anchor, 0, -1, pipePos);
+        }
+
+        /// <summary>
+        /// 判断一个原版水管节点（已转换到 1×1 小型洒水器本地坐标系）是否位于后方精确单口直连格 (0, 0.14, -1.50)。
+        /// 严格对齐原版网格步进：仅接受锚点 (0, 0, 0) 沿 -Z 步进 1.5m 的同层水管。
+        /// </summary>
+        public static bool IsPipeAtSmallSprinklerInlet(float localX, float localY, float localZ)
+        {
+            GridVec3 anchor = GridVec3.SnapToRaftPipeGrid(SmallSprinklerInletAnchorX, 0f, SmallSprinklerInletAnchorZ);
             GridVec3 pipePos = GridVec3.SnapToRaftPipeGrid(localX, localY, localZ);
             return WaterPipeNetworkSolver.IsPortConnectedToPipe(anchor, 0, -1, pipePos);
         }

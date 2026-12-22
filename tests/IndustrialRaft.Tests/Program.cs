@@ -37,6 +37,8 @@ namespace IndustrialRaft.Tests
             Run("FluidPipe_MultiHop3DBfsAndSourcePorts", TestWaterPipeMultiHop3DBfsAndSourcePorts);
             Run("FluidPipe_CationCannonAndWetProcessorInletCoords", TestCationCannonAndWetProcessorInletCoords);
             Run("FluidPipe_VisualBitmaskBendingAndRestore", TestWaterPipeVisualBitmaskBendingAndRestore);
+            Run("SmallSprinkler_CoverageSquareCornersSixthTileAndVertical", TestSmallSprinklerCoverageSquareAndVerticalFilter);
+            Run("SmallSprinkler_InletGeometryPowerAndConfig", TestSmallSprinklerInletGeometryAndPowerDemand);
 
             LoadRealConfigForTests();
 
@@ -850,7 +852,7 @@ namespace IndustrialRaft.Tests
             AssertTrue(GameConfigStore.Machines.IsLoaded, "machines.json loaded");
             AssertTrue(GameConfigStore.Recipes.IsLoaded, "recipes.json loaded");
 
-            AssertTrue(GameConfigStore.Items.Items.Count == 31, "expected 31 items, got " + GameConfigStore.Items.Items.Count);
+            AssertTrue(GameConfigStore.Items.Items.Count == 32, "expected 32 items, got " + GameConfigStore.Items.Items.Count);
             AssertTrue(GameConfigStore.Recipes.Recipes.Count == 26, "expected 26 recipes, got " + GameConfigStore.Recipes.Recipes.Count);
 
             AssertNear(PowerBalanceSolver.HighLoadThreshold, 0.85f, 0.001f, "HighLoadThreshold");
@@ -1347,6 +1349,76 @@ namespace IndustrialRaft.Tests
             int maskBoth = WaterPipeNetworkSolver.ComputePipeVisualBitmask(0, singlePipe, portsBoth, null, null);
             AssertTrue(maskBoth == (WaterPipeNetworkSolver.BitPosZ | WaterPipeNetworkSolver.BitNegZ) && maskBoth == 9,
                 "pipe between sprinkler (-Z) and machine (+Z) keeps both bits -> 9, got " + maskBoth);
+        }
+
+        private static void TestSmallSprinklerCoverageSquareAndVerticalFilter()
+        {
+            float half = SmallSprinklerLogic.DefaultCoverageHalfExtentMeters;
+            float vTol = SmallSprinklerLogic.DefaultVerticalToleranceMeters;
+            float sx = 1.5f;
+            float sy = 0.0f;
+            float sz = -3.0f;
+
+            // Center & all 25 foundation tile centers in 5x5 grid (±2 tiles => ±3.0m) must be included
+            for (int gx = -2; gx <= 2; gx++)
+            {
+                for (int gz = -2; gz <= 2; gz++)
+                {
+                    float px = sx + gx * 1.5f;
+                    float pz = sz + gz * 1.5f;
+                    AssertTrue(
+                        SmallSprinklerLogic.IsPlotInCoverageSquare(sx, sy, sz, px, sy, pz, half, vTol),
+                        string.Format("5x5 tile ({0},{1}) center must be covered", gx, gz));
+                }
+            }
+
+            // All 4 far corners of edge plots (±3.75m, ±3.75m) must still be covered (square, NOT circle!)
+            AssertTrue(SmallSprinklerLogic.IsPlotInCoverageSquare(sx, sy, sz, sx + 3.75f, sy, sz + 3.75f, half, vTol), "NE edge plot (+3.75,+3.75) covered");
+            AssertTrue(SmallSprinklerLogic.IsPlotInCoverageSquare(sx, sy, sz, sx - 3.75f, sy, sz + 3.75f, half, vTol), "NW edge plot (-3.75,+3.75) covered");
+            AssertTrue(SmallSprinklerLogic.IsPlotInCoverageSquare(sx, sy, sz, sx + 3.75f, sy, sz - 3.75f, half, vTol), "SE edge plot (+3.75,-3.75) covered");
+            AssertTrue(SmallSprinklerLogic.IsPlotInCoverageSquare(sx, sy, sz, sx - 3.75f, sy, sz - 3.75f, half, vTol), "SW edge plot (-3.75,-3.75) covered");
+
+            // 6th tile centers (±4.5m) on cardinal axes & diagonals must be strictly excluded
+            AssertFalse(SmallSprinklerLogic.IsPlotInCoverageSquare(sx, sy, sz, sx + 4.5f, sy, sz, half, vTol), "6th tile +X (+4.5, 0) excluded");
+            AssertFalse(SmallSprinklerLogic.IsPlotInCoverageSquare(sx, sy, sz, sx - 4.5f, sy, sz, half, vTol), "6th tile -X (-4.5, 0) excluded");
+            AssertFalse(SmallSprinklerLogic.IsPlotInCoverageSquare(sx, sy, sz, sx, sy, sz + 4.5f, half, vTol), "6th tile +Z (0, +4.5) excluded");
+            AssertFalse(SmallSprinklerLogic.IsPlotInCoverageSquare(sx, sy, sz, sx, sy, sz - 4.5f, half, vTol), "6th tile -Z (0, -4.5) excluded");
+            AssertFalse(SmallSprinklerLogic.IsPlotInCoverageSquare(sx, sy, sz, sx + 4.5f, sy, sz + 4.5f, half, vTol), "6th tile corner (+4.5, +4.5) excluded");
+
+            // Vertical tolerance (±1.21m matches vanilla Sprinkler half-floor step, excludes full upper/lower floor ±2.42m)
+            AssertTrue(SmallSprinklerLogic.IsPlotInCoverageSquare(sx, sy, sz, sx + 3.0f, sy + 1.20f, sz - 3.0f, half, vTol), "within +1.21m vertical tolerance");
+            AssertTrue(SmallSprinklerLogic.IsPlotInCoverageSquare(sx, sy, sz, sx + 3.0f, sy - 1.20f, sz - 3.0f, half, vTol), "within -1.21m vertical tolerance");
+            AssertFalse(SmallSprinklerLogic.IsPlotInCoverageSquare(sx, sy, sz, sx, sy + 2.42f, sz, half, vTol), "upper floor +2.42m excluded");
+            AssertFalse(SmallSprinklerLogic.IsPlotInCoverageSquare(sx, sy, sz, sx, sy - 2.42f, sz, half, vTol), "lower floor -2.42m excluded");
+        }
+
+        private static void TestSmallSprinklerInletGeometryAndPowerDemand()
+        {
+            // 1x1 rear -Z inlet geometry: anchor (0, 0, 0), flange (0, 0.14, -0.75) -> exact vanilla pipe (0, 0.14, -1.50)
+            AssertNear(WaterInletGeometry.SmallSprinklerInletFlangeY, 0.14f, 0.001f, "SmallSprinklerInletFlangeY == 0.14");
+            AssertNear(WaterInletGeometry.SmallSprinklerInletFlangeZ, -0.75f, 0.001f, "SmallSprinklerInletFlangeZ == -0.75");
+            AssertTrue(SmallSprinklerLogic.IsPipeAtSmallSprinklerInlet(0f, 0.14f, -1.50f), "accepts rear pipe at (0, 0.14, -1.50)");
+            AssertFalse(SmallSprinklerLogic.IsPipeAtSmallSprinklerInlet(1.50f, 0.14f, 0f), "rejects +X side pipe");
+            AssertFalse(SmallSprinklerLogic.IsPipeAtSmallSprinklerInlet(-1.50f, 0.14f, 0f), "rejects -X side pipe");
+            AssertFalse(SmallSprinklerLogic.IsPipeAtSmallSprinklerInlet(0f, 0.14f, 1.50f), "rejects +Z front pipe");
+            AssertFalse(SmallSprinklerLogic.IsPipeAtSmallSprinklerInlet(0f, 1.35f, -1.50f), "rejects upper floor rear pipe");
+            AssertFalse(SmallSprinklerLogic.IsPipeAtSmallSprinklerInlet(0f, 0.14f, -3.00f), "rejects 2 tiles behind");
+            AssertFalse(SmallSprinklerLogic.IsPipeAtSmallSprinklerInlet(0f, 0.14f, 0f), "rejects anchor tile itself");
+
+            // Power demand: off -> 0W, standby -> 5W, active spraying -> 30W
+            AssertNear(SmallSprinklerLogic.ComputeDemandPowerW(false, false, 30f, 5f), 0f, 0.001f, "off power == 0W");
+            AssertNear(SmallSprinklerLogic.ComputeDemandPowerW(false, true, 30f, 5f), 0f, 0.001f, "off while burst flag == 0W");
+            AssertNear(SmallSprinklerLogic.ComputeDemandPowerW(true, false, 30f, 5f), 5f, 0.001f, "standby power == 5W");
+            AssertNear(SmallSprinklerLogic.ComputeDemandPowerW(true, true, 30f, 5f), 30f, 0.001f, "active watering power == 30W");
+
+            // Config sanity check from real machines.json
+            SmallSprinklerConfig cfg = GameConfigStore.GetSmallSprinklerConfig();
+            AssertTrue(cfg != null, "machines.json -> smallSprinkler config loaded");
+            AssertNear(cfg.ActivePowerW, 30f, 0.001f, "smallSprinkler.activePowerW == 30");
+            AssertNear(cfg.StandbyPowerW, 5f, 0.001f, "smallSprinkler.standbyPowerW == 5");
+            AssertNear(cfg.FreshWaterCapacity, 80f, 0.001f, "smallSprinkler.freshWaterCapacity == 80");
+            AssertNear(cfg.FreshWaterPerPlot, 4f, 0.001f, "smallSprinkler.freshWaterPerPlot == 4");
+            AssertNear(cfg.CoverageHalfExtentMeters, 3.85f, 0.001f, "smallSprinkler.coverageHalfExtentMeters == 3.85");
         }
     }
 }

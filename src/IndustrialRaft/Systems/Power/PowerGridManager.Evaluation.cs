@@ -36,6 +36,7 @@ namespace IndustrialRaft.Systems
             HashSet<PhasedArrayRadarNode> handledRadars = new HashSet<PhasedArrayRadarNode>();
             HashSet<CationCannonNode> handledCannons = new HashSet<CationCannonNode>();
             HashSet<RadarTerminalNode> handledTerminals = new HashSet<RadarTerminalNode>();
+            HashSet<SmallSprinklerNode> handledSprinklers = new HashSet<SmallSprinklerNode>();
 
             foreach (PowerEndpoint root in adj.Keys)
             {
@@ -66,7 +67,7 @@ namespace IndustrialRaft.Systems
                     }
                 }
 
-                EvaluateSubnetwork(comp, dt, handledGenerators, handledBanks, handledLamps, handledEngines, handledStations, handledProcessors, handledRadars, handledCannons, handledTerminals);
+                EvaluateSubnetwork(comp, dt, handledGenerators, handledBanks, handledLamps, handledEngines, handledStations, handledProcessors, handledRadars, handledCannons, handledTerminals, handledSprinklers);
             }
 
             // 未连接任何电网的独立发电机，恢复单机遥测
@@ -159,6 +160,16 @@ namespace IndustrialRaft.Systems
                 }
             }
 
+            // 未连接任何电网的独立小型洒水器，保持无电状态
+            for (int i = 0; i < SmallSprinklers.Count; i++)
+            {
+                SmallSprinklerNode spr = SmallSprinklers[i];
+                if (spr != null && !handledSprinklers.Contains(spr))
+                {
+                    spr.SetGridState(false, false);
+                }
+            }
+
             // 若某个之前由电网供电的空电池槽现在失去供电（断电或跳闸），立即强制关停其开关状态
             foreach (Battery bat in prevPowered)
             {
@@ -182,7 +193,8 @@ namespace IndustrialRaft.Systems
             HashSet<IndustrialProcessorNode> handledProcessors,
             HashSet<PhasedArrayRadarNode> handledRadars,
             HashSet<CationCannonNode> handledCannons,
-            HashSet<RadarTerminalNode> handledTerminals)
+            HashSet<RadarTerminalNode> handledTerminals,
+            HashSet<SmallSprinklerNode> handledSprinklers)
         {
             PowerGridNetworkState state = new PowerGridNetworkState();
             List<PowerEndpoint> generatorEndpoints = new List<PowerEndpoint>();
@@ -197,6 +209,7 @@ namespace IndustrialRaft.Systems
             List<PhasedArrayRadarNode> radars = new List<PhasedArrayRadarNode>();
             List<CationCannonNode> cannons = new List<CationCannonNode>();
             List<RadarTerminalNode> terminals = new List<RadarTerminalNode>();
+            List<SmallSprinklerNode> smallSprinklers = new List<SmallSprinklerNode>();
 
             float totalMaxDischargeW = 0f;
             float totalMaxChargeW = 0f;
@@ -318,6 +331,19 @@ namespace IndustrialRaft.Systems
                     continue;
                 }
 
+                if (ep.Kind == PowerEndpointKind.SmallSprinkler && ep.SmallSprinkler != null && ep.SmallSprinkler.IsPlaced)
+                {
+                    SmallSprinklerNode spr = ep.SmallSprinkler;
+                    smallSprinklers.Add(spr);
+                    state.TotalConsumerCount++;
+                    if (spr.IsDemandingPower)
+                    {
+                        state.DemandW += spr.EffectiveDemandPowerW;
+                        state.ActiveConsumerCount++;
+                    }
+                    continue;
+                }
+
                 if (PowerRatings.IsGeneratorEndpoint(ep))
                 {
                     state.HasAnyGenerator = true;
@@ -417,7 +443,8 @@ namespace IndustrialRaft.Systems
                     processors, handledProcessors,
                     radars, handledRadars,
                     cannons, handledCannons,
-                    terminals, handledTerminals);
+                    terminals, handledTerminals,
+                    smallSprinklers, handledSprinklers);
 
                 if (balance.NewlyTripped)
                 {
@@ -502,7 +529,8 @@ namespace IndustrialRaft.Systems
                     processors, handledProcessors,
                     radars, handledRadars,
                     cannons, handledCannons,
-                    terminals, handledTerminals);
+                    terminals, handledTerminals,
+                    smallSprinklers, handledSprinklers);
             }
             else
             {
@@ -537,7 +565,8 @@ namespace IndustrialRaft.Systems
                     processors, handledProcessors,
                     radars, handledRadars,
                     cannons, handledCannons,
-                    terminals, handledTerminals);
+                    terminals, handledTerminals,
+                    smallSprinklers, handledSprinklers);
             }
         }
 
@@ -557,7 +586,9 @@ namespace IndustrialRaft.Systems
             List<CationCannonNode> cannons,
             HashSet<CationCannonNode> handledCannons,
             List<RadarTerminalNode> terminals,
-            HashSet<RadarTerminalNode> handledTerminals)
+            HashSet<RadarTerminalNode> handledTerminals,
+            List<SmallSprinklerNode> smallSprinklers,
+            HashSet<SmallSprinklerNode> handledSprinklers)
         {
             for (int i = 0; i < industrialLamps.Count; i++)
             {
@@ -606,6 +637,13 @@ namespace IndustrialRaft.Systems
                 RadarTerminalNode term = terminals[i];
                 handledTerminals.Add(term);
                 term.SetGridState(powered, tripped);
+            }
+
+            for (int i = 0; i < smallSprinklers.Count; i++)
+            {
+                SmallSprinklerNode spr = smallSprinklers[i];
+                handledSprinklers.Add(spr);
+                spr.SetGridState(powered, tripped);
             }
         }
 

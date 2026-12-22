@@ -48,6 +48,7 @@ namespace IndustrialRaft.Items
         private static Item_Base _conveyorBeltItem;
         private static Item_Base _conveyorSplitterItem;
         private static Item_Base _storageHopperItem;
+        private static Item_Base _smallSprinklerItem;
         private static bool _initialized;
 
         private static void RegisterPlacementTemplate(int uniqueIndex, Item_Base templateItem)
@@ -215,6 +216,11 @@ namespace IndustrialRaft.Items
             get { return _storageHopperItem; }
         }
 
+        public static Item_Base SmallSprinklerItem
+        {
+            get { return _smallSprinklerItem; }
+        }
+
         public static void EnsureRegistered()
         {
             GameConfigRuntime.EnsureInitialized();
@@ -274,7 +280,8 @@ namespace IndustrialRaft.Items
                 _radarTerminalItem,
                 _conveyorBeltItem,
                 _conveyorSplitterItem,
-                _storageHopperItem
+                _storageHopperItem,
+                _smallSprinklerItem
             };
         }
 
@@ -421,6 +428,7 @@ namespace IndustrialRaft.Items
             _conveyorBeltItem = BuildConveyorBeltItem(allItems);
             _conveyorSplitterItem = BuildConveyorSplitterItem(allItems);
             _storageHopperItem = BuildStorageHopperItem(allItems);
+            _smallSprinklerItem = BuildSmallSprinklerItem(allItems);
             Systems.Logistics.StorageHopperMountHelper.GetOrCreateHopperQuadType();
 
             if (IndustrialRaftPlugin.Log != null)

@@ -47,6 +47,7 @@
 | **舰载阳离子炮** (`CationCannonNode`) | `4×6`（`6.0m × 9.0m`） | 偶数格 `SnapEvenFootprintCoord`（`n * 1.5m`） | `(+0.75, 0, -3.75)` | `-Z` (`Vector3.back`) | `(+0.75, 0.14, -4.50)` | `(+0.75, 0.14, -5.25)` |
 | **工业洗矿磁选机** (`OreWasher`) | `3×3`（`4.20m × 4.20m`） | 奇数格 `SnapFoundationCenterCoord`（`(n+0.5) * 1.5m`） | `(0, 0, -1.50)` | `-Z` (`Vector3.back`) | `(0, 0.14, -2.25)` | `(0, 0.14, -3.00)` |
 | **工业化学电解槽** (`ChemicalElectrolyzer`) | `3×3`（`4.20m × 4.20m`） | 奇数格 `SnapFoundationCenterCoord`（`(n+0.5) * 1.5m`） | `(0, 0, -1.50)` | `-Z` (`Vector3.back`) | `(0, 0.14, -2.25)` | `(0, 0.14, -3.00)` |
+| **小型洒水器** (`SmallSprinklerNode`) | `1×1`（`1.50m × 1.50m`） | 奇数格 `SnapFoundationCenterCoord`（`(n+0.5) * 1.5m`） | `(0, 0, 0)` | `-Z` (`Vector3.back`) | `(0, 0.14, -0.75)` | `(0, 0.14, -1.50)` |
 
 ---
 
@@ -105,6 +106,7 @@ flowchart LR
 | **工业洗矿磁选机** (`OreWasher`) | `AnyWater`（淡水/海水均可） | `100` | `10` / 批 | 暂停新批次加工，HUD 显示缺水状态 |
 | **工业化学电解槽** (`ChemicalElectrolyzer`) | `AnyWater`（淡水/海水均可） | `120` | `15` / 批 | 暂停新批次加工，HUD 显示缺水状态 |
 | **舰载阳离子炮** (`CationCannon`) | `FreshWater`（仅限淡水） | `120` | `120` / 发 | 禁止充能/开火；雷达 MFD 区分 `未接水` 与 `缺淡水`；炮体液位视窗实时反映淡水占比 |
+| **小型洒水器** (`SmallSprinklerNode`) | `FreshWater`（仅限淡水） | `80` | `4` / 块耕地 | 停止本轮浇水；状态灯琥珀色慢闪，HUD 区分未接水管 / 水管无水源 / 缺淡水；前置液位玻璃管实时反映淡水占比 |
 
 ### 6.2 手动水容器灌水（`FluidContainerCatalog`）
 
@@ -140,7 +142,7 @@ flowchart LR
 
 ## 8. 单元测试覆盖
 
-`tests/IndustrialRaft.Tests/Program.cs`（运行 `.\scripts\test.ps1`）已包含 7 项零 Unity 纯逻辑测试覆盖流体与水管系统：
+`tests/IndustrialRaft.Tests/Program.cs`（运行 `.\scripts\test.ps1`）已包含 9 项零 Unity 纯逻辑测试覆盖流体、水管与小型洒水器系统：
 
 - `Fluid_AnyWaterAndFreshWaterTankLogic`：淡水/海水准入、容量裁剪、消耗、配置解析与偶数/奇数坐标吸附。
 - `FluidPipe_ItemNameAllowListStrictness`：原版水管/储水箱/电动净水器/洒水器白名单严格匹配与燃油管/自制管拒绝。
@@ -149,3 +151,5 @@ flowchart LR
 - `FluidPipe_MultiHop3DBfsAndSourcePorts`：3D 跨层多跳 BFS、孤岛排除、水箱双口去重与背向水源拒绝。
 - `FluidPipe_CationCannonAndWetProcessorInletCoords`：阳离子炮与 3×3 湿法加工机单口精确坐标校验。
 - `FluidPipe_VisualBitmaskBendingAndRestore`：6 向位掩码映射、单管/弯头/三通/竖向立管/墙体遮挡/拆除还原及与洒水器共邻场景验证。
+- `SmallSprinkler_CoverageSquareCornersSixthTileAndVertical`：5×5 正方形覆盖（全部 25 格及四角边缘耕地纳入、第 6 格严格排除）与跨层高度过滤（±1.21m 纳入、±2.42m 排除）。
+- `SmallSprinkler_InletGeometryPowerAndConfig`：1×1 后置 `-Z` 入水法兰 `(0, 0.14, -0.75)` 与原版水管 `(0, 0.14, -1.50)` 对接几何、30W/5W/0W 功率需求及 `machines.json` 配置校验。

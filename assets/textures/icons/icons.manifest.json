@@ -309,6 +309,18 @@
         "Mat_ModeLed": { "emission": [0.16, 0.96, 0.58], "emission_strength": 3.5 },
         "Mat_FilterLed": { "emission": [0.20, 0.84, 1.0], "emission_strength": 3.0 }
       }
+    },
+    "IR_Placeable_SmallSprinkler": {
+      "mode": "3d",
+      "source": "assets/models/small_sprinkler/small_sprinkler.blend",
+      "azimuth": 34,
+      "elevation": 22,
+      "lens": 52,
+      "padding": 0.06,
+      "material_overrides": {
+        "Mat_StatusLed": { "emission": [0.16, 0.96, 0.58], "emission_strength": 3.5 },
+        "Mat_SightGlass": { "base_color": [0.16, 0.72, 0.95], "emission": [0.10, 0.56, 0.82], "emission_strength": 1.6 }
+      }
     }
   }
 }

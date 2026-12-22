@@ -37,6 +37,7 @@ namespace IndustrialRaft.Systems
         private static readonly List<PhasedArrayRadarNode> PhasedArrayRadars = new List<PhasedArrayRadarNode>();
         private static readonly List<CationCannonNode> CationCannons = new List<CationCannonNode>();
         private static readonly List<RadarTerminalNode> RadarTerminals = new List<RadarTerminalNode>();
+        private static readonly List<SmallSprinklerNode> SmallSprinklers = new List<SmallSprinklerNode>();
         private static readonly List<PowerWireLink> Links = new List<PowerWireLink>();
 
         private static readonly HashSet<Battery> PoweredBatteries = new HashSet<Battery>();
@@ -116,6 +117,11 @@ namespace IndustrialRaft.Systems
         internal static List<RadarTerminalNode> GetRadarTerminalsSnapshot()
         {
             return new List<RadarTerminalNode>(RadarTerminals);
+        }
+
+        internal static List<SmallSprinklerNode> GetSmallSprinklersSnapshot()
+        {
+            return new List<SmallSprinklerNode>(SmallSprinklers);
         }
 
         internal static List<PowerWireLink> GetLinksSnapshot()
@@ -495,6 +501,31 @@ namespace IndustrialRaft.Systems
             RecalculatePowerGrid(0f);
         }
 
+        public static void RegisterSmallSprinkler(SmallSprinklerNode sprinkler)
+        {
+            if (sprinkler == null || SmallSprinklers.Contains(sprinkler))
+            {
+                return;
+            }
+            SmallSprinklers.Add(sprinkler);
+            RefreshAllCableVisuals();
+            RecalculatePowerGrid(0f);
+        }
+
+        public static void UnregisterSmallSprinkler(SmallSprinklerNode sprinkler)
+        {
+            if (sprinkler == null)
+            {
+                return;
+            }
+            SmallSprinklers.Remove(sprinkler);
+            PowerEndpoint ep = PowerEndpoint.FromSmallSprinkler(sprinkler);
+            TrippedEndpoints.Remove(ep);
+            DisconnectAllFrom(ep);
+            RefreshAllCableVisuals();
+            RecalculatePowerGrid(0f);
+        }
+
         public static bool IsBatteryPowered(Battery battery)
         {
             return battery != null && PoweredBatteries.Contains(battery);
@@ -681,6 +712,7 @@ namespace IndustrialRaft.Systems
             PhasedArrayRadars.Clear();
             CationCannons.Clear();
             RadarTerminals.Clear();
+            SmallSprinklers.Clear();
             PoweredBatteries.Clear();
             TrippedBatteries.Clear();
             PreviouslyLitBatteries.Clear();
@@ -783,6 +815,14 @@ namespace IndustrialRaft.Systems
                 if (RadarTerminals[i] == null)
                 {
                     RadarTerminals.RemoveAt(i);
+                    pruned = true;
+                }
+            }
+            for (int i = SmallSprinklers.Count - 1; i >= 0; i--)
+            {
+                if (SmallSprinklers[i] == null)
+                {
+                    SmallSprinklers.RemoveAt(i);
                     pruned = true;
                 }
             }

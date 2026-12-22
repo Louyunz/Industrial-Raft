@@ -397,6 +397,15 @@ namespace IndustrialRaft.Items
                     bestDist = hits[i].distance;
                     best = PowerEndpoint.FromRadarTerminal(term);
                     found = true;
+                    continue;
+                }
+
+                SmallSprinklerNode sprinkler = col.GetComponentInParent<SmallSprinklerNode>();
+                if (sprinkler != null && sprinkler.IsPlaced && hits[i].distance < bestDist)
+                {
+                    bestDist = hits[i].distance;
+                    best = PowerEndpoint.FromSmallSprinkler(sprinkler);
+                    found = true;
                 }
             }
 

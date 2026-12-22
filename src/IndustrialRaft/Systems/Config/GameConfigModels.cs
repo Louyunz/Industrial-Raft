@@ -180,6 +180,17 @@ namespace IndustrialRaft.Systems.Config
         public float FreshWaterPerShot;
     }
 
+    public sealed class SmallSprinklerConfig
+    {
+        public float ActivePowerW;
+        public float StandbyPowerW;
+        public float FreshWaterCapacity;
+        public float FreshWaterPerPlot;
+        public float ScanIntervalSeconds;
+        public float CoverageHalfExtentMeters;
+        public float VerticalToleranceMeters;
+    }
+
     public sealed class ConveyorBeltConfig
     {
         public float Speed1xMetersPerSec;
@@ -216,6 +227,7 @@ namespace IndustrialRaft.Systems.Config
         public PhasedArrayRadarConfig PhasedArrayRadar;
         public RadarTerminalConfig RadarTerminal;
         public CationCannonConfig CationCannon;
+        public SmallSprinklerConfig SmallSprinkler;
         public LogisticsConfig Logistics;
     }
 

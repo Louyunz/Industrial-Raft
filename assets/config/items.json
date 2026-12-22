@@ -472,6 +472,24 @@
           { "item": "Hinge", "amount": 2 }
         ]
       }
+    },
+    "IR_Placeable_SmallSprinkler": {
+      "stackSize": 5,
+      "crafting": {
+        "craftable": true,
+        "category": "Resources",
+        "learned": true,
+        "learnedFromBeginning": true,
+        "amountToCraft": 1,
+        "costs": [
+          { "item": "MetalIngot", "amount": 4 },
+          { "item": "CopperIngot", "amount": 4 },
+          { "item": "Plastic", "amount": 6 },
+          { "item": "CircuitBoard", "amount": 1 },
+          { "item": "Glass", "amount": 2 },
+          { "item": "Bolt", "amount": 4 }
+        ]
+      }
     }
   }
 }
