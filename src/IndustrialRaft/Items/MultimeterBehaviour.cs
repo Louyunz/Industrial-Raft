@@ -609,6 +609,23 @@ namespace IndustrialRaft.Items
             SetLedColor(new Color(0.14f, 0.36f, 0.40f, 1f), new Color(0.08f, 0.30f, 0.34f, 1f));
         }
 
+        private struct DeviceInspectSnapshot
+        {
+            public string Title;
+            public string StateText;
+            public Color32 StateColor;
+            public Color LedBaseColor;
+            public Color LedEmissionColor;
+            public string ModeLine;
+            public string PowerText;
+            public Color32 PowerColor;
+            public string DetailLeft;
+            public string DetailRight;
+            public bool HasProgressBar;
+            public float ProgressRatio;
+            public Color32 ProgressColor;
+        }
+
         private void RedrawMeasuredLcd()
         {
             EnsureLcdResources();
@@ -646,47 +663,35 @@ namespace IndustrialRaft.Items
             RadarTerminalMfdPresenter.FillRect(_lcdPx, LcdSize, LcdSize, 3, 3, LcdSize - 6, LcdSize - 6, bg);
             RadarTerminalMfdPresenter.FillRect(_lcdPx, LcdSize, LcdSize, 6, 222, LcdSize - 12, 26, hdrBg);
 
+            string gridStatusText;
+            Color32 gridStatusCol;
+            Color gridLedBase;
+            Color gridLedEmit;
+            ResolveGridStatus(state, green, amber, red, dim, out gridStatusText, out gridStatusCol, out gridLedBase, out gridLedEmit);
+
+            DeviceInspectSnapshot devSnap = default(DeviceInspectSnapshot);
+            bool hasDeviceSnap = _hasMeasuredTarget && TryBuildDeviceSnapshot(
+                _measuredEndpoint, state, cyan, green, amber, red, dim, out devSnap);
+
+            if (hasDeviceSnap)
+            {
+                DrawDeviceInspectionLayout(
+                    devSnap, state, isStandaloneGen,
+                    gridStatusText, gridStatusCol,
+                    cardBg, cyan, green, amber, red, dim, barBg);
+                SetLedColor(devSnap.LedBaseColor, devSnap.LedEmissionColor);
+                _lcdTex.SetPixels32(_lcdPx);
+                _lcdTex.Apply(false);
+                return;
+            }
+
+            SetLedColor(gridLedBase, gridLedEmit);
+
             RadarTerminalMfdPresenter.DrawText(
                 _lcdPx, LcdSize, LcdSize, 12, 229, LocalizationStore.T("meter.title"), cyan, 1);
 
-            string statusText;
-            Color32 statusCol;
-            if (state == null)
-            {
-                statusText = LocalizationStore.T("meter.no_grid");
-                statusCol = dim;
-                SetLedColor(new Color(0.28f, 0.30f, 0.32f, 1f), Color.black);
-            }
-            else if (state.IsTripped)
-            {
-                bool flash = Mathf.Sin(Time.time * 12f) > 0f;
-                statusText = LocalizationStore.T("meter.status.trip");
-                statusCol = flash ? red : amber;
-                SetLedColor(
-                    new Color(0.95f, 0.14f, 0.10f, 1f),
-                    flash ? new Color(1.0f, 0.15f, 0.08f, 1f) * 2.2f : new Color(0.20f, 0.02f, 0.01f, 1f));
-            }
-            else if (state.GenerationW <= 0.01f && state.StorageDischargeW <= 0.01f && state.TotalStoredWh <= 0.01f)
-            {
-                statusText = LocalizationStore.T("meter.status.off");
-                statusCol = dim;
-                SetLedColor(new Color(0.24f, 0.28f, 0.30f, 1f), Color.black);
-            }
-            else if (state.LoadRatio >= 0.80f)
-            {
-                statusText = LocalizationStore.T("meter.status.high");
-                statusCol = amber;
-                SetLedColor(new Color(0.98f, 0.72f, 0.14f, 1f), new Color(0.95f, 0.65f, 0.10f, 1f) * 1.6f);
-            }
-            else
-            {
-                statusText = LocalizationStore.T("meter.status.ok");
-                statusCol = green;
-                SetLedColor(new Color(0.16f, 0.94f, 0.56f, 1f), new Color(0.14f, 0.90f, 0.52f, 1f) * 1.5f);
-            }
-
             RadarTerminalMfdPresenter.DrawTextRight(
-                _lcdPx, LcdSize, LcdSize, LcdSize - 12, 229, statusText, statusCol, 1);
+                _lcdPx, LcdSize, LcdSize, LcdSize - 12, 229, gridStatusText, gridStatusCol, 1);
 
             float genW = state != null ? state.GenerationW : 0f;
             float loadW = state != null ? (state.IsTripped ? state.DemandW : state.ConsumedW) : 0f;
@@ -724,10 +729,128 @@ namespace IndustrialRaft.Items
                 RadarTerminalMfdPresenter.DrawTextRight(_lcdPx, LcdSize, LcdSize, LcdSize - 14, 105, nodesStr, dim, 1);
             }
 
+            DrawLoadSegments(state, loadRatio, 14, 91, LcdSize - 28, 9, green, amber, red, barBg);
+
+            // 储能状态卡片
+            DrawGridStorageCard(state, isStandaloneGen, 46, 34, cardBg, cyan, green, amber, dim, barBg);
+
+            // 底部测点标识
+            RadarTerminalMfdPresenter.FillRect(_lcdPx, LcdSize, LcdSize, 8, 8, LcdSize - 16, 32, cardBg);
+            string targetText = LocalizationStore.T(
+                "meter.target_prefix",
+                string.IsNullOrEmpty(_measuredLabel) ? LocalizationStore.T("meter.target_cable") : _measuredLabel);
+            targetText = RadarTerminalMfdPresenter.TruncateTextToWidth(targetText, LcdSize - 28, 1);
+            RadarTerminalMfdPresenter.DrawText(_lcdPx, LcdSize, LcdSize, 14, 18, targetText, dim, 1);
+
+            _lcdTex.SetPixels32(_lcdPx);
+            _lcdTex.Apply(false);
+        }
+
+        private void DrawDeviceInspectionLayout(
+            DeviceInspectSnapshot dev,
+            PowerGridNetworkState state,
+            bool isStandaloneGen,
+            string gridStatusText,
+            Color32 gridStatusCol,
+            Color32 cardBg,
+            Color32 cyan,
+            Color32 green,
+            Color32 amber,
+            Color32 red,
+            Color32 dim,
+            Color32 barBg)
+        {
+            // 顶部标题栏：左 = 设备名称，右 = 本机实时工作状态
+            string title = RadarTerminalMfdPresenter.TruncateTextToWidth(dev.Title, 142, 1);
+            RadarTerminalMfdPresenter.DrawText(_lcdPx, LcdSize, LcdSize, 12, 229, title, cyan, 1);
+            RadarTerminalMfdPresenter.DrawTextRight(_lcdPx, LcdSize, LcdSize, LcdSize - 12, 229, dev.StateText, dev.StateColor, 1);
+
+            // 卡片 1：本机模式/挡位、实时功率与核心指标进度条 (y=152..216, h=64)
+            RadarTerminalMfdPresenter.FillRect(_lcdPx, LcdSize, LcdSize, 8, 152, LcdSize - 16, 64, cardBg);
+            string modeLine = RadarTerminalMfdPresenter.TruncateTextToWidth(dev.ModeLine ?? string.Empty, 150, 1);
+            RadarTerminalMfdPresenter.DrawText(_lcdPx, LcdSize, LcdSize, 14, 198, modeLine, cyan, 1);
+            if (!string.IsNullOrEmpty(dev.PowerText))
+            {
+                RadarTerminalMfdPresenter.DrawTextRight(_lcdPx, LcdSize, LcdSize, LcdSize - 14, 198, dev.PowerText, dev.PowerColor, 1);
+            }
+
+            if (!string.IsNullOrEmpty(dev.DetailLeft))
+            {
+                string leftText = RadarTerminalMfdPresenter.TruncateTextToWidth(dev.DetailLeft, 134, 1);
+                RadarTerminalMfdPresenter.DrawText(_lcdPx, LcdSize, LcdSize, 14, 176, leftText, dim, 1);
+            }
+            if (!string.IsNullOrEmpty(dev.DetailRight))
+            {
+                string rightText = RadarTerminalMfdPresenter.TruncateTextToWidth(dev.DetailRight, 112, 1);
+                RadarTerminalMfdPresenter.DrawTextRight(_lcdPx, LcdSize, LcdSize, LcdSize - 14, 176, rightText, dim, 1);
+            }
+
+            if (dev.HasProgressBar)
+            {
+                int barW = LcdSize - 28;
+                RadarTerminalMfdPresenter.FillRect(_lcdPx, LcdSize, LcdSize, 14, 159, barW, 8, barBg);
+                int fillW = Mathf.RoundToInt(barW * Mathf.Clamp01(dev.ProgressRatio));
+                if (fillW > 0)
+                {
+                    RadarTerminalMfdPresenter.FillRect(_lcdPx, LcdSize, LcdSize, 14, 159, fillW, 8, dev.ProgressColor);
+                }
+            }
+
+            // 卡片 2：所属子网工况摘要 (y=80..146, h=66)
+            RadarTerminalMfdPresenter.FillRect(_lcdPx, LcdSize, LcdSize, 8, 80, LcdSize - 16, 66, cardBg);
+            string gridHeader = LocalizationStore.T("meter.grid_prefix", gridStatusText);
+            gridHeader = RadarTerminalMfdPresenter.TruncateTextToWidth(gridHeader, 134, 1);
+            RadarTerminalMfdPresenter.DrawText(_lcdPx, LcdSize, LcdSize, 14, 128, gridHeader, gridStatusCol, 1);
+
+            if (state != null)
+            {
+                string nodesStr = LocalizationStore.T(
+                    "meter.nodes",
+                    state.ActiveGeneratorCount,
+                    state.ActiveConsumerCount,
+                    state.TotalConsumerCount);
+                RadarTerminalMfdPresenter.DrawTextRight(_lcdPx, LcdSize, LcdSize, LcdSize - 14, 128, nodesStr, dim, 1);
+            }
+
+            float genW = state != null ? state.GenerationW : 0f;
+            float loadW = state != null ? (state.IsTripped ? state.DemandW : state.ConsumedW) : 0f;
+            float loadRatio = state != null ? state.LoadRatio : 0f;
+            Color32 loadCol = (state != null && state.IsTripped)
+                ? red
+                : (loadRatio >= 0.80f ? amber : cyan);
+
+            string genShort = LocalizationStore.T("meter.gen_short", genW);
+            string loadShort = LocalizationStore.T(
+                (state != null && state.IsTripped) ? "meter.demand_short" : "meter.load_short",
+                loadW);
+            RadarTerminalMfdPresenter.DrawText(_lcdPx, LcdSize, LcdSize, 14, 108, genShort, genW > 0.01f ? green : dim, 1);
+            RadarTerminalMfdPresenter.DrawTextRight(_lcdPx, LcdSize, LcdSize, LcdSize - 14, 108, loadShort, loadCol, 1);
+
+            DrawLoadSegments(state, loadRatio, 14, 87, LcdSize - 28, 8, green, amber, red, barBg);
+
+            // 卡片 3：子网储能总览 (y=40..74, h=34)
+            DrawGridStorageCard(state, isStandaloneGen, 40, 34, cardBg, cyan, green, amber, dim, barBg);
+
+            // 底部测点标识 (y=8..34, h=26)
+            RadarTerminalMfdPresenter.FillRect(_lcdPx, LcdSize, LcdSize, 8, 8, LcdSize - 16, 26, cardBg);
+            string targetText = LocalizationStore.T("meter.target_prefix", dev.Title);
+            targetText = RadarTerminalMfdPresenter.TruncateTextToWidth(targetText, LcdSize - 28, 1);
+            RadarTerminalMfdPresenter.DrawText(_lcdPx, LcdSize, LcdSize, 14, 15, targetText, dim, 1);
+        }
+
+        private void DrawLoadSegments(
+            PowerGridNetworkState state,
+            float loadRatio,
+            int barX,
+            int barY,
+            int barW,
+            int barH,
+            Color32 green,
+            Color32 amber,
+            Color32 red,
+            Color32 barBg)
+        {
             const int segCount = 16;
-            int barX = 14;
-            int barY = 91;
-            int barW = LcdSize - 28;
             int segGap = 2;
             int segW = (barW - (segCount - 1) * segGap) / segCount;
             int litSegs = (state != null && state.IsTripped)
@@ -755,16 +878,28 @@ namespace IndustrialRaft.Items
                         segCol = green;
                     }
                 }
-                RadarTerminalMfdPresenter.FillRect(_lcdPx, LcdSize, LcdSize, barX + s * (segW + segGap), barY, segW, 9, segCol);
+                RadarTerminalMfdPresenter.FillRect(_lcdPx, LcdSize, LcdSize, barX + s * (segW + segGap), barY, segW, barH, segCol);
             }
+        }
 
-            // 储能状态卡片
-            RadarTerminalMfdPresenter.FillRect(_lcdPx, LcdSize, LcdSize, 8, 46, LcdSize - 16, 34, cardBg);
+        private void DrawGridStorageCard(
+            PowerGridNetworkState state,
+            bool isStandaloneGen,
+            int cardY,
+            int cardH,
+            Color32 cardBg,
+            Color32 cyan,
+            Color32 green,
+            Color32 amber,
+            Color32 dim,
+            Color32 barBg)
+        {
+            RadarTerminalMfdPresenter.FillRect(_lcdPx, LcdSize, LcdSize, 8, cardY, LcdSize - 16, cardH, cardBg);
             if (state != null && state.TotalCapacityWh > 0.01f)
             {
                 float batRatio = Mathf.Clamp01(state.TotalStoredWh / state.TotalCapacityWh);
                 string batPct = LocalizationStore.T("meter.bat", batRatio * 100f);
-                RadarTerminalMfdPresenter.DrawText(_lcdPx, LcdSize, LcdSize, 14, 64, batPct, cyan, 1);
+                RadarTerminalMfdPresenter.DrawText(_lcdPx, LcdSize, LcdSize, 14, cardY + 18, batPct, cyan, 1);
 
                 string batFlow;
                 Color32 batFlowCol;
@@ -783,14 +918,14 @@ namespace IndustrialRaft.Items
                     batFlow = LocalizationStore.T("meter.bat_idle");
                     batFlowCol = dim;
                 }
-                RadarTerminalMfdPresenter.DrawTextRight(_lcdPx, LcdSize, LcdSize, LcdSize - 14, 64, batFlow, batFlowCol, 1);
+                RadarTerminalMfdPresenter.DrawTextRight(_lcdPx, LcdSize, LcdSize, LcdSize - 14, cardY + 18, batFlow, batFlowCol, 1);
 
-                RadarTerminalMfdPresenter.FillRect(_lcdPx, LcdSize, LcdSize, 14, 51, LcdSize - 28, 7, barBg);
+                RadarTerminalMfdPresenter.FillRect(_lcdPx, LcdSize, LcdSize, 14, cardY + 5, LcdSize - 28, 7, barBg);
                 int fillW = Mathf.RoundToInt((LcdSize - 28) * batRatio);
                 if (fillW > 0)
                 {
                     RadarTerminalMfdPresenter.FillRect(
-                        _lcdPx, LcdSize, LcdSize, 14, 51, fillW, 7, batRatio < 0.20f ? amber : green);
+                        _lcdPx, LcdSize, LcdSize, 14, cardY + 5, fillW, 7, batRatio < 0.20f ? amber : green);
                 }
             }
             else
@@ -798,19 +933,685 @@ namespace IndustrialRaft.Items
                 string batNone = isStandaloneGen
                     ? LocalizationStore.T("meter.no_grid")
                     : LocalizationStore.T("meter.bat_none");
-                RadarTerminalMfdPresenter.DrawText(_lcdPx, LcdSize, LcdSize, 14, 57, batNone, dim, 1);
+                RadarTerminalMfdPresenter.DrawText(_lcdPx, LcdSize, LcdSize, 14, cardY + 11, batNone, dim, 1);
+            }
+        }
+
+        private static void ResolveGridStatus(
+            PowerGridNetworkState state,
+            Color32 green,
+            Color32 amber,
+            Color32 red,
+            Color32 dim,
+            out string statusText,
+            out Color32 statusCol,
+            out Color ledBase,
+            out Color ledEmit)
+        {
+            if (state == null)
+            {
+                statusText = LocalizationStore.T("meter.no_grid");
+                statusCol = dim;
+                ledBase = new Color(0.28f, 0.30f, 0.32f, 1f);
+                ledEmit = Color.black;
+            }
+            else if (state.IsTripped)
+            {
+                bool flash = Mathf.Sin(Time.time * 12f) > 0f;
+                statusText = LocalizationStore.T("meter.status.trip");
+                statusCol = flash ? red : amber;
+                ledBase = new Color(0.95f, 0.14f, 0.10f, 1f);
+                ledEmit = flash ? new Color(1.0f, 0.15f, 0.08f, 1f) * 2.2f : new Color(0.20f, 0.02f, 0.01f, 1f);
+            }
+            else if (state.GenerationW <= 0.01f && state.StorageDischargeW <= 0.01f && state.TotalStoredWh <= 0.01f)
+            {
+                statusText = LocalizationStore.T("meter.status.off");
+                statusCol = dim;
+                ledBase = new Color(0.24f, 0.28f, 0.30f, 1f);
+                ledEmit = Color.black;
+            }
+            else if (state.LoadRatio >= 0.80f)
+            {
+                statusText = LocalizationStore.T("meter.status.high");
+                statusCol = amber;
+                ledBase = new Color(0.98f, 0.72f, 0.14f, 1f);
+                ledEmit = new Color(0.95f, 0.65f, 0.10f, 1f) * 1.6f;
+            }
+            else
+            {
+                statusText = LocalizationStore.T("meter.status.ok");
+                statusCol = green;
+                ledBase = new Color(0.16f, 0.94f, 0.56f, 1f);
+                ledEmit = new Color(0.14f, 0.90f, 0.52f, 1f) * 1.5f;
+            }
+        }
+
+        private static string FormatStorageMode(BatteryBankMode mode)
+        {
+            switch (mode)
+            {
+                case BatteryBankMode.ChargeOnly:
+                    return LocalizationStore.T("meter.mode.charge_only");
+                case BatteryBankMode.DischargeOnly:
+                    return LocalizationStore.T("meter.mode.discharge_only");
+                default:
+                    return LocalizationStore.T("meter.mode.auto");
+            }
+        }
+
+        private static void SetLedForState(bool tripped, bool active, bool warning, out Color ledBase, out Color ledEmit)
+        {
+            if (tripped)
+            {
+                bool flash = Mathf.Sin(Time.time * 12f) > 0f;
+                ledBase = new Color(0.95f, 0.14f, 0.10f, 1f);
+                ledEmit = flash ? new Color(1.0f, 0.15f, 0.08f, 1f) * 2.2f : new Color(0.20f, 0.02f, 0.01f, 1f);
+            }
+            else if (warning)
+            {
+                ledBase = new Color(0.98f, 0.72f, 0.14f, 1f);
+                ledEmit = new Color(0.95f, 0.65f, 0.10f, 1f) * 1.6f;
+            }
+            else if (active)
+            {
+                ledBase = new Color(0.16f, 0.94f, 0.56f, 1f);
+                ledEmit = new Color(0.14f, 0.90f, 0.52f, 1f) * 1.5f;
+            }
+            else
+            {
+                ledBase = new Color(0.24f, 0.28f, 0.30f, 1f);
+                ledEmit = Color.black;
+            }
+        }
+
+        private static bool TryBuildDeviceSnapshot(
+            PowerEndpoint ep,
+            PowerGridNetworkState gridState,
+            Color32 cyan,
+            Color32 green,
+            Color32 amber,
+            Color32 red,
+            Color32 dim,
+            out DeviceInspectSnapshot snap)
+        {
+            snap = default(DeviceInspectSnapshot);
+            bool gridTripped = gridState != null && gridState.IsTripped;
+
+            if (ep.Kind == PowerEndpointKind.CapacitorBank && ep.CapacitorBank != null)
+            {
+                CapacitorBankNode c = ep.CapacitorBank;
+                bool tripped = c.IsGridTripped || gridTripped;
+                bool charging = c.LastChargeW > 0.5f;
+                bool discharging = c.LastDischargeW > 0.5f;
+                snap.Title = LocalizationStore.T("item.capacitor_bank.name");
+                snap.ModeLine = LocalizationStore.T("meter.mode_prefix", FormatStorageMode(c.Mode));
+                snap.DetailLeft = LocalizationStore.T("meter.dev.soc", c.ChargeRatio * 100f);
+                snap.DetailRight = LocalizationStore.T("meter.dev.wh", c.StoredWh, c.capacityWh);
+                snap.HasProgressBar = true;
+                snap.ProgressRatio = c.ChargeRatio;
+                snap.ProgressColor = c.ChargeRatio < 0.25f ? amber : cyan;
+
+                if (tripped)
+                {
+                    snap.StateText = LocalizationStore.T("meter.status.trip");
+                    snap.StateColor = red;
+                    snap.PowerText = LocalizationStore.T("meter.power_w", 0f);
+                    snap.PowerColor = dim;
+                }
+                else if (charging)
+                {
+                    snap.StateText = LocalizationStore.T("meter.dev.state.charging");
+                    snap.StateColor = green;
+                    snap.PowerText = LocalizationStore.T("meter.power_chg", c.LastChargeW);
+                    snap.PowerColor = green;
+                }
+                else if (discharging)
+                {
+                    snap.StateText = LocalizationStore.T("meter.dev.state.discharging");
+                    snap.StateColor = amber;
+                    snap.PowerText = LocalizationStore.T("meter.power_dis", c.LastDischargeW);
+                    snap.PowerColor = amber;
+                }
+                else if (c.ChargeRatio >= 0.999f)
+                {
+                    snap.StateText = LocalizationStore.T("meter.dev.state.full");
+                    snap.StateColor = cyan;
+                    snap.PowerText = LocalizationStore.T("meter.power_w", 0f);
+                    snap.PowerColor = dim;
+                }
+                else
+                {
+                    snap.StateText = LocalizationStore.T("meter.dev.state.standby");
+                    snap.StateColor = dim;
+                    snap.PowerText = LocalizationStore.T("meter.power_w", 0f);
+                    snap.PowerColor = dim;
+                }
+
+                SetLedForState(tripped, charging || discharging || c.ChargeRatio >= 0.999f, discharging, out snap.LedBaseColor, out snap.LedEmissionColor);
+                return true;
             }
 
-            // 底部测点标识
-            RadarTerminalMfdPresenter.FillRect(_lcdPx, LcdSize, LcdSize, 8, 8, LcdSize - 16, 32, cardBg);
-            string targetText = LocalizationStore.T(
-                "meter.target_prefix",
-                string.IsNullOrEmpty(_measuredLabel) ? LocalizationStore.T("meter.target_cable") : _measuredLabel);
-            targetText = RadarTerminalMfdPresenter.TruncateTextToWidth(targetText, LcdSize - 28, 1);
-            RadarTerminalMfdPresenter.DrawText(_lcdPx, LcdSize, LcdSize, 14, 18, targetText, dim, 1);
+            if (ep.Kind == PowerEndpointKind.BatteryBank && ep.BatteryBank != null)
+            {
+                BatteryBankNode b = ep.BatteryBank;
+                bool tripped = b.IsGridTripped || gridTripped;
+                bool charging = b.LastChargeW > 0.5f;
+                bool discharging = b.LastDischargeW > 0.5f;
+                snap.Title = LocalizationStore.T("item.battery_bank.name");
+                snap.ModeLine = LocalizationStore.T("meter.mode_prefix", FormatStorageMode(b.Mode));
+                snap.DetailLeft = LocalizationStore.T("meter.dev.soc", b.ChargeRatio * 100f);
+                snap.DetailRight = LocalizationStore.T("meter.dev.wh", b.StoredWh, b.capacityWh);
+                snap.HasProgressBar = true;
+                snap.ProgressRatio = b.ChargeRatio;
+                snap.ProgressColor = b.ChargeRatio < 0.20f ? amber : green;
 
-            _lcdTex.SetPixels32(_lcdPx);
-            _lcdTex.Apply(false);
+                if (tripped)
+                {
+                    snap.StateText = LocalizationStore.T("meter.status.trip");
+                    snap.StateColor = red;
+                    snap.PowerText = LocalizationStore.T("meter.power_w", 0f);
+                    snap.PowerColor = dim;
+                }
+                else if (charging)
+                {
+                    snap.StateText = LocalizationStore.T("meter.dev.state.charging");
+                    snap.StateColor = green;
+                    snap.PowerText = LocalizationStore.T("meter.power_chg", b.LastChargeW);
+                    snap.PowerColor = green;
+                }
+                else if (discharging)
+                {
+                    snap.StateText = LocalizationStore.T("meter.dev.state.discharging");
+                    snap.StateColor = amber;
+                    snap.PowerText = LocalizationStore.T("meter.power_dis", b.LastDischargeW);
+                    snap.PowerColor = amber;
+                }
+                else if (b.ChargeRatio >= 0.999f)
+                {
+                    snap.StateText = LocalizationStore.T("meter.dev.state.full");
+                    snap.StateColor = cyan;
+                    snap.PowerText = LocalizationStore.T("meter.power_w", 0f);
+                    snap.PowerColor = dim;
+                }
+                else
+                {
+                    snap.StateText = LocalizationStore.T("meter.dev.state.standby");
+                    snap.StateColor = dim;
+                    snap.PowerText = LocalizationStore.T("meter.power_w", 0f);
+                    snap.PowerColor = dim;
+                }
+
+                SetLedForState(tripped, charging || discharging || b.ChargeRatio >= 0.999f, discharging, out snap.LedBaseColor, out snap.LedEmissionColor);
+                return true;
+            }
+
+            if (ep.Kind == PowerEndpointKind.PrototypeGenerator && ep.Generator != null)
+            {
+                PrototypeGeneratorAnimator g = ep.Generator;
+                bool tripped = g.IsGridTripped || gridTripped;
+                float fuelRatio = g.maxFuelSeconds > 0.01f ? Mathf.Clamp01(g.FuelSeconds / g.maxFuelSeconds) : 0f;
+                snap.Title = LocalizationStore.T("item.generator.name");
+                snap.ModeLine = LocalizationStore.T("meter.gear_prefix", g.SpeedGear);
+                snap.DetailLeft = LocalizationStore.T("meter.dev.fuel", g.FuelSeconds);
+                snap.DetailRight = LocalizationStore.T("meter.dev.rated", g.RatedOutputW);
+                snap.HasProgressBar = true;
+                snap.ProgressRatio = fuelRatio;
+                snap.ProgressColor = fuelRatio < 0.20f ? amber : green;
+
+                if (tripped)
+                {
+                    snap.StateText = LocalizationStore.T("meter.status.trip");
+                    snap.StateColor = red;
+                    snap.PowerText = LocalizationStore.T("meter.power_w", 0f);
+                    snap.PowerColor = dim;
+                }
+                else if (g.IsRunning)
+                {
+                    snap.StateText = LocalizationStore.T("meter.dev.state.running");
+                    snap.StateColor = green;
+                    snap.PowerText = LocalizationStore.T("meter.power_chg", g.CurrentOutputW);
+                    snap.PowerColor = green;
+                }
+                else if (!g.HasFuel)
+                {
+                    snap.StateText = LocalizationStore.T("meter.dev.state.no_fuel");
+                    snap.StateColor = amber;
+                    snap.PowerText = LocalizationStore.T("meter.power_w", 0f);
+                    snap.PowerColor = dim;
+                }
+                else
+                {
+                    snap.StateText = LocalizationStore.T("meter.dev.state.standby");
+                    snap.StateColor = dim;
+                    snap.PowerText = LocalizationStore.T("meter.power_w", 0f);
+                    snap.PowerColor = dim;
+                }
+
+                SetLedForState(tripped, g.IsRunning, !g.HasFuel, out snap.LedBaseColor, out snap.LedEmissionColor);
+                return true;
+            }
+
+            if (ep.Kind == PowerEndpointKind.Processor && ep.Processor != null)
+            {
+                IndustrialProcessorNode p = ep.Processor;
+                MachineTelemetry t = p.GetTelemetry();
+                bool tripped = t.IsTripped || p.IsGridTripped || gridTripped;
+                bool warning = false;
+                bool active = false;
+
+                snap.Title = !string.IsNullOrEmpty(p.MachineDisplayName)
+                    ? p.MachineDisplayName
+                    : LocalizationStore.T("hud.common.machine_default");
+                snap.ModeLine = LocalizationStore.T("meter.mode_prefix", string.IsNullOrEmpty(t.OperatingModeName) ? "-" : t.OperatingModeName);
+                snap.PowerText = LocalizationStore.T("meter.power_w", t.CurrentPowerW);
+                snap.PowerColor = t.CurrentPowerW > 0.5f ? cyan : dim;
+                snap.DetailLeft = LocalizationStore.T("meter.dev.progress", p.ProgressRatio * 100f);
+                snap.DetailRight = p.RequiresFluid
+                    ? LocalizationStore.T("meter.dev.fluid", p.FluidFillRatio * 100f)
+                    : LocalizationStore.T("meter.dev.rated", t.RatedPowerW);
+                snap.HasProgressBar = true;
+                snap.ProgressRatio = p.ProgressRatio;
+                snap.ProgressColor = p.IsActivelyProcessing ? green : cyan;
+
+                if (tripped)
+                {
+                    snap.StateText = LocalizationStore.T("meter.status.trip");
+                    snap.StateColor = red;
+                }
+                else if (t.IsEStopEngaged)
+                {
+                    snap.StateText = LocalizationStore.T("meter.dev.state.estop");
+                    snap.StateColor = red;
+                    warning = true;
+                }
+                else if (!t.IsBreakerClosed)
+                {
+                    snap.StateText = LocalizationStore.T("meter.dev.state.breaker_open");
+                    snap.StateColor = amber;
+                    warning = true;
+                }
+                else if (t.IsManualPaused)
+                {
+                    snap.StateText = LocalizationStore.T("meter.dev.state.paused");
+                    snap.StateColor = amber;
+                    warning = true;
+                }
+                else if (!p.IsGridPowered)
+                {
+                    snap.StateText = LocalizationStore.T("meter.dev.state.no_power");
+                    snap.StateColor = dim;
+                }
+                else if (p.RequiresFluid && !p.HasFluidForNextBatch)
+                {
+                    snap.StateText = LocalizationStore.T("meter.dev.state.no_water");
+                    snap.StateColor = amber;
+                    warning = true;
+                }
+                else if (p.IsActivelyProcessing)
+                {
+                    snap.StateText = LocalizationStore.T("meter.dev.state.processing");
+                    snap.StateColor = green;
+                    active = true;
+                }
+                else
+                {
+                    snap.StateText = LocalizationStore.T("meter.dev.state.standby");
+                    snap.StateColor = cyan;
+                }
+
+                SetLedForState(tripped || t.IsEStopEngaged, active, warning, out snap.LedBaseColor, out snap.LedEmissionColor);
+                return true;
+            }
+
+            if (ep.Kind == PowerEndpointKind.CationCannon && ep.CationCannon != null)
+            {
+                CationCannonNode cc = ep.CationCannon;
+                bool tripped = cc.IsGridTripped || gridTripped;
+                bool active = cc.IsSwitchOn && cc.IsPowered && !tripped;
+                float drawW = active ? cc.EffectiveDemandPowerW : 0f;
+                bool lowWater = cc.RequiresFreshWater && !cc.HasFreshWaterForShot;
+
+                snap.Title = LocalizationStore.T("item.cation_cannon.name");
+                snap.ModeLine = LocalizationStore.T(
+                    "meter.switch_prefix",
+                    LocalizationStore.T(cc.IsSwitchOn ? "meter.mode.on" : "meter.mode.off"));
+                snap.PowerText = LocalizationStore.T("meter.power_w", drawW);
+                snap.PowerColor = drawW > 0.5f ? cyan : dim;
+                snap.DetailLeft = LocalizationStore.T("meter.dev.charge", cc.CapacitorCharge * 100f);
+                snap.DetailRight = LocalizationStore.T("meter.dev.freshwater", cc.FreshWaterFillRatio * 100f);
+                snap.HasProgressBar = true;
+                snap.ProgressRatio = cc.CapacitorCharge;
+                snap.ProgressColor = cc.IsReadyToFire ? green : cyan;
+
+                if (tripped)
+                {
+                    snap.StateText = LocalizationStore.T("meter.status.trip");
+                    snap.StateColor = red;
+                }
+                else if (!cc.IsSwitchOn)
+                {
+                    snap.StateText = LocalizationStore.T("meter.dev.state.off");
+                    snap.StateColor = dim;
+                }
+                else if (!cc.IsPowered)
+                {
+                    snap.StateText = LocalizationStore.T("meter.dev.state.no_power");
+                    snap.StateColor = dim;
+                }
+                else if (lowWater)
+                {
+                    snap.StateText = LocalizationStore.T("meter.dev.state.no_water");
+                    snap.StateColor = amber;
+                }
+                else if (cc.IsReadyToFire)
+                {
+                    snap.StateText = LocalizationStore.T("meter.dev.state.ready");
+                    snap.StateColor = green;
+                }
+                else
+                {
+                    snap.StateText = LocalizationStore.T("meter.dev.state.charging");
+                    snap.StateColor = cyan;
+                }
+
+                SetLedForState(tripped, active && !lowWater, lowWater, out snap.LedBaseColor, out snap.LedEmissionColor);
+                return true;
+            }
+
+            if (ep.Kind == PowerEndpointKind.ElectricEngine && ep.ElectricEngine != null)
+            {
+                ElectricEngineNode eng = ep.ElectricEngine;
+                bool tripped = eng.IsGridTripped || gridTripped;
+                float drawW = eng.IsRunning ? ElectricEngineNode.RatedPowerW : 0f;
+
+                snap.Title = LocalizationStore.T("item.electric_engine.name");
+                snap.ModeLine = LocalizationStore.T(
+                    "meter.dir_prefix",
+                    LocalizationStore.T(eng.IsForward ? "meter.dir.forward" : "meter.dir.reverse"));
+                snap.PowerText = LocalizationStore.T("meter.power_w", drawW);
+                snap.PowerColor = drawW > 0.5f ? cyan : dim;
+                snap.DetailLeft = LocalizationStore.T(
+                    "meter.switch_prefix",
+                    LocalizationStore.T(eng.IsSwitchOn ? "meter.mode.on" : "meter.mode.off"));
+                snap.DetailRight = string.Empty;
+                snap.HasProgressBar = false;
+
+                if (tripped)
+                {
+                    snap.StateText = LocalizationStore.T("meter.status.trip");
+                    snap.StateColor = red;
+                }
+                else if (!eng.IsSwitchOn)
+                {
+                    snap.StateText = LocalizationStore.T("meter.dev.state.off");
+                    snap.StateColor = dim;
+                }
+                else if (eng.IsRunning)
+                {
+                    snap.StateText = LocalizationStore.T("meter.dev.state.running");
+                    snap.StateColor = green;
+                }
+                else
+                {
+                    snap.StateText = LocalizationStore.T("meter.dev.state.no_power");
+                    snap.StateColor = dim;
+                }
+
+                SetLedForState(tripped, eng.IsRunning, false, out snap.LedBaseColor, out snap.LedEmissionColor);
+                return true;
+            }
+
+            if (ep.Kind == PowerEndpointKind.ToolChargingStation && ep.ToolChargingStation != null)
+            {
+                ToolChargingStationNode st = ep.ToolChargingStation;
+                float drawW = st.IsActivelyCharging ? ToolChargingStationNode.RatedPowerW : 0f;
+
+                snap.Title = LocalizationStore.T("item.tool_charging_station.name");
+                snap.ModeLine = LocalizationStore.T("meter.mode_prefix", LocalizationStore.T("meter.mode.auto"));
+                snap.PowerText = LocalizationStore.T("meter.power_w", drawW);
+                snap.PowerColor = drawW > 0.5f ? cyan : dim;
+                snap.DetailLeft = st.HasDockedTool
+                    ? LocalizationStore.T("meter.dev.slot_pct", st.DockedChargePercent)
+                    : LocalizationStore.T("meter.dev.state.empty");
+                snap.DetailRight = string.Empty;
+                snap.HasProgressBar = st.HasDockedTool;
+                snap.ProgressRatio = st.HasDockedTool ? st.DockedChargeRatio : 0f;
+                snap.ProgressColor = st.IsDockedToolFull ? cyan : green;
+
+                if (gridTripped)
+                {
+                    snap.StateText = LocalizationStore.T("meter.status.trip");
+                    snap.StateColor = red;
+                }
+                else if (!st.HasDockedTool)
+                {
+                    snap.StateText = LocalizationStore.T("meter.dev.state.empty");
+                    snap.StateColor = dim;
+                }
+                else if (st.IsDockedToolFull)
+                {
+                    snap.StateText = LocalizationStore.T("meter.dev.state.full");
+                    snap.StateColor = cyan;
+                }
+                else if (st.IsActivelyCharging)
+                {
+                    snap.StateText = LocalizationStore.T("meter.dev.state.charging");
+                    snap.StateColor = green;
+                }
+                else
+                {
+                    snap.StateText = LocalizationStore.T("meter.dev.state.no_power");
+                    snap.StateColor = dim;
+                }
+
+                SetLedForState(gridTripped, st.IsActivelyCharging || st.IsDockedToolFull, false, out snap.LedBaseColor, out snap.LedEmissionColor);
+                return true;
+            }
+
+            if (ep.Kind == PowerEndpointKind.IndustrialLamp && ep.IndustrialLamp != null)
+            {
+                IndustrialLampNode lamp = ep.IndustrialLamp;
+                bool tripped = lamp.IsGridTripped || gridTripped;
+                float drawW = lamp.IsLit ? IndustrialLampNode.RatedPowerW : 0f;
+
+                snap.Title = LocalizationStore.T("item.industrial_lamp.name");
+                snap.ModeLine = LocalizationStore.T(
+                    "meter.switch_prefix",
+                    LocalizationStore.T(lamp.IsSwitchOn ? "meter.mode.on" : "meter.mode.off"));
+                snap.PowerText = LocalizationStore.T("meter.power_w", drawW);
+                snap.PowerColor = drawW > 0.5f ? cyan : dim;
+                snap.HasProgressBar = false;
+
+                if (tripped)
+                {
+                    snap.StateText = LocalizationStore.T("meter.status.trip");
+                    snap.StateColor = red;
+                }
+                else if (!lamp.IsSwitchOn)
+                {
+                    snap.StateText = LocalizationStore.T("meter.dev.state.off");
+                    snap.StateColor = dim;
+                }
+                else if (lamp.IsLit)
+                {
+                    snap.StateText = LocalizationStore.T("meter.dev.state.lit");
+                    snap.StateColor = green;
+                }
+                else
+                {
+                    snap.StateText = LocalizationStore.T("meter.dev.state.no_power");
+                    snap.StateColor = dim;
+                }
+
+                SetLedForState(tripped, lamp.IsLit, false, out snap.LedBaseColor, out snap.LedEmissionColor);
+                return true;
+            }
+
+            if (ep.Kind == PowerEndpointKind.PhasedArrayRadar && ep.PhasedArrayRadar != null)
+            {
+                PhasedArrayRadarNode r = ep.PhasedArrayRadar;
+                bool tripped = r.IsGridTripped || gridTripped;
+                float drawW = r.IsRunning ? PhasedArrayRadarNode.RatedPowerW : 0f;
+
+                snap.Title = LocalizationStore.T("item.phased_array_radar.name");
+                snap.ModeLine = LocalizationStore.T(
+                    "meter.switch_prefix",
+                    LocalizationStore.T(r.IsSwitchOn ? "meter.mode.on" : "meter.mode.off"));
+                snap.PowerText = LocalizationStore.T("meter.power_w", drawW);
+                snap.PowerColor = drawW > 0.5f ? cyan : dim;
+                snap.HasProgressBar = false;
+
+                if (tripped)
+                {
+                    snap.StateText = LocalizationStore.T("meter.status.trip");
+                    snap.StateColor = red;
+                }
+                else if (!r.IsSwitchOn)
+                {
+                    snap.StateText = LocalizationStore.T("meter.dev.state.off");
+                    snap.StateColor = dim;
+                }
+                else if (r.IsRunning)
+                {
+                    snap.StateText = LocalizationStore.T("meter.dev.state.scanning");
+                    snap.StateColor = green;
+                }
+                else
+                {
+                    snap.StateText = LocalizationStore.T("meter.dev.state.no_power");
+                    snap.StateColor = dim;
+                }
+
+                SetLedForState(tripped, r.IsRunning, false, out snap.LedBaseColor, out snap.LedEmissionColor);
+                return true;
+            }
+
+            if (ep.Kind == PowerEndpointKind.RadarTerminal && ep.RadarTerminal != null)
+            {
+                RadarTerminalNode rt = ep.RadarTerminal;
+                bool tripped = rt.IsGridTripped || gridTripped;
+                float drawW = rt.IsRunning ? RadarTerminalNode.RatedPowerW : 0f;
+
+                snap.Title = LocalizationStore.T("item.radar_terminal.name");
+                snap.ModeLine = LocalizationStore.T(
+                    "meter.switch_prefix",
+                    LocalizationStore.T(rt.IsSwitchOn ? "meter.mode.on" : "meter.mode.off"));
+                snap.PowerText = LocalizationStore.T("meter.power_w", drawW);
+                snap.PowerColor = drawW > 0.5f ? cyan : dim;
+                snap.DetailLeft = LocalizationStore.T(rt.IsWeaponsArmed ? "meter.weapon.armed" : "meter.weapon.safe");
+                snap.DetailRight = LocalizationStore.T(rt.IsDataLinkActive ? "meter.link.ok" : "meter.link.off");
+                snap.HasProgressBar = false;
+
+                if (tripped)
+                {
+                    snap.StateText = LocalizationStore.T("meter.status.trip");
+                    snap.StateColor = red;
+                }
+                else if (!rt.IsSwitchOn)
+                {
+                    snap.StateText = LocalizationStore.T("meter.dev.state.off");
+                    snap.StateColor = dim;
+                }
+                else if (rt.IsRunning)
+                {
+                    snap.StateText = LocalizationStore.T("meter.dev.state.running");
+                    snap.StateColor = green;
+                }
+                else
+                {
+                    snap.StateText = LocalizationStore.T("meter.dev.state.no_power");
+                    snap.StateColor = dim;
+                }
+
+                SetLedForState(tripped, rt.IsRunning, false, out snap.LedBaseColor, out snap.LedEmissionColor);
+                return true;
+            }
+
+            if (ep.Kind == PowerEndpointKind.SmallSprinkler && ep.SmallSprinkler != null)
+            {
+                SmallSprinklerNode sp = ep.SmallSprinkler;
+                bool tripped = sp.IsGridTripped || gridTripped;
+                bool active = sp.IsSwitchOn && sp.IsPowered && !tripped;
+                float drawW = active ? sp.EffectiveDemandPowerW : 0f;
+                bool spraying = active && drawW > SmallSprinklerNode.StandbyPowerW + 1f;
+
+                snap.Title = LocalizationStore.T("item.small_sprinkler.name");
+                snap.ModeLine = LocalizationStore.T(
+                    "meter.switch_prefix",
+                    LocalizationStore.T(sp.IsSwitchOn ? "meter.mode.on" : "meter.mode.off"));
+                snap.PowerText = LocalizationStore.T("meter.power_w", drawW);
+                snap.PowerColor = drawW > 0.5f ? cyan : dim;
+                snap.HasProgressBar = false;
+
+                if (tripped)
+                {
+                    snap.StateText = LocalizationStore.T("meter.status.trip");
+                    snap.StateColor = red;
+                }
+                else if (!sp.IsSwitchOn)
+                {
+                    snap.StateText = LocalizationStore.T("meter.dev.state.off");
+                    snap.StateColor = dim;
+                }
+                else if (!sp.IsPowered)
+                {
+                    snap.StateText = LocalizationStore.T("meter.dev.state.no_power");
+                    snap.StateColor = dim;
+                }
+                else if (spraying)
+                {
+                    snap.StateText = LocalizationStore.T("meter.dev.state.spraying");
+                    snap.StateColor = green;
+                }
+                else
+                {
+                    snap.StateText = LocalizationStore.T("meter.dev.state.standby");
+                    snap.StateColor = cyan;
+                }
+
+                SetLedForState(tripped, active, false, out snap.LedBaseColor, out snap.LedEmissionColor);
+                return true;
+            }
+
+            if (ep.Kind == PowerEndpointKind.InductionCooker && ep.InductionCooker != null)
+            {
+                InductionCookerNode ck = ep.InductionCooker;
+                bool tripped = ck.IsGridTripped || gridTripped;
+                bool powered = ck.IsPowered && !tripped;
+                float drawW = powered ? ck.EffectiveDemandPowerW : 0f;
+
+                snap.Title = LocalizationStore.T("item.induction_cooker.name");
+                snap.ModeLine = LocalizationStore.T("meter.mode_prefix", LocalizationStore.T("meter.mode.auto"));
+                snap.PowerText = LocalizationStore.T("meter.power_w", drawW);
+                snap.PowerColor = drawW > 0.5f ? cyan : dim;
+                snap.HasProgressBar = false;
+
+                if (tripped)
+                {
+                    snap.StateText = LocalizationStore.T("meter.status.trip");
+                    snap.StateColor = red;
+                }
+                else if (!ck.IsPowered)
+                {
+                    snap.StateText = LocalizationStore.T("meter.dev.state.no_power");
+                    snap.StateColor = dim;
+                }
+                else if (ck.IsActivelyHeating)
+                {
+                    snap.StateText = LocalizationStore.T("meter.dev.state.heating");
+                    snap.StateColor = green;
+                }
+                else
+                {
+                    snap.StateText = LocalizationStore.T("meter.dev.state.standby");
+                    snap.StateColor = cyan;
+                }
+
+                SetLedForState(tripped, powered, false, out snap.LedBaseColor, out snap.LedEmissionColor);
+                return true;
+            }
+
+            return false;
         }
 
         // =========================================================================
