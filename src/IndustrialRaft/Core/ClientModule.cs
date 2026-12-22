@@ -1,0 +1,111 @@
+using BepInEx.Configuration;
+using HarmonyLib;
+using IndustrialRaft.Compat;
+using IndustrialRaft.Patches;
+using IndustrialRaft.Systems;
+using IndustrialRaft.UI;
+using UnityEngine;
+
+namespace IndustrialRaft.Core
+{
+    /// <summary>
+    /// 客户端表现与交互模块：
+    /// 统一管理调试面板（默认 F7，避免与 RaftDirectClient F8 冲突）、碰撞箱线框、客户端 Harmony 补丁、
+    /// 传送带共享材质 UV 滚动及联机客机插值/快照请求。ServerOnly 角色下整个模块零初始化。
+    /// </summary>
+    public sealed class ClientModule : IClientModule
+    {
+        private ConfigEntry<bool> _enableDebugHotkey;
+        private ConfigEntry<KeyCode> _debugPanelKey;
+        private ColliderDebugOverlay _colliderDebugOverlay;
+        private DebugPanelUI _debugPanelUI;
+
+        public string ModuleName
+        {
+            get { return "ClientModule"; }
+        }
+
+        public KeyCode DebugPanelKey
+        {
+            get { return _debugPanelKey != null ? _debugPanelKey.Value : KeyCode.F7; }
+        }
+
+        public void Initialize(IndustrialRaftPlugin plugin, Harmony harmony)
+        {
+            if (plugin != null)
+            {
+                _enableDebugHotkey = plugin.Config.Bind(
+                    "Debug",
+                    "EnableDebugHotkey",
+                    true,
+                    "是否启用调试面板快捷键（默认 F7 打开调试面板：给予物品、碰撞箱调试、冲击帧黑/白分开预览）");
+
+                _debugPanelKey = plugin.Config.Bind(
+                    "Debug",
+                    "DebugPanelKey",
+                    KeyCode.F7,
+                    "打开/关闭 木筏重工 (Industrial Raft) 调试面板的快捷键（默认 F7，避免与 RaftDirectClient F8 冲突）");
+
+                _colliderDebugOverlay = plugin.gameObject.AddComponent<ColliderDebugOverlay>();
+                _debugPanelUI = plugin.gameObject.AddComponent<DebugPanelUI>();
+                _debugPanelUI.Initialize(_colliderDebugOverlay, _debugPanelKey.Value);
+            }
+
+            if (harmony != null)
+            {
+                harmony.PatchAll(typeof(ElectricToolPatches));
+                harmony.PatchAll(typeof(PropulsionPlacementPatches));
+                harmony.PatchAll(typeof(RadarPlacementPreviewPatches));
+            }
+        }
+
+        public void Tick(float dt)
+        {
+            if (Time.timeScale > 0f && dt > 0f)
+            {
+                Systems.Logistics.ConveyorNetworkManager.TickClientVisuals(dt);
+
+                // 联机客机不运行 ServerModule.Tick，由 ClientModule 负责快照请求、延迟还原与传送带视觉插值
+                if (!RaftGameFacade.IsHost)
+                {
+                    PowerGridPersistence.TickPendingRestore(dt);
+                    IndustrialNetworkSync.TickClient(dt);
+                    Systems.Logistics.ConveyorNetworkManager.TickClientInterpolation(dt);
+                }
+            }
+
+            if (_enableDebugHotkey == null || !_enableDebugHotkey.Value || _debugPanelKey == null)
+            {
+                return;
+            }
+
+            KeyCode key = _debugPanelKey.Value;
+            if (key != KeyCode.None && Input.GetKeyDown(key))
+            {
+                if (_debugPanelUI != null && CanvasHelper.ActiveMenu == MenuType.None)
+                {
+                    _debugPanelUI.SetHotkeyLabel(key);
+                    _debugPanelUI.Toggle();
+                }
+            }
+        }
+
+        public void OnSessionCleanup()
+        {
+            if (_debugPanelUI != null)
+            {
+                _debugPanelUI.Close();
+            }
+            if (_colliderDebugOverlay != null)
+            {
+                _colliderDebugOverlay.SetEnabled(false);
+            }
+            RuntimeServices.Vfx.ClearImpactFramePreview();
+        }
+
+        public void Shutdown()
+        {
+            OnSessionCleanup();
+        }
+    }
+}

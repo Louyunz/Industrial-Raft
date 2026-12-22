@@ -703,7 +703,7 @@ namespace IndustrialRaft.Machines
             if (!RaftGameFacade.IsHost && incomingChargeSeq > _chargeSequence)
             {
                 _chargeSequence = incomingChargeSeq;
-                CationImpactFrameOverlay.PlayTearSfxAtWorldPos(GetMuzzleWorldPosition());
+                RuntimeServices.Vfx.PlayCationChargeCue(this, GetMuzzleWorldPosition());
             }
 
             int incomingSeq = StateCodec.GetInt(data, "seq", _shotSequence);
@@ -1185,7 +1185,7 @@ namespace IndustrialRaft.Machines
                     _phase = CationCannonPhase.ChargingFire;
                     _phaseTimer = 0f;
                     _chargeSequence++;
-                    CationImpactFrameOverlay.PlayTearSfxAtWorldPos(GetMuzzleWorldPosition());
+                    RuntimeServices.Vfx.PlayCationChargeCue(this, GetMuzzleWorldPosition());
                     IndustrialNetworkSync.BroadcastMachineState(this);
                 }
             }
@@ -1304,7 +1304,7 @@ namespace IndustrialRaft.Machines
             }
         }
 
-        private Vector3 GetMuzzleWorldPosition()
+        internal Vector3 GetMuzzleWorldPosition()
         {
             if (muzzlePoint != null)
             {
@@ -1319,9 +1319,7 @@ namespace IndustrialRaft.Machines
             _ventDelayTimer = VentStartDelay;
             _ventSteamTimer = 0f;
 
-            GameObject vfxObj = new GameObject("IR_CationBeamVfx");
-            CationBeamVfx fx = vfxObj.AddComponent<CationBeamVfx>();
-            fx.Initialize(startPos, endPos);
+            RuntimeServices.Vfx.PlayCationFire(this, endPos, _hasTargetEntity || _hasTargetPosition);
         }
 
         private void UpdateCoolantWaterTexture(float fillLevel, float boilAmount, bool force)

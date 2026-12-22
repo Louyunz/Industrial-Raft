@@ -9,7 +9,7 @@ using UnityEngine;
 namespace IndustrialRaft.UI
 {
     /// <summary>
-    /// 按 F8 开关的统一调试面板：
+    /// 按快捷键（默认 F7）开关的统一调试面板：
     /// 1. 物品发放（预设套装 + 模组建筑/工具材料/原版常用 + 全物品搜索与自定义数量）；
     /// 2. 碰撞箱与交互体线框调试开关；
     /// 3. 阳离子炮冲击帧独立预览（黑帧 / 白帧 / 红帧分开直接显示、实时/定格切换、完整3拍与十字爆炸测试）。
@@ -49,12 +49,13 @@ namespace IndustrialRaft.UI
         public bool IsOpen { get { return _isOpen; } }
 
         private ColliderDebugOverlay _colliderOverlay;
+        private KeyCode _hotkey = KeyCode.F7;
         private bool _isOpen;
         private DebugTab _activeTab = DebugTab.Items;
         private ItemCategory _itemCategory = ItemCategory.ModBuildings;
         private int _giveAmount = 1;
         private string _searchText = string.Empty;
-        private string _statusMessage = "就绪：按 F8 或 Esc 关闭面板，拖动标题栏可移动窗口。";
+        private string _statusMessage = "就绪：按 F7 或 Esc 关闭面板，拖动标题栏可移动窗口。";
         private Vector2 _itemScroll;
 
         private Rect _windowRect = new Rect(24f, 40f, 540f, 640f);
@@ -111,7 +112,22 @@ namespace IndustrialRaft.UI
 
         public void Initialize(ColliderDebugOverlay colliderOverlay)
         {
+            Initialize(colliderOverlay, KeyCode.F7);
+        }
+
+        public void Initialize(ColliderDebugOverlay colliderOverlay, KeyCode hotkey)
+        {
             _colliderOverlay = colliderOverlay;
+            SetHotkeyLabel(hotkey);
+        }
+
+        public void SetHotkeyLabel(KeyCode hotkey)
+        {
+            _hotkey = hotkey;
+            if (string.IsNullOrEmpty(_statusMessage) || _statusMessage.StartsWith("就绪："))
+            {
+                _statusMessage = string.Format("就绪：按 {0} 或 Esc 关闭面板，拖动标题栏可移动窗口。", _hotkey);
+            }
         }
 
         private void Awake()
@@ -310,7 +326,7 @@ namespace IndustrialRaft.UI
                 float bw = 430f;
                 GUI.Box(
                     new Rect((Screen.width - bw) * 0.5f, 12f, bw, 28f),
-                    string.Format("冲击帧预览中：{0}（按 F8 打开调试面板切换/关闭）", modeLabel),
+                    string.Format("冲击帧预览中：{0}（按 {1} 打开调试面板切换/关闭）", modeLabel, _hotkey),
                     _bannerStyle);
             }
 
@@ -328,7 +344,7 @@ namespace IndustrialRaft.UI
         {
             // 顶部标题栏（可拖动）
             GUILayout.BeginHorizontal();
-            GUILayout.Label("木筏重工 调试面板 [F8]", _titleStyle);
+            GUILayout.Label(string.Format("木筏重工 调试面板 [{0}]", _hotkey), _titleStyle);
             GUILayout.FlexibleSpace();
             if (GUILayout.Button("关闭 [Esc]", _dangerButtonStyle, GUILayout.Width(86f), GUILayout.Height(24f)))
             {
@@ -652,7 +668,7 @@ namespace IndustrialRaft.UI
             GUILayout.Label(
                 string.Format("当前预览状态：<color=#FFE040><b>{0}</b></color>", GetPreviewModeLabel(mode)),
                 _labelStyle);
-            GUILayout.Label("提示：可拖动本窗口到屏幕一侧，或按 F8 暂时收起面板以全屏观察当前冲击帧画面。", _smallStyle);
+            GUILayout.Label(string.Format("提示：可拖动本窗口到屏幕一侧，或按 {0} 暂时收起面板以全屏观察当前冲击帧画面。", _hotkey), _smallStyle);
 
             GUILayout.Space(10f);
 

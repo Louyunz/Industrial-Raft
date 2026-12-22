@@ -164,8 +164,6 @@ namespace IndustrialRaft.Machines
         [NonSerialized]
         private Dictionary<string, ControlRigRuntime> _controlRigs;
 
-        private RadarTerminalAudio _audio;
-
         public static List<RadarTerminalNode> GetActiveTerminalsSnapshot()
         {
             for (int i = ActiveTerminals.Count - 1; i >= 0; i--)
@@ -303,7 +301,6 @@ namespace IndustrialRaft.Machines
 
             EnsureInteractLayers();
             EnsureLinkedRadar();
-            EnsureAudioController();
 
             if (!ActiveTerminals.Contains(this))
             {
@@ -327,6 +324,7 @@ namespace IndustrialRaft.Machines
 
         private void OnDestroy()
         {
+            RuntimeServices.Audio.ReleaseMachineAudio(this);
             ActiveTerminals.Remove(this);
             if (_isPlaced)
             {
@@ -357,34 +355,14 @@ namespace IndustrialRaft.Machines
             }
         }
 
-        private void EnsureAudioController()
-        {
-            if (_audio == null)
-            {
-                _audio = GetComponent<RadarTerminalAudio>();
-                if (_audio == null)
-                {
-                    _audio = gameObject.AddComponent<RadarTerminalAudio>();
-                }
-            }
-        }
-
         private void PlayControlAudio(string ctrlId, bool accepted)
         {
-            EnsureAudioController();
-            if (_audio != null)
-            {
-                _audio.PlayControlClick(ctrlId, accepted, IsRunning);
-            }
+            RuntimeServices.Audio.PlayRadarControlClick(this, ctrlId, accepted, IsRunning);
         }
 
         private void SyncArmedAudio(bool immediateOnLoad)
         {
-            EnsureAudioController();
-            if (_audio != null)
-            {
-                _audio.SyncArmedState(_weaponsArmed, IsRunning, immediateOnLoad);
-            }
+            RuntimeServices.Audio.SyncRadarArmedAudio(this, _weaponsArmed, IsRunning, immediateOnLoad);
         }
 
         private void EnsureLinkedRadar()

@@ -501,30 +501,30 @@ namespace IndustrialRaft.Machines
             _progressSeconds = 0f;
 
             Vector3 blastPos = transform.position + Vector3.up * 0.75f;
-            FurnaceExplosionVfx.Spawn(blastPos);
+            RuntimeServices.Vfx.PlayFurnaceExplosion(blastPos);
 
-            Network_Player localPlayer = ComponentManager<Network_Player>.Value;
-            if (localPlayer != null)
+            if (!RuntimeServices.IsServerOnly)
             {
-                float dist = Vector3.Distance(localPlayer.transform.position, blastPos);
-                if (dist <= 6.5f)
+                Network_Player localPlayer = ComponentManager<Network_Player>.Value;
+                if (localPlayer != null)
                 {
-                    float falloff = Mathf.Clamp01(1f - dist / 6.5f);
-                    float damage = Mathf.Lerp(12f, 45f, falloff);
-                    Vector3 dir = (localPlayer.transform.position - blastPos).normalized;
-                    if (dir.sqrMagnitude < 0.01f)
+                    float dist = Vector3.Distance(localPlayer.transform.position, blastPos);
+                    if (dist <= 6.5f)
                     {
-                        dir = Vector3.up;
+                        float falloff = Mathf.Clamp01(1f - dist / 6.5f);
+                        float damage = Mathf.Lerp(12f, 45f, falloff);
+                        Vector3 dir = (localPlayer.transform.position - blastPos).normalized;
+                        if (dir.sqrMagnitude < 0.01f)
+                        {
+                            dir = Vector3.up;
+                        }
+                        if (localPlayer.Stats != null)
+                        {
+                            localPlayer.Stats.Damage(damage, localPlayer.transform.position, dir, EntityType.Environment, true, null);
+                        }
                     }
-                    if (localPlayer.Stats != null)
-                    {
-                        localPlayer.Stats.Damage(damage, localPlayer.transform.position, dir, EntityType.Environment, true, null);
-                    }
-                }
 
-                if (localPlayer.canvas != null && localPlayer.canvas.displayTextManager != null)
-                {
-                    localPlayer.canvas.displayTextManager.ShowText(LocalizationStore.T("hud.proc.steam_explosion"), 3, false, 0);
+                    RuntimeServices.Hud.ShowToast(LocalizationStore.T("hud.proc.steam_explosion"), 3, localPlayer);
                 }
             }
 

@@ -723,12 +723,22 @@ namespace IndustrialRaft.Systems
 
         public static void Tick()
         {
-            if (_tripToastCooldown > 0f)
+            Tick(Time.deltaTime);
+        }
+
+        public static void Tick(float deltaTime)
+        {
+            if (deltaTime <= 0f)
             {
-                _tripToastCooldown -= Time.deltaTime;
+                return;
             }
 
-            _recalcTimer += Time.deltaTime;
+            if (_tripToastCooldown > 0f)
+            {
+                _tripToastCooldown -= deltaTime;
+            }
+
+            _recalcTimer += deltaTime;
             if (_recalcTimer < 0.2f)
             {
                 return;

@@ -74,7 +74,6 @@ namespace IndustrialRaft.Machines
         private float _throttleAngle;
         private float _directionAngle;
         private Material _indicatorMat;
-        private ElectricEngineAudio _engineAudio;
 
         private bool _isHovered;
         private string _feedbackMessage;
@@ -179,13 +178,7 @@ namespace IndustrialRaft.Machines
             }
 
             EnsureInteractTriggerLayer();
-            _engineAudio = gameObject.GetComponent<ElectricEngineAudio>();
-            if (_engineAudio == null)
-            {
-                _engineAudio = gameObject.AddComponent<ElectricEngineAudio>();
-            }
-            _engineAudio.Configure(CenterLocalOffset);
-            _engineAudio.SetRunningState(IsRunning, true);
+            RuntimeServices.Audio.UpdateElectricEngineAudio(this, IsRunning, true);
 
             PowerGridManager.RegisterElectricEngine(this);
             MachineStateRegistry.Register(this);
@@ -202,6 +195,7 @@ namespace IndustrialRaft.Machines
 
         private void OnDestroy()
         {
+            RuntimeServices.Audio.ReleaseMachineAudio(this);
             if (_isPlaced)
             {
                 MachineStateRegistry.Unregister(this);
@@ -384,10 +378,7 @@ namespace IndustrialRaft.Machines
                 }
             }
 
-            if (_engineAudio != null)
-            {
-                _engineAudio.SetRunningState(IsRunning, false);
-            }
+            RuntimeServices.Audio.UpdateElectricEngineAudio(this, IsRunning, false);
 
             UpdateVisuals(Time.deltaTime);
         }

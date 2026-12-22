@@ -111,6 +111,10 @@ namespace IndustrialRaft.Compat
         public static bool TryGetHudDisplay(Network_Player player, out DisplayTextManager display)
         {
             display = null;
+            if (RuntimeServices.IsServerOnly)
+            {
+                return false;
+            }
             Network_Player target = player != null ? player : LocalPlayer;
             if (target == null || target.canvas == null || target.canvas.displayTextManager == null)
             {
@@ -122,15 +126,7 @@ namespace IndustrialRaft.Compat
 
         public static void ShowToast(string message, int priority = 2, Network_Player player = null)
         {
-            if (string.IsNullOrEmpty(message))
-            {
-                return;
-            }
-            DisplayTextManager display;
-            if (TryGetHudDisplay(player, out display))
-            {
-                display.ShowText(message, priority, false, 0);
-            }
+            RuntimeServices.Hud.ShowToast(message, priority, player);
         }
 
         public static KeyCode GetInteractKey()
@@ -153,20 +149,12 @@ namespace IndustrialRaft.Compat
 
         public static void ShowInteractPrompt(string prompt, Network_Player player = null)
         {
-            ShowKeyPrompt(prompt, GetInteractKey(), player);
+            RuntimeServices.Hud.ShowInteractPrompt(player, prompt);
         }
 
         public static void ShowKeyPrompt(string prompt, KeyCode key, Network_Player player = null)
         {
-            if (string.IsNullOrEmpty(prompt))
-            {
-                return;
-            }
-            DisplayTextManager display;
-            if (TryGetHudDisplay(player, out display))
-            {
-                display.ShowText(prompt, key, 0, 0, true);
-            }
+            RuntimeServices.Hud.ShowKeyPrompt(player, prompt, key);
         }
 
         public static void ShowDualPrompt(
@@ -176,45 +164,17 @@ namespace IndustrialRaft.Compat
             KeyCode secondaryKey,
             Network_Player player = null)
         {
-            DisplayTextManager display;
-            if (!TryGetHudDisplay(player, out display))
-            {
-                return;
-            }
-            if (!string.IsNullOrEmpty(primaryPrompt))
-            {
-                display.ShowText(primaryPrompt, primaryKey, 0, 0, true);
-                if (!string.IsNullOrEmpty(secondaryPrompt))
-                {
-                    display.ShowText(secondaryPrompt, secondaryKey, 1, 0, false);
-                }
-            }
-            else if (!string.IsNullOrEmpty(secondaryPrompt))
-            {
-                display.ShowText(secondaryPrompt, secondaryKey, 0, 0, true);
-            }
+            RuntimeServices.Hud.ShowDualPrompt(player, primaryPrompt, primaryKey, secondaryPrompt, secondaryKey);
         }
 
         public static void ShowPlainPrompt(string prompt, Network_Player player = null)
         {
-            if (string.IsNullOrEmpty(prompt))
-            {
-                return;
-            }
-            DisplayTextManager display;
-            if (TryGetHudDisplay(player, out display))
-            {
-                display.ShowText(prompt, 0, true, 0);
-            }
+            RuntimeServices.Hud.ShowPlainPrompt(player, prompt);
         }
 
         public static void HideHud(Network_Player player = null)
         {
-            DisplayTextManager display;
-            if (TryGetHudDisplay(player, out display))
-            {
-                display.HideDisplayTexts();
-            }
+            RuntimeServices.Hud.HideInteractPrompt(player);
         }
 
         /// <summary>

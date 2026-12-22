@@ -20,7 +20,6 @@ namespace IndustrialRaft.Patches
     {
         private static readonly FieldInfo MotorDirectionField = GameReflection.RaftVelocityMotorDirection;
         private static readonly MethodInfo RecalculateMotorsMethod = GameReflection.RaftVelocityRecalculateMotors;
-        private static readonly FieldInfo BlockCreatorSelectedBlockField = GameReflection.BlockCreatorSelectedBlock;
 
         private static Quaternion _lastTrackedRaftRotation = Quaternion.identity;
         private static bool _hasTrackedRaftRotation;
@@ -174,8 +173,14 @@ namespace IndustrialRaft.Patches
         }
 
         // =========================================================================
-        // 3x3 奇数格建筑（电动引擎 / 洗矿机 / 电解槽）1.5m 地基中心网格吸附与电动引擎水池校验
+        // 3x3 奇数格建筑（电动引擎 / 洗矿机 / 电解槽 / 洒水器）1.5m 地基中心网格吸附与电动引擎水池校验（仅客户端挂载）
         // =========================================================================
+    }
+
+    [HarmonyPatch]
+    public static class PropulsionPlacementPatches
+    {
+        private static readonly FieldInfo BlockCreatorSelectedBlockField = GameReflection.BlockCreatorSelectedBlock;
 
         [HarmonyPatch(typeof(BlockCreator), "SetGhostBlockPositionAndRotation")]
         [HarmonyPostfix]

@@ -263,12 +263,17 @@ namespace IndustrialRaft.Systems
 
         public static void TickPendingRestore()
         {
-            if (_pendingSnapshot == null || SaveAndLoad.IsGameLoading)
+            TickPendingRestore(Time.deltaTime);
+        }
+
+        public static void TickPendingRestore(float dt)
+        {
+            if (_pendingSnapshot == null || SaveAndLoad.IsGameLoading || dt <= 0f)
             {
                 return;
             }
 
-            _pendingRetryTimer -= Time.deltaTime;
+            _pendingRetryTimer -= dt;
             if (_pendingRetryTimer > 0f)
             {
                 return;

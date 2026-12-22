@@ -64,37 +64,63 @@ namespace IndustrialRaft.Systems
 
         public static void Tick()
         {
-            if (Raft_Network.InMenuScene || SaveAndLoad.IsGameLoading)
+            float dt = Time.deltaTime;
+            if (Raft_Network.IsHost)
+            {
+                TickHost(dt);
+            }
+            else
+            {
+                TickClient(dt);
+            }
+        }
+
+        public static void TickHost(float dt)
+        {
+            if (dt <= 0f || Raft_Network.InMenuScene || SaveAndLoad.IsGameLoading)
             {
                 return;
             }
 
             Raft_Network net = ComponentManager<Raft_Network>.Value;
             ChatManager chat = ComponentManager<ChatManager>.Value;
-            if (net == null || chat == null)
+            if (net == null || chat == null || !Raft_Network.IsHost)
             {
                 return;
             }
 
-            if (Raft_Network.IsHost)
+            if (net.PlayerCount > 1)
             {
-                if (net.PlayerCount > 1)
-                {
-                    _hostSyncTimer += Time.deltaTime;
-                    if (_hostSyncTimer >= PeriodicSnapshotInterval)
-                    {
-                        _hostSyncTimer = 0f;
-                        BroadcastFullSnapshot();
-                    }
-                }
-                else
+                _hostSyncTimer += dt;
+                if (_hostSyncTimer >= PeriodicSnapshotInterval)
                 {
                     _hostSyncTimer = 0f;
+                    BroadcastFullSnapshot();
                 }
             }
-            else if (!_clientReceivedSnapshot && _clientRequestAttempts < MaxClientRequestRetries)
+            else
             {
-                _clientRequestTimer -= Time.deltaTime;
+                _hostSyncTimer = 0f;
+            }
+        }
+
+        public static void TickClient(float dt)
+        {
+            if (dt <= 0f || Raft_Network.InMenuScene || SaveAndLoad.IsGameLoading)
+            {
+                return;
+            }
+
+            Raft_Network net = ComponentManager<Raft_Network>.Value;
+            ChatManager chat = ComponentManager<ChatManager>.Value;
+            if (net == null || chat == null || Raft_Network.IsHost)
+            {
+                return;
+            }
+
+            if (!_clientReceivedSnapshot && _clientRequestAttempts < MaxClientRequestRetries)
+            {
+                _clientRequestTimer -= dt;
                 if (_clientRequestTimer <= 0f)
                 {
                     _clientRequestAttempts++;

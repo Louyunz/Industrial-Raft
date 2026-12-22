@@ -9,15 +9,12 @@ using UnityEngine;
 namespace IndustrialRaft.Patches
 {
     /// <summary>
-    /// 相控阵雷达原版天线体系兼容与大型舰载设施放置网格吸附补丁：
-    /// 1. 当木筏上存在通电运行中的相控阵雷达时，自动辅助维持原版 Reciever.hasSignal = true，实现与原版天线/接收器体系无缝互通；
-    /// 2. 为 4×4 相控阵雷达（29026）与 4×6 舰载阳离子炮（29027）提供 1.5m 地基网格对齐吸附，确保大尺寸建筑整齐贴合甲板。
+    /// 相控阵雷达原版天线体系兼容补丁（双端共享）：
+    /// 当木筏上存在通电运行中的相控阵雷达时，自动辅助维持原版 Reciever.hasSignal = true，实现与原版天线/接收器体系无缝互通。
     /// </summary>
     [HarmonyPatch]
     public static class RadarCompatPatches
     {
-        private static readonly FieldInfo BlockCreatorSelectedBlockField = GameReflection.BlockCreatorSelectedBlock;
-
         [HarmonyPatch(typeof(Reciever), "CheckSignal")]
         [HarmonyPostfix]
         private static void Reciever_CheckSignal_Postfix(Reciever __instance)
@@ -45,6 +42,16 @@ namespace IndustrialRaft.Patches
                 __instance.hasSignal = true;
             }
         }
+    }
+
+    /// <summary>
+    /// 大型舰载设施放置网格吸附预览补丁（仅客户端挂载）：
+    /// 为 4×4 相控阵雷达（29026）与 4×6 舰载阳离子炮（29027）提供 1.5m 地基网格对齐吸附。
+    /// </summary>
+    [HarmonyPatch]
+    public static class RadarPlacementPreviewPatches
+    {
+        private static readonly FieldInfo BlockCreatorSelectedBlockField = GameReflection.BlockCreatorSelectedBlock;
 
         [HarmonyPatch(typeof(BlockCreator), "SetGhostBlockPositionAndRotation")]
         [HarmonyPostfix]

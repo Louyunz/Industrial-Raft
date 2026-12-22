@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using IndustrialRaft.Core;
 using IndustrialRaft.Machines;
 using IndustrialRaft.Systems;
 using IndustrialRaft.Systems.Config;
@@ -74,6 +75,8 @@ namespace IndustrialRaft.Tests
             Run("Hopper_FilterChangeMidExtractReturnsUnmatchedAndBlocksPull", TestHopperFilterChangeMidExtractReturnsUnmatchedAndBlocksPull);
             Run("Hopper_FilterChangeWhenChestFullHoldsSafelyWithoutLeak", TestHopperFilterChangeWhenChestFullHoldsSafelyWithoutLeak);
             Run("Hopper_InsertFilterStrictOnExternalAndUpstream", TestHopperInsertFilterStrictOnExternalAndUpstream);
+            Run("RuntimeRole_ExplicitConfigOverridesEnvironment", TestRuntimeRoleExplicitConfigOverridesEnvironment);
+            Run("RuntimeRole_AutoDetectsRaftDedicatedAndHeadlessSignals", TestRuntimeRoleAutoDetectsRaftDedicatedAndHeadlessSignals);
 
             Console.WriteLine(string.Format("=== Results: {0} passed, {1} failed ===", _passed, _failed));
             return _failed == 0 ? 0 : 1;
@@ -1425,6 +1428,67 @@ namespace IndustrialRaft.Tests
             AssertNear(cfg.FreshWaterCapacity, 120f, 0.001f, "smallSprinkler.freshWaterCapacity == 120");
             AssertNear(cfg.FreshWaterPerPlot, 6f, 0.001f, "smallSprinkler.freshWaterPerPlot == 6");
             AssertNear(cfg.CoverageHalfExtentMeters, 3.85f, 0.001f, "smallSprinkler.coverageHalfExtentMeters == 3.85");
+        }
+
+        private static void TestRuntimeRoleExplicitConfigOverridesEnvironment()
+        {
+            string[] dedicatedArgs = new string[] { "Raft.exe", "-dedicated", "-batchmode" };
+
+            RuntimeRoleResolution forceClient = RuntimeRoleResolver.Resolve(
+                RuntimeRoleConfig.ClientOnly, "1", "1", dedicatedArgs, true, true);
+            AssertTrue(forceClient.Role == RuntimeRole.ClientOnly, "explicit ClientOnly overrides headless signals");
+
+            RuntimeRoleResolution forceListen = RuntimeRoleResolver.Resolve(
+                RuntimeRoleConfig.ListenHost, "1", "1", dedicatedArgs, true, true);
+            AssertTrue(forceListen.Role == RuntimeRole.ListenHost, "explicit ListenHost overrides headless signals");
+
+            RuntimeRoleResolution forceServer = RuntimeRoleResolver.Resolve(
+                RuntimeRoleConfig.ServerOnly, null, null, new string[] { "Raft.exe" }, false, false);
+            AssertTrue(forceServer.Role == RuntimeRole.ServerOnly, "explicit ServerOnly overrides desktop default");
+        }
+
+        private static void TestRuntimeRoleAutoDetectsRaftDedicatedAndHeadlessSignals()
+        {
+            string[] emptyArgs = new string[] { "Raft.exe" };
+
+            // Priority 1: RAFT_DEDICATED=1 / -dedicated
+            RuntimeRoleResolution byRaftEnv = RuntimeRoleResolver.Resolve(
+                RuntimeRoleConfig.Auto, "1", null, emptyArgs, false, false);
+            AssertTrue(byRaftEnv.Role == RuntimeRole.ServerOnly, "RAFT_DEDICATED=1 -> ServerOnly");
+
+            RuntimeRoleResolution byRaftArg = RuntimeRoleResolver.Resolve(
+                RuntimeRoleConfig.Auto, null, null, new string[] { "Raft.exe", "-dedicated" }, false, false);
+            AssertTrue(byRaftArg.Role == RuntimeRole.ServerOnly, "-dedicated -> ServerOnly");
+
+            // Priority 2: Generic headless signals
+            RuntimeRoleResolution byGenericEnv = RuntimeRoleResolver.Resolve(
+                RuntimeRoleConfig.Auto, null, "1", emptyArgs, false, false);
+            AssertTrue(byGenericEnv.Role == RuntimeRole.ServerOnly, "INDUSTRIAL_RAFT_SERVER_ONLY=1 -> ServerOnly");
+
+            RuntimeRoleResolution byBatchArg = RuntimeRoleResolver.Resolve(
+                RuntimeRoleConfig.Auto, null, null, new string[] { "Raft.exe", "-batchmode" }, false, false);
+            AssertTrue(byBatchArg.Role == RuntimeRole.ServerOnly, "-batchmode -> ServerOnly");
+
+            RuntimeRoleResolution byNoGfxArg = RuntimeRoleResolver.Resolve(
+                RuntimeRoleConfig.Auto, null, null, new string[] { "Raft.exe", "-nographics" }, false, false);
+            AssertTrue(byNoGfxArg.Role == RuntimeRole.ServerOnly, "-nographics -> ServerOnly");
+
+            RuntimeRoleResolution byHeadlessArg = RuntimeRoleResolver.Resolve(
+                RuntimeRoleConfig.Auto, null, null, new string[] { "Raft.exe", "-headless" }, false, false);
+            AssertTrue(byHeadlessArg.Role == RuntimeRole.ServerOnly, "-headless -> ServerOnly");
+
+            RuntimeRoleResolution byUnityBatch = RuntimeRoleResolver.Resolve(
+                RuntimeRoleConfig.Auto, null, null, emptyArgs, true, false);
+            AssertTrue(byUnityBatch.Role == RuntimeRole.ServerOnly, "Application.isBatchMode -> ServerOnly");
+
+            RuntimeRoleResolution byNullGfx = RuntimeRoleResolver.Resolve(
+                RuntimeRoleConfig.Auto, null, null, emptyArgs, false, true);
+            AssertTrue(byNullGfx.Role == RuntimeRole.ServerOnly, "GraphicsDeviceType.Null -> ServerOnly");
+
+            // Priority 3: Desktop fallback -> ListenHost
+            RuntimeRoleResolution desktop = RuntimeRoleResolver.Resolve(
+                RuntimeRoleConfig.Auto, "0", "false", emptyArgs, false, false);
+            AssertTrue(desktop.Role == RuntimeRole.ListenHost, "Desktop default -> ListenHost");
         }
     }
 }

@@ -364,7 +364,71 @@ namespace IndustrialRaft.Systems.Logistics
 
         public static void Tick()
         {
-            if (RaftGameFacade.InMenuScene || RaftGameFacade.IsGameLoading)
+            float dt = Time.deltaTime;
+            if (RuntimeServices.HasClient)
+            {
+                TickClientVisuals(dt);
+            }
+            if (RaftGameFacade.IsHost)
+            {
+                TickServer(dt);
+            }
+            else
+            {
+                TickClientInterpolation(dt);
+            }
+        }
+
+        /// <summary>
+        /// 客户端共享传送带材质 UV 滚动（ServerOnly 不调用）。
+        /// </summary>
+        public static void TickClientVisuals(float rawDt)
+        {
+            if (rawDt <= 0f || RaftGameFacade.InMenuScene || RaftGameFacade.IsGameLoading)
+            {
+                return;
+            }
+            if (_sharedTrackMaterials == null || _sharedTrackMaterials.Length != 3 || Spans.Count == 0)
+            {
+                return;
+            }
+
+            float dt = Mathf.Min(rawDt, 0.10f);
+            _scrollPhase1x = (_scrollPhase1x + (ConveyorBeltSpan.Speed1xMetersPerSec / 0.50f) * dt) % 1000f;
+            _scrollPhase2x = (_scrollPhase2x + (ConveyorBeltSpan.Speed2xMetersPerSec / 0.50f) * dt) % 1000f;
+            if (_sharedTrackMaterials[1] != null)
+            {
+                Vector2 o1 = new Vector2(0f, -_scrollPhase1x);
+                _sharedTrackMaterials[1].mainTextureOffset = o1;
+                if (_sharedTrackMaterials[1].HasProperty("_BumpMap")) _sharedTrackMaterials[1].SetTextureOffset("_BumpMap", o1);
+            }
+            if (_sharedTrackMaterials[2] != null)
+            {
+                Vector2 o2 = new Vector2(0f, -_scrollPhase2x);
+                _sharedTrackMaterials[2].mainTextureOffset = o2;
+                if (_sharedTrackMaterials[2].HasProperty("_BumpMap")) _sharedTrackMaterials[2].SetTextureOffset("_BumpMap", o2);
+            }
+        }
+
+        /// <summary>
+        /// 服务端/主机权威传送带与分拣器仿真步进。
+        /// </summary>
+        public static void TickServer(float rawDt)
+        {
+            TickSimulationInternal(rawDt, true);
+        }
+
+        /// <summary>
+        /// 联机客机端非权威传送带平滑插值与本地绑定刷新。
+        /// </summary>
+        public static void TickClientInterpolation(float rawDt)
+        {
+            TickSimulationInternal(rawDt, false);
+        }
+
+        private static void TickSimulationInternal(float rawDt, bool isHost)
+        {
+            if (rawDt <= 0f || RaftGameFacade.InMenuScene || RaftGameFacade.IsGameLoading)
             {
                 return;
             }
@@ -375,28 +439,9 @@ namespace IndustrialRaft.Systems.Logistics
                 return;
             }
 
-            float dt = Mathf.Min(Time.deltaTime, 0.10f);
+            float dt = Mathf.Min(rawDt, 0.10f);
 
-            // 1. 驱动全局共享橡胶传送带 UV 滚动（V=1 对应 0.50m）
-            if (_sharedTrackMaterials != null && _sharedTrackMaterials.Length == 3)
-            {
-                _scrollPhase1x = (_scrollPhase1x + (ConveyorBeltSpan.Speed1xMetersPerSec / 0.50f) * dt) % 1000f;
-                _scrollPhase2x = (_scrollPhase2x + (ConveyorBeltSpan.Speed2xMetersPerSec / 0.50f) * dt) % 1000f;
-                if (_sharedTrackMaterials[1] != null)
-                {
-                    Vector2 o1 = new Vector2(0f, -_scrollPhase1x);
-                    _sharedTrackMaterials[1].mainTextureOffset = o1;
-                    if (_sharedTrackMaterials[1].HasProperty("_BumpMap")) _sharedTrackMaterials[1].SetTextureOffset("_BumpMap", o1);
-                }
-                if (_sharedTrackMaterials[2] != null)
-                {
-                    Vector2 o2 = new Vector2(0f, -_scrollPhase2x);
-                    _sharedTrackMaterials[2].mainTextureOffset = o2;
-                    if (_sharedTrackMaterials[2].HasProperty("_BumpMap")) _sharedTrackMaterials[2].SetTextureOffset("_BumpMap", o2);
-                }
-            }
-
-            // 2. 定期或按脏标记重新解析起终点锚点与端口绑定
+            // 1. 定期或按脏标记重新解析起终点锚点与端口绑定
             _storageScanTimer += dt;
             _bindingTimer += dt;
             if (_bindingsDirty || _bindingTimer >= BindingRefreshInterval)
@@ -411,8 +456,7 @@ namespace IndustrialRaft.Systems.Logistics
                 RebuildAllBindings();
             }
 
-            // 3. 推进所有连续传送带与分拣器仿真
-            bool isHost = RaftGameFacade.IsHost;
+            // 2. 推进所有连续传送带与分拣器仿真
             for (int i = 0; i < Spans.Count; i++)
             {
                 ConveyorBeltSpan sp = Spans[i];

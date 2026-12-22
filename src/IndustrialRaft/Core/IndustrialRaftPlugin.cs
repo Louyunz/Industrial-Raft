@@ -1,16 +1,26 @@
+using System;
 using BepInEx;
 using BepInEx.Configuration;
 using BepInEx.Logging;
 using HarmonyLib;
+using IndustrialRaft.Client;
+using IndustrialRaft.Client.Decorators;
+using IndustrialRaft.Client.Services;
 using IndustrialRaft.Compat;
 using IndustrialRaft.Items;
 using IndustrialRaft.Patches;
 using IndustrialRaft.Systems;
-using IndustrialRaft.UI;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace IndustrialRaft.Core
 {
+    /// <summary>
+    /// Industrial Raft 唯一装配入口（Bootstrap）：
+    /// 1. 在 Awake 阶段一次性解析 RuntimeRole（支持 BepInEx 配置、raftserver RAFT_DEDICATED=1/-dedicated 及通用无头信号）；
+    /// 2. 按角色注入 Client 服务或零开销 NullServices，并分组挂载 Shared / Server / Client Harmony 补丁；
+    /// 3. Update 仅负责按角色与局内主客机身份分发 ServerModule.Tick / ClientModule.Tick。
+    /// </summary>
     [BepInPlugin(PluginInfo.Guid, PluginInfo.Name, PluginInfo.Version)]
     public class IndustrialRaftPlugin : BaseUnityPlugin
     {
@@ -18,10 +28,9 @@ namespace IndustrialRaft.Core
         internal static IndustrialRaftPlugin Instance;
 
         private Harmony _harmony;
-        private ConfigEntry<bool> _enableDebugHotkey;
-        private ConfigEntry<KeyCode> _debugPanelKey;
-        private ColliderDebugOverlay _colliderDebugOverlay;
-        private DebugPanelUI _debugPanelUI;
+        private ConfigEntry<RuntimeRoleConfig> _runtimeRoleConfig;
+        private IServerModule _serverModule;
+        private IClientModule _clientModule;
 
         private void Awake()
         {
@@ -29,21 +38,40 @@ namespace IndustrialRaft.Core
             Log = Logger;
             GameConfigRuntime.EnsureInitialized();
 
-            _enableDebugHotkey = Config.Bind(
-                "Debug",
-                "EnableDebugHotkey",
-                true,
-                "是否启用调试面板快捷键（默认 F8 打开调试面板：给予物品、碰撞箱调试、冲击帧黑/白分开预览）");
+            _runtimeRoleConfig = Config.Bind(
+                "Runtime",
+                "Role",
+                RuntimeRoleConfig.Auto,
+                "运行角色（Auto=自动识别 raftserver/无头服与桌面环境，ServerOnly=强制纯服务端无头模式，ListenHost=桌面房主+客户端，ClientOnly=纯客户端）");
 
-            _debugPanelKey = Config.Bind(
-                "Debug",
-                "DebugPanelKey",
-                KeyCode.F8,
-                "打开/关闭 木筏重工 (Industrial Raft) 调试面板的快捷键");
+            RuntimeRoleResolution resolution = RuntimeRoleResolver.Resolve(
+                _runtimeRoleConfig.Value,
+                Environment.GetEnvironmentVariable(RuntimeRoleResolver.EnvRaftDedicated),
+                Environment.GetEnvironmentVariable(RuntimeRoleResolver.EnvServerOnly),
+                Environment.GetCommandLineArgs(),
+                Application.isBatchMode,
+                SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null);
 
-            _colliderDebugOverlay = gameObject.AddComponent<ColliderDebugOverlay>();
-            _debugPanelUI = gameObject.AddComponent<DebugPanelUI>();
-            _debugPanelUI.Initialize(_colliderDebugOverlay);
+            if (resolution.Role == RuntimeRole.ServerOnly)
+            {
+                RuntimeServices.Initialize(
+                    resolution.Role,
+                    resolution.Reason,
+                    NullPrefabVisualDecorator.Instance,
+                    NullVfxService.Instance,
+                    NullAudioService.Instance,
+                    NullHudService.Instance);
+            }
+            else
+            {
+                RuntimeServices.Initialize(
+                    resolution.Role,
+                    resolution.Reason,
+                    new ClientPrefabVisualDecorator(),
+                    new ClientVfxService(),
+                    new ClientAudioService(),
+                    new ClientHudService());
+            }
 
             GameReflection.ValidateAll();
 
@@ -51,53 +79,74 @@ namespace IndustrialRaft.Core
             RaftGameFacade.OnSessionCleanup += HandleSessionCleanup;
 
             _harmony = new Harmony(PluginInfo.Guid);
+
+            // 1. Shared 补丁（所有运行角色必挂）
             _harmony.PatchAll(typeof(ItemRegistrationPatches));
             _harmony.PatchAll(typeof(BatteryPowerPatches));
-            _harmony.PatchAll(typeof(SaveLoadPatches));
             _harmony.PatchAll(typeof(NetworkSyncPatches));
-            _harmony.PatchAll(typeof(PropulsionPatches));
-            _harmony.PatchAll(typeof(ElectricToolPatches));
             _harmony.PatchAll(typeof(RadarCompatPatches));
+
+            // 2. Server 模块（ServerOnly 与 ListenHost 装配）
+            if (RuntimeServices.HasServer)
+            {
+                _serverModule = new ServerModule();
+                _serverModule.Initialize(this, _harmony);
+            }
+
+            // 3. Client 模块（ListenHost 与 ClientOnly 装配；ServerOnly 下零初始化）
+            if (RuntimeServices.HasClient)
+            {
+                _clientModule = new ClientModule();
+                _clientModule.Initialize(this, _harmony);
+            }
 
             // 若 ItemManager 已经提前初始化，立即补注册
             CustomItemRegistry.EnsureRegistered();
 
-            Log.LogInfo(string.Format("{0} v{1} loaded! Press {2} to open debug panel.",
-                PluginInfo.Name, PluginInfo.Version, _debugPanelKey.Value));
+            ClientModule clientImpl = _clientModule as ClientModule;
+            if (clientImpl != null)
+            {
+                Log.LogInfo(string.Format(
+                    "{0} v{1} loaded! Role={2} ({3}). Press {4} to open debug panel.",
+                    PluginInfo.Name, PluginInfo.Version, RuntimeServices.Role, RuntimeServices.RoleReason, clientImpl.DebugPanelKey));
+            }
+            else
+            {
+                Log.LogInfo(string.Format(
+                    "{0} v{1} loaded in headless server mode! Role={2} ({3}). Client UI/Audio/VFX disabled.",
+                    PluginInfo.Name, PluginInfo.Version, RuntimeServices.Role, RuntimeServices.RoleReason));
+            }
         }
 
         private void Update()
         {
-            PowerGridPersistence.TickPendingRestore();
-            IndustrialNetworkSync.Tick();
-            PowerGridManager.Tick();
-            Systems.Logistics.ConveyorNetworkManager.Tick();
+            float dt = Time.deltaTime;
 
-            if (_enableDebugHotkey == null || !_enableDebugHotkey.Value)
+            if (_serverModule != null && (RuntimeServices.IsServerOnly || RaftGameFacade.IsHost))
             {
-                return;
+                _serverModule.Tick(dt);
             }
 
-            if (_debugPanelKey.Value != KeyCode.None && Input.GetKeyDown(_debugPanelKey.Value))
+            if (_clientModule != null)
             {
-                if (_debugPanelUI != null && CanvasHelper.ActiveMenu == MenuType.None)
-                {
-                    _debugPanelUI.Toggle();
-                }
+                _clientModule.Tick(dt);
             }
         }
 
         private static void HandleSessionCleanup()
         {
-            if (Instance != null && Instance._debugPanelUI != null)
+            if (Instance != null)
             {
-                Instance._debugPanelUI.Close();
+                if (Instance._clientModule != null)
+                {
+                    Instance._clientModule.OnSessionCleanup();
+                }
+                if (Instance._serverModule != null)
+                {
+                    Instance._serverModule.OnSessionCleanup();
+                }
             }
-            if (Instance != null && Instance._colliderDebugOverlay != null)
-            {
-                Instance._colliderDebugOverlay.SetEnabled(false);
-            }
-            Machines.CationImpactFrameOverlay.ClearPreview();
+
             Machines.PhasedArrayRadarNode.ClearStaticCache();
             Machines.RadarTerminalNode.ClearStaticCache();
             Machines.CationCannonNode.ClearStaticCache();
@@ -113,6 +162,20 @@ namespace IndustrialRaft.Core
         {
             RaftGameFacade.OnSessionCleanup -= HandleSessionCleanup;
             HandleSessionCleanup();
+
+            if (_clientModule != null)
+            {
+                _clientModule.Shutdown();
+                _clientModule = null;
+            }
+            if (_serverModule != null)
+            {
+                _serverModule.Shutdown();
+                _serverModule = null;
+            }
+
+            RuntimeServices.ResetToNull();
+
             if (_harmony != null)
             {
                 _harmony.UnpatchSelf();
