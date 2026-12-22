@@ -533,8 +533,23 @@ namespace IndustrialRaft.Machines
                 _feedbackTimer = 1.6f;
             }
 
-            string text = !string.IsNullOrEmpty(_feedbackMessage) ? _feedbackMessage : GetStatusLabel();
-            localPlayer.canvas.displayTextManager.ShowText(text, 2, false, 0);
+            if (!string.IsNullOrEmpty(_feedbackMessage))
+            {
+                IndustrialRaft.Compat.RaftGameFacade.ShowPlainPrompt(_feedbackMessage, localPlayer);
+            }
+            else if (_isGridTripped)
+            {
+                IndustrialRaft.Compat.RaftGameFacade.ShowInteractPrompt(GetStatusLabel(), localPlayer);
+            }
+            else
+            {
+                IndustrialRaft.Compat.RaftGameFacade.ShowDualPrompt(
+                    GetStatusLabel(),
+                    IndustrialRaft.Compat.RaftGameFacade.GetInteractKey(),
+                    LocalizationStore.T("hud.engine.prompt_reverse"),
+                    IndustrialRaft.Compat.RaftGameFacade.GetRotateKey(),
+                    localPlayer);
+            }
         }
 
         public void OnRayEnter()

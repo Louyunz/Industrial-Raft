@@ -729,28 +729,44 @@ namespace IndustrialRaft.Machines
             bool shift = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
             bool canPut = inHand != null && inHand.UniqueIndex > 0 && !_lane.IsFull && !IsNonTransferableTool(inHand);
 
-            string prompt;
+            string rPrompt = _isPaused
+                ? LocalizationStore.T("hud.conveyor.prompt_start")
+                : LocalizationStore.T("hud.conveyor.prompt_pause");
+
             if (!string.IsNullOrEmpty(_feedbackMessage))
             {
-                prompt = _feedbackMessage;
+                RaftGameFacade.ShowPlainPrompt(_feedbackMessage, localPlayer);
             }
             else if (!_lane.IsEmpty && (!canPut || inHand == null))
             {
-                prompt = LocalizationStore.T("hud.conveyor.prompt_take", GetStatusLabel());
+                int frontIdx = _lane.GetItem(0).ItemIndex;
+                Item_Base frontItem = ItemManager.GetItemByIndex(frontIdx);
+                string frontName = (frontItem != null && frontItem.settings_Inventory != null && !string.IsNullOrEmpty(frontItem.settings_Inventory.DisplayName))
+                    ? frontItem.settings_Inventory.DisplayName
+                    : (frontItem != null ? frontItem.UniqueName : LocalizationStore.T("hud.common.item_default"));
+                RaftGameFacade.ShowDualPrompt(
+                    LocalizationStore.T("hud.conveyor.prompt_take", frontName),
+                    RaftGameFacade.GetInteractKey(),
+                    rPrompt,
+                    RaftGameFacade.GetRotateKey(),
+                    localPlayer);
             }
             else if (canPut)
             {
                 string itemName = (inHand.settings_Inventory != null && !string.IsNullOrEmpty(inHand.settings_Inventory.DisplayName))
                     ? inHand.settings_Inventory.DisplayName
                     : inHand.UniqueName;
-                prompt = LocalizationStore.T("hud.conveyor.prompt_put_item", GetStatusLabel(), itemName);
+                RaftGameFacade.ShowDualPrompt(
+                    LocalizationStore.T("hud.conveyor.prompt_put_item", itemName),
+                    RaftGameFacade.GetInteractKey(),
+                    rPrompt,
+                    RaftGameFacade.GetRotateKey(),
+                    localPlayer);
             }
             else
             {
-                prompt = LocalizationStore.T("hud.conveyor.prompt_empty", GetStatusLabel());
+                RaftGameFacade.ShowKeyPrompt(rPrompt, RaftGameFacade.GetRotateKey(), localPlayer);
             }
-
-            RaftGameFacade.ShowInteractPrompt(prompt, localPlayer);
 
             if (MyInput.GetButtonDown("Rotate") || Input.GetKeyDown(KeyCode.R))
             {

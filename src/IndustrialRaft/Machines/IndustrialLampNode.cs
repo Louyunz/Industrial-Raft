@@ -351,25 +351,24 @@ namespace IndustrialRaft.Machines
                 }
             }
 
-            string prompt;
             if (!string.IsNullOrEmpty(_feedbackMessage))
             {
-                prompt = _feedbackMessage;
+                IndustrialRaft.Compat.RaftGameFacade.ShowPlainPrompt(_feedbackMessage, localPlayer);
             }
             else if (_isGridTripped)
             {
-                prompt = _switchOn
+                string prompt = _switchOn
                     ? LocalizationStore.T("hud.lamp.prompt_tripped_off", GetStatusLabel())
                     : LocalizationStore.T("hud.lamp.prompt_tripped_on", GetStatusLabel());
+                IndustrialRaft.Compat.RaftGameFacade.ShowInteractPrompt(prompt, localPlayer);
             }
             else
             {
-                prompt = _switchOn
+                string prompt = _switchOn
                     ? LocalizationStore.T("hud.lamp.prompt_off", GetStatusLabel())
                     : LocalizationStore.T("hud.lamp.prompt_on", GetStatusLabel());
+                IndustrialRaft.Compat.RaftGameFacade.ShowInteractPrompt(prompt, localPlayer);
             }
-
-            localPlayer.canvas.displayTextManager.ShowText(prompt, MyInput.Keybinds["Interact"].MainKey, 0, 0, true);
 
             if (MyInput.GetButtonDown("Interact"))
             {

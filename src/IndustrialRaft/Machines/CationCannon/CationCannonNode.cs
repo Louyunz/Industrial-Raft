@@ -1628,8 +1628,14 @@ namespace IndustrialRaft.Machines
                 _feedbackTimer = 1.6f;
             }
 
-            string text = !string.IsNullOrEmpty(_feedbackMessage) ? _feedbackMessage : GetStatusLabel();
-            RaftGameFacade.ShowToast(text, 2);
+            if (!string.IsNullOrEmpty(_feedbackMessage))
+            {
+                RaftGameFacade.ShowPlainPrompt(_feedbackMessage);
+            }
+            else
+            {
+                RaftGameFacade.ShowInteractPrompt(GetStatusLabel());
+            }
         }
 
         public void OnRayEnter()

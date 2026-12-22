@@ -96,10 +96,22 @@ namespace IndustrialRaft.Machines
                 }
             }
 
-            string prompt = !string.IsNullOrEmpty(_feedbackMessage)
-                ? _feedbackMessage
-                : BuildPrompt(t);
-            localPlayer.canvas.displayTextManager.ShowText(prompt, 2, false, 0);
+            if (!string.IsNullOrEmpty(_feedbackMessage))
+            {
+                IndustrialRaft.Compat.RaftGameFacade.ShowPlainPrompt(_feedbackMessage, localPlayer);
+                return;
+            }
+
+            bool hasInteractKey;
+            string prompt = BuildPrompt(t, out hasInteractKey);
+            if (hasInteractKey)
+            {
+                IndustrialRaft.Compat.RaftGameFacade.ShowInteractPrompt(prompt, localPlayer);
+            }
+            else
+            {
+                IndustrialRaft.Compat.RaftGameFacade.ShowPlainPrompt(prompt, localPlayer);
+            }
         }
 
         private string ExecuteInteraction(IControllableMachine owner)
@@ -121,12 +133,14 @@ namespace IndustrialRaft.Machines
             }
         }
 
-        private string BuildPrompt(MachineTelemetry t)
+        private string BuildPrompt(MachineTelemetry t, out bool hasInteractKey)
         {
+            hasInteractKey = false;
             string title = string.IsNullOrEmpty(t.DisplayName) ? LocalizationStore.T("hud.common.machine_default") : t.DisplayName;
             switch (instrumentKind)
             {
                 case IndustrialInstrumentAnimator.InstrumentKind.KnifeBreaker:
+                    hasInteractKey = true;
                     if (t.IsTripped)
                     {
                         return t.IsBreakerClosed
@@ -138,11 +152,13 @@ namespace IndustrialRaft.Machines
                         : LocalizationStore.T("hud.instrument.breaker_open", title);
 
                 case IndustrialInstrumentAnimator.InstrumentKind.EStopButton:
+                    hasInteractKey = true;
                     return t.IsEStopEngaged
                         ? LocalizationStore.T("hud.instrument.estop_engaged", title)
                         : LocalizationStore.T("hud.instrument.estop_normal", title);
 
                 case IndustrialInstrumentAnimator.InstrumentKind.RotarySwitch:
+                    hasInteractKey = true;
                     return LocalizationStore.T(
                         "hud.instrument.rotary",
                         title,
@@ -157,16 +173,20 @@ namespace IndustrialRaft.Machines
                     {
                         return LocalizationStore.T("hud.instrument.start_breaker_open", title);
                     }
+                    hasInteractKey = true;
                     return t.IsManualPaused
                         ? LocalizationStore.T("hud.instrument.start_paused", title)
                         : LocalizationStore.T("hud.instrument.start_ready", title,
                             t.IsWorking ? LocalizationStore.T("hud.instrument.state_working") : LocalizationStore.T("hud.instrument.state_standby"));
 
                 case IndustrialInstrumentAnimator.InstrumentKind.StopButton:
-                    return t.IsManualPaused
-                        ? LocalizationStore.T("hud.instrument.stop_paused", title)
-                        : LocalizationStore.T("hud.instrument.stop_active", title,
-                            t.IsWorking ? LocalizationStore.T("hud.instrument.state_working") : LocalizationStore.T("hud.instrument.state_standby"));
+                    if (t.IsManualPaused)
+                    {
+                        return LocalizationStore.T("hud.instrument.stop_paused", title);
+                    }
+                    hasInteractKey = true;
+                    return LocalizationStore.T("hud.instrument.stop_active", title,
+                        t.IsWorking ? LocalizationStore.T("hud.instrument.state_working") : LocalizationStore.T("hud.instrument.state_standby"));
 
                 case IndustrialInstrumentAnimator.InstrumentKind.PowerNeedle:
                 {

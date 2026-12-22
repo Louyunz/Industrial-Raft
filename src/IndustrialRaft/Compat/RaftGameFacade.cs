@@ -114,7 +114,30 @@ namespace IndustrialRaft.Compat
             }
         }
 
+        public static KeyCode GetInteractKey()
+        {
+            if (MyInput.Keybinds != null && MyInput.Keybinds.ContainsKey("Interact"))
+            {
+                return MyInput.Keybinds["Interact"].MainKey;
+            }
+            return KeyCode.E;
+        }
+
+        public static KeyCode GetRotateKey()
+        {
+            if (MyInput.Keybinds != null && MyInput.Keybinds.ContainsKey("Rotate"))
+            {
+                return MyInput.Keybinds["Rotate"].MainKey;
+            }
+            return KeyCode.R;
+        }
+
         public static void ShowInteractPrompt(string prompt, Network_Player player = null)
+        {
+            ShowKeyPrompt(prompt, GetInteractKey(), player);
+        }
+
+        public static void ShowKeyPrompt(string prompt, KeyCode key, Network_Player player = null)
         {
             if (string.IsNullOrEmpty(prompt))
             {
@@ -123,7 +146,46 @@ namespace IndustrialRaft.Compat
             DisplayTextManager display;
             if (TryGetHudDisplay(player, out display))
             {
-                display.ShowText(prompt, MyInput.Keybinds["Interact"].MainKey, 0, 0, true);
+                display.ShowText(prompt, key, 0, 0, true);
+            }
+        }
+
+        public static void ShowDualPrompt(
+            string primaryPrompt,
+            KeyCode primaryKey,
+            string secondaryPrompt,
+            KeyCode secondaryKey,
+            Network_Player player = null)
+        {
+            DisplayTextManager display;
+            if (!TryGetHudDisplay(player, out display))
+            {
+                return;
+            }
+            if (!string.IsNullOrEmpty(primaryPrompt))
+            {
+                display.ShowText(primaryPrompt, primaryKey, 0, 0, true);
+                if (!string.IsNullOrEmpty(secondaryPrompt))
+                {
+                    display.ShowText(secondaryPrompt, secondaryKey, 1, 0, false);
+                }
+            }
+            else if (!string.IsNullOrEmpty(secondaryPrompt))
+            {
+                display.ShowText(secondaryPrompt, secondaryKey, 0, 0, true);
+            }
+        }
+
+        public static void ShowPlainPrompt(string prompt, Network_Player player = null)
+        {
+            if (string.IsNullOrEmpty(prompt))
+            {
+                return;
+            }
+            DisplayTextManager display;
+            if (TryGetHudDisplay(player, out display))
+            {
+                display.ShowText(prompt, 0, true, 0);
             }
         }
 

@@ -394,16 +394,16 @@ namespace IndustrialRaft.Machines
             PowerEndpoint ep = PowerEndpoint.FromCableNode(this);
             PowerGridNetworkState state = PowerGridManager.GetNetworkState(ep);
 
-            string prompt;
             if (!string.IsNullOrEmpty(_feedbackMessage))
             {
-                prompt = _feedbackMessage;
+                IndustrialRaft.Compat.RaftGameFacade.ShowPlainPrompt(_feedbackMessage, localPlayer);
             }
             else if (state != null && state.IsTripped)
             {
-                prompt = LocalizationStore.T(
+                string prompt = LocalizationStore.T(
                     "hud.cable.tripped",
                     state.DemandW, state.GenerationW);
+                IndustrialRaft.Compat.RaftGameFacade.ShowInteractPrompt(prompt, localPlayer);
             }
             else if (state != null && (state.GenerationW > 0f || state.StorageDischargeW > 0.5f || state.TotalStoredWh > 0.5f))
             {
@@ -425,17 +425,17 @@ namespace IndustrialRaft.Machines
                         storagePart = LocalizationStore.T("hud.cable.storage_idle", socPct);
                     }
                 }
-                prompt = LocalizationStore.T(
+                string prompt = LocalizationStore.T(
                     "hud.cable.normal",
                     state.GenerationW, state.ConsumedW, loadPct, storagePart);
+                IndustrialRaft.Compat.RaftGameFacade.ShowPlainPrompt(prompt, localPlayer);
             }
             else
             {
                 float demand = state != null ? state.DemandW : 0f;
-                prompt = LocalizationStore.T("hud.cable.unpowered", demand);
+                string prompt = LocalizationStore.T("hud.cable.unpowered", demand);
+                IndustrialRaft.Compat.RaftGameFacade.ShowPlainPrompt(prompt, localPlayer);
             }
-
-            localPlayer.canvas.displayTextManager.ShowText(prompt, MyInput.Keybinds["Interact"].MainKey, 0, 0, true);
 
             if (state != null && state.IsTripped && MyInput.GetButtonDown("Interact"))
             {

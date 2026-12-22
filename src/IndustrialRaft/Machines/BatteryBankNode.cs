@@ -454,11 +454,14 @@ namespace IndustrialRaft.Machines
                 return;
             }
 
-            string prompt = !string.IsNullOrEmpty(_feedbackMessage)
-                ? _feedbackMessage
-                : LocalizationStore.T("hud.battery.prompt_cycle", GetStatusLabel());
-
-            localPlayer.canvas.displayTextManager.ShowText(prompt, MyInput.Keybinds["Interact"].MainKey, 0, 0, true);
+            if (!string.IsNullOrEmpty(_feedbackMessage))
+            {
+                IndustrialRaft.Compat.RaftGameFacade.ShowPlainPrompt(_feedbackMessage, localPlayer);
+            }
+            else
+            {
+                IndustrialRaft.Compat.RaftGameFacade.ShowInteractPrompt(LocalizationStore.T("hud.battery.prompt_cycle", GetStatusLabel()), localPlayer);
+            }
 
             if (MyInput.GetButtonDown("Interact"))
             {

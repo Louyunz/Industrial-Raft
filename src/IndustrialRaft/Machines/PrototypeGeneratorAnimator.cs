@@ -622,25 +622,22 @@ namespace IndustrialRaft.Machines
                 return;
             }
 
-            string prompt;
             if (!string.IsNullOrEmpty(_feedbackMessage))
             {
-                prompt = _feedbackMessage;
+                RaftGameFacade.ShowPlainPrompt(_feedbackMessage, localPlayer);
             }
             else if (_gridTripped)
             {
-                prompt = LocalizationStore.T("hud.generator.prompt_tripped", GetStatusLabel());
+                RaftGameFacade.ShowInteractPrompt(LocalizationStore.T("hud.generator.prompt_tripped", GetStatusLabel()), localPlayer);
             }
             else if (!HasFuel)
             {
-                prompt = LocalizationStore.T("hud.generator.prompt_no_fuel", GetStatusLabel());
+                RaftGameFacade.ShowInteractPrompt(LocalizationStore.T("hud.generator.prompt_no_fuel", GetStatusLabel()), localPlayer);
             }
             else
             {
-                prompt = LocalizationStore.T("hud.generator.prompt_normal", GetStatusLabel());
+                RaftGameFacade.ShowInteractPrompt(LocalizationStore.T("hud.generator.prompt_normal", GetStatusLabel()), localPlayer);
             }
-
-            localPlayer.canvas.displayTextManager.ShowText(prompt, MyInput.Keybinds["Interact"].MainKey, 0, 0, true);
 
             if (MyInput.GetButtonDown("Interact"))
             {

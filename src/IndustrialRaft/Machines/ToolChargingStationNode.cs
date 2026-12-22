@@ -557,10 +557,9 @@ namespace IndustrialRaft.Machines
             Slot heldSlot;
             ItemInstance heldTool = ElectricToolSystem.GetHeldElectricTool(localPlayer, out heldSlot);
 
-            string prompt;
             if (!string.IsNullOrEmpty(_feedbackMessage))
             {
-                prompt = _feedbackMessage;
+                IndustrialRaft.Compat.RaftGameFacade.ShowPlainPrompt(_feedbackMessage, localPlayer);
             }
             else if (HasDockedTool)
             {
@@ -581,40 +580,37 @@ namespace IndustrialRaft.Machines
                 {
                     stateText = LocalizationStore.T("hud.charger.state_unpowered");
                 }
-                prompt = LocalizationStore.T("hud.charger.prompt_docked", _dockedDisplayName, DockedChargePercent, stateText);
+                string prompt = LocalizationStore.T("hud.charger.prompt_docked", _dockedDisplayName, DockedChargePercent, stateText);
+                IndustrialRaft.Compat.RaftGameFacade.ShowInteractPrompt(prompt, localPlayer);
+            }
+            else if (heldTool != null && ElectricToolSystem.NeedsCharge(heldTool))
+            {
+                string powerTag = _isGridPowered
+                    ? LocalizationStore.T("hud.charger.power_on")
+                    : LocalizationStore.T("hud.charger.power_off");
+                string toolName = heldTool.baseItem.settings_Inventory != null ? heldTool.baseItem.settings_Inventory.DisplayName : heldTool.baseItem.UniqueName;
+                string prompt = LocalizationStore.T("hud.charger.prompt_insert",
+                    powerTag, toolName, ElectricToolSystem.GetChargePercent(heldTool));
+                IndustrialRaft.Compat.RaftGameFacade.ShowInteractPrompt(prompt, localPlayer);
             }
             else if (_isGridTripped)
             {
-                prompt = heldTool != null && ElectricToolSystem.NeedsCharge(heldTool)
-                    ? LocalizationStore.T("hud.charger.prompt_tripped_with_tool")
-                    : LocalizationStore.T("hud.charger.prompt_tripped");
+                IndustrialRaft.Compat.RaftGameFacade.ShowPlainPrompt(LocalizationStore.T("hud.charger.prompt_tripped"), localPlayer);
             }
             else if (heldTool != null)
             {
-                if (!ElectricToolSystem.NeedsCharge(heldTool))
-                {
-                    prompt = LocalizationStore.T("hud.charger.prompt_held_full",
-                        heldTool.baseItem.settings_Inventory != null ? heldTool.baseItem.settings_Inventory.DisplayName : heldTool.baseItem.UniqueName);
-                }
-                else
-                {
-                    string powerTag = _isGridPowered
-                        ? LocalizationStore.T("hud.charger.power_on")
-                        : LocalizationStore.T("hud.charger.power_off");
-                    string toolName = heldTool.baseItem.settings_Inventory != null ? heldTool.baseItem.settings_Inventory.DisplayName : heldTool.baseItem.UniqueName;
-                    prompt = LocalizationStore.T("hud.charger.prompt_insert",
-                        powerTag, toolName, ElectricToolSystem.GetChargePercent(heldTool));
-                }
+                string prompt = LocalizationStore.T("hud.charger.prompt_held_full",
+                    heldTool.baseItem.settings_Inventory != null ? heldTool.baseItem.settings_Inventory.DisplayName : heldTool.baseItem.UniqueName);
+                IndustrialRaft.Compat.RaftGameFacade.ShowPlainPrompt(prompt, localPlayer);
             }
             else
             {
                 string powerTag = _isGridPowered
                     ? LocalizationStore.T("hud.charger.power_standby")
                     : LocalizationStore.T("hud.charger.power_off");
-                prompt = LocalizationStore.T("hud.charger.prompt_empty", powerTag, RatedPowerW);
+                string prompt = LocalizationStore.T("hud.charger.prompt_empty", powerTag, RatedPowerW);
+                IndustrialRaft.Compat.RaftGameFacade.ShowPlainPrompt(prompt, localPlayer);
             }
-
-            localPlayer.canvas.displayTextManager.ShowText(prompt, MyInput.Keybinds["Interact"].MainKey, 0, 0, true);
 
             if (MyInput.GetButtonDown("Interact"))
             {

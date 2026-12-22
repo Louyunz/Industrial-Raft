@@ -313,10 +313,14 @@ namespace IndustrialRaft.Machines
                 }
             }
 
-            string text = !string.IsNullOrEmpty(_feedbackMessage)
-                ? _feedbackMessage
-                : BuildStatusPrompt(heldRecipe, canInsertHeld, zoneMode);
-            localPlayer.canvas.displayTextManager.ShowText(text, 2, false, 0);
+            if (!string.IsNullOrEmpty(_feedbackMessage))
+            {
+                IndustrialRaft.Compat.RaftGameFacade.ShowPlainPrompt(_feedbackMessage, localPlayer);
+            }
+            else
+            {
+                ShowZonePrompt(held, canInsertHeld, zoneMode, localPlayer);
+            }
         }
 
         private void CollectOutputsToPlayer(PlayerInventory inv)
@@ -346,7 +350,7 @@ namespace IndustrialRaft.Machines
             _feedbackTimer = 1.8f;
         }
 
-        private string BuildStatusPrompt(OreProcessingRecipe heldRecipe, bool canInsertHeld, FurnaceInteractZoneMode zoneMode)
+        private void ShowZonePrompt(ItemInstance held, bool canInsertHeld, FurnaceInteractZoneMode zoneMode, Network_Player localPlayer)
         {
             string zoneTitle = displayName;
             if (zoneMode == FurnaceInteractZoneMode.InputOnly)
@@ -358,176 +362,24 @@ namespace IndustrialRaft.Machines
                 zoneTitle = LocalizationStore.T("hud.proc.zone_output", displayName);
             }
 
-            string statePart;
-            float modePowerW = ratedPowerW * ModePowerMultiplier;
-            if (_isGridTripped)
+            if (canInsertHeld && held != null && held.Valid && held.baseItem != null)
             {
-                statePart = LocalizationStore.T("hud.proc.state_tripped");
-            }
-            else if (_eStopEngaged)
-            {
-                statePart = LocalizationStore.T("hud.proc.state_estop");
-            }
-            else if (!_breakerClosed)
-            {
-                statePart = LocalizationStore.T("hud.proc.state_breaker_open");
-            }
-            else if (_manualPaused)
-            {
-                statePart = LocalizationStore.T("hud.proc.state_paused");
-            }
-            else if (IsActivelyProcessing)
-            {
-                if (Pipeline.IsFeedingWithoutCrushing)
-                {
-                    statePart = LocalizationStore.T("hud.proc.state_feeding", OperatingModeName, modePowerW);
-                }
-                else
-                {
-                    statePart = LocalizationStore.T("hud.proc.state_processing", Mathf.RoundToInt(ProgressRatio * 100f), OperatingModeName, modePowerW);
-                }
-            }
-            else if (TotalQueuedInputCount > 0 && !CanProcessNextBatch)
-            {
-                OreProcessingRecipe r = ActiveRecipe;
-                if (r != null && TotalQueuedInputCount < r.InputCount)
-                {
-                    statePart = LocalizationStore.T("hud.proc.state_insufficient_input", r.InputCount);
-                }
-                else
-                {
-                    statePart = LocalizationStore.T("hud.proc.state_output_full");
-                }
-            }
-            else if (TotalQueuedInputCount > 0 && !_isGridPowered)
-            {
-                statePart = LocalizationStore.T("hud.proc.state_no_power", modePowerW);
-            }
-            else
-            {
-                statePart = _isGridPowered
-                    ? LocalizationStore.T("hud.proc.state_standby", OperatingModeName)
-                    : LocalizationStore.T("hud.proc.state_unpowered");
+                string itemName = OreProcessingRecipes.GetDisplayName(held.baseItem.UniqueIndex);
+                IndustrialRaft.Compat.RaftGameFacade.ShowInteractPrompt(
+                    LocalizationStore.T("hud.proc.prompt_insert", itemName), localPlayer);
+                return;
             }
 
-            string bufPart = string.Empty;
-            if (TotalQueuedInputCount > 0)
+            if (zoneMode != FurnaceInteractZoneMode.InputOnly && HasOutputReady)
             {
-                int qItem = EffectiveQueuedInputItemIndex;
-                bufPart += LocalizationStore.T("hud.proc.buf_queued", OreProcessingRecipes.GetDisplayName(qItem), TotalQueuedInputCount);
-            }
-            if (_moltenCount > 0)
-            {
-                string inMachineLabel = (machineKind == ProcessorMachineKind.OreWasher)
-                    ? LocalizationStore.T("hud.proc.in_machine_washer")
-                    : (machineKind == ProcessorMachineKind.ChemicalElectrolyzer
-                        ? LocalizationStore.T("hud.proc.in_machine_electrolyzer")
-                        : LocalizationStore.T("hud.proc.in_machine_furnace"));
-                bufPart += string.Format(" | {0}：{1}×{2}", inMachineLabel, OreProcessingRecipes.GetDisplayName(_moltenItemIndex), _moltenCount);
-            }
-            if (_outputCount > 0)
-            {
-                bufPart += LocalizationStore.T("hud.proc.buf_output", OreProcessingRecipes.GetDisplayName(_outputItemIndex), _outputCount);
-            }
-            if (_byproductCount > 0)
-            {
-                bufPart += string.Format(" +{0}×{1}", OreProcessingRecipes.GetDisplayName(_byproductItemIndex), _byproductCount);
+                int outIdx = _outputCount > 0 ? _outputItemIndex : _byproductItemIndex;
+                string outName = OreProcessingRecipes.GetDisplayName(outIdx);
+                IndustrialRaft.Compat.RaftGameFacade.ShowInteractPrompt(
+                    LocalizationStore.T("hud.proc.prompt_collect", outName), localPlayer);
+                return;
             }
 
-            string actionPart;
-            if (zoneMode == FurnaceInteractZoneMode.InputOnly)
-            {
-                if (canInsertHeld)
-                {
-                    actionPart = LocalizationStore.T("hud.proc.act_insert_recipe", heldRecipe.Label);
-                }
-                else if (machineKind == ProcessorMachineKind.OreCrusher)
-                {
-                    actionPart = LocalizationStore.T("hud.proc.act_hint_crusher");
-                }
-                else if (machineKind == ProcessorMachineKind.OreWasher)
-                {
-                    actionPart = LocalizationStore.T("hud.proc.act_hint_washer_in");
-                }
-                else if (machineKind == ProcessorMachineKind.ChemicalElectrolyzer)
-                {
-                    actionPart = LocalizationStore.T("hud.proc.act_hint_electrolyzer_in");
-                }
-                else
-                {
-                    actionPart = LocalizationStore.T("hud.proc.act_hint_furnace");
-                }
-            }
-            else if (zoneMode == FurnaceInteractZoneMode.OutputOnly)
-            {
-                if (HasOutputReady)
-                {
-                    actionPart = LocalizationStore.T("hud.proc.act_collect");
-                }
-                else if (_moltenCount > 0)
-                {
-                    if (machineKind == ProcessorMachineKind.OreWasher)
-                    {
-                        actionPart = LocalizationStore.T("hud.proc.act_wait_washer");
-                    }
-                    else if (machineKind == ProcessorMachineKind.ChemicalElectrolyzer)
-                    {
-                        actionPart = LocalizationStore.T("hud.proc.act_wait_electrolyzer");
-                    }
-                    else
-                    {
-                        actionPart = LocalizationStore.T("hud.proc.act_wait_furnace");
-                    }
-                }
-                else
-                {
-                    if (machineKind == ProcessorMachineKind.OreCrusher)
-                    {
-                        actionPart = LocalizationStore.T("hud.proc.act_empty_crusher");
-                    }
-                    else if (machineKind == ProcessorMachineKind.OreWasher)
-                    {
-                        actionPart = LocalizationStore.T("hud.proc.act_empty_washer");
-                    }
-                    else if (machineKind == ProcessorMachineKind.ChemicalElectrolyzer)
-                    {
-                        actionPart = LocalizationStore.T("hud.proc.act_empty_electrolyzer");
-                    }
-                    else
-                    {
-                        actionPart = LocalizationStore.T("hud.proc.act_empty_furnace");
-                    }
-                }
-            }
-            else if (canInsertHeld)
-            {
-                actionPart = LocalizationStore.T("hud.proc.act_insert_recipe", heldRecipe.Label);
-            }
-            else if (HasOutputReady)
-            {
-                actionPart = LocalizationStore.T("hud.proc.act_collect");
-            }
-            else
-            {
-                if (machineKind == ProcessorMachineKind.OreCrusher)
-                {
-                    actionPart = LocalizationStore.T("hud.proc.act_hint_crusher");
-                }
-                else if (machineKind == ProcessorMachineKind.OreWasher)
-                {
-                    actionPart = LocalizationStore.T("hud.proc.act_hint_washer");
-                }
-                else if (machineKind == ProcessorMachineKind.ChemicalElectrolyzer)
-                {
-                    actionPart = LocalizationStore.T("hud.proc.act_hint_electrolyzer");
-                }
-                else
-                {
-                    actionPart = LocalizationStore.T("hud.proc.act_hint_furnace");
-                }
-            }
-
-            return string.Format("{0} [{1}]{2}{3}", zoneTitle, statePart, bufPart, actionPart);
+            IndustrialRaft.Compat.RaftGameFacade.ShowPlainPrompt(zoneTitle, localPlayer);
         }
 
         internal void TriggerSteamExplosion()

@@ -520,23 +520,38 @@ namespace IndustrialRaft.Machines
             if (selectedItem != null && (selectedItem.UniqueName == PluginInfo.ItemNameCableConnector || selectedItem.UniqueName == PluginInfo.ItemNameConveyorBelt))
                 return;
 
-            string prompt;
+            string rPrompt = _isPaused
+                ? LocalizationStore.T("hud.splitter.prompt_start")
+                : LocalizationStore.T("hud.splitter.prompt_pause");
+
             if (!string.IsNullOrEmpty(_feedbackMessage))
             {
-                prompt = _feedbackMessage;
+                RaftGameFacade.ShowPlainPrompt(_feedbackMessage, localPlayer);
             }
             else if (mode == SplitterZoneMode.LeftFilter)
             {
                 string cur = _router.LeftFilterItemIndex != 0 ? GetItemDisplayName(_router.LeftFilterItemIndex) : LocalizationStore.T("hud.splitter.filter_unset");
                 if (selectedItem != null)
                 {
-                    prompt = LocalizationStore.T("hud.splitter.prompt_left_set", cur, GetItemDisplayName(selectedItem.UniqueIndex));
+                    RaftGameFacade.ShowDualPrompt(
+                        LocalizationStore.T("hud.splitter.prompt_left_set", cur, GetItemDisplayName(selectedItem.UniqueIndex)),
+                        RaftGameFacade.GetInteractKey(),
+                        rPrompt,
+                        RaftGameFacade.GetRotateKey(),
+                        localPlayer);
+                }
+                else if (_router.LeftFilterItemIndex != 0)
+                {
+                    RaftGameFacade.ShowDualPrompt(
+                        LocalizationStore.T("hud.splitter.prompt_left_clear", cur),
+                        RaftGameFacade.GetInteractKey(),
+                        rPrompt,
+                        RaftGameFacade.GetRotateKey(),
+                        localPlayer);
                 }
                 else
                 {
-                    prompt = _router.LeftFilterItemIndex != 0
-                        ? LocalizationStore.T("hud.splitter.prompt_left_clear", cur)
-                        : LocalizationStore.T("hud.splitter.prompt_left_hint", cur);
+                    RaftGameFacade.ShowKeyPrompt(rPrompt, RaftGameFacade.GetRotateKey(), localPlayer);
                 }
             }
             else if (mode == SplitterZoneMode.RightFilter)
@@ -544,23 +559,40 @@ namespace IndustrialRaft.Machines
                 string cur = _router.RightFilterItemIndex != 0 ? GetItemDisplayName(_router.RightFilterItemIndex) : LocalizationStore.T("hud.splitter.filter_unset");
                 if (selectedItem != null)
                 {
-                    prompt = LocalizationStore.T("hud.splitter.prompt_right_set", cur, GetItemDisplayName(selectedItem.UniqueIndex));
+                    RaftGameFacade.ShowDualPrompt(
+                        LocalizationStore.T("hud.splitter.prompt_right_set", cur, GetItemDisplayName(selectedItem.UniqueIndex)),
+                        RaftGameFacade.GetInteractKey(),
+                        rPrompt,
+                        RaftGameFacade.GetRotateKey(),
+                        localPlayer);
+                }
+                else if (_router.RightFilterItemIndex != 0)
+                {
+                    RaftGameFacade.ShowDualPrompt(
+                        LocalizationStore.T("hud.splitter.prompt_right_clear", cur),
+                        RaftGameFacade.GetInteractKey(),
+                        rPrompt,
+                        RaftGameFacade.GetRotateKey(),
+                        localPlayer);
                 }
                 else
                 {
-                    prompt = _router.RightFilterItemIndex != 0
-                        ? LocalizationStore.T("hud.splitter.prompt_right_clear", cur)
-                        : LocalizationStore.T("hud.splitter.prompt_right_hint", cur);
+                    RaftGameFacade.ShowKeyPrompt(rPrompt, RaftGameFacade.GetRotateKey(), localPlayer);
                 }
+            }
+            else if (_carriedItemIndex != 0)
+            {
+                RaftGameFacade.ShowDualPrompt(
+                    LocalizationStore.T("hud.splitter.prompt_main_take", GetItemDisplayName(_carriedItemIndex)),
+                    RaftGameFacade.GetInteractKey(),
+                    rPrompt,
+                    RaftGameFacade.GetRotateKey(),
+                    localPlayer);
             }
             else
             {
-                prompt = _carriedItemIndex != 0
-                    ? LocalizationStore.T("hud.splitter.prompt_main_take", GetStatusLabel())
-                    : LocalizationStore.T("hud.splitter.prompt_main_empty", GetStatusLabel());
+                RaftGameFacade.ShowKeyPrompt(rPrompt, RaftGameFacade.GetRotateKey(), localPlayer);
             }
-
-            RaftGameFacade.ShowInteractPrompt(prompt, localPlayer);
 
             if (MyInput.GetButtonDown("Rotate") || Input.GetKeyDown(KeyCode.R))
             {
