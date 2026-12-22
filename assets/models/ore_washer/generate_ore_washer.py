@@ -35,7 +35,7 @@ CONVEYOR_OUTER_W = 0.76
 CONVEYOR_CLEAR_H = 0.52
 CONVEYOR_SURFACE_Z = 0.65
 DECK_TOP_Z = 0.34
-BAKE_RES = 2048
+BAKE_RES = 1024
 
 
 def clear_scene():
@@ -841,15 +841,12 @@ def add_piping_run(bm, points, radius, segs=12, elbow_radius=None, add_flanges_a
 
 def bake_atlas_maps(bake_objs, source_mats):
     """
-    Pack all structural/mechanical objects into one shared non-overlapping UV atlas,
-    then run Cycles multi-pass baking to produce:
-      - ore_washer_albedo.png   (sRGB, baked with AO + Edge Wear + Z-Gradient + Weathering)
-      - ore_washer_normal.png   (Non-Color tangent-space normal map)
-      - ore_washer_metgloss.png (Linear RGBA: R=G=B=Metallic, A=1-Roughness for Unity Standard)
-      - ore_washer_ao.png       (Linear grayscale baked contact AO)
+    Hybrid UV0 Tileable Per-Material PBR + UV1 Cycles Contact AO Overlay:
+      - Concave-pack all structural parts into a shared 1024x1024 Cycles Contact AO atlas.
+      - Preserve every part's original per-material slot in exported OBJ!
     """
     t0 = time.time()
-    print(f"[OreWasher] Smart-UV packing {len(bake_objs)} parts into shared {BAKE_RES}x{BAKE_RES} atlas...")
+    print(f"[OreWasher] Concave-UV packing {len(bake_objs)} parts into shared {BAKE_RES}x{BAKE_RES} Contact AO atlas...")
 
     bpy.ops.object.select_all(action='DESELECT')
     for o in bake_objs:
@@ -860,157 +857,83 @@ def bake_atlas_maps(bake_objs, source_mats):
     bpy.ops.mesh.select_all(action='SELECT')
     bpy.ops.uv.smart_project(
         angle_limit=math.radians(66.0),
-        island_margin=0.005,
+        island_margin=0.0,
         area_weight=0.0,
         correct_aspect=True,
-        scale_to_bounds=True,
+        scale_to_bounds=False,
+    )
+    bpy.ops.uv.average_islands_scale()
+    bpy.ops.uv.pack_islands(
+        rotate=True,
+        rotate_method='ANY',
+        scale=True,
+        merge_overlap=False,
+        margin_method='FRACTION',
+        margin=0.0015,
+        shape_method='CONCAVE',
     )
     bpy.ops.object.mode_set(mode='OBJECT')
 
     scene = bpy.context.scene
     scene.render.engine = 'CYCLES'
     scene.cycles.device = 'CPU'
+    scene.cycles.samples = 14
     scene.cycles.use_adaptive_sampling = False
     scene.cycles.use_denoising = False
-    scene.render.bake.margin = 8
+    scene.render.bake.margin = 4
+    if hasattr(scene.render.bake, "margin_type"):
+        scene.render.bake.margin_type = 'ADJACENT_FACES'
     scene.render.bake.use_clear = True
     scene.render.bake.use_selected_to_active = False
 
-    def _prepare_target_image(img_name, is_data=False):
-        img = bpy.data.images.new(img_name, width=BAKE_RES, height=BAKE_RES, alpha=False, float_buffer=False)
-        img.colorspace_settings.name = 'Non-Color' if is_data else 'sRGB'
-        for mat in source_mats:
-            nt = mat.node_tree
-            tex_node = nt.nodes.get("BAKE_TARGET_IMG")
-            if tex_node is None:
-                tex_node = nt.nodes.new("ShaderNodeTexImage")
-                tex_node.name = "BAKE_TARGET_IMG"
-            tex_node.image = img
-            for n in nt.nodes:
-                n.select = False
-            tex_node.select = True
-            nt.nodes.active = tex_node
-        return img
+    img_ao = bpy.data.images.new("Bake_AO", width=BAKE_RES, height=BAKE_RES, alpha=False, float_buffer=False)
+    img_ao.colorspace_settings.name = 'Non-Color'
+    for mat in source_mats:
+        nt = mat.node_tree
+        tex_node = nt.nodes.get("BAKE_TARGET_IMG")
+        if tex_node is None:
+            tex_node = nt.nodes.new("ShaderNodeTexImage")
+            tex_node.name = "BAKE_TARGET_IMG"
+        tex_node.image = img_ao
+        for n in nt.nodes:
+            n.select = False
+        tex_node.select = True
+        nt.nodes.active = tex_node
 
-    def _bake_emit_channel(node_name, socket_name, img_name, is_data=False, samples=8):
-        scene.cycles.samples = samples
-        img = _prepare_target_image(img_name, is_data=is_data)
-        for mat in source_mats:
-            nt = mat.node_tree
-            out = nt.nodes.get("MatOutput")
-            src = nt.nodes.get(node_name)
-            emit = nt.nodes.get("BAKE_EMIT")
-            if emit is None:
-                emit = nt.nodes.new("ShaderNodeEmission")
-                emit.name = "BAKE_EMIT"
-            if src is not None and out is not None:
-                nt.links.new(src.outputs[socket_name], emit.inputs["Color"])
-                nt.links.new(emit.outputs["Emission"], out.inputs["Surface"])
-        bpy.ops.object.bake(type='EMIT')
-        return img
+        out = nt.nodes.get("MatOutput")
+        src = nt.nodes.get("OUT_AO")
+        emit = nt.nodes.get("BAKE_EMIT")
+        if emit is None:
+            emit = nt.nodes.new("ShaderNodeEmission")
+            emit.name = "BAKE_EMIT"
+        if src is not None and out is not None:
+            nt.links.new(src.outputs["Value"], emit.inputs["Color"])
+            nt.links.new(emit.outputs["Emission"], out.inputs["Surface"])
 
-    # Pass 1: Albedo (sRGB)
-    print("[OreWasher] Baking Pass 1/5: Stylized Albedo...")
-    img_albedo = _bake_emit_channel("OUT_ALBEDO", "Result", "Bake_Albedo", is_data=False, samples=10)
-    albedo_path = os.path.join(OUT_DIR, "ore_washer_albedo.png")
-    img_albedo.filepath_raw = albedo_path
-    img_albedo.file_format = 'PNG'
-    img_albedo.save()
-
-    # Pass 2: Metallic (Linear)
-    print("[OreWasher] Baking Pass 2/5: Metallic...")
-    img_met = _bake_emit_channel("OUT_METALLIC", "Result", "Bake_Metallic", is_data=True, samples=2)
-
-    # Pass 3: Roughness (Linear)
-    print("[OreWasher] Baking Pass 3/5: Roughness...")
-    img_rough = _bake_emit_channel("OUT_ROUGHNESS", "Result", "Bake_Roughness", is_data=True, samples=2)
-
-    # Pass 4: Contact AO (Linear)
-    print("[OreWasher] Baking Pass 4/5: Ambient Occlusion...")
-    img_ao = _bake_emit_channel("OUT_AO", "Value", "Bake_AO", is_data=True, samples=10)
+    print("[OreWasher] Baking Cycles Contact AO Atlas (1024x1024)...")
+    bpy.ops.object.bake(type='EMIT')
     ao_path = os.path.join(OUT_DIR, "ore_washer_ao.png")
     img_ao.filepath_raw = ao_path
     img_ao.file_format = 'PNG'
     img_ao.save()
 
-    # Pack Metallic (RGB) + Smoothness (A = 1 - Roughness) for Unity Standard _MetallicGlossMap
-    print("[OreWasher] Packing Unity _MetallicGlossMap...")
-    met_px = list(img_met.pixels)
-    rough_px = list(img_rough.pixels)
-    total_px = BAKE_RES * BAKE_RES
-    packed = [0.0] * (total_px * 4)
-    for i in range(total_px):
-        idx = i * 4
-        m = max(0.0, min(1.0, met_px[idx]))
-        s = max(0.0, min(1.0, 1.0 - rough_px[idx]))
-        packed[idx] = m
-        packed[idx + 1] = m
-        packed[idx + 2] = m
-        packed[idx + 3] = s
-
-    img_metgloss = bpy.data.images.new("Bake_MetGloss", width=BAKE_RES, height=BAKE_RES, alpha=True, float_buffer=False)
-    img_metgloss.colorspace_settings.name = 'Non-Color'
-    img_metgloss.pixels.foreach_set(packed)
-    metgloss_path = os.path.join(OUT_DIR, "ore_washer_metgloss.png")
-    img_metgloss.filepath_raw = metgloss_path
-    img_metgloss.file_format = 'PNG'
-    img_metgloss.save()
-
-    # Pass 5: Tangent-Space Normal Map
-    print("[OreWasher] Baking Pass 5/5: Tangent-Space Normal...")
-    scene.cycles.samples = 2
     for mat in source_mats:
         nt = mat.node_tree
         out = nt.nodes.get("MatOutput")
         bsdf = nt.nodes.get("MainBSDF")
         if out is not None and bsdf is not None:
             nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
-    img_norm = _prepare_target_image("Bake_Normal", is_data=True)
-    bpy.ops.object.bake(type='NORMAL', normal_space='TANGENT')
-    normal_path = os.path.join(OUT_DIR, "ore_washer_normal.png")
-    img_norm.filepath_raw = normal_path
-    img_norm.file_format = 'PNG'
-    img_norm.save()
 
-    # Create final unified baked preview/export material
-    mat_baked = bpy.data.materials.new(name="Mat_WasherBaked")
-    mat_baked.use_nodes = True
-    nt = mat_baked.node_tree
-    nt.nodes.clear()
-    out_baked = nt.nodes.new("ShaderNodeOutputMaterial")
-    bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
-    nt.links.new(bsdf.outputs["BSDF"], out_baked.inputs["Surface"])
+    for legacy_name in ("ore_washer_albedo.png", "ore_washer_normal.png", "ore_washer_metgloss.png"):
+        lp = os.path.join(OUT_DIR, legacy_name)
+        if os.path.exists(lp):
+            try:
+                os.remove(lp)
+            except OSError:
+                pass
 
-    tex_alb = nt.nodes.new("ShaderNodeTexImage")
-    tex_alb.image = bpy.data.images.load(albedo_path)
-    tex_alb.image.colorspace_settings.name = 'sRGB'
-    nt.links.new(tex_alb.outputs["Color"], bsdf.inputs["Base Color"])
-
-    tex_mg = nt.nodes.new("ShaderNodeTexImage")
-    tex_mg.image = bpy.data.images.load(metgloss_path)
-    tex_mg.image.colorspace_settings.name = 'Non-Color'
-    nt.links.new(tex_mg.outputs["Color"], bsdf.inputs["Metallic"])
-
-    inv_smooth = nt.nodes.new("ShaderNodeMath")
-    inv_smooth.operation = 'SUBTRACT'
-    inv_smooth.inputs[0].default_value = 1.0
-    nt.links.new(tex_mg.outputs["Alpha"], inv_smooth.inputs[1])
-    nt.links.new(inv_smooth.outputs["Value"], bsdf.inputs["Roughness"])
-
-    tex_nrm = nt.nodes.new("ShaderNodeTexImage")
-    tex_nrm.image = bpy.data.images.load(normal_path)
-    tex_nrm.image.colorspace_settings.name = 'Non-Color'
-    nrm_map = nt.nodes.new("ShaderNodeNormalMap")
-    nrm_map.inputs["Strength"].default_value = 0.85
-    nt.links.new(tex_nrm.outputs["Color"], nrm_map.inputs["Color"])
-    nt.links.new(nrm_map.outputs["Normal"], bsdf.inputs["Normal"])
-
-    for o in bake_objs:
-        o.data.materials.clear()
-        o.data.materials.append(mat_baked)
-
-    print(f"[OreWasher] Baked 4 atlas maps ({BAKE_RES}px) in {time.time() - t0:.1f}s -> {OUT_DIR}")
-    return mat_baked
+    print(f"[OreWasher] Baked Contact AO atlas ({BAKE_RES}px) in {time.time() - t0:.1f}s -> {ao_path} (per-material slots preserved)")
+    return None
 
 
 def render_preview(cam_loc, target_loc, out_path, res=(1280, 820), lens=38.0):

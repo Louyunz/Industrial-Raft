@@ -75,14 +75,43 @@ namespace IndustrialRaft.Items
             miniRoot.transform.localRotation = Quaternion.Euler(18f, 35f, -10f);
             miniRoot.transform.localScale = Vector3.one * 0.20f;
 
-            Material matBaked = ProceduralAssetFactory.CreateBakedPbrMaterial(
-                "IR_ConveyorBelt_BakedAtlas",
-                "IndustrialRaft.Assets.conveyor_belt_albedo.png",
-                "IndustrialRaft.Assets.conveyor_belt_normal.png",
-                "IndustrialRaft.Assets.conveyor_belt_metgloss.png",
+            Texture2D beltAoOverlay = ProceduralAssetFactory.LoadBakedAoDetailTexture(
                 "IndustrialRaft.Assets.conveyor_belt_ao.png",
-                0.80f,
-                0.28f);
+                "IR_ConveyorBelt_ContactAO_Overlay",
+                0.70f);
+            Material matSteel = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Belt_Steel", new Color(0.45f, 0.48f, 0.52f, 1f), 0.80f, 0.60f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.32f, 1511, 1.20f),
+                beltAoOverlay);
+            Material matIron = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Belt_CastIron", new Color(0.21f, 0.23f, 0.26f, 1f), 0.72f, 0.48f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.44f, 1523, 1.10f),
+                beltAoOverlay);
+            Material matHull = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Belt_Hull", new Color(0.20f, 0.40f, 0.44f, 1f), 0.16f, 0.52f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.28f, 1531, 1.20f),
+                beltAoOverlay);
+            Material matWood = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Belt_Wood", new Color(0.46f, 0.31f, 0.19f, 1f), 0.02f, 0.16f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredWood, 0.88f, 1543, 1.20f),
+                beltAoOverlay);
+            Material matHazard = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Belt_Hazard", new Color(0.90f, 0.66f, 0.13f, 1f), 0.10f, 0.48f,
+                    ProceduralAssetFactory.WeatheringStyle.HazardStripes, 0.28f, 1553, 1.35f),
+                beltAoOverlay);
+            Material matRoller = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Belt_Roller", new Color(0.68f, 0.71f, 0.75f, 1f), 0.90f, 0.72f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.14f, 1559, 1.40f),
+                beltAoOverlay);
+            Material matRubber = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateSolidMaterial("IR_Belt_RubberFlap", new Color(0.12f, 0.13f, 0.14f, 1f), 0.02f, 0.22f, Color.black),
+                beltAoOverlay);
             Material matTrack = ConveyorNetworkManager.GetSharedTrackMaterial(1);
             Material matLed = ProceduralAssetFactory.CreateSolidMaterial(
                 "IR_ConveyorTool_Led",
@@ -91,7 +120,13 @@ namespace IndustrialRaft.Items
                 new Color(0.16f, 0.96f, 0.58f, 1f) * 1.4f);
 
             Dictionary<string, Material> matMap = new Dictionary<string, Material>(StringComparer.OrdinalIgnoreCase);
-            matMap["Mat_ConveyorBaked"] = matBaked;
+            matMap["Mat_WeatheredSteel"] = matSteel;
+            matMap["Mat_CastIron"] = matIron;
+            matMap["Mat_ConveyorHull"] = matHull;
+            matMap["Mat_Driftwood"] = matWood;
+            matMap["Mat_HazardYellow"] = matHazard;
+            matMap["Mat_RollerSteel"] = matRoller;
+            matMap["Mat_RubberFlap"] = matRubber;
             matMap["Mat_BeltTrack"] = matTrack;
             matMap["Mat_StatusLed"] = matLed;
 
@@ -99,7 +134,8 @@ namespace IndustrialRaft.Items
                 "IndustrialRaft.Assets.conveyor_belt_straight.obj",
                 miniRoot.transform,
                 matMap,
-                matBaked);
+                matSteel,
+                true);
 
             SetLayerRecursiveLocal(root, layer);
             root.SetActive(false);
@@ -200,14 +236,47 @@ namespace IndustrialRaft.Items
             GameObject visualRoot = new GameObject("VisualRoot");
             visualRoot.transform.SetParent(rootObj.transform, false);
 
-            Material matBaked = ProceduralAssetFactory.CreateBakedPbrMaterial(
-                "IR_ConveyorSplitter_BakedAtlas",
-                "IndustrialRaft.Assets.conveyor_splitter_albedo.png",
-                "IndustrialRaft.Assets.conveyor_splitter_normal.png",
-                "IndustrialRaft.Assets.conveyor_splitter_metgloss.png",
+            Texture2D splitAoOverlay = ProceduralAssetFactory.LoadBakedAoDetailTexture(
                 "IndustrialRaft.Assets.conveyor_splitter_ao.png",
-                0.80f,
-                0.28f);
+                "IR_Splitter_ContactAO_Overlay",
+                0.72f);
+
+            Material matSteel = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Splitter_Steel", new Color(0.45f, 0.48f, 0.52f, 1f), 0.80f, 0.60f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.32f, 1601, 1.20f),
+                splitAoOverlay);
+            Material matIron = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Splitter_CastIron", new Color(0.21f, 0.23f, 0.26f, 1f), 0.72f, 0.48f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.44f, 1609, 1.10f),
+                splitAoOverlay);
+            Material matHull = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Splitter_Hull", new Color(0.18f, 0.38f, 0.43f, 1f), 0.16f, 0.52f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.28f, 1619, 1.20f),
+                splitAoOverlay);
+            Material matWood = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Splitter_Wood", new Color(0.46f, 0.31f, 0.19f, 1f), 0.02f, 0.16f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredWood, 0.88f, 1627, 1.20f),
+                splitAoOverlay);
+            Material matHazard = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Splitter_Hazard", new Color(0.90f, 0.66f, 0.13f, 1f), 0.10f, 0.48f,
+                    ProceduralAssetFactory.WeatheringStyle.HazardStripes, 0.28f, 1637, 1.35f),
+                splitAoOverlay);
+            Material matBrass = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Splitter_Brass", new Color(0.82f, 0.64f, 0.24f, 1f), 0.90f, 0.70f,
+                    ProceduralAssetFactory.WeatheringStyle.OxidizedCopper, 0.14f, 1657, 1.35f),
+                splitAoOverlay);
+            Material matRoller = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Splitter_Roller", new Color(0.68f, 0.71f, 0.75f, 1f), 0.90f, 0.72f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.14f, 1667, 1.40f),
+                splitAoOverlay);
+
             Material matTrack = ConveyorNetworkManager.GetSharedTrackMaterial(1);
             Material matGlass = ProceduralAssetFactory.CreateTransparentMaterial("IR_Splitter_Glass", new Color(0.58f, 0.84f, 0.90f, 0.34f), 0.90f, Color.black);
             Material matLed = ProceduralAssetFactory.CreateSolidMaterial("IR_Splitter_Led", new Color(0.16f, 0.96f, 0.58f, 1f), 0.05f, 0.85f, new Color(0.16f, 0.96f, 0.58f, 1f) * 1.4f);
@@ -215,7 +284,13 @@ namespace IndustrialRaft.Items
             Material matRightLed = ProceduralAssetFactory.CreateSolidMaterial("IR_Splitter_RightLed", new Color(0.24f, 0.30f, 0.34f, 1f), 0.05f, 0.85f, Color.black);
 
             Dictionary<string, Material> matMap = new Dictionary<string, Material>(StringComparer.OrdinalIgnoreCase);
-            matMap["Mat_SplitterBaked"] = matBaked;
+            matMap["Mat_WeatheredSteel"] = matSteel;
+            matMap["Mat_CastIron"] = matIron;
+            matMap["Mat_SplitterHull"] = matHull;
+            matMap["Mat_Driftwood"] = matWood;
+            matMap["Mat_HazardYellow"] = matHazard;
+            matMap["Mat_Brass"] = matBrass;
+            matMap["Mat_RollerSteel"] = matRoller;
             matMap["Mat_BeltTrack"] = matTrack;
             matMap["Mat_GlassWindow"] = matGlass;
             matMap["Mat_StatusLed"] = matLed;
@@ -226,7 +301,8 @@ namespace IndustrialRaft.Items
                 "IndustrialRaft.Assets.conveyor_splitter.obj",
                 visualRoot.transform,
                 matMap,
-                matBaked);
+                matSteel,
+                true);
 
             Renderer tmpRend;
             GameObject diverterPivot = new GameObject("SplitterDiverterPivot");
@@ -403,14 +479,42 @@ namespace IndustrialRaft.Items
                 new Vector3(0f, 0f, -0.10f),
                 new Vector3(0.20f, 0.20f, 0.22f));
 
-            Material matBaked = ProceduralAssetFactory.CreateBakedPbrMaterial(
-                "IR_StorageHopper_BakedAtlas",
-                "IndustrialRaft.Assets.storage_hopper_albedo.png",
-                "IndustrialRaft.Assets.storage_hopper_normal.png",
-                "IndustrialRaft.Assets.storage_hopper_metgloss.png",
+            Texture2D hopperAoOverlay = ProceduralAssetFactory.LoadBakedAoDetailTexture(
                 "IndustrialRaft.Assets.storage_hopper_ao.png",
-                0.80f,
-                0.28f);
+                "IR_Hopper_ContactAO_Overlay",
+                0.72f);
+
+            Material matSteel = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Hopper_Steel", new Color(0.32f, 0.35f, 0.39f, 1f), 0.80f, 0.60f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.30f, 1709, 1.25f),
+                hopperAoOverlay);
+            Material matHull = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Hopper_HullTeal", new Color(0.16f, 0.44f, 0.48f, 1f), 0.16f, 0.52f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.28f, 1721, 1.25f),
+                hopperAoOverlay);
+            Material matIron = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Hopper_CastIron", new Color(0.17f, 0.19f, 0.22f, 1f), 0.74f, 0.48f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.42f, 1733, 1.15f),
+                hopperAoOverlay);
+            Material matBrass = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Hopper_Brass", new Color(0.82f, 0.62f, 0.24f, 1f), 0.90f, 0.70f,
+                    ProceduralAssetFactory.WeatheringStyle.OxidizedCopper, 0.14f, 1747, 1.35f),
+                hopperAoOverlay);
+            Material matHazard = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Hopper_Hazard", new Color(0.90f, 0.66f, 0.13f, 1f), 0.10f, 0.48f,
+                    ProceduralAssetFactory.WeatheringStyle.HazardStripes, 0.28f, 1759, 1.40f),
+                hopperAoOverlay);
+            Material matRoller = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Hopper_Roller", new Color(0.64f, 0.68f, 0.72f, 1f), 0.90f, 0.72f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.14f, 1777, 1.40f),
+                hopperAoOverlay);
+
             Material matGlass = ProceduralAssetFactory.CreateTransparentMaterial(
                 "IR_Hopper_Glass", new Color(0.58f, 0.84f, 0.90f, 0.34f), 0.90f, Color.black);
             Material matModeLed = ProceduralAssetFactory.CreateSolidMaterial(
@@ -419,7 +523,12 @@ namespace IndustrialRaft.Items
                 "IR_Hopper_FilterLed", new Color(0.24f, 0.30f, 0.34f, 1f), 0.05f, 0.85f, Color.black);
 
             Dictionary<string, Material> matMap = new Dictionary<string, Material>(StringComparer.OrdinalIgnoreCase);
-            matMap["Mat_HopperBaked"] = matBaked;
+            matMap["Src_Steel"] = matSteel;
+            matMap["Src_HullTeal"] = matHull;
+            matMap["Src_CastIron"] = matIron;
+            matMap["Src_Brass"] = matBrass;
+            matMap["Src_Hazard"] = matHazard;
+            matMap["Src_Roller"] = matRoller;
             matMap["Mat_GlassWindow"] = matGlass;
             matMap["Mat_ModeLed"] = matModeLed;
             matMap["Mat_FilterLed"] = matFilterLed;
@@ -428,7 +537,8 @@ namespace IndustrialRaft.Items
                 "IndustrialRaft.Assets.storage_hopper.obj",
                 visualRoot.transform,
                 matMap,
-                matBaked);
+                matSteel,
+                true);
 
             Renderer tmpRend;
             GameObject flapPivot = new GameObject("HopperGateFlapPivot");

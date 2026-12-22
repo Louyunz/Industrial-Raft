@@ -932,7 +932,7 @@ def build_triple_monitor_hood_and_screens(
 
 def bake_atlas_maps(bake_objs, source_mats):
     t0 = time.time()
-    print(f"[RadarTerminal] Smart-UV packing {len(bake_objs)} parts into {BAKE_RES}x{BAKE_RES} atlas...")
+    print(f"[RadarTerminal] Concave-UV packing {len(bake_objs)} parts into {BAKE_RES}x{BAKE_RES} Contact AO atlas...")
 
     for o in bake_objs:
         uvs = o.data.uv_layers
@@ -951,38 +951,34 @@ def bake_atlas_maps(bake_objs, source_mats):
     bpy.ops.mesh.select_all(action='SELECT')
     bpy.ops.uv.smart_project(
         angle_limit=math.radians(66.0),
-        island_margin=0.008,
+        island_margin=0.0,
         area_weight=0.0,
         correct_aspect=True,
-        scale_to_bounds=True,
+        scale_to_bounds=False,
+    )
+    bpy.ops.uv.average_islands_scale()
+    bpy.ops.uv.pack_islands(
+        rotate=True,
+        rotate_method='ANY',
+        scale=True,
+        merge_overlap=False,
+        margin_method='FRACTION',
+        margin=0.0015,
+        shape_method='CONCAVE',
     )
     bpy.ops.object.mode_set(mode='OBJECT')
 
     scene = bpy.context.scene
     scene.render.engine = 'CYCLES'
     scene.cycles.device = 'CPU'
-    scene.cycles.samples = 16
+    scene.cycles.samples = 14
     scene.cycles.use_adaptive_sampling = False
     scene.cycles.use_denoising = False
-    scene.render.bake.margin = 6
+    scene.render.bake.margin = 4
+    if hasattr(scene.render.bake, "margin_type"):
+        scene.render.bake.margin_type = 'ADJACENT_FACES'
     scene.render.bake.use_clear = True
     scene.render.bake.use_selected_to_active = False
-
-    def _prepare_target(img_name, is_data=False):
-        img = bpy.data.images.new(img_name, width=BAKE_RES, height=BAKE_RES, alpha=False, float_buffer=False)
-        img.colorspace_settings.name = 'Non-Color' if is_data else 'sRGB'
-        for mat in source_mats:
-            nt = mat.node_tree
-            tex_node = nt.nodes.get("BAKE_TARGET_IMG")
-            if tex_node is None:
-                tex_node = nt.nodes.new("ShaderNodeTexImage")
-                tex_node.name = "BAKE_TARGET_IMG"
-            tex_node.image = img
-            for n in nt.nodes:
-                n.select = False
-            tex_node.select = True
-            nt.nodes.active = tex_node
-        return img
 
     def _get_active_output(node):
         if node.type == 'MIX':
@@ -993,105 +989,52 @@ def bake_atlas_maps(bake_objs, source_mats):
             return next(s for s in node.outputs if s.type == 'VALUE')
         return node.outputs[0]
 
-    def _bake_emit(node_name, img_name, is_data=False):
-        img = _prepare_target(img_name, is_data=is_data)
-        for mat in source_mats:
-            nt = mat.node_tree
-            out = nt.nodes.get("MatOutput")
-            src = nt.nodes.get(node_name)
-            emit = nt.nodes.get("BAKE_EMIT")
-            if emit is None:
-                emit = nt.nodes.new("ShaderNodeEmission")
-                emit.name = "BAKE_EMIT"
-            if src is not None and out is not None:
-                nt.links.new(_get_active_output(src), emit.inputs["Color"])
-                nt.links.new(emit.outputs["Emission"], out.inputs["Surface"])
-        bpy.ops.object.bake(type='EMIT')
-        return img
+    img_ao = bpy.data.images.new("Bake_AO", width=BAKE_RES, height=BAKE_RES, alpha=False, float_buffer=False)
+    img_ao.colorspace_settings.name = 'Non-Color'
+    for mat in source_mats:
+        nt = mat.node_tree
+        tex_node = nt.nodes.get("BAKE_TARGET_IMG")
+        if tex_node is None:
+            tex_node = nt.nodes.new("ShaderNodeTexImage")
+            tex_node.name = "BAKE_TARGET_IMG"
+        tex_node.image = img_ao
+        for n in nt.nodes:
+            n.select = False
+        tex_node.select = True
+        nt.nodes.active = tex_node
 
-    print("[RadarTerminal] Baking Pass 1/5: Albedo...")
-    scene.cycles.samples = 8
-    img_albedo = _bake_emit("OUT_ALBEDO", "Bake_Albedo", is_data=False)
-    img_albedo.filepath_raw = os.path.join(OUT_DIR, "radar_terminal_albedo.png")
-    img_albedo.file_format = 'PNG'
-    img_albedo.save()
+        out = nt.nodes.get("MatOutput")
+        src = nt.nodes.get("OUT_AO")
+        emit = nt.nodes.get("BAKE_EMIT")
+        if emit is None:
+            emit = nt.nodes.new("ShaderNodeEmission")
+            emit.name = "BAKE_EMIT"
+        if src is not None and out is not None:
+            nt.links.new(_get_active_output(src), emit.inputs["Color"])
+            nt.links.new(emit.outputs["Emission"], out.inputs["Surface"])
 
-    print("[RadarTerminal] Baking Pass 2/5: Metallic...")
-    scene.cycles.samples = 2
-    img_met = _bake_emit("OUT_METALLIC", "Bake_Metallic", is_data=True)
-
-    print("[RadarTerminal] Baking Pass 3/5: Roughness...")
-    scene.cycles.samples = 2
-    img_rough = _bake_emit("OUT_ROUGHNESS", "Bake_Roughness", is_data=True)
-
-    print("[RadarTerminal] Baking Pass 4/5: Ambient Occlusion...")
-    scene.cycles.samples = 8
-    img_ao = _bake_emit("OUT_AO", "Bake_AO", is_data=True)
+    print("[RadarTerminal] Baking Cycles Contact AO Atlas (1024x1024)...")
+    bpy.ops.object.bake(type='EMIT')
     img_ao.filepath_raw = os.path.join(OUT_DIR, "radar_terminal_ao.png")
     img_ao.file_format = 'PNG'
     img_ao.save()
 
-    met_px = list(img_met.pixels)
-    rough_px = list(img_rough.pixels)
-    total_px = BAKE_RES * BAKE_RES
-    packed = [0.0] * (total_px * 4)
-    for i in range(total_px):
-        idx = i * 4
-        m = max(0.0, min(1.0, met_px[idx]))
-        s = max(0.0, min(1.0, 1.0 - rough_px[idx]))
-        packed[idx] = m
-        packed[idx + 1] = m
-        packed[idx + 2] = m
-        packed[idx + 3] = s
-    img_metgloss = bpy.data.images.new("Bake_MetGloss", width=BAKE_RES, height=BAKE_RES, alpha=True, float_buffer=False)
-    img_metgloss.colorspace_settings.name = 'Non-Color'
-    img_metgloss.pixels.foreach_set(packed)
-    img_metgloss.filepath_raw = os.path.join(OUT_DIR, "radar_terminal_metgloss.png")
-    img_metgloss.file_format = 'PNG'
-    img_metgloss.save()
-
-    print("[RadarTerminal] Baking Pass 5/5: Tangent Normal...")
-    scene.cycles.samples = 2
     for mat in source_mats:
         nt = mat.node_tree
         out = nt.nodes.get("MatOutput")
         bsdf = nt.nodes.get("MainBSDF")
         if out and bsdf:
             nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
-    img_normal = _prepare_target("Bake_Normal", is_data=True)
-    bpy.ops.object.bake(type='NORMAL', normal_space='TANGENT')
-    img_normal.filepath_raw = os.path.join(OUT_DIR, "radar_terminal_normal.png")
-    img_normal.file_format = 'PNG'
-    img_normal.save()
 
-    baked_mat = bpy.data.materials.new(name="Mat_TerminalBaked")
-    baked_mat.use_nodes = True
-    nt = baked_mat.node_tree
-    bsdf = next((n for n in nt.nodes if n.type == 'BSDF_PRINCIPLED'), None)
-    if bsdf:
-        tex_a = nt.nodes.new("ShaderNodeTexImage")
-        tex_a.image = img_albedo
-        nt.links.new(tex_a.outputs["Color"], bsdf.inputs["Base Color"])
+    for legacy_name in ("radar_terminal_albedo.png", "radar_terminal_normal.png", "radar_terminal_metgloss.png"):
+        lp = os.path.join(OUT_DIR, legacy_name)
+        if os.path.exists(lp):
+            try:
+                os.remove(lp)
+            except OSError:
+                pass
 
-        tex_m = nt.nodes.new("ShaderNodeTexImage")
-        tex_m.image = img_met
-        nt.links.new(tex_m.outputs["Color"], bsdf.inputs["Metallic"])
-
-        tex_r = nt.nodes.new("ShaderNodeTexImage")
-        tex_r.image = img_rough
-        nt.links.new(tex_r.outputs["Color"], bsdf.inputs["Roughness"])
-
-        tex_n = nt.nodes.new("ShaderNodeTexImage")
-        tex_n.image = img_normal
-        nmap = nt.nodes.new("ShaderNodeNormalMap")
-        nt.links.new(tex_n.outputs["Color"], nmap.inputs["Color"])
-        nt.links.new(nmap.outputs["Normal"], bsdf.inputs["Normal"])
-
-    for o in bake_objs:
-        o.data.materials.clear()
-        o.data.materials.append(baked_mat)
-
-    print(f"[RadarTerminal] Cycles 5-pass bake finished in {time.time() - t0:.1f}s")
+    print(f"[RadarTerminal] Cycles Contact AO bake finished in {time.time() - t0:.1f}s (per-material slots preserved)")
 
 
 def write_controls_manifest(out_path, manifest):

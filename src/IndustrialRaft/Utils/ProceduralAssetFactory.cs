@@ -636,6 +636,165 @@ namespace IndustrialRaft.Utils
         }
 
         /// <summary>
+        /// 创建舰载重型装备专用高清 256×256 喷涂标识/射频警示贴花材质：
+        /// kind 0 = 舰炮编号 "01" 军用灰白铆钉铭牌；
+        /// kind 1 = 相控阵雷达 "RF / RADAR HAZARD" 黄黑射频辐射警示牌。
+        /// </summary>
+        public static Material CreateNavalStencilDecalMaterial(string name, int kind)
+        {
+            Material cached;
+            if (WeatheredMaterialCache.TryGetValue(name, out cached) && cached != null)
+            {
+                return cached;
+            }
+
+            const int size = 256;
+            Color[] pixels = new Color[size * size];
+            float[] height = new float[size * size];
+
+            Color plateCol = kind == 0 ? new Color(0.80f, 0.83f, 0.86f, 1f) : new Color(0.92f, 0.72f, 0.14f, 1f);
+            Color inkCol = kind == 0 ? new Color(0.11f, 0.21f, 0.34f, 1f) : new Color(0.10f, 0.11f, 0.12f, 1f);
+            Color bareIron = new Color(0.36f, 0.38f, 0.42f, 1f);
+
+            for (int y = 0; y < size; y++)
+            {
+                float v = (float)y / (size - 1);
+                for (int x = 0; x < size; x++)
+                {
+                    float u = (float)x / (size - 1);
+                    float nLow = TileableFbm(u * 5f, v * 5f, 5, 919 + kind * 41);
+                    float nFine = TileableFbm(u * 20f, v * 20f, 20, 953 + kind * 59);
+                    float edgeDist = Mathf.Min(Mathf.Min(u, 1f - u), Mathf.Min(v, 1f - v));
+
+                    Color col = plateCol;
+                    float h = 0.54f + (nFine - 0.5f) * 0.08f;
+
+                    if (kind == 0)
+                    {
+                        // 舰炮 "01" 军用喷涂铭牌：深海军蓝边框 + 粗体 "0"（左侧）与 "1"（右侧）
+                        if (edgeDist < 0.055f)
+                        {
+                            col = inkCol;
+                            h = 0.60f;
+                        }
+                        else if (v >= 0.20f && v <= 0.80f)
+                        {
+                            // "0": 外框 u in [0.16, 0.46], 内空 u in [0.24, 0.38], v in [0.30, 0.70]
+                            bool inZero = (u >= 0.16f && u <= 0.46f) &&
+                                !(u >= 0.245f && u <= 0.375f && v >= 0.30f && v <= 0.70f);
+                            // "1": 竖干 u in [0.64, 0.74] + 顶斜钩 + 底衬线
+                            bool inOneStem = (u >= 0.64f && u <= 0.74f);
+                            bool inOneFlag = (u >= 0.56f && u <= 0.66f && v >= 0.67f && v <= 0.76f);
+                            bool inOneBase = (u >= 0.56f && u <= 0.82f && v >= 0.20f && v <= 0.29f);
+                            if (inZero || inOneStem || inOneFlag || inOneBase)
+                            {
+                                col = inkCol;
+                                h = 0.58f;
+                            }
+                        }
+                    }
+                    else
+                    {
+                        // 雷达射频警示牌：上下黑黄斜条纹 + 左侧射频扇形波图标 + 右侧粗体警告杠
+                        if (v < 0.16f || v > 0.84f)
+                        {
+                            float sp = (u * 8f + v * 8f);
+                            col = (sp - Mathf.Floor(sp) < 0.48f) ? inkCol : plateCol;
+                        }
+                        else if (edgeDist < 0.045f)
+                        {
+                            col = inkCol;
+                        }
+                        else
+                        {
+                            // 左侧中心发射点 + 3 圈射频辐射同心弧
+                            float cx = 0.28f;
+                            float cy = 0.48f;
+                            float dx = u - cx;
+                            float dy = v - cy;
+                            float dist = Mathf.Sqrt(dx * dx + dy * dy);
+                            bool inSector = Mathf.Abs(dy) < Mathf.Abs(dx) * 1.15f;
+                            if (dist < 0.036f ||
+                                (inSector && ((dist > 0.075f && dist < 0.105f) ||
+                                              (dist > 0.135f && dist < 0.165f) ||
+                                              (dist > 0.195f && dist < 0.220f))))
+                            {
+                                col = inkCol;
+                                h = 0.59f;
+                            }
+                            // 底部天线底座
+                            if (Mathf.Abs(dx) < 0.018f && v >= 0.24f && v <= 0.48f)
+                            {
+                                col = inkCol;
+                            }
+                            if (Mathf.Abs(dx) < 0.08f && v >= 0.22f && v <= 0.26f)
+                            {
+                                col = inkCol;
+                            }
+                            // 右侧 "RF / DANGER" 粗蚀刻条块
+                            if (u >= 0.54f && u <= 0.90f)
+                            {
+                                if ((v > 0.62f && v < 0.72f) ||
+                                    (v > 0.45f && v < 0.54f) ||
+                                    (v > 0.28f && v < 0.36f && u < 0.80f))
+                                {
+                                    col = inkCol;
+                                    h = 0.58f;
+                                }
+                            }
+                        }
+                    }
+
+                    // 四角铆钉
+                    float[] rx = new float[] { 0.08f, 0.92f, 0.08f, 0.92f };
+                    float[] ry = new float[] { 0.08f, 0.08f, 0.92f, 0.92f };
+                    for (int r = 0; r < 4; r++)
+                    {
+                        float rd = Mathf.Sqrt((u - rx[r]) * (u - rx[r]) + (v - ry[r]) * (v - ry[r]));
+                        if (rd < 0.030f)
+                        {
+                            col = bareIron;
+                            h = 0.86f;
+                        }
+                    }
+
+                    // 轻微盐雾与使用磨痕
+                    float grime = Smooth01((nLow * 0.65f + nFine * 0.35f - 0.60f) * 3.0f);
+                    col = Color.Lerp(col, new Color(0.18f, 0.16f, 0.14f, 1f), grime * 0.26f);
+                    col.a = 1f;
+                    pixels[y * size + x] = col;
+                    height[y * size + x] = Mathf.Clamp01(h);
+                }
+            }
+
+            height = SmoothHeightField(height, size);
+            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, true);
+            tex.name = name + "_Albedo";
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Trilinear;
+            tex.anisoLevel = 8;
+            tex.SetPixels(pixels);
+            tex.Apply(true);
+
+            Texture2D normalTex = BuildNormalMapFromHeight(height, size, name + "_Normal", 1.5f);
+
+            Material mat = CreateSolidMaterial(name, Color.white, 0.16f, 0.44f, Color.black);
+            mat.mainTexture = tex;
+            if (mat.HasProperty("_BumpMap"))
+            {
+                mat.EnableKeyword("_NORMALMAP");
+                mat.SetTexture("_BumpMap", normalTex);
+            }
+            if (mat.HasProperty("_BumpScale"))
+            {
+                mat.SetFloat("_BumpScale", 0.55f);
+            }
+
+            WeatheredMaterialCache[name] = mat;
+            return mat;
+        }
+
+        /// <summary>
         /// 从嵌入式 PNG 资源加载 Blender 烘焙的统一 PBR 图集材质（Albedo + Tangent Normal + Metallic/Smoothness + Contact AO），
         /// 可选叠加基于 UV1（1m=1UV 世界尺度）的 Unity Standard Secondary Detail 高频平铺微纹理（兼顾烘焙立体感与贴脸锐度）。
         /// </summary>

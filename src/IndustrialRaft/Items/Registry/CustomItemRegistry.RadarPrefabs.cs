@@ -97,14 +97,73 @@ namespace IndustrialRaft.Items
             visualRoot.transform.localPosition = Vector3.zero;
             visualRoot.transform.localRotation = Quaternion.identity;
 
-            Material matBaked = ProceduralAssetFactory.CreateBakedPbrMaterial(
-                "IR_Radar_BakedAtlas",
-                "IndustrialRaft.Assets.phased_array_radar_albedo.png",
-                "IndustrialRaft.Assets.phased_array_radar_normal.png",
-                "IndustrialRaft.Assets.phased_array_radar_metgloss.png",
+            // 混合双 UV 架构（UV0 = 512+ px/m 分材质真实 PBR 平铺 + UV1 = Cycles 接触 AO 叠加，RF 警示牌保持独立 256×256 UV0）
+            Texture2D radarAoOverlay = ProceduralAssetFactory.LoadBakedAoDetailTexture(
                 "IndustrialRaft.Assets.phased_array_radar_ao.png",
-                0.82f,
-                0.24f);
+                "IR_Radar_ContactAO_Overlay",
+                0.74f);
+
+            Material matWhite = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Radar_WhiteHull", new Color(0.784f, 0.816f, 0.847f, 1f), 0.08f, 0.44f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredCeramic, 0.16f, 1201, 1.10f),
+                radarAoOverlay);
+            Material matWhiteWarm = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Radar_HatchWarm", new Color(0.831f, 0.824f, 0.792f, 1f), 0.06f, 0.42f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredCeramic, 0.16f, 1213, 1.10f),
+                radarAoOverlay);
+            Material matNavalBlue = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Radar_NavalBlue", new Color(0.118f, 0.247f, 0.400f, 1f), 0.16f, 0.52f,
+                    ProceduralAssetFactory.WeatheringStyle.ChemicalTank, 0.24f, 1223, 1.15f),
+                radarAoOverlay);
+            Material matIron = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Radar_GunmetalIron", new Color(0.15f, 0.17f, 0.20f, 1f), 0.78f, 0.50f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.40f, 1237, 1.05f),
+                radarAoOverlay);
+            Material matSteel = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Radar_BareSteel", new Color(0.28f, 0.31f, 0.36f, 1f), 0.84f, 0.62f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.26f, 1249, 1.20f),
+                radarAoOverlay);
+            Material matRadome = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Radar_AesaRadome", new Color(0.545f, 0.576f, 0.604f, 1f), 0.06f, 0.54f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredCeramic, 0.14f, 1259, 1.30f),
+                radarAoOverlay);
+            Material matRadomeSeam = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Radar_AesaSeam", new Color(0.110f, 0.132f, 0.160f, 1f), 0.65f, 0.52f,
+                    ProceduralAssetFactory.WeatheringStyle.DarkConsole, 0.20f, 1277, 1.30f),
+                radarAoOverlay);
+            Material matCopper = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Radar_Copper", new Color(0.82f, 0.44f, 0.20f, 1f), 0.90f, 0.70f,
+                    ProceduralAssetFactory.WeatheringStyle.OxidizedCopper, 0.16f, 1289, 1.35f),
+                radarAoOverlay);
+            Material matWood = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Radar_Wood", new Color(0.46f, 0.31f, 0.19f, 1f), 0.02f, 0.16f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredWood, 0.88f, 1301, 1.20f),
+                radarAoOverlay);
+            Material matHazard = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Radar_Hazard", new Color(0.90f, 0.66f, 0.13f, 1f), 0.12f, 0.48f,
+                    ProceduralAssetFactory.WeatheringStyle.HazardStripes, 0.28f, 1319, 1.35f),
+                radarAoOverlay);
+            Material matCoolantPipe = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Radar_CoolantPipe", new Color(0.10f, 0.46f, 0.72f, 1f), 0.18f, 0.56f,
+                    ProceduralAssetFactory.WeatheringStyle.ChemicalTank, 0.22f, 1327, 1.30f),
+                radarAoOverlay);
+            Material matValveRed = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Radar_ValveRed", new Color(0.74f, 0.16f, 0.14f, 1f), 0.20f, 0.54f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.24f, 1361, 1.30f),
+                radarAoOverlay);
+            Material matDecalRF = ProceduralAssetFactory.CreateNavalStencilDecalMaterial("IR_Radar_DecalRF", 1);
 
             Material matArrayTrim = ProceduralAssetFactory.CreateSolidMaterial("IR_Radar_ArrayActiveTrim", new Color(0.14f, 0.88f, 0.96f, 1f), 0.10f, 0.88f, new Color(0.10f, 0.78f, 0.96f, 1f));
             Material matBeacon = ProceduralAssetFactory.CreateSolidMaterial("IR_Radar_StatusBeacon", new Color(0.16f, 0.94f, 0.76f, 1f), 0.08f, 0.90f, new Color(0.12f, 0.84f, 0.72f, 1f));
@@ -113,7 +172,19 @@ namespace IndustrialRaft.Items
             Material matBlue = ProceduralAssetFactory.CreateSolidMaterial("IR_Radar_TermBlue", new Color(0.16f, 0.46f, 0.90f, 1f), 0.35f, 0.56f, Color.black);
 
             Dictionary<string, Material> matMap = new Dictionary<string, Material>(StringComparer.OrdinalIgnoreCase);
-            matMap["Mat_RadarBaked"] = matBaked;
+            matMap["Bake_WhiteHull"] = matWhite;
+            matMap["Bake_HatchWarm"] = matWhiteWarm;
+            matMap["Bake_NavalBlue"] = matNavalBlue;
+            matMap["Bake_GunmetalIron"] = matIron;
+            matMap["Bake_BareSteel"] = matSteel;
+            matMap["Bake_AesaRadome"] = matRadome;
+            matMap["Bake_AesaSeam"] = matRadomeSeam;
+            matMap["Bake_Copper"] = matCopper;
+            matMap["Bake_Wood"] = matWood;
+            matMap["Bake_Hazard"] = matHazard;
+            matMap["Bake_CoolantPipe"] = matCoolantPipe;
+            matMap["Bake_ValveRed"] = matValveRed;
+            matMap["Bake_DecalRF"] = matDecalRF;
             matMap["Mat_ArrayActiveTrim"] = matArrayTrim;
             matMap["Mat_RadarBeacon"] = matBeacon;
             matMap["Mat_RadarStatusLed"] = matLocalLed;
@@ -124,7 +195,8 @@ namespace IndustrialRaft.Items
                 "IndustrialRaft.Assets.phased_array_radar.obj",
                 visualRoot.transform,
                 matMap,
-                matBaked);
+                matIron,
+                true);
 
             // 顶部旋转辅助 IFF/导航扫描条枢轴（Blender (0, 0, 6.26) -> Unity (0, 6.26, 0)）
             GameObject topScannerPivot = new GameObject("TopScannerPivot");
@@ -348,14 +420,45 @@ namespace IndustrialRaft.Items
             visualRoot.transform.localPosition = Vector3.zero;
             visualRoot.transform.localRotation = Quaternion.identity;
 
-            Material matBaked = ProceduralAssetFactory.CreateBakedPbrMaterial(
-                "IR_Terminal_BakedAtlas",
-                "IndustrialRaft.Assets.radar_terminal_albedo.png",
-                "IndustrialRaft.Assets.radar_terminal_normal.png",
-                "IndustrialRaft.Assets.radar_terminal_metgloss.png",
+            // 混合双 UV 架构（UV0 = 512+ px/m 分材质真实 PBR 平铺 + UV1 = Cycles 接触 AO 叠加，三块屏幕保持独立 [0,1] UV0）
+            Texture2D termAoOverlay = ProceduralAssetFactory.LoadBakedAoDetailTexture(
                 "IndustrialRaft.Assets.radar_terminal_ao.png",
-                0.80f,
-                0.24f);
+                "IR_Terminal_ContactAO_Overlay",
+                0.70f);
+
+            Material matConsoleWhite = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Terminal_ConsoleWhite", new Color(0.784f, 0.816f, 0.847f, 1f), 0.06f, 0.46f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredCeramic, 0.14f, 1409, 1.25f),
+                termAoOverlay);
+            Material matConsoleBlue = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Terminal_ConsoleBlue", new Color(0.118f, 0.247f, 0.400f, 1f), 0.16f, 0.54f,
+                    ProceduralAssetFactory.WeatheringStyle.ChemicalTank, 0.20f, 1423, 1.30f),
+                termAoOverlay);
+            Material matConsoleIron = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Terminal_ConsoleGunmetal", new Color(0.14f, 0.16f, 0.19f, 1f), 0.78f, 0.54f,
+                    ProceduralAssetFactory.WeatheringStyle.DarkConsole, 0.28f, 1433, 1.30f),
+                termAoOverlay);
+            Material matConsoleSteel = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Terminal_ConsoleSteel", new Color(0.38f, 0.41f, 0.46f, 1f), 0.88f, 0.68f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.18f, 1447, 1.40f),
+                termAoOverlay);
+            Material matConsoleRubber = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateSolidMaterial("IR_Terminal_ConsoleRubber", new Color(0.085f, 0.092f, 0.105f, 1f), 0.02f, 0.22f, Color.black),
+                termAoOverlay);
+            Material matConsoleHazard = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Terminal_ConsoleHazard", new Color(0.90f, 0.66f, 0.13f, 1f), 0.12f, 0.50f,
+                    ProceduralAssetFactory.WeatheringStyle.HazardStripes, 0.24f, 1459, 1.45f),
+                termAoOverlay);
+            Material matConsoleCopper = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Terminal_Copper", new Color(0.82f, 0.44f, 0.20f, 1f), 0.90f, 0.70f,
+                    ProceduralAssetFactory.WeatheringStyle.OxidizedCopper, 0.14f, 1471, 1.40f),
+                termAoOverlay);
 
             Material matMainScreen = ProceduralAssetFactory.CreateSolidMaterial("IR_Terminal_MainScreen", Color.white, 0.04f, 0.88f, new Color(0.88f, 0.94f, 0.96f, 1f));
             Material matLeftScreen = ProceduralAssetFactory.CreateSolidMaterial("IR_Terminal_LeftScreen", Color.white, 0.04f, 0.86f, new Color(0.88f, 0.94f, 0.96f, 1f));
@@ -374,7 +477,13 @@ namespace IndustrialRaft.Items
             Material matBlue = ProceduralAssetFactory.CreateSolidMaterial("IR_Terminal_TermBlue", new Color(0.16f, 0.46f, 0.90f, 1f), 0.35f, 0.56f, Color.black);
 
             Dictionary<string, Material> matMap = new Dictionary<string, Material>(StringComparer.OrdinalIgnoreCase);
-            matMap["Mat_TerminalBaked"] = matBaked;
+            matMap["Bake_ConsoleWhite"] = matConsoleWhite;
+            matMap["Bake_ConsoleNavalBlue"] = matConsoleBlue;
+            matMap["Bake_ConsoleGunmetal"] = matConsoleIron;
+            matMap["Bake_ConsoleSteel"] = matConsoleSteel;
+            matMap["Bake_ConsoleRubber"] = matConsoleRubber;
+            matMap["Bake_ConsoleHazard"] = matConsoleHazard;
+            matMap["Bake_Copper"] = matConsoleCopper;
             matMap["Mat_MainScopeScreen"] = matMainScreen;
             matMap["Mat_AuxScreenLeft"] = matLeftScreen;
             matMap["Mat_AuxScreenRight"] = matRightScreen;
@@ -395,7 +504,8 @@ namespace IndustrialRaft.Items
                 "IndustrialRaft.Assets.radar_terminal.obj",
                 visualRoot.transform,
                 matMap,
-                matBaked);
+                matConsoleIron,
+                true);
 
             Renderer mainScrRend = null;
             Renderer leftScrRend = null;

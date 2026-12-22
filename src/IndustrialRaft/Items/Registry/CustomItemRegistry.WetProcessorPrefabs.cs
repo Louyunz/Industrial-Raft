@@ -96,35 +96,82 @@ namespace IndustrialRaft.Items
             visualRoot.transform.localPosition = Vector3.zero;
             visualRoot.transform.localRotation = Quaternion.identity;
 
+            // 混合双 UV 架构（UV0 = 512+ px/m 分材质真实 PBR 平铺 + UV1 = Cycles 接触 AO 叠加）
+            Texture2D washAoOverlay = ProceduralAssetFactory.LoadBakedAoDetailTexture(
+                "IndustrialRaft.Assets.ore_washer_ao.png",
+                "IR_Washer_ContactAO_Overlay",
+                0.76f);
+
             Dictionary<string, Material> matMap = new Dictionary<string, Material>(StringComparer.OrdinalIgnoreCase);
-            Material matIron = ProceduralAssetFactory.CreateWeatheredMaterial(
-                "IR_Wash_CastIron", new Color(0.20f, 0.22f, 0.25f, 1f), 0.68f, 0.42f,
-                ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.65f, 131, 0.90f);
-            Material matSteel = ProceduralAssetFactory.CreateWeatheredMaterial(
-                "IR_Wash_Steel", new Color(0.40f, 0.44f, 0.48f, 1f), 0.72f, 0.48f,
-                ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.58f, 239, 1.00f);
-            Material matTeal = ProceduralAssetFactory.CreateWeatheredMaterial(
-                "IR_Wash_TealHull", new Color(0.14f, 0.36f, 0.42f, 1f), 0.44f, 0.46f,
-                ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.62f, 347, 1.05f);
-            Material matStainless = ProceduralAssetFactory.CreateWeatheredMaterial(
-                "IR_Wash_StainlessDrum", new Color(0.76f, 0.80f, 0.85f, 1f), 0.88f, 0.72f,
-                ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.36f, 449, 1.35f);
-            Material matWood = ProceduralAssetFactory.CreateWeatheredMaterial(
-                "IR_Wash_Wood", new Color(0.46f, 0.31f, 0.19f, 1f), 0.04f, 0.18f,
-                ProceduralAssetFactory.WeatheringStyle.WeatheredWood, 0.95f, 619, 1.15f);
-            Material matCopper = ProceduralAssetFactory.CreateWeatheredMaterial(
-                "IR_Wash_Copper", new Color(0.84f, 0.46f, 0.20f, 1f), 0.86f, 0.66f,
-                ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.36f, 709, 1.30f);
-            Material matBrass = ProceduralAssetFactory.CreateWeatheredMaterial(
-                "IR_Wash_Brass", new Color(0.80f, 0.62f, 0.24f, 1f), 0.82f, 0.62f,
-                ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.35f, 773, 1.30f);
-            Material matCeramic = ProceduralAssetFactory.CreateSolidMaterial("IR_Wash_Ceramic", new Color(0.86f, 0.84f, 0.78f, 1f), 0.05f, 0.72f, Color.black);
-            Material matHazard = ProceduralAssetFactory.CreateWeatheredMaterial(
-                "IR_Wash_Hazard", new Color(0.90f, 0.68f, 0.14f, 1f), 0.14f, 0.42f,
-                ProceduralAssetFactory.WeatheringStyle.HazardStripes, 0.56f, 829, 1.25f);
-            Material matDark = ProceduralAssetFactory.CreateWeatheredMaterial(
-                "IR_Wash_Dark", new Color(0.13f, 0.14f, 0.16f, 1f), 0.42f, 0.40f,
-                ProceduralAssetFactory.WeatheringStyle.DarkConsole, 0.50f, 911, 1.35f);
+            Material matIron = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Wash_CastIron", new Color(0.21f, 0.23f, 0.26f, 1f), 0.72f, 0.48f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.46f, 131, 1.05f),
+                washAoOverlay);
+            Material matSteel = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Wash_Steel", new Color(0.45f, 0.48f, 0.52f, 1f), 0.80f, 0.60f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.32f, 239, 1.15f),
+                washAoOverlay);
+            Material matTeal = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Wash_TealHull", new Color(0.16f, 0.38f, 0.43f, 1f), 0.16f, 0.52f,
+                    ProceduralAssetFactory.WeatheringStyle.ChemicalTank, 0.30f, 347, 1.15f),
+                washAoOverlay);
+            Material matStainless = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Wash_StainlessDrum", new Color(0.76f, 0.80f, 0.85f, 1f), 0.90f, 0.74f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.14f, 449, 1.40f),
+                washAoOverlay);
+            Material matWood = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Wash_Wood", new Color(0.48f, 0.32f, 0.19f, 1f), 0.02f, 0.16f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredWood, 0.90f, 619, 1.20f),
+                washAoOverlay);
+            Material matCopper = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Wash_Copper", new Color(0.84f, 0.46f, 0.20f, 1f), 0.90f, 0.70f,
+                    ProceduralAssetFactory.WeatheringStyle.OxidizedCopper, 0.16f, 709, 1.35f),
+                washAoOverlay);
+            Material matBrass = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Wash_Brass", new Color(0.82f, 0.64f, 0.24f, 1f), 0.90f, 0.70f,
+                    ProceduralAssetFactory.WeatheringStyle.OxidizedCopper, 0.14f, 773, 1.35f),
+                washAoOverlay);
+            Material matCeramic = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateSolidMaterial("IR_Wash_Ceramic", new Color(0.86f, 0.84f, 0.78f, 1f), 0.04f, 0.74f, Color.black),
+                washAoOverlay);
+            Material matHazard = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Wash_Hazard", new Color(0.90f, 0.68f, 0.14f, 1f), 0.10f, 0.48f,
+                    ProceduralAssetFactory.WeatheringStyle.HazardStripes, 0.30f, 829, 1.35f),
+                washAoOverlay);
+            Material matDark = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Wash_Dark", new Color(0.14f, 0.16f, 0.19f, 1f), 0.20f, 0.50f,
+                    ProceduralAssetFactory.WeatheringStyle.DarkConsole, 0.28f, 911, 1.35f),
+                washAoOverlay);
+            Material matRubber = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateSolidMaterial("IR_Wash_Rubber", new Color(0.12f, 0.13f, 0.14f, 1f), 0.02f, 0.22f, Color.black),
+                washAoOverlay);
+            Material matValveRed = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Wash_ValveRed", new Color(0.66f, 0.16f, 0.13f, 1f), 0.18f, 0.54f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.24f, 941, 1.30f),
+                washAoOverlay);
+            Material matSightGlass = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateSolidMaterial("IR_Wash_SightGlass", new Color(0.20f, 0.62f, 0.68f, 1f), 0.10f, 0.86f, Color.black),
+                washAoOverlay);
+            Material matInstRed = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateSolidMaterial("IR_Wash_InstRed", new Color(0.74f, 0.16f, 0.13f, 1f), 0.12f, 0.62f, Color.black),
+                washAoOverlay);
+            Material matInstGreen = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateSolidMaterial("IR_Wash_InstGreen", new Color(0.18f, 0.56f, 0.24f, 1f), 0.12f, 0.60f, Color.black),
+                washAoOverlay);
+            Material matInstYellow = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateSolidMaterial("IR_Wash_InstYellow", new Color(0.88f, 0.68f, 0.12f, 1f), 0.12f, 0.56f, Color.black),
+                washAoOverlay);
+
             Material matWarnHV = ProceduralAssetFactory.CreateWarningDecalMaterial("IR_Wash_WarnHV", 0);
             Material matWarnHot = ProceduralAssetFactory.CreateWarningDecalMaterial("IR_Wash_WarnHot", 1);
             Material matMixSlurry = ProceduralAssetFactory.CreateSolidMaterial("IR_Wash_MixSlurry", new Color(0.12f, 0.32f, 0.36f, 1f), 0.10f, 0.82f, Color.black);
@@ -134,28 +181,22 @@ namespace IndustrialRaft.Items
             Material matBar = ProceduralAssetFactory.CreateSolidMaterial("IR_Wash_Bar", new Color(0.14f, 0.16f, 0.20f, 1f), 0.05f, 0.80f, Color.black);
             Material matRed = ProceduralAssetFactory.CreateSolidMaterial("IR_Wash_Red", new Color(0.86f, 0.18f, 0.15f, 1f), 0.38f, 0.60f, Color.black);
             Material matBlue = ProceduralAssetFactory.CreateSolidMaterial("IR_Wash_Blue", new Color(0.16f, 0.44f, 0.88f, 1f), 0.38f, 0.60f, Color.black);
-            Material matInstGreen = ProceduralAssetFactory.CreateSolidMaterial("IR_Wash_InstGreen", new Color(0.18f, 0.56f, 0.24f, 1f), 0.18f, 0.54f, Color.black);
-            Material matInstYellow = ProceduralAssetFactory.CreateSolidMaterial("IR_Wash_InstYellow", new Color(0.88f, 0.68f, 0.12f, 1f), 0.16f, 0.48f, Color.black);
-            Material matBaked = ProceduralAssetFactory.CreateBakedPbrMaterial(
-                "IR_Washer_BakedAtlas",
-                "IndustrialRaft.Assets.ore_washer_albedo.png",
-                "IndustrialRaft.Assets.ore_washer_normal.png",
-                "IndustrialRaft.Assets.ore_washer_metgloss.png",
-                "IndustrialRaft.Assets.ore_washer_ao.png",
-                0.80f,
-                0.28f);
 
-            matMap["Mat_WasherBaked"] = matBaked;
             matMap["Mat_CastIron"] = matIron;
             matMap["Mat_WeatheredSteel"] = matSteel;
             matMap["Mat_TealHull"] = matTeal;
             matMap["Mat_StainlessDrum"] = matStainless;
+            matMap["Mat_StainlessStatic"] = matStainless;
             matMap["Mat_WoodTrim"] = matWood;
             matMap["Mat_CopperCoil"] = matCopper;
             matMap["Mat_Brass"] = matBrass;
             matMap["Mat_Ceramic"] = matCeramic;
             matMap["Mat_HazardYellow"] = matHazard;
+            matMap["Mat_HazardMov"] = matHazard;
+            matMap["Mat_Rubber"] = matRubber;
             matMap["Mat_DarkPanel"] = matDark;
+            matMap["Mat_ValveRed"] = matValveRed;
+            matMap["Mat_SightGlass"] = matSightGlass;
             matMap["Mat_WarningHV"] = matWarnHV;
             matMap["Mat_WarningHot"] = matWarnHot;
             matMap["Mat_MixSlurry"] = matMixSlurry;
@@ -165,6 +206,7 @@ namespace IndustrialRaft.Items
             matMap["Mat_ProgressBar"] = matBar;
             matMap["Mat_RedTerminal"] = matRed;
             matMap["Mat_BlueTerminal"] = matBlue;
+            matMap["Mat_InstrumentRed"] = matInstRed;
             matMap["Mat_InstrumentGreen"] = matInstGreen;
             matMap["Mat_InstrumentYellow"] = matInstYellow;
 
@@ -172,7 +214,8 @@ namespace IndustrialRaft.Items
                 "IndustrialRaft.Assets.ore_washer.obj",
                 visualRoot.transform,
                 matMap,
-                matIron);
+                matIron,
+                true);
 
             Renderer tmpRend;
 
@@ -543,40 +586,89 @@ namespace IndustrialRaft.Items
             visualRoot.transform.localPosition = Vector3.zero;
             visualRoot.transform.localRotation = Quaternion.identity;
 
+            // 混合双 UV 架构（UV0 = 512+ px/m 分材质真实 PBR 平铺 + UV1 = Cycles 接触 AO 叠加）
+            Texture2D elecAoOverlay = ProceduralAssetFactory.LoadBakedAoDetailTexture(
+                "IndustrialRaft.Assets.chemical_electrolyzer_ao.png",
+                "IR_Elec_ContactAO_Overlay",
+                0.76f);
+
             Dictionary<string, Material> matMap = new Dictionary<string, Material>(StringComparer.OrdinalIgnoreCase);
-            Material matIron = ProceduralAssetFactory.CreateWeatheredMaterial(
-                "IR_Elec_CastIron", new Color(0.19f, 0.21f, 0.25f, 1f), 0.68f, 0.42f,
-                ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.60f, 149, 0.90f);
-            Material matSteel = ProceduralAssetFactory.CreateWeatheredMaterial(
-                "IR_Elec_Steel", new Color(0.40f, 0.44f, 0.49f, 1f), 0.72f, 0.48f,
-                ProceduralAssetFactory.WeatheringStyle.ChemicalTank, 0.58f, 251, 1.00f);
-            Material matCobalt = ProceduralAssetFactory.CreateWeatheredMaterial(
-                "IR_Elec_CobaltHull", new Color(0.18f, 0.23f, 0.36f, 1f), 0.46f, 0.46f,
-                ProceduralAssetFactory.WeatheringStyle.ChemicalTank, 0.60f, 353, 1.05f);
-            Material matStainless = ProceduralAssetFactory.CreateWeatheredMaterial(
-                "IR_Elec_StainlessPlate", new Color(0.76f, 0.80f, 0.86f, 1f), 0.86f, 0.68f,
-                ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.36f, 457, 1.35f);
-            Material matGraphite = ProceduralAssetFactory.CreateWeatheredMaterial(
-                "IR_Elec_Graphite", new Color(0.15f, 0.16f, 0.19f, 1f), 0.42f, 0.44f,
-                ProceduralAssetFactory.WeatheringStyle.DarkConsole, 0.44f, 523, 1.25f);
-            Material matWood = ProceduralAssetFactory.CreateWeatheredMaterial(
-                "IR_Elec_Wood", new Color(0.46f, 0.31f, 0.19f, 1f), 0.04f, 0.18f,
-                ProceduralAssetFactory.WeatheringStyle.WeatheredWood, 0.95f, 631, 1.15f);
-            Material matCopper = ProceduralAssetFactory.CreateWeatheredMaterial(
-                "IR_Elec_Copper", new Color(0.84f, 0.45f, 0.20f, 1f), 0.86f, 0.66f,
-                ProceduralAssetFactory.WeatheringStyle.OxidizedCopper, 0.34f, 719, 1.30f);
-            Material matBrass = ProceduralAssetFactory.CreateWeatheredMaterial(
-                "IR_Elec_Brass", new Color(0.78f, 0.60f, 0.23f, 1f), 0.82f, 0.62f,
-                ProceduralAssetFactory.WeatheringStyle.OxidizedCopper, 0.32f, 787, 1.30f);
-            Material matCeramic = ProceduralAssetFactory.CreateWeatheredMaterial(
-                "IR_Elec_Ceramic", new Color(0.86f, 0.84f, 0.78f, 1f), 0.05f, 0.72f,
-                ProceduralAssetFactory.WeatheringStyle.WeatheredCeramic, 0.26f, 811, 1.50f);
-            Material matHazard = ProceduralAssetFactory.CreateWeatheredMaterial(
-                "IR_Elec_Hazard", new Color(0.90f, 0.68f, 0.14f, 1f), 0.14f, 0.42f,
-                ProceduralAssetFactory.WeatheringStyle.HazardStripes, 0.56f, 839, 1.25f);
-            Material matDark = ProceduralAssetFactory.CreateWeatheredMaterial(
-                "IR_Elec_Dark", new Color(0.13f, 0.14f, 0.16f, 1f), 0.42f, 0.40f,
-                ProceduralAssetFactory.WeatheringStyle.DarkConsole, 0.48f, 919, 1.35f);
+            Material matIron = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Elec_CastIron", new Color(0.20f, 0.22f, 0.26f, 1f), 0.72f, 0.48f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.46f, 149, 1.05f),
+                elecAoOverlay);
+            Material matSteel = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Elec_Steel", new Color(0.45f, 0.48f, 0.52f, 1f), 0.80f, 0.60f,
+                    ProceduralAssetFactory.WeatheringStyle.ChemicalTank, 0.32f, 251, 1.15f),
+                elecAoOverlay);
+            Material matCobalt = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Elec_CobaltHull", new Color(0.18f, 0.26f, 0.42f, 1f), 0.16f, 0.52f,
+                    ProceduralAssetFactory.WeatheringStyle.ChemicalTank, 0.30f, 353, 1.15f),
+                elecAoOverlay);
+            Material matStainless = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Elec_StainlessPlate", new Color(0.76f, 0.80f, 0.86f, 1f), 0.90f, 0.74f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.14f, 457, 1.40f),
+                elecAoOverlay);
+            Material matGraphite = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Elec_Graphite", new Color(0.15f, 0.16f, 0.19f, 1f), 0.38f, 0.48f,
+                    ProceduralAssetFactory.WeatheringStyle.DarkConsole, 0.30f, 523, 1.25f),
+                elecAoOverlay);
+            Material matWood = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Elec_Wood", new Color(0.48f, 0.32f, 0.19f, 1f), 0.02f, 0.16f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredWood, 0.90f, 631, 1.20f),
+                elecAoOverlay);
+            Material matCopper = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Elec_Copper", new Color(0.84f, 0.45f, 0.20f, 1f), 0.90f, 0.70f,
+                    ProceduralAssetFactory.WeatheringStyle.OxidizedCopper, 0.16f, 719, 1.35f),
+                elecAoOverlay);
+            Material matBrass = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Elec_Brass", new Color(0.82f, 0.64f, 0.24f, 1f), 0.90f, 0.70f,
+                    ProceduralAssetFactory.WeatheringStyle.OxidizedCopper, 0.14f, 787, 1.35f),
+                elecAoOverlay);
+            Material matCeramic = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Elec_Ceramic", new Color(0.87f, 0.85f, 0.78f, 1f), 0.04f, 0.74f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredCeramic, 0.14f, 811, 1.50f),
+                elecAoOverlay);
+            Material matHazard = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Elec_Hazard", new Color(0.90f, 0.68f, 0.14f, 1f), 0.10f, 0.48f,
+                    ProceduralAssetFactory.WeatheringStyle.HazardStripes, 0.30f, 839, 1.35f),
+                elecAoOverlay);
+            Material matDark = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Elec_Dark", new Color(0.14f, 0.16f, 0.19f, 1f), 0.20f, 0.50f,
+                    ProceduralAssetFactory.WeatheringStyle.DarkConsole, 0.28f, 919, 1.35f),
+                elecAoOverlay);
+            Material matRubber = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateSolidMaterial("IR_Elec_Rubber", new Color(0.12f, 0.13f, 0.15f, 1f), 0.02f, 0.22f, Color.black),
+                elecAoOverlay);
+            Material matValveRed = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Elec_ValveRed", new Color(0.66f, 0.16f, 0.13f, 1f), 0.18f, 0.54f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.24f, 967, 1.30f),
+                elecAoOverlay);
+            Material matSightGlass = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateSolidMaterial("IR_Elec_SightGlass", new Color(0.34f, 0.28f, 0.64f, 1f), 0.10f, 0.86f, Color.black),
+                elecAoOverlay);
+            Material matInstRed = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateSolidMaterial("IR_Elec_InstRed", new Color(0.74f, 0.16f, 0.13f, 1f), 0.12f, 0.62f, Color.black),
+                elecAoOverlay);
+            Material matInstGreen = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateSolidMaterial("IR_Elec_InstGreen", new Color(0.18f, 0.56f, 0.24f, 1f), 0.12f, 0.60f, Color.black),
+                elecAoOverlay);
+            Material matInstYellow = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateSolidMaterial("IR_Elec_InstYellow", new Color(0.88f, 0.68f, 0.12f, 1f), 0.12f, 0.56f, Color.black),
+                elecAoOverlay);
+
             Material matWarnHV = ProceduralAssetFactory.CreateWarningDecalMaterial("IR_Elec_WarnHV", 0);
             Material matWarnHot = ProceduralAssetFactory.CreateWarningDecalMaterial("IR_Elec_WarnHot", 1);
             Material matElectrolyte = ProceduralAssetFactory.CreateSolidMaterial("IR_Elec_Electrolyte", new Color(0.28f, 0.20f, 0.62f, 1f), 0.08f, 0.84f, Color.black);
@@ -585,29 +677,26 @@ namespace IndustrialRaft.Items
             Material matBar = ProceduralAssetFactory.CreateSolidMaterial("IR_Elec_Bar", new Color(0.14f, 0.16f, 0.20f, 1f), 0.05f, 0.80f, Color.black);
             Material matRed = ProceduralAssetFactory.CreateSolidMaterial("IR_Elec_Red", new Color(0.86f, 0.18f, 0.15f, 1f), 0.38f, 0.60f, Color.black);
             Material matBlue = ProceduralAssetFactory.CreateSolidMaterial("IR_Elec_Blue", new Color(0.16f, 0.44f, 0.88f, 1f), 0.38f, 0.60f, Color.black);
-            Material matInstGreen = ProceduralAssetFactory.CreateSolidMaterial("IR_Elec_InstGreen", new Color(0.18f, 0.56f, 0.24f, 1f), 0.18f, 0.54f, Color.black);
-            Material matInstYellow = ProceduralAssetFactory.CreateSolidMaterial("IR_Elec_InstYellow", new Color(0.88f, 0.68f, 0.12f, 1f), 0.16f, 0.48f, Color.black);
-            Material matBaked = ProceduralAssetFactory.CreateBakedPbrMaterial(
-                "IR_Electrolyzer_BakedAtlas",
-                "IndustrialRaft.Assets.chemical_electrolyzer_albedo.png",
-                "IndustrialRaft.Assets.chemical_electrolyzer_normal.png",
-                "IndustrialRaft.Assets.chemical_electrolyzer_metgloss.png",
-                "IndustrialRaft.Assets.chemical_electrolyzer_ao.png",
-                0.80f,
-                0.28f);
 
-            matMap["Mat_ElectrolyzerBaked"] = matBaked;
             matMap["Mat_CastIron"] = matIron;
+            matMap["Mat_CastIronMov"] = matIron;
             matMap["Mat_WeatheredSteel"] = matSteel;
+            matMap["Mat_SteelMov"] = matSteel;
             matMap["Mat_CobaltHull"] = matCobalt;
             matMap["Mat_StainlessPlate"] = matStainless;
+            matMap["Mat_StainlessStatic"] = matStainless;
             matMap["Mat_GraphiteAnode"] = matGraphite;
             matMap["Mat_WoodTrim"] = matWood;
             matMap["Mat_CopperBusbar"] = matCopper;
+            matMap["Mat_CopperMov"] = matCopper;
             matMap["Mat_Brass"] = matBrass;
             matMap["Mat_Ceramic"] = matCeramic;
             matMap["Mat_HazardYellow"] = matHazard;
+            matMap["Mat_HazardMov"] = matHazard;
+            matMap["Mat_Rubber"] = matRubber;
             matMap["Mat_DarkPanel"] = matDark;
+            matMap["Mat_ValveRed"] = matValveRed;
+            matMap["Mat_SightGlass"] = matSightGlass;
             matMap["Mat_WarningHV"] = matWarnHV;
             matMap["Mat_WarningHot"] = matWarnHot;
             matMap["Mat_ElectrolyteBath"] = matElectrolyte;
@@ -616,6 +705,7 @@ namespace IndustrialRaft.Items
             matMap["Mat_ProgressBar"] = matBar;
             matMap["Mat_RedTerminal"] = matRed;
             matMap["Mat_BlueTerminal"] = matBlue;
+            matMap["Mat_InstrumentRed"] = matInstRed;
             matMap["Mat_InstrumentGreen"] = matInstGreen;
             matMap["Mat_InstrumentYellow"] = matInstYellow;
 
@@ -623,7 +713,8 @@ namespace IndustrialRaft.Items
                 "IndustrialRaft.Assets.chemical_electrolyzer.obj",
                 visualRoot.transform,
                 matMap,
-                matIron);
+                matIron,
+                true);
 
             Renderer tmpRend;
 

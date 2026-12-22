@@ -402,7 +402,7 @@ def add_tapered_panel(bm, y_back, y_front, x_b0, x_b1, z_b0, z_b1, x_f0, x_f1, z
 
 def bake_atlas_maps(bake_objs, source_mats):
     t0 = time.time()
-    print(f"[StorageHopper] Smart-UV packing {len(bake_objs)} parts into {BAKE_RES}x{BAKE_RES} atlas...")
+    print(f"[StorageHopper] Concave-UV packing {len(bake_objs)} parts into {BAKE_RES}x{BAKE_RES} Contact AO atlas...")
 
     bpy.ops.object.select_all(action='DESELECT')
     for o in bake_objs:
@@ -413,89 +413,65 @@ def bake_atlas_maps(bake_objs, source_mats):
     bpy.ops.mesh.select_all(action='SELECT')
     bpy.ops.uv.smart_project(
         angle_limit=math.radians(66.0),
-        island_margin=0.010,
+        island_margin=0.0,
         area_weight=0.0,
         correct_aspect=True,
-        scale_to_bounds=True,
+        scale_to_bounds=False,
+    )
+    bpy.ops.uv.average_islands_scale()
+    bpy.ops.uv.pack_islands(
+        rotate=True,
+        rotate_method='ANY',
+        scale=True,
+        merge_overlap=False,
+        margin_method='FRACTION',
+        margin=0.0015,
+        shape_method='CONCAVE',
     )
     bpy.ops.object.mode_set(mode='OBJECT')
 
     scene = bpy.context.scene
     scene.render.engine = 'CYCLES'
     scene.cycles.device = 'CPU'
-    scene.cycles.samples = 16
+    scene.cycles.samples = 14
     scene.cycles.use_adaptive_sampling = False
     scene.cycles.use_denoising = False
-    scene.render.bake.margin = 6
+    scene.render.bake.margin = 4
+    if hasattr(scene.render.bake, "margin_type"):
+        scene.render.bake.margin_type = 'ADJACENT_FACES'
     scene.render.bake.use_clear = True
     scene.render.bake.use_selected_to_active = False
 
-    def _prepare_target_image(img_name, is_data=False):
-        img = bpy.data.images.new(img_name, width=BAKE_RES, height=BAKE_RES, alpha=False, float_buffer=False)
-        img.colorspace_settings.name = 'Non-Color' if is_data else 'sRGB'
-        for mat in source_mats:
-            nt = mat.node_tree
-            tex_node = nt.nodes.get("BAKE_TARGET_IMG")
-            if tex_node is None:
-                tex_node = nt.nodes.new("ShaderNodeTexImage")
-                tex_node.name = "BAKE_TARGET_IMG"
-            tex_node.image = img
-            for n in nt.nodes:
-                n.select = False
-            tex_node.select = True
-            nt.nodes.active = tex_node
-        return img
+    img_ao = bpy.data.images.new("Bake_AO", width=BAKE_RES, height=BAKE_RES, alpha=False, float_buffer=False)
+    img_ao.colorspace_settings.name = 'Non-Color'
+    for mat in source_mats:
+        nt = mat.node_tree
+        tex_node = nt.nodes.get("BAKE_TARGET_IMG")
+        if tex_node is None:
+            tex_node = nt.nodes.new("ShaderNodeTexImage")
+            tex_node.name = "BAKE_TARGET_IMG"
+        tex_node.image = img_ao
+        for n in nt.nodes:
+            n.select = False
+        tex_node.select = True
+        nt.nodes.active = tex_node
 
-    def _bake_emit(node_name, socket_name, img_name, is_data=False):
-        img = _prepare_target_image(img_name, is_data=is_data)
-        for mat in source_mats:
-            nt = mat.node_tree
-            out = nt.nodes.get("MatOutput")
-            src = nt.nodes.get(node_name)
-            emit = nt.nodes.get("BAKE_EMIT")
-            if emit is None:
-                emit = nt.nodes.new("ShaderNodeEmission")
-                emit.name = "BAKE_EMIT"
-            if src is not None and out is not None:
-                nt.links.new(src.outputs[socket_name], emit.inputs["Color"])
-                nt.links.new(emit.outputs["Emission"], out.inputs["Surface"])
-        bpy.ops.object.bake(type='EMIT')
-        return img
+        out = nt.nodes.get("MatOutput")
+        src = nt.nodes.get("OUT_AO")
+        emit = nt.nodes.get("BAKE_EMIT")
+        if emit is None:
+            emit = nt.nodes.new("ShaderNodeEmission")
+            emit.name = "BAKE_EMIT"
+        if src is not None and out is not None:
+            nt.links.new(src.outputs["Value"], emit.inputs["Color"])
+            nt.links.new(emit.outputs["Emission"], out.inputs["Surface"])
 
-    img_alb = _bake_emit("OUT_ALBEDO", "Result", "Bake_Albedo", is_data=False)
-    albedo_path = os.path.join(OUT_DIR, "storage_hopper_albedo.png")
-    img_alb.filepath_raw = albedo_path
-    img_alb.file_format = 'PNG'
-    img_alb.save()
-
-    img_met = _bake_emit("OUT_METALLIC", "Result", "Bake_Metallic", is_data=True)
-    img_rough = _bake_emit("OUT_ROUGHNESS", "Result", "Bake_Roughness", is_data=True)
-
-    img_ao = _bake_emit("OUT_AO", "Value", "Bake_AO", is_data=True)
+    print("[StorageHopper] Baking Cycles Contact AO Atlas (1024x1024)...")
+    bpy.ops.object.bake(type='EMIT')
     ao_path = os.path.join(OUT_DIR, "storage_hopper_ao.png")
     img_ao.filepath_raw = ao_path
     img_ao.file_format = 'PNG'
     img_ao.save()
-
-    met_px = list(img_met.pixels)
-    rough_px = list(img_rough.pixels)
-    total_px = BAKE_RES * BAKE_RES
-    packed = [0.0] * (total_px * 4)
-    for i in range(total_px):
-        idx = i * 4
-        m = max(0.0, min(1.0, met_px[idx]))
-        s = max(0.0, min(1.0, 1.0 - rough_px[idx]))
-        packed[idx] = m
-        packed[idx + 1] = m
-        packed[idx + 2] = m
-        packed[idx + 3] = s
-    img_mg = bpy.data.images.new("Bake_MetGloss", width=BAKE_RES, height=BAKE_RES, alpha=True, float_buffer=False)
-    img_mg.colorspace_settings.name = 'Non-Color'
-    img_mg.pixels.foreach_set(packed)
-    metgloss_path = os.path.join(OUT_DIR, "storage_hopper_metgloss.png")
-    img_mg.filepath_raw = metgloss_path
-    img_mg.file_format = 'PNG'
-    img_mg.save()
 
     for mat in source_mats:
         nt = mat.node_tree
@@ -503,51 +479,17 @@ def bake_atlas_maps(bake_objs, source_mats):
         bsdf = nt.nodes.get("MainBSDF")
         if out is not None and bsdf is not None:
             nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
-    img_nrm = _prepare_target_image("Bake_Normal", is_data=True)
-    bpy.ops.object.bake(type='NORMAL', normal_space='TANGENT')
-    normal_path = os.path.join(OUT_DIR, "storage_hopper_normal.png")
-    img_nrm.filepath_raw = normal_path
-    img_nrm.file_format = 'PNG'
-    img_nrm.save()
 
-    mat_baked = bpy.data.materials.new(name="Mat_HopperBaked")
-    mat_baked.use_nodes = True
-    nt = mat_baked.node_tree
-    nt.nodes.clear()
-    out_b = nt.nodes.new("ShaderNodeOutputMaterial")
-    bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
-    nt.links.new(bsdf.outputs["BSDF"], out_b.inputs["Surface"])
+    for legacy_name in ("storage_hopper_albedo.png", "storage_hopper_normal.png", "storage_hopper_metgloss.png"):
+        lp = os.path.join(OUT_DIR, legacy_name)
+        if os.path.exists(lp):
+            try:
+                os.remove(lp)
+            except OSError:
+                pass
 
-    tex_alb = nt.nodes.new("ShaderNodeTexImage")
-    tex_alb.image = bpy.data.images.load(albedo_path)
-    tex_alb.image.colorspace_settings.name = 'sRGB'
-    nt.links.new(tex_alb.outputs["Color"], bsdf.inputs["Base Color"])
-
-    tex_mg = nt.nodes.new("ShaderNodeTexImage")
-    tex_mg.image = bpy.data.images.load(metgloss_path)
-    tex_mg.image.colorspace_settings.name = 'Non-Color'
-    nt.links.new(tex_mg.outputs["Color"], bsdf.inputs["Metallic"])
-
-    inv_s = nt.nodes.new("ShaderNodeMath")
-    inv_s.operation = 'SUBTRACT'
-    inv_s.inputs[0].default_value = 1.0
-    nt.links.new(tex_mg.outputs["Alpha"], inv_s.inputs[1])
-    nt.links.new(inv_s.outputs["Value"], bsdf.inputs["Roughness"])
-
-    tex_nrm = nt.nodes.new("ShaderNodeTexImage")
-    tex_nrm.image = bpy.data.images.load(normal_path)
-    tex_nrm.image.colorspace_settings.name = 'Non-Color'
-    nrm_map = nt.nodes.new("ShaderNodeNormalMap")
-    nrm_map.inputs["Strength"].default_value = 0.85
-    nt.links.new(tex_nrm.outputs["Color"], nrm_map.inputs["Color"])
-    nt.links.new(nrm_map.outputs["Normal"], bsdf.inputs["Normal"])
-
-    for o in bake_objs:
-        o.data.materials.clear()
-        o.data.materials.append(mat_baked)
-
-    print(f"[StorageHopper] Baked 4 PBR maps in {time.time() - t0:.1f}s")
-    return mat_baked
+    print(f"[StorageHopper] Baked Contact AO atlas in {time.time() - t0:.1f}s (per-material slots preserved)")
+    return None
 
 
 def render_preview(cam_loc, target_loc, out_path):

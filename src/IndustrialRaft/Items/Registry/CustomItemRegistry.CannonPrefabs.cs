@@ -97,14 +97,79 @@ namespace IndustrialRaft.Items
             visualRoot.transform.localPosition = Vector3.zero;
             visualRoot.transform.localRotation = Quaternion.identity;
 
-            Material matBaked = ProceduralAssetFactory.CreateBakedPbrMaterial(
-                "IR_Cannon_BakedAtlas",
-                "IndustrialRaft.Assets.cation_cannon_albedo.png",
-                "IndustrialRaft.Assets.cation_cannon_normal.png",
-                "IndustrialRaft.Assets.cation_cannon_metgloss.png",
+            // 混合双 UV 架构（UV0 = 512+ px/m 分材质真实 PBR 平铺 + UV1 = Cycles 接触 AO 叠加，贴花保留独立 256×256 UV0）
+            Texture2D cannonAoOverlay = ProceduralAssetFactory.LoadBakedAoDetailTexture(
                 "IndustrialRaft.Assets.cation_cannon_ao.png",
-                0.82f,
-                0.26f);
+                "IR_Cannon_ContactAO_Overlay",
+                0.76f);
+
+            Material matWhiteMain = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Cannon_WhiteArmorMain", new Color(0.784f, 0.816f, 0.847f, 1f), 0.08f, 0.44f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredCeramic, 0.18f, 1009, 1.10f),
+                cannonAoOverlay);
+            Material matNavalBlue = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Cannon_NavalBlue", new Color(0.118f, 0.247f, 0.400f, 1f), 0.16f, 0.52f,
+                    ProceduralAssetFactory.WeatheringStyle.ChemicalTank, 0.26f, 1019, 1.15f),
+                cannonAoOverlay);
+            Material matWhiteWarm = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Cannon_WhiteArmorWarm", new Color(0.831f, 0.824f, 0.792f, 1f), 0.06f, 0.42f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredCeramic, 0.18f, 1031, 1.10f),
+                cannonAoOverlay);
+            Material matIron = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Cannon_CastIron", new Color(0.15f, 0.17f, 0.20f, 1f), 0.78f, 0.50f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.42f, 1049, 1.05f),
+                cannonAoOverlay);
+            Material matSteel = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Cannon_Steel", new Color(0.28f, 0.31f, 0.36f, 1f), 0.84f, 0.62f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.28f, 1061, 1.20f),
+                cannonAoOverlay);
+            Material matCapGrey = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Cannon_CapDarkGrey", new Color(0.220f, 0.235f, 0.259f, 1f), 0.36f, 0.48f,
+                    ProceduralAssetFactory.WeatheringStyle.DarkConsole, 0.24f, 1069, 1.25f),
+                cannonAoOverlay);
+            Material matHvOrange = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Cannon_HVOrange", new Color(0.851f, 0.467f, 0.141f, 1f), 0.12f, 0.50f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredCeramic, 0.18f, 1087, 1.20f),
+                cannonAoOverlay);
+            Material matCopper = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Cannon_Copper", new Color(0.82f, 0.44f, 0.20f, 1f), 0.90f, 0.70f,
+                    ProceduralAssetFactory.WeatheringStyle.OxidizedCopper, 0.16f, 1097, 1.35f),
+                cannonAoOverlay);
+            Material matCeramic = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Cannon_Ceramic", new Color(0.86f, 0.82f, 0.74f, 1f), 0.04f, 0.72f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredCeramic, 0.12f, 1109, 1.40f),
+                cannonAoOverlay);
+            Material matWood = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Cannon_WoodDeck", new Color(0.46f, 0.31f, 0.19f, 1f), 0.02f, 0.16f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredWood, 0.88f, 1123, 1.20f),
+                cannonAoOverlay);
+            Material matHazard = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Cannon_Hazard", new Color(0.90f, 0.66f, 0.13f, 1f), 0.12f, 0.48f,
+                    ProceduralAssetFactory.WeatheringStyle.HazardStripes, 0.28f, 1151, 1.35f),
+                cannonAoOverlay);
+            Material matWaterBlue = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Cannon_WaterPipeBlue", new Color(0.10f, 0.46f, 0.72f, 1f), 0.18f, 0.56f,
+                    ProceduralAssetFactory.WeatheringStyle.ChemicalTank, 0.22f, 1163, 1.30f),
+                cannonAoOverlay);
+            Material matValveRed = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Cannon_ValveRed", new Color(0.74f, 0.16f, 0.14f, 1f), 0.20f, 0.54f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.24f, 1181, 1.30f),
+                cannonAoOverlay);
+            Material matDecal01 = ProceduralAssetFactory.CreateNavalStencilDecalMaterial("IR_Cannon_Decal01", 0);
+            Material matDecalHV = ProceduralAssetFactory.CreateWarningDecalMaterial("IR_Cannon_DecalHV", 0);
 
             Material matPlasmaCore = ProceduralAssetFactory.CreateSolidMaterial("IR_Cannon_PlasmaCore", new Color(0.34f, 0.88f, 1.00f, 1f), 0.08f, 0.90f, new Color(0.26f, 0.82f, 1.00f, 1f));
             Material matCoilCore = ProceduralAssetFactory.CreateSolidMaterial("IR_Cannon_CoilGlowCore", new Color(1.00f, 0.94f, 0.74f, 1f), 0.05f, 0.88f, new Color(1.00f, 0.92f, 0.70f, 1f));
@@ -123,7 +188,21 @@ namespace IndustrialRaft.Items
             Material matBlue = ProceduralAssetFactory.CreateSolidMaterial("IR_Cannon_TermBlue", new Color(0.16f, 0.46f, 0.90f, 1f), 0.35f, 0.56f, Color.black);
 
             Dictionary<string, Material> matMap = new Dictionary<string, Material>(StringComparer.OrdinalIgnoreCase);
-            matMap["Mat_CationCannonBaked"] = matBaked;
+            matMap["Bake_WhiteArmorMain"] = matWhiteMain;
+            matMap["Bake_NavalBlueArmor"] = matNavalBlue;
+            matMap["Bake_WhiteArmorWarm"] = matWhiteWarm;
+            matMap["Bake_CastIron"] = matIron;
+            matMap["Bake_WeatheredSteel"] = matSteel;
+            matMap["Bake_CapacitorDarkGrey"] = matCapGrey;
+            matMap["Bake_HVOrange"] = matHvOrange;
+            matMap["Bake_CopperCoil"] = matCopper;
+            matMap["Bake_CeramicInsulator"] = matCeramic;
+            matMap["Bake_WoodDeck"] = matWood;
+            matMap["Bake_HazardYellow"] = matHazard;
+            matMap["Bake_WaterPipeBlue"] = matWaterBlue;
+            matMap["Bake_ValveRed"] = matValveRed;
+            matMap["Bake_Decal01"] = matDecal01;
+            matMap["Bake_DecalHV"] = matDecalHV;
             matMap["Mat_PlasmaCore"] = matPlasmaCore;
             matMap["Mat_CoilGlowCore"] = matCoilCore;
             matMap["Mat_CoilGlowMid"] = matCoilMid;
@@ -143,7 +222,8 @@ namespace IndustrialRaft.Items
                 "IndustrialRaft.Assets.cation_cannon.obj",
                 visualRoot.transform,
                 matMap,
-                matBaked);
+                matIron,
+                true);
 
             // 水平 360° 伺服旋转炮塔枢轴（Blender (0, +0.25, 1.05) -> Unity (0, 1.05, -0.25)）
             GameObject turretYawPivot = new GameObject("TurretYawPivot");

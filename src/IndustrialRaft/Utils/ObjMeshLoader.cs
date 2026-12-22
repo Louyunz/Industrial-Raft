@@ -20,6 +20,7 @@ namespace IndustrialRaft.Utils
             public string ObjectName;
             public string MaterialName;
             public Mesh Mesh;
+            public Mesh TileableUv0Mesh;
         }
 
         private static readonly Dictionary<string, List<ParsedPart>> Cache =
@@ -73,16 +74,29 @@ namespace IndustrialRaft.Utils
                 child.transform.localRotation = Quaternion.identity;
                 child.transform.localScale = Vector3.one;
 
-                MeshFilter mf = child.AddComponent<MeshFilter>();
-                mf.sharedMesh = part.Mesh;
-
-                MeshRenderer mr = child.AddComponent<MeshRenderer>();
                 Material mat = null;
                 if (materialMap != null && !string.IsNullOrEmpty(part.MaterialName))
                 {
                     materialMap.TryGetValue(part.MaterialName, out mat);
                 }
-                mr.sharedMaterial = mat != null ? mat : fallbackMaterial;
+                Material chosenMat = mat != null ? mat : fallbackMaterial;
+
+                // 仅当最终绑定的材质实际启用了 UV1 接触 AO 叠加（_UVSec=1 + _DetailAlbedoMap）时，
+                // 才使用 UV0=世界尺度平铺 / UV1=AO图集 的网格；
+                // 所有动态/专属 UV0 材质（冷却液水柱、雷达控制台按钮文字、MFD 屏幕、滚动皮带、警示贴花等）一律原样保留 OBJ 原始 UV0！
+                bool useTileableUv0 = tileableUv0WithAtlasUv1
+                    && part.TileableUv0Mesh != null
+                    && chosenMat != null
+                    && chosenMat.HasProperty("_UVSec")
+                    && chosenMat.GetFloat("_UVSec") > 0.5f
+                    && chosenMat.HasProperty("_DetailAlbedoMap")
+                    && chosenMat.GetTexture("_DetailAlbedoMap") != null;
+
+                MeshFilter mf = child.AddComponent<MeshFilter>();
+                mf.sharedMesh = useTileableUv0 ? part.TileableUv0Mesh : part.Mesh;
+
+                MeshRenderer mr = child.AddComponent<MeshRenderer>();
+                mr.sharedMaterial = chosenMat;
 
                 result[part.ObjectName] = mr;
             }
@@ -231,32 +245,37 @@ namespace IndustrialRaft.Utils
                     mesh.RecalculateNormals();
                 }
 
+                Mesh tileableMesh = null;
                 if (rawUvs.Count > 0 && b.Uvs.Count == b.Vertices.Count)
                 {
+                    // 标准网格：原样保留 OBJ 原始 UV0（用于水柱、按钮文字、屏幕、皮带、贴花等专属 UV 材质）
+                    mesh.SetUVs(0, b.Uvs);
+                    mesh.SetUVs(1, worldBoxUv1);
+
+                    // 若调用方启用了双 UV 平铺+AO 管线，再构建一份 UV0=世界尺度平铺 / UV1=AO图集 的配对网格，
+                    // 在 InstantiateParts 中根据材质是否真正挂载了 UV1 AO 叠加自动选用
                     if (tileableUv0WithAtlasUv1)
                     {
-                        // 反转双 UV 架构（平铺锐度 + 烘焙立体感）：
-                        // - UV0 = 无拉伸 1m=1UV 世界尺度（驱动分材质 512+ px/m 高清平铺 PBR + 切线空间法线）
-                        // - UV1 = OBJ 自带的非重叠烘焙图集 UV（驱动 _DetailAlbedoMap 叠加 Cycles 接触 AO 与脏迹）
-                        // 注意：贴花片（Decal）本身需要完整 [0,1] UV0 映射警示牌图案，跳过 UV 互换
-                        bool isDecalPart = !string.IsNullOrEmpty(b.MaterialName) &&
-                            (b.MaterialName.IndexOf("Warning", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                             b.MaterialName.IndexOf("Decal", StringComparison.OrdinalIgnoreCase) >= 0);
-                        if (isDecalPart)
+                        tileableMesh = new Mesh();
+                        tileableMesh.name = b.ObjectName + "_TileableUV0";
+                        if (b.Vertices.Count > 65000)
                         {
-                            mesh.SetUVs(0, b.Uvs);
-                            mesh.SetUVs(1, worldBoxUv1);
+                            tileableMesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
                         }
-                        else
+                        tileableMesh.SetVertices(b.Vertices);
+                        if (b.Normals.Count == b.Vertices.Count)
                         {
-                            mesh.SetUVs(0, worldBoxUv1);
-                            mesh.SetUVs(1, b.Uvs);
+                            tileableMesh.SetNormals(b.Normals);
                         }
-                    }
-                    else
-                    {
-                        mesh.SetUVs(0, b.Uvs);
-                        mesh.SetUVs(1, worldBoxUv1);
+                        tileableMesh.SetTriangles(b.Triangles, 0);
+                        if (b.Normals.Count != b.Vertices.Count)
+                        {
+                            tileableMesh.RecalculateNormals();
+                        }
+                        tileableMesh.SetUVs(0, worldBoxUv1);
+                        tileableMesh.SetUVs(1, b.Uvs);
+                        tileableMesh.RecalculateTangents();
+                        tileableMesh.RecalculateBounds();
                     }
                 }
                 else
@@ -272,6 +291,7 @@ namespace IndustrialRaft.Utils
                 part.ObjectName = b.ObjectName;
                 part.MaterialName = b.MaterialName;
                 part.Mesh = mesh;
+                part.TileableUv0Mesh = tileableMesh;
                 results.Add(part);
             }
 

@@ -653,12 +653,30 @@ def build_base_deck_and_ring(
 
 
 def bake_atlas_maps(bake_objs, source_mats):
-    """Smart-UV pack all structural/mechanical objects into 1024x1024 Cycles 5-pass PBR atlas."""
+    """
+    Hybrid UV0 Tileable Per-Material PBR + UV1 Cycles Contact AO Overlay:
+      - Exclude decal plaques (keep their crisp [0,1] DecalUV intact for Unity decal shaders).
+      - High-density concave UV pack structural parts into 1024x1024 Cycles Contact AO map.
+      - Preserve every part's original per-material slot in exported OBJ!
+    """
     t0 = time.time()
-    print(f"[CationCannon] Smart-UV packing {len(bake_objs)} parts into {BAKE_RES}x{BAKE_RES} atlas...")
+    decal_objs = [o for o in bake_objs if o.data.uv_layers.get("DecalUV") is not None]
+    ao_objs = [o for o in bake_objs if o.data.uv_layers.get("DecalUV") is None]
 
-    # Ensure every baked mesh has 'AtlasUV' as its active UV layer (preserving 'DecalUV' on decal plaques!)
-    for o in bake_objs:
+    # Decal plaques keep only their [0,1] DecalUV so Unity binds sharp 256x256 procedural decals
+    for o in decal_objs:
+        uvs = o.data.uv_layers
+        auv = uvs.get("AtlasUV")
+        if auv is not None:
+            uvs.remove(auv)
+        duv = uvs.get("DecalUV")
+        if duv is not None:
+            uvs.active = duv
+            duv.active_render = True
+
+    print(f"[CationCannon] Concave-UV packing {len(ao_objs)} structural parts into {BAKE_RES}x{BAKE_RES} Contact AO atlas (skipping {len(decal_objs)} decals)...")
+
+    for o in ao_objs:
         uvs = o.data.uv_layers
         atlas_uv = uvs.get("AtlasUV")
         if atlas_uv is None:
@@ -667,46 +685,42 @@ def bake_atlas_maps(bake_objs, source_mats):
         atlas_uv.active_render = True
 
     bpy.ops.object.select_all(action='DESELECT')
-    for o in bake_objs:
+    for o in ao_objs:
         o.select_set(True)
-    bpy.context.view_layer.objects.active = bake_objs[0]
+    bpy.context.view_layer.objects.active = ao_objs[0]
 
     bpy.ops.object.mode_set(mode='EDIT')
     bpy.ops.mesh.select_all(action='SELECT')
     bpy.ops.uv.smart_project(
         angle_limit=math.radians(66.0),
-        island_margin=0.008,
+        island_margin=0.0,
         area_weight=0.0,
         correct_aspect=True,
-        scale_to_bounds=True,
+        scale_to_bounds=False,
+    )
+    bpy.ops.uv.average_islands_scale()
+    bpy.ops.uv.pack_islands(
+        rotate=True,
+        rotate_method='ANY',
+        scale=True,
+        merge_overlap=False,
+        margin_method='FRACTION',
+        margin=0.0015,
+        shape_method='CONCAVE',
     )
     bpy.ops.object.mode_set(mode='OBJECT')
 
     scene = bpy.context.scene
     scene.render.engine = 'CYCLES'
     scene.cycles.device = 'CPU'
-    scene.cycles.samples = 16
+    scene.cycles.samples = 14
     scene.cycles.use_adaptive_sampling = False
     scene.cycles.use_denoising = False
-    scene.render.bake.margin = 6
+    scene.render.bake.margin = 4
+    if hasattr(scene.render.bake, "margin_type"):
+        scene.render.bake.margin_type = 'ADJACENT_FACES'
     scene.render.bake.use_clear = True
     scene.render.bake.use_selected_to_active = False
-
-    def _prepare_target(img_name, is_data=False):
-        img = bpy.data.images.new(img_name, width=BAKE_RES, height=BAKE_RES, alpha=False, float_buffer=False)
-        img.colorspace_settings.name = 'Non-Color' if is_data else 'sRGB'
-        for mat in source_mats:
-            nt = mat.node_tree
-            tex_node = nt.nodes.get("BAKE_TARGET_IMG")
-            if tex_node is None:
-                tex_node = nt.nodes.new("ShaderNodeTexImage")
-                tex_node.name = "BAKE_TARGET_IMG"
-            tex_node.image = img
-            for n in nt.nodes:
-                n.select = False
-            tex_node.select = True
-            nt.nodes.active = tex_node
-        return img
 
     def _get_active_output(node):
         if node.type == 'MIX':
@@ -717,117 +731,54 @@ def bake_atlas_maps(bake_objs, source_mats):
             return next(s for s in node.outputs if s.type == 'VALUE')
         return node.outputs[0]
 
-    def _bake_emit(node_name, img_name, is_data=False):
-        img = _prepare_target(img_name, is_data=is_data)
-        for mat in source_mats:
-            nt = mat.node_tree
-            out = nt.nodes.get("MatOutput")
-            src = nt.nodes.get(node_name)
-            emit = nt.nodes.get("BAKE_EMIT")
-            if emit is None:
-                emit = nt.nodes.new("ShaderNodeEmission")
-                emit.name = "BAKE_EMIT"
-            if src is not None and out is not None:
-                nt.links.new(_get_active_output(src), emit.inputs["Color"])
-                nt.links.new(emit.outputs["Emission"], out.inputs["Surface"])
-        bpy.ops.object.bake(type='EMIT')
-        return img
+    img_ao = bpy.data.images.new("Bake_AO", width=BAKE_RES, height=BAKE_RES, alpha=False, float_buffer=False)
+    img_ao.colorspace_settings.name = 'Non-Color'
+    for mat in source_mats:
+        nt = mat.node_tree
+        tex_node = nt.nodes.get("BAKE_TARGET_IMG")
+        if tex_node is None:
+            tex_node = nt.nodes.new("ShaderNodeTexImage")
+            tex_node.name = "BAKE_TARGET_IMG"
+        tex_node.image = img_ao
+        for n in nt.nodes:
+            n.select = False
+        tex_node.select = True
+        nt.nodes.active = tex_node
 
-    print("[CationCannon] Baking Pass 1/5: White-Industrial Stylized Albedo + Decals...")
-    scene.cycles.samples = 8
-    img_albedo = _bake_emit("OUT_ALBEDO", "Bake_Albedo", is_data=False)
-    albedo_path = os.path.join(OUT_DIR, "cation_cannon_albedo.png")
-    img_albedo.filepath_raw = albedo_path
-    img_albedo.file_format = 'PNG'
-    img_albedo.save()
+        out = nt.nodes.get("MatOutput")
+        src = nt.nodes.get("OUT_AO")
+        emit = nt.nodes.get("BAKE_EMIT")
+        if emit is None:
+            emit = nt.nodes.new("ShaderNodeEmission")
+            emit.name = "BAKE_EMIT"
+        if src is not None and out is not None:
+            nt.links.new(_get_active_output(src), emit.inputs["Color"])
+            nt.links.new(emit.outputs["Emission"], out.inputs["Surface"])
 
-    print("[CationCannon] Baking Pass 2/5: High-Contrast Metallic...")
-    scene.cycles.samples = 2
-    img_met = _bake_emit("OUT_METALLIC", "Bake_Metallic", is_data=True)
-
-    print("[CationCannon] Baking Pass 3/5: Matte Paint vs Bare Metal Roughness...")
-    scene.cycles.samples = 2
-    img_rough = _bake_emit("OUT_ROUGHNESS", "Bake_Roughness", is_data=True)
-
-    print("[CationCannon] Baking Pass 4/5: Ambient Occlusion...")
-    scene.cycles.samples = 8
-    img_ao = _bake_emit("OUT_AO", "Bake_AO", is_data=True)
+    print("[CationCannon] Baking Cycles Contact AO Atlas (1024x1024)...")
+    bpy.ops.object.bake(type='EMIT')
     ao_path = os.path.join(OUT_DIR, "cation_cannon_ao.png")
     img_ao.filepath_raw = ao_path
     img_ao.file_format = 'PNG'
     img_ao.save()
 
-    # Pack Metallic (RGB) + Smoothness (A = 1 - Roughness)
-    met_px = list(img_met.pixels)
-    rough_px = list(img_rough.pixels)
-    total_px = BAKE_RES * BAKE_RES
-    packed = [0.0] * (total_px * 4)
-    for i in range(total_px):
-        idx = i * 4
-        m = max(0.0, min(1.0, met_px[idx]))
-        s = max(0.0, min(1.0, 1.0 - rough_px[idx]))
-        packed[idx] = m
-        packed[idx + 1] = m
-        packed[idx + 2] = m
-        packed[idx + 3] = s
-    img_metgloss = bpy.data.images.new("Bake_MetGloss", width=BAKE_RES, height=BAKE_RES, alpha=True, float_buffer=False)
-    img_metgloss.colorspace_settings.name = 'Non-Color'
-    img_metgloss.pixels.foreach_set(packed)
-    metgloss_path = os.path.join(OUT_DIR, "cation_cannon_metgloss.png")
-    img_metgloss.filepath_raw = metgloss_path
-    img_metgloss.file_format = 'PNG'
-    img_metgloss.save()
-
-    print("[CationCannon] Baking Pass 5/5: Tangent Normal...")
-    scene.cycles.samples = 2
+    # Restore Principled BSDF for Blender previews while keeping per-material slots intact
     for mat in source_mats:
         nt = mat.node_tree
         out = nt.nodes.get("MatOutput")
         bsdf = nt.nodes.get("MainBSDF")
         if out and bsdf:
             nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
-    img_normal = _prepare_target("Bake_Normal", is_data=True)
-    bpy.ops.object.bake(type='NORMAL', normal_space='TANGENT')
-    normal_path = os.path.join(OUT_DIR, "cation_cannon_normal.png")
-    img_normal.filepath_raw = normal_path
-    img_normal.file_format = 'PNG'
-    img_normal.save()
 
-    # Clean up temporary DecalUV layer so exported OBJ carries only unified AtlasUV
-    for o in bake_objs:
-        duv = o.data.uv_layers.get("DecalUV")
-        if duv is not None:
-            o.data.uv_layers.remove(duv)
+    for legacy_name in ("cation_cannon_albedo.png", "cation_cannon_normal.png", "cation_cannon_metgloss.png"):
+        lp = os.path.join(OUT_DIR, legacy_name)
+        if os.path.exists(lp):
+            try:
+                os.remove(lp)
+            except OSError:
+                pass
 
-    # Assign unified baked PBR material to all baked objects
-    baked_mat = bpy.data.materials.new(name="Mat_CationCannonBaked")
-    baked_mat.use_nodes = True
-    nt = baked_mat.node_tree
-    bsdf = next((n for n in nt.nodes if n.type == 'BSDF_PRINCIPLED'), None)
-    if bsdf:
-        tex_a = nt.nodes.new("ShaderNodeTexImage")
-        tex_a.image = img_albedo
-        nt.links.new(tex_a.outputs["Color"], bsdf.inputs["Base Color"])
-
-        tex_m = nt.nodes.new("ShaderNodeTexImage")
-        tex_m.image = img_met
-        nt.links.new(tex_m.outputs["Color"], bsdf.inputs["Metallic"])
-
-        tex_r = nt.nodes.new("ShaderNodeTexImage")
-        tex_r.image = img_rough
-        nt.links.new(tex_r.outputs["Color"], bsdf.inputs["Roughness"])
-
-        tex_n = nt.nodes.new("ShaderNodeTexImage")
-        tex_n.image = img_normal
-        nmap = nt.nodes.new("ShaderNodeNormalMap")
-        nt.links.new(tex_n.outputs["Color"], nmap.inputs["Color"])
-        nt.links.new(nmap.outputs["Normal"], bsdf.inputs["Normal"])
-
-    for o in bake_objs:
-        o.data.materials.clear()
-        o.data.materials.append(baked_mat)
-
-    print(f"[CationCannon] Cycles 5-pass bake finished in {time.time() - t0:.1f}s")
+    print(f"[CationCannon] Cycles Contact AO bake finished in {time.time() - t0:.1f}s (per-material slots preserved)")
 
 
 def render_preview(cam_loc, target_loc, out_path, res=(1120, 760)):
