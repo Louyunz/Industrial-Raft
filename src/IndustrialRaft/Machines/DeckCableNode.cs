@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using IndustrialRaft.Core;
 using IndustrialRaft.Systems;
 using IndustrialRaft.Utils;
 using UnityEngine;
@@ -99,13 +100,16 @@ namespace IndustrialRaft.Machines
             }
             _isPlaced = true;
 
-            if (indicatorRenderer != null)
+            if (RuntimeServices.HasClient)
             {
-                _indicatorMatInstance = indicatorRenderer.material;
-            }
+                if (indicatorRenderer != null)
+                {
+                    _indicatorMatInstance = indicatorRenderer.material;
+                }
 
-            EnsureSharedMaterials();
-            EnsureArmPool();
+                EnsureSharedMaterials();
+                EnsureArmPool();
+            }
             EnsureInteractTriggerLayer();
             PowerGridManager.RegisterCableNode(this);
             UpdateIndicatorVisual(0f);
@@ -152,7 +156,7 @@ namespace IndustrialRaft.Machines
         /// </summary>
         public void ApplyNeighborTopology(List<CableArmTarget> neighborTargets, bool hasExternalConnector)
         {
-            if (!_isPlaced)
+            if (!_isPlaced || !RuntimeServices.HasClient)
             {
                 return;
             }

@@ -407,7 +407,7 @@ namespace IndustrialRaft.Items
             item.settings_equipment = new ItemInstance_Equipment(EquipSlotType.None);
             item.settings_buildable = new ItemInstance_Buildable(null, false, false, false);
 
-            Sprite icon = ProceduralAssetFactory.LoadItemIcon(uniqueName);
+            Sprite icon = RuntimeServices.VisualDecorator.LoadItemIcon(uniqueName);
             item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/" + uniqueName, CustomItemRegistry.ResolveConfiguredStackSize(uniqueName));
             item.settings_Inventory.DisplayName = displayName;
             item.settings_Inventory.Description = description;

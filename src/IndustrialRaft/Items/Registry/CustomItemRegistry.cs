@@ -605,7 +605,7 @@ namespace IndustrialRaft.Items
 
             InitDefaultEmptySettings(item);
 
-            Sprite resolvedIcon = icon != null ? icon : ProceduralAssetFactory.LoadItemIcon(uniqueName);
+            Sprite resolvedIcon = icon != null ? icon : RuntimeServices.VisualDecorator.LoadItemIcon(uniqueName);
             item.settings_Inventory = new ItemInstance_Inventory(resolvedIcon, localizationKey, ResolveConfiguredStackSize(uniqueName));
             item.settings_Inventory.DisplayName = displayName;
             item.settings_Inventory.Description = description;

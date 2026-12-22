@@ -107,6 +107,10 @@ namespace IndustrialRaft.Machines
 
         private void ResolveVisualSlotsIfNeeded()
         {
+            if (!RuntimeServices.HasClient)
+            {
+                return;
+            }
             if (itemVisualSlot == null)
             {
                 Transform t = transform.Find("HopperCarriedSlot");
