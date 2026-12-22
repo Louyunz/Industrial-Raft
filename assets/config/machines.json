@@ -105,6 +105,10 @@
     "coverageHalfExtentMeters": 3.85,
     "verticalToleranceMeters": 1.21
   },
+  "inductionCooker": {
+    "activePowerW": 120.0,
+    "standbyPowerW": 10.0
+  },
   "logistics": {
     "conveyorBelt": {
       "speed1xMetersPerSec": 0.65,

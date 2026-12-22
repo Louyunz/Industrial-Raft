@@ -321,6 +321,19 @@
         "Mat_StatusLed": { "emission": [0.16, 0.96, 0.58], "emission_strength": 3.5 },
         "Mat_SightGlass": { "base_color": [0.16, 0.72, 0.95], "emission": [0.10, 0.56, 0.82], "emission_strength": 1.6 }
       }
+    },
+    "IR_InductionCooker": {
+      "mode": "3d",
+      "source": "assets/models/induction_cooker/induction_cooker.blend",
+      "azimuth": 32,
+      "elevation": 32,
+      "lens": 52,
+      "padding": 0.06,
+      "material_overrides": {
+        "Mat_CoilGlow": { "base_color": [1.0, 0.30, 0.05], "emission": [1.0, 0.28, 0.04], "emission_strength": 5.5 },
+        "Mat_StatusLed": { "emission": [0.16, 0.96, 0.60], "emission_strength": 4.0 },
+        "Mat_PowerBar": { "emission": [0.18, 0.85, 1.0], "emission_strength": 3.0 }
+      }
     }
   }
 }

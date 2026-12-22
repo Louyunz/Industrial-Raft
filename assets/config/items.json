@@ -490,6 +490,23 @@
           { "item": "Bolt", "amount": 4 }
         ]
       }
+    },
+    "IR_InductionCooker": {
+      "stackSize": 5,
+      "crafting": {
+        "craftable": true,
+        "category": "Resources",
+        "learned": true,
+        "learnedFromBeginning": true,
+        "amountToCraft": 1,
+        "costs": [
+          { "item": "MetalIngot", "amount": 4 },
+          { "item": "CopperIngot", "amount": 4 },
+          { "item": "CircuitBoard", "amount": 2 },
+          { "item": "Glass", "amount": 2 },
+          { "item": "Plastic", "amount": 4 }
+        ]
+      }
     }
   }
 }

@@ -79,6 +79,8 @@ namespace IndustrialRaft.Compat
             typeof(Battery).GetField("batteryHolderRenderer", InstancePrivate);
         public static readonly FieldInfo BatteryMaterialPropertyBlock =
             typeof(Battery).GetField("mpb", InstancePrivate);
+        public static readonly FieldInfo ItemObjectEnablerConnections =
+            typeof(ItemObjectEnabler).GetField("itemConnections", InstancePrivate);
 
         public static readonly FieldInfo WindTurbineChargesPerTick =
             typeof(WindTurbine).GetField("batteryChargesPerTick", InstancePrivate);
@@ -112,6 +114,18 @@ namespace IndustrialRaft.Compat
             typeof(Sprinkler).GetField("findGrassPlotCenterPoint", InstancePrivate);
         public static readonly FieldInfo SprinklerWaterableLayer =
             typeof(Sprinkler).GetField("waterableLayer", InstancePrivate);
+
+        // ==================== 烹饪锅燃料槽（电磁炉接入） ====================
+        public static readonly FieldInfo FuelBurningFuel =
+            typeof(Fuel).GetField("burningFuel", InstancePrivate);
+        public static readonly FieldInfo FuelModels =
+            typeof(Fuel).GetField("fuelModels", InstancePrivate);
+        public static readonly FieldInfo FuelParticleSystem =
+            typeof(Fuel).GetField("particleSystem", InstancePrivate);
+        public static readonly FieldInfo FuelParticleController =
+            typeof(Fuel).GetField("particleController", InstancePrivate);
+        public static readonly FieldInfo FuelEventEmitter =
+            typeof(Fuel).GetField("eventEmitter", InstancePrivate);
 
         /// <summary>
         /// 启动期一次性自检：验证全部原版反射绑定是否就绪，缺失时打印明确告警。
@@ -155,6 +169,7 @@ namespace IndustrialRaft.Compat
 
             CheckMember(BatteryHolderRenderer, "Battery.batteryHolderRenderer", missing);
             CheckMember(BatteryMaterialPropertyBlock, "Battery.mpb", missing);
+            CheckMember(ItemObjectEnablerConnections, "ItemObjectEnabler.itemConnections", missing);
             CheckMember(WindTurbineChargesPerTick, "WindTurbine.batteryChargesPerTick", missing);
             CheckMember(WindTurbineRechargeTimer, "WindTurbine.rechargeTimer", missing);
             CheckMember(WindTurbineEfficiency, "WindTurbine.efficiancy", missing);
@@ -170,6 +185,12 @@ namespace IndustrialRaft.Compat
             CheckMember(SprinklerUsesPerPlot, "Sprinkler.batteryUsesPerPlot", missing);
             CheckMember(SprinklerCenterPoint, "Sprinkler.findGrassPlotCenterPoint", missing);
             CheckMember(SprinklerWaterableLayer, "Sprinkler.waterableLayer", missing);
+
+            CheckMember(FuelBurningFuel, "Fuel.burningFuel", missing);
+            CheckMember(FuelModels, "Fuel.fuelModels", missing);
+            CheckMember(FuelParticleSystem, "Fuel.particleSystem", missing);
+            CheckMember(FuelParticleController, "Fuel.particleController", missing);
+            CheckMember(FuelEventEmitter, "Fuel.eventEmitter", missing);
 
             if (IndustrialRaftPlugin.Log == null)
             {

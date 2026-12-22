@@ -14,7 +14,7 @@
 
 | 目录 / 文件 | 核心职责 |
 | :--- | :--- |
-| `Core/PluginInfo.cs` | 插件元信息与自定义物品号段常量（`29001`–`29032`，位于 `RGD_Slot` `short` 安全区间） |
+| `Core/PluginInfo.cs` | 插件元信息与自定义物品号段常量（`29001`–`29033`，位于 `RGD_Slot` `short` 安全区间） |
 | `Core/GameConfigRuntime.cs` | **统一外部配置与本地化运行时桥接器**：在 `Awake` 阶段集中将纯 C# `GameConfigStore` 与 `LocalizationStore` 绑定到 `AssetResourceLoader.ReadAllText` 和 BepInEx 日志通道，并执行启动期一次性加载，确保全项目配置与翻译文件均由单一入口加载 |
 | `Core/IndustrialRaftPlugin.cs` | BepInEx 入口：启动期调用 `GameConfigRuntime.EnsureInitialized()`、配置项绑定（`F8` 开关调试面板）、启动期反射自检、全部 Harmony 补丁注册、统一离局清理订阅、`Update` 驱动持久化延迟恢复、联机同步、`PowerGridManager.Tick()` 与 `ConveyorNetworkManager.Tick()` |
 | `Compat/GameReflection.cs` | **原版私有反射适配层**：统一收口全项目全部 38 处原版私有字段/方法反射绑定，并在 `Awake` 执行一次性 `ValidateAll()` 自检告警 |
@@ -52,6 +52,7 @@
 | `Machines/CationCannon/*` | **舰载阳离子炮子模块**：核心火控与状态 `CationCannonNode.cs`（`CANNON`，充能 `720W` / 待机 `50W`，每发消耗 `200` 单位淡水，雷达选定目标后即刻带惯性重型持续追踪 `24°/s` 水平、`14°/s` 俯仰，发射前 `0.52s` 同步前置击穿音效 `cseq`，500 直接 + 12m 220 溅射伤害），以及独立特效组件 `CationBeamVfx.cs`（击穿/发射音效 100m 线性衰减、全员爆炸声、木筏/落点近距离开火与起爆视角摇晃、纵向多点与宽限窗口冲击帧判定）、`CationImpactFrameOverlay.cs`（4 阶段漫画冲击帧与独立无漂移震屏）、`CationEvaCrossExplosion.cs`（2D 赛璐璐 EVA 十字光柱爆炸） |
 | `Machines/Logistics/*` | **物流自动化节点子模块**：连续样条传送带 `ConveyorBeltSpan.cs`、三向分拣分流器 `ConveyorSplitterNode.cs` 与原版储物箱侧挂自动化漏斗 `StorageHopperNode.cs` |
 | `Machines/SmallSprinkler*.cs` | **小型洒水器子模块**：零 Unity 纯逻辑 `SmallSprinklerLogic.cs`（5×5 正方形覆盖、跨层高度过滤、功率需求与 1×1 入水口几何）与运行时节点 `SmallSprinklerNode.cs`（`SPRNK`，喷洒 `60W` / 待机 `10W`，后方 `-Z` 蓝色法兰直连原版淡水管网、仅限淡水、前置液位视窗与顶部旋转喷头） |
+| `Machines/InductionCooker*.cs` & `Client/Presenters/InductionCookerVisualPresenter.cs` | **烹饪锅燃料槽电磁炉子模块（严格 S-C 架构）**：零 Unity 纯逻辑 `InductionCookerLogic.cs`、共享/服务端权威节点 `InductionCookerNode.cs`（`INDCOOK`，烹饪 `120W` / 待机 `10W`，挂载于原版 `CookingTable_Pot` 并接入工业电网，通电免木板无限燃料）、共享/客户端分离补丁 `Patches/InductionCookerPatches.cs`（`InductionCookerSharedPatches` / `InductionCookerClientPatches`）与客户端专属视觉呈现器 `InductionCookerVisualPresenter.cs`（`ServerOnly` 零网格开销） |
 | `UI/DebugPanelUI.cs` | **统一可视化调试面板（`F8`）**：集成了物品与套装发放、碰撞箱调试开关以及阳离子炮冲击帧分阶段预览与音效试听 |
 | `UI/ColliderDebugOverlay.cs` | **碰撞体与交互体实时可视化调试层**：由 `F8` 调试面板开关，基于 Unity `GL` 双通道渲染 16m 内实体碰撞体（绿）、交互区（青）、面板仪表/军用终端实体按钮（橙黄）与放置重叠盒（紫）线框，并在左上角 HUD 实时列出准星 5m 内按距离排序的射线命中详情 |
 | `Utils/AssetResourceLoader.cs` | **统一资源加载器**：优先从插件同级 `Assets/` 目录索引读取外部模型、PBR 贴图、仪表清单、WAV 音频、JSON 配置与本地化语言表，缺失时自动回退至内嵌 Manifest 资源；同时提供独立于 `Assets/` 之外的运行时二进制缓存目录 `GetCacheDirectory()`（`<pluginDir>/Cache/`，失败时回退 `%TEMP%\IndustrialRaftCache`）及外置文件元数据查询 `TryGetExternalFileInfo` 供缓存自动失效校验 |
@@ -68,7 +69,7 @@ flowchart TD
     BepInEx --> NetSync["IndustrialNetworkSync.Tick()"]
     BepInEx --> Persist["PowerGridPersistence.TickPendingRestore()"]
 
-    Harmony --> Reg["CustomItemRegistry (29001-29032)"]
+    Harmony --> Reg["CustomItemRegistry (29001-29033)"]
     Harmony --> BatPatch["BatteryPowerPatches"]
     Harmony --> SavePatch["SaveLoadPatches"] --> Persist
     Harmony --> NetPatch["NetworkSyncPatches"] --> NetSync
@@ -119,6 +120,7 @@ flowchart TD
 | `29030` | `IR_Placeable_ConveyorSplitter` | 智能分拣分流器 | `DPS.Floor` | 金属锭 x2 + 铜锭 x2 + 塑料 x2 + 电路板 x1 + 玻璃 x1 | 1×1 甲板三向工业分拣枢纽（后进，前/左/右三出，碰撞体底部抬高 `14cm` 与甲板电线无碰撞共位），内置气动摆动拨板与装甲观察顶窗；默认三向轮询均衡分流，对准左/右青色过滤箱手持物品按 `E` 设定专属分拣过滤并悬浮展示 3D 图标 |
 | `29031` | `IR_Placeable_StorageHopper` | 工业漏斗 | `DPS.Wall`（箱侧附着） | 金属锭 x2 + 铜锭 x1 + 塑料 x2 + 电路板 x1 | 安装在原版小/中/大储物箱侧面的自动化装卸漏斗；接入传送带后自动识别提取（箱→带）/放入（带→箱）方向，支持顶部过滤盒物品筛选与扳手切速 |
 | `29032` | `IR_Placeable_SmallSprinkler` | 小型洒水器 | `DPS.Floor` | 金属锭 x4 + 铜锭 x4 + 塑料 x6 + 电路板 x1 + 玻璃 x2 + 螺栓 x4 | 1×1 地基奇数格居中，5×5 正方形（±3.85m、垂直 ±1.21m）自动浇水；水电双供（喷洒 `60W` / 待机 `10W` / 关闭 `0W`，仅限淡水，容量 `120`、每块耕地耗水 `6`），后方 `-Z` 蓝色标准入水法兰 `(0, 0.14, -0.75)` 直连原版淡水管网，前方 `+Z` 双极接线柱 `(±0.06, 0.255, +0.438)` 接入工业电网，支持手持淡水容器按 `E` / `Shift+E` 手动灌水 |
+| `29033` | `IR_InductionCooker` | 电磁炉 | 嵌入原版烹饪锅燃料槽 | 金属锭 x4 + 铜锭 x4 + 电路板 x2 + 玻璃 x2 + 塑料 x4 | 堆叠 5；手持对准原版 `CookingTable_Pot` 燃料槽按 `E` 嵌入（`Shift+E` 拆下返还），支持甲板电缆自动并网或电缆连接头手动接线；烹饪 `120W` / 待机 `10W`，通电且未跳闸即视作无限燃料不消耗木板，断电或跳闸自动停热；严格 S-C 架构（`InductionCookerNode` 纯逻辑 + `InductionCookerVisualPresenter` 客户端 3D 渲染） |
 
 ### 模板复用与放置规则代理
 
@@ -131,7 +133,7 @@ flowchart TD
 
 ### 5.1 拓扑构建与视觉贴合
 
-`PowerGridManager` 以 `PowerEndpoint`（支持 `Battery`、`PrototypeGenerator`、`DeckCable`、`BatteryBank`、`IndustrialLamp`、`ElectricEngine`、`ChargingStation`、`Processor`、`PhasedArrayRadar`、`CationCannon`、`RadarTerminal`、`SmallSprinkler` 十二类）为图节点，边来自三部分：
+`PowerGridManager` 以 `PowerEndpoint`（支持 `Battery`、`PrototypeGenerator`、`DeckCable`、`BatteryBank`、`IndustrialLamp`、`ElectricEngine`、`ChargingStation`、`Processor`、`PhasedArrayRadar`、`CationCannon`、`RadarTerminal`、`SmallSprinkler`、`InductionCooker` 十三类）为图节点，边来自三部分：
 
 1. **电缆间自动邻接**：转换到 `GameManager.Singleton.lockedPivot` 的 Raft 本地坐标判定（随木筏航行/旋转稳定）：
    - 水平相邻：`ay < 0.55` 且单轴间距 `(0.70, 1.95)`、另一轴偏移 `< 0.55`。

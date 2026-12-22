@@ -40,6 +40,7 @@ namespace IndustrialRaft.Tests
             Run("FluidPipe_VisualBitmaskBendingAndRestore", TestWaterPipeVisualBitmaskBendingAndRestore);
             Run("SmallSprinkler_CoverageSquareCornersSixthTileAndVertical", TestSmallSprinklerCoverageSquareAndVerticalFilter);
             Run("SmallSprinkler_InletGeometryPowerAndConfig", TestSmallSprinklerInletGeometryAndPowerDemand);
+            Run("InductionCooker_InfiniteFuelPowerAndConfig", TestInductionCookerInfiniteFuelPowerAndConfig);
 
             LoadRealConfigForTests();
 
@@ -855,7 +856,7 @@ namespace IndustrialRaft.Tests
             AssertTrue(GameConfigStore.Machines.IsLoaded, "machines.json loaded");
             AssertTrue(GameConfigStore.Recipes.IsLoaded, "recipes.json loaded");
 
-            AssertTrue(GameConfigStore.Items.Items.Count == 32, "expected 32 items, got " + GameConfigStore.Items.Items.Count);
+            AssertTrue(GameConfigStore.Items.Items.Count == 33, "expected 33 items, got " + GameConfigStore.Items.Items.Count);
             AssertTrue(GameConfigStore.Recipes.Recipes.Count == 26, "expected 26 recipes, got " + GameConfigStore.Recipes.Recipes.Count);
 
             AssertNear(PowerBalanceSolver.HighLoadThreshold, 0.85f, 0.001f, "HighLoadThreshold");
@@ -1489,6 +1490,33 @@ namespace IndustrialRaft.Tests
             RuntimeRoleResolution desktop = RuntimeRoleResolver.Resolve(
                 RuntimeRoleConfig.Auto, "0", "false", emptyArgs, false, false);
             AssertTrue(desktop.Role == RuntimeRole.ListenHost, "Desktop default -> ListenHost");
+        }
+
+        private static void TestInductionCookerInfiniteFuelPowerAndConfig()
+        {
+            // Infinite fuel gate: requires installed && powered && !tripped
+            AssertTrue(InductionCookerLogic.IsInfiniteFuelActive(true, true, false), "installed + powered + !tripped -> infinite fuel");
+            AssertFalse(InductionCookerLogic.IsInfiniteFuelActive(false, true, false), "not installed -> no infinite fuel");
+            AssertFalse(InductionCookerLogic.IsInfiniteFuelActive(true, false, false), "unpowered -> no infinite fuel");
+            AssertFalse(InductionCookerLogic.IsInfiniteFuelActive(true, true, true), "tripped -> no infinite fuel");
+
+            // Actively heating gate
+            AssertTrue(InductionCookerLogic.IsActivelyHeating(true, true, false, true), "powered + cooking -> actively heating");
+            AssertFalse(InductionCookerLogic.IsActivelyHeating(true, true, false, false), "powered + idle -> standby, not heating");
+            AssertFalse(InductionCookerLogic.IsActivelyHeating(true, false, false, true), "unpowered + cooking -> not heating");
+
+            // Power demand: uninstalled -> 0W, standby -> 10W, cooking -> 120W
+            AssertNear(InductionCookerLogic.ComputeDemandPowerW(false, false, 120f, 10f), 0f, 0.001f, "uninstalled idle -> 0W");
+            AssertNear(InductionCookerLogic.ComputeDemandPowerW(false, true, 120f, 10f), 0f, 0.001f, "uninstalled cooking -> 0W");
+            AssertNear(InductionCookerLogic.ComputeDemandPowerW(true, false, 120f, 10f), 10f, 0.001f, "installed standby -> 10W");
+            AssertNear(InductionCookerLogic.ComputeDemandPowerW(true, true, 120f, 10f), 120f, 0.001f, "installed cooking -> 120W");
+
+            // Config sanity check from real machines.json
+            LoadRealConfigForTests();
+            InductionCookerConfig cfg = GameConfigStore.GetInductionCookerConfig();
+            AssertTrue(cfg != null, "machines.json -> inductionCooker config loaded");
+            AssertNear(cfg.ActivePowerW, 120f, 0.001f, "inductionCooker.activePowerW == 120");
+            AssertNear(cfg.StandbyPowerW, 10f, 0.001f, "inductionCooker.standbyPowerW == 10");
         }
     }
 }

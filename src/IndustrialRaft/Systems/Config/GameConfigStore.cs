@@ -330,6 +330,18 @@ namespace IndustrialRaft.Systems.Config
             return _machines.SmallSprinkler;
         }
 
+        public static InductionCookerConfig GetInductionCookerConfig()
+        {
+            EnsureLoaded();
+            if (_machines.InductionCooker == null)
+            {
+                ReportErrorOnce(
+                    "missing_section:machines.inductionCooker",
+                    "machines.json 中缺少 'inductionCooker' 配置，电磁炉参数将留空。");
+            }
+            return _machines.InductionCooker;
+        }
+
         public static ConveyorBeltConfig GetConveyorBeltConfig()
         {
             EnsureLoaded();
@@ -788,6 +800,14 @@ namespace IndustrialRaft.Systems.Config
                 TryGetRequiredFloat(sec, "coverageHalfExtentMeters", "machines.json -> smallSprinkler", out c.CoverageHalfExtentMeters);
                 TryGetRequiredFloat(sec, "verticalToleranceMeters", "machines.json -> smallSprinkler", out c.VerticalToleranceMeters);
                 root.SmallSprinkler = c;
+            }
+
+            if (TryGetRequiredObject(obj, "inductionCooker", "machines.json", out sec))
+            {
+                InductionCookerConfig c = new InductionCookerConfig();
+                TryGetRequiredFloat(sec, "activePowerW", "machines.json -> inductionCooker", out c.ActivePowerW);
+                TryGetRequiredFloat(sec, "standbyPowerW", "machines.json -> inductionCooker", out c.StandbyPowerW);
+                root.InductionCooker = c;
             }
 
             if (TryGetRequiredObject(obj, "logistics", "machines.json", out sec))

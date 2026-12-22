@@ -21,7 +21,8 @@ namespace IndustrialRaft.Systems
         PhasedArrayRadar = 9,
         CationCannon = 10,
         RadarTerminal = 11,
-        SmallSprinkler = 12
+        SmallSprinkler = 12,
+        InductionCooker = 13
     }
 
     public class PowerGridNetworkState
@@ -56,6 +57,7 @@ namespace IndustrialRaft.Systems
         public CationCannonNode CationCannon;
         public RadarTerminalNode RadarTerminal;
         public SmallSprinklerNode SmallSprinkler;
+        public InductionCookerNode InductionCooker;
 
         public bool IsValid
         {
@@ -109,6 +111,10 @@ namespace IndustrialRaft.Systems
                 {
                     return SmallSprinkler != null;
                 }
+                if (Kind == PowerEndpointKind.InductionCooker)
+                {
+                    return InductionCooker != null;
+                }
                 return false;
             }
         }
@@ -141,7 +147,8 @@ namespace IndustrialRaft.Systems
                     || Kind == PowerEndpointKind.PhasedArrayRadar
                     || Kind == PowerEndpointKind.CationCannon
                     || Kind == PowerEndpointKind.RadarTerminal
-                    || Kind == PowerEndpointKind.SmallSprinkler;
+                    || Kind == PowerEndpointKind.SmallSprinkler
+                    || Kind == PowerEndpointKind.InductionCooker;
             }
         }
 
@@ -241,6 +248,14 @@ namespace IndustrialRaft.Systems
             return ep;
         }
 
+        public static PowerEndpoint FromInductionCooker(InductionCookerNode cooker)
+        {
+            PowerEndpoint ep = new PowerEndpoint();
+            ep.Kind = PowerEndpointKind.InductionCooker;
+            ep.InductionCooker = cooker;
+            return ep;
+        }
+
         public bool IsWindTurbineSlot()
         {
             return Kind == PowerEndpointKind.Battery
@@ -317,6 +332,10 @@ namespace IndustrialRaft.Systems
             if (Kind == PowerEndpointKind.SmallSprinkler && SmallSprinkler != null)
             {
                 return SmallSprinkler.transform.TransformPoint(new Vector3(0f, 0.182f, 0.422f));
+            }
+            if (Kind == PowerEndpointKind.InductionCooker && InductionCooker != null)
+            {
+                return InductionCooker.GetFuelSlotWorldPosition() + Vector3.up * 0.05f;
             }
             return Vector3.zero;
         }
@@ -501,6 +520,18 @@ namespace IndustrialRaft.Systems
                 return;
             }
 
+            if (Kind == PowerEndpointKind.InductionCooker && InductionCooker != null)
+            {
+                Transform t = InductionCooker.TargetFuelNetwork != null
+                    ? InductionCooker.TargetFuelNetwork.transform
+                    : InductionCooker.transform;
+                posRed = t.TransformPoint(new Vector3(-0.155f, 0.036f, 0.228f));
+                posBlue = t.TransformPoint(new Vector3(-0.195f, 0.036f, 0.228f));
+                posJunction = t.TransformPoint(new Vector3(-0.175f, 0.025f, 0.305f));
+                exitDir = (t.forward - t.up * 0.20f).normalized;
+                return;
+            }
+
             posRed = Vector3.zero;
             posBlue = Vector3.zero;
             posJunction = Vector3.zero;
@@ -564,6 +595,11 @@ namespace IndustrialRaft.Systems
             if (Kind == PowerEndpointKind.SmallSprinkler && SmallSprinkler != null)
             {
                 return IndustrialRaft.Utils.LocalizationStore.T("hud.endpoint.small_sprinkler", SmallSprinklerNode.ActivePowerW);
+            }
+
+            if (Kind == PowerEndpointKind.InductionCooker && InductionCooker != null)
+            {
+                return IndustrialRaft.Utils.LocalizationStore.T("hud.endpoint.induction_cooker", InductionCooker.EffectiveDemandPowerW);
             }
 
             if (Kind == PowerEndpointKind.PrototypeGenerator && Generator != null)
@@ -655,6 +691,10 @@ namespace IndustrialRaft.Systems
             {
                 return SmallSprinkler == other.SmallSprinkler;
             }
+            if (Kind == PowerEndpointKind.InductionCooker)
+            {
+                return InductionCooker == other.InductionCooker;
+            }
             return true;
         }
 
@@ -716,6 +756,10 @@ namespace IndustrialRaft.Systems
             if (Kind == PowerEndpointKind.SmallSprinkler && SmallSprinkler != null)
             {
                 return SmallSprinkler.GetInstanceID();
+            }
+            if (Kind == PowerEndpointKind.InductionCooker && InductionCooker != null)
+            {
+                return InductionCooker.GetInstanceID();
             }
             return 0;
         }

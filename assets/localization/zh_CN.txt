@@ -907,7 +907,26 @@ hud.small_sprinkler.pipe_connected=管网供水
 hud.small_sprinkler.water_empty=缺淡水 {0:0}/{1:0} ({2})
 hud.small_sprinkler.water_level=淡水 {0:0}/{1:0} ({2})
 hud.small_sprinkler.prompt_reject_salt=不要海水
-hud.small_sprinkler.prompt_pour=倒入 {1} | {0}（Shift+E 倒满）
+hud.small_sprinkler.prompt_pour=倒入 {1} | {0}
 hud.small_sprinkler.prompt_full={0} | 淡水箱已满
 hud.small_sprinkler.prompt_off=关闭 {0}
 hud.small_sprinkler.prompt_on=开启 {0}
+
+
+# =========================================================================
+# 14. 电磁炉 (item.induction_cooker.* & hud.induction_cooker.*)
+# =========================================================================
+item.induction_cooker.name=电磁炉
+item.induction_cooker.desc=可放置在原版烹饪锅燃料槽内的工业电磁炉，接入电网通电后即可烹饪
+hud.endpoint.induction_cooker=电磁炉
+hud.induction_cooker.installed=已安装电磁炉
+hud.induction_cooker.uninstalled=已拆下电磁炉
+hud.induction_cooker.already_installed=
+hud.induction_cooker.not_installed=
+hud.induction_cooker.state_tripped=电网离线
+hud.induction_cooker.state_no_power=缺电 
+hud.induction_cooker.state_heating=加热中
+hud.induction_cooker.state_standby=待机通电 
+hud.induction_cooker.status_line=电磁炉 [{0}]
+hud.induction_cooker.prompt_install=安装 电磁炉
+hud.induction_cooker.prompt_uninstall=拆下 {0}

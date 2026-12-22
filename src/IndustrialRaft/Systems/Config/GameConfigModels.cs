@@ -191,6 +191,12 @@ namespace IndustrialRaft.Systems.Config
         public float VerticalToleranceMeters;
     }
 
+    public sealed class InductionCookerConfig
+    {
+        public float ActivePowerW;
+        public float StandbyPowerW;
+    }
+
     public sealed class ConveyorBeltConfig
     {
         public float Speed1xMetersPerSec;
@@ -228,6 +234,7 @@ namespace IndustrialRaft.Systems.Config
         public RadarTerminalConfig RadarTerminal;
         public CationCannonConfig CationCannon;
         public SmallSprinklerConfig SmallSprinkler;
+        public InductionCookerConfig InductionCooker;
         public LogisticsConfig Logistics;
     }
 

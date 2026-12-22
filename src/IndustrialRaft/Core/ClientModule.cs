@@ -57,6 +57,7 @@ namespace IndustrialRaft.Core
                 harmony.PatchAll(typeof(ElectricToolPatches));
                 harmony.PatchAll(typeof(PropulsionPlacementPatches));
                 harmony.PatchAll(typeof(RadarPlacementPreviewPatches));
+                harmony.PatchAll(typeof(InductionCookerClientPatches));
             }
         }
 

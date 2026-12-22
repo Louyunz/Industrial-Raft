@@ -349,9 +349,10 @@ namespace IndustrialRaft.Systems
             List<CationCannonNode> cannons = PowerGridManager.GetCationCannonsSnapshot();
             List<RadarTerminalNode> terminals = PowerGridManager.GetRadarTerminalsSnapshot();
             List<SmallSprinklerNode> sprinklers = PowerGridManager.GetSmallSprinklersSnapshot();
+            List<InductionCookerNode> cookers = PowerGridManager.GetInductionCookersSnapshot();
             Battery[] allBatteries = r.Kind == PowerEndpointKind.Battery ? UnityEngine.Object.FindObjectsOfType<Battery>() : null;
 
-            return TryResolveEndpoint(r, cables, gens, banks, lamps, engines, stations, processors, radars, cannons, terminals, sprinklers, allBatteries, out endpoint);
+            return TryResolveEndpoint(r, cables, gens, banks, lamps, engines, stations, processors, radars, cannons, terminals, sprinklers, cookers, allBatteries, out endpoint);
         }
 
         private static string GetCurrentWorldDirectory()
@@ -508,6 +509,11 @@ namespace IndustrialRaft.Systems
                     epRef.SubIndex = 0;
                     epRef.LocalPos = PowerGridManager.GetRaftLocalPosition(ep.SmallSprinkler.transform.position);
                     return true;
+                case PowerEndpointKind.InductionCooker:
+                    epRef.BlockObjectIndex = MachineStateRegistry.GetBlockObjectIndex(ep.InductionCooker.transform);
+                    epRef.SubIndex = 0;
+                    epRef.LocalPos = PowerGridManager.GetRaftLocalPosition(ep.InductionCooker.transform.position);
+                    return true;
                 default:
                     return false;
             }
@@ -660,6 +666,7 @@ namespace IndustrialRaft.Systems
             List<CationCannonNode> cannons = PowerGridManager.GetCationCannonsSnapshot();
             List<RadarTerminalNode> terminals = PowerGridManager.GetRadarTerminalsSnapshot();
             List<SmallSprinklerNode> sprinklers = PowerGridManager.GetSmallSprinklersSnapshot();
+            List<InductionCookerNode> cookers = PowerGridManager.GetInductionCookersSnapshot();
             Battery[] allBatteries = snapshot.Links.Count > 0 ? UnityEngine.Object.FindObjectsOfType<Battery>() : null;
 
             List<KeyValuePair<PowerEndpoint, PowerEndpoint>> resolvedPairs = syncLinksExact
@@ -670,8 +677,8 @@ namespace IndustrialRaft.Systems
             {
                 SavedLinkState s = snapshot.Links[i];
                 PowerEndpoint epA, epB;
-                if (TryResolveEndpoint(s.EndpointA, cables, gens, banks, lamps, engines, stations, processors, radars, cannons, terminals, sprinklers, allBatteries, out epA)
-                    && TryResolveEndpoint(s.EndpointB, cables, gens, banks, lamps, engines, stations, processors, radars, cannons, terminals, sprinklers, allBatteries, out epB))
+                if (TryResolveEndpoint(s.EndpointA, cables, gens, banks, lamps, engines, stations, processors, radars, cannons, terminals, sprinklers, cookers, allBatteries, out epA)
+                    && TryResolveEndpoint(s.EndpointB, cables, gens, banks, lamps, engines, stations, processors, radars, cannons, terminals, sprinklers, cookers, allBatteries, out epB))
                 {
                     if (resolvedPairs != null)
                     {
@@ -815,6 +822,7 @@ namespace IndustrialRaft.Systems
             List<CationCannonNode> cannons,
             List<RadarTerminalNode> terminals,
             List<SmallSprinklerNode> sprinklers,
+            List<InductionCookerNode> cookers,
             Battery[] allBatteries,
             out PowerEndpoint endpoint)
         {
@@ -916,6 +924,15 @@ namespace IndustrialRaft.Systems
                     if (spr != null)
                     {
                         endpoint = PowerEndpoint.FromSmallSprinkler(spr);
+                        return true;
+                    }
+                    return false;
+
+                case PowerEndpointKind.InductionCooker:
+                    InductionCookerNode cooker = MatchComponent(cookers, epRef.BlockObjectIndex, epRef.LocalPos);
+                    if (cooker != null)
+                    {
+                        endpoint = PowerEndpoint.FromInductionCooker(cooker);
                         return true;
                     }
                     return false;

@@ -406,6 +406,15 @@ namespace IndustrialRaft.Items
                     bestDist = hits[i].distance;
                     best = PowerEndpoint.FromSmallSprinkler(sprinkler);
                     found = true;
+                    continue;
+                }
+
+                InductionCookerNode cooker = col.GetComponentInParent<InductionCookerNode>();
+                if (cooker != null && cooker.IsPlaced && cooker.IsInstalled && hits[i].distance < bestDist)
+                {
+                    bestDist = hits[i].distance;
+                    best = PowerEndpoint.FromInductionCooker(cooker);
+                    found = true;
                 }
             }
 

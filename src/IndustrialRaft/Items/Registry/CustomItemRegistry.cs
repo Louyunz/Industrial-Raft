@@ -49,6 +49,7 @@ namespace IndustrialRaft.Items
         private static Item_Base _conveyorSplitterItem;
         private static Item_Base _storageHopperItem;
         private static Item_Base _smallSprinklerItem;
+        private static Item_Base _inductionCookerItem;
         private static bool _initialized;
 
         private static void RegisterPlacementTemplate(int uniqueIndex, Item_Base templateItem)
@@ -221,6 +222,11 @@ namespace IndustrialRaft.Items
             get { return _smallSprinklerItem; }
         }
 
+        public static Item_Base InductionCookerItem
+        {
+            get { return _inductionCookerItem; }
+        }
+
         public static void EnsureRegistered()
         {
             GameConfigRuntime.EnsureInitialized();
@@ -281,7 +287,8 @@ namespace IndustrialRaft.Items
                 _conveyorBeltItem,
                 _conveyorSplitterItem,
                 _storageHopperItem,
-                _smallSprinklerItem
+                _smallSprinklerItem,
+                _inductionCookerItem
             };
         }
 
@@ -433,6 +440,13 @@ namespace IndustrialRaft.Items
             _conveyorSplitterItem = BuildConveyorSplitterItem(allItems);
             _storageHopperItem = BuildStorageHopperItem(allItems);
             _smallSprinklerItem = BuildSmallSprinklerItem(allItems);
+            _inductionCookerItem = BuildOreDustItem(
+                allItems,
+                PluginInfo.ItemIndexInductionCooker,
+                PluginInfo.ItemNameInductionCooker,
+                "IR/Item/InductionCooker",
+                "电磁炉",
+                "可嵌入原版烹饪锅燃料槽的工业电磁加热模组。接入电网并通电即可视作无限燃料持续烹饪，无需消耗木板；断电或电网跳闸时自动停止加热。");
             Systems.Logistics.StorageHopperMountHelper.GetOrCreateHopperQuadType();
             totalSw.Stop();
 
