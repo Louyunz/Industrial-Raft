@@ -62,6 +62,7 @@ namespace IndustrialRaft.Systems
         private Vector3 _lastLocalJuncA;
         private Vector3 _lastLocalJuncB;
         private bool _hasBuiltOnce;
+        private List<Vector3> _cachedMainPts;
 
         private static void EnsureMaterials()
         {
@@ -362,7 +363,96 @@ namespace IndustrialRaft.Systems
 
             // 黑色主电缆：防穿板安全弧线（保证不掉到甲板下方）
             List<Vector3> mainPts = SampleSafeBridgeCurve(juncA, exitA, juncB, exitB, MainCableSegments);
+            _cachedMainPts = mainPts;
             BuildTubeMesh(_mainCableFilter.sharedMesh, mainPts, MainCableRadius, TubeRadialSegments);
+        }
+
+        /// <summary>
+        /// 检测视线射线是否命中该悬空连接线（用于万用表对着飞线测电，无需额外物理碰撞体）。
+        /// </summary>
+        public bool TryHitRay(Ray ray, float maxRayDist, float hitRadius, out float rayDist)
+        {
+            rayDist = float.MaxValue;
+            if (_isPreview || _cachedMainPts == null || _cachedMainPts.Count < 2)
+            {
+                return false;
+            }
+
+            float hitRadiusSq = hitRadius * hitRadius;
+            bool hit = false;
+            Vector3 prevWorld = transform.TransformPoint(_cachedMainPts[0]);
+            for (int i = 1; i < _cachedMainPts.Count; i++)
+            {
+                Vector3 currWorld = transform.TransformPoint(_cachedMainPts[i]);
+                float segDistSq;
+                float tRay;
+                if (RaySegmentClosestDistanceSq(ray, prevWorld, currWorld, maxRayDist, out segDistSq, out tRay))
+                {
+                    if (segDistSq <= hitRadiusSq && tRay < rayDist)
+                    {
+                        rayDist = tRay;
+                        hit = true;
+                    }
+                }
+                prevWorld = currWorld;
+            }
+            return hit;
+        }
+
+        private static bool RaySegmentClosestDistanceSq(
+            Ray ray, Vector3 segA, Vector3 segB, float maxRayDist, out float distSq, out float rayT)
+        {
+            Vector3 u = ray.direction;
+            Vector3 v = segB - segA;
+            Vector3 w = ray.origin - segA;
+            float a = Vector3.Dot(u, u);
+            float b = Vector3.Dot(u, v);
+            float c = Vector3.Dot(v, v);
+            float d = Vector3.Dot(u, w);
+            float e = Vector3.Dot(v, w);
+            float denom = a * c - b * b;
+
+            float sc;
+            float tc;
+            if (denom < 1e-6f)
+            {
+                sc = 0f;
+                tc = c > 1e-6f ? Mathf.Clamp01(e / c) : 0f;
+            }
+            else
+            {
+                sc = (b * e - c * d) / denom;
+                tc = (a * e - b * d) / denom;
+                if (sc < 0f)
+                {
+                    sc = 0f;
+                    tc = c > 1e-6f ? Mathf.Clamp01(e / c) : 0f;
+                }
+                else if (sc > maxRayDist)
+                {
+                    sc = maxRayDist;
+                    tc = c > 1e-6f ? Mathf.Clamp01((e + b * sc) / c) : 0f;
+                }
+                else
+                {
+                    if (tc < 0f)
+                    {
+                        tc = 0f;
+                        sc = Mathf.Clamp(-d / a, 0f, maxRayDist);
+                    }
+                    else if (tc > 1f)
+                    {
+                        tc = 1f;
+                        sc = Mathf.Clamp((b - d) / a, 0f, maxRayDist);
+                    }
+                }
+            }
+
+            Vector3 pRay = ray.origin + u * sc;
+            Vector3 pSeg = segA + v * tc;
+            distSq = (pRay - pSeg).sqrMagnitude;
+            rayT = sc;
+            return sc >= 0f && sc <= maxRayDist;
         }
 
         private void SetDualEndVisible(bool isEndA, bool visible, bool showLugs)

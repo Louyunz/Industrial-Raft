@@ -39,6 +39,7 @@ namespace IndustrialRaft.Items
             ApplyLocalizedItem(_storageHopperItem, "storage_hopper");
             ApplyLocalizedItem(_smallSprinklerItem, "small_sprinkler");
             ApplyLocalizedItem(_inductionCookerItem, "induction_cooker");
+            ApplyLocalizedItem(_multimeterItem, "multimeter");
         }
 
         private static void ApplyLocalizedItem(Item_Base item, string itemId)

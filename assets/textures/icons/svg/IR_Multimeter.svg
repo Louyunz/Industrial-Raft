@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <filter id="ds" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#050a10" flood-opacity="0.55"/>
+    </filter>
+    <linearGradient id="holsterYellow" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ffd24c"/>
+      <stop offset="45%" stop-color="#e89f18"/>
+      <stop offset="100%" stop-color="#a86408"/>
+    </linearGradient>
+    <linearGradient id="bodyDark" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#353f4b"/>
+      <stop offset="100%" stop-color="#191f26"/>
+    </linearGradient>
+    <linearGradient id="lcdBg" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#123a3c"/>
+      <stop offset="100%" stop-color="#091f24"/>
+    </linearGradient>
+    <linearGradient id="dialGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#4e5966"/>
+      <stop offset="100%" stop-color="#1e242c"/>
+    </linearGradient>
+  </defs>
+
+  <g filter="url(#ds)">
+    <!-- Red & Black test probe leads behind meter -->
+    <path d="M 150,212 C 176,226 206,214 214,174 C 220,144 202,118 206,86" fill="none" stroke="#c82424" stroke-width="7" stroke-linecap="round"/>
+    <path d="M 106,212 C 78,226 52,212 44,172 C 38,144 54,116 48,88" fill="none" stroke="#1e2329" stroke-width="7" stroke-linecap="round"/>
+
+    <!-- Left black probe handle + metal needle -->
+    <g transform="translate(46,74) rotate(-14)">
+      <rect x="-6" y="-22" width="12" height="36" rx="4" fill="#232a32" stroke="#0f1318" stroke-width="3"/>
+      <rect x="-2" y="-44" width="4" height="24" rx="1.5" fill="#d7e2ec" stroke="#2c3540" stroke-width="1.5"/>
+    </g>
+
+    <!-- Right red probe handle + metal needle -->
+    <g transform="translate(208,74) rotate(14)">
+      <rect x="-6" y="-22" width="12" height="36" rx="4" fill="#d92b2b" stroke="#4a1010" stroke-width="3"/>
+      <rect x="-2" y="-44" width="4" height="24" rx="1.5" fill="#d7e2ec" stroke="#2c3540" stroke-width="1.5"/>
+    </g>
+
+    <!-- Rugged yellow rubber holster -->
+    <rect x="66" y="24" width="124" height="198" rx="18" fill="url(#holsterYellow)" stroke="#3d2405" stroke-width="5"/>
+    <!-- Top highlight -->
+    <rect x="76" y="31" width="104" height="7" rx="3.5" fill="#fff0a8" fill-opacity="0.55"/>
+
+    <!-- Inner charcoal casing -->
+    <rect x="78" y="38" width="100" height="170" rx="10" fill="url(#bodyDark)" stroke="#11161b" stroke-width="3.5"/>
+
+    <!-- Recessed backlit LCD screen -->
+    <rect x="88" y="48" width="80" height="54" rx="5" fill="url(#lcdBg)" stroke="#0c1317" stroke-width="3"/>
+    <!-- LCD readout bars & waveform -->
+    <rect x="95" y="56" width="38" height="7" rx="1.5" fill="#4af2a1"/>
+    <rect x="138" y="56" width="23" height="7" rx="1.5" fill="#52e8ff"/>
+    <rect x="95" y="68" width="54" height="8" rx="1.5" fill="#52e8ff"/>
+    <rect x="95" y="81" width="66" height="6" rx="1.5" fill="#183842"/>
+    <rect x="95" y="81" width="44" height="6" rx="1.5" fill="#ffc340"/>
+    <!-- Status LED -->
+    <circle cx="160" cy="95" r="3.5" fill="#4aff98"/>
+
+    <!-- Function buttons -->
+    <rect x="90" y="109" width="20" height="9" rx="2.5" fill="#d6911a" stroke="#181c22" stroke-width="2"/>
+    <rect x="118" y="109" width="20" height="9" rx="2.5" fill="#4f5d6b" stroke="#181c22" stroke-width="2"/>
+    <rect x="146" y="109" width="20" height="9" rx="2.5" fill="#4f5d6b" stroke="#181c22" stroke-width="2"/>
+
+    <!-- Rotary range selector dial -->
+    <circle cx="128" cy="150" r="24" fill="url(#dialGrad)" stroke="#101418" stroke-width="3.5"/>
+    <circle cx="128" cy="150" r="19" fill="none" stroke="#7c8b9c" stroke-opacity="0.35" stroke-width="2"/>
+    <!-- Dial pointer bar -->
+    <g transform="translate(128,150) rotate(-32)">
+      <rect x="-5" y="-21" width="10" height="42" rx="3" fill="#2c3540" stroke="#0e1216" stroke-width="2.5"/>
+      <polygon points="0,-19 -3.5,-11 3.5,-11" fill="#ffd24c"/>
+    </g>
+
+    <!-- Bottom banana jack sockets (COM black, V/W red) -->
+    <circle cx="106" cy="192" r="9" fill="#15191e" stroke="#647280" stroke-width="2.5"/>
+    <circle cx="106" cy="192" r="4" fill="#080a0c"/>
+    <circle cx="150" cy="192" r="9" fill="#b82323" stroke="#f09090" stroke-width="2.5"/>
+    <circle cx="150" cy="192" r="4" fill="#3a0a0a"/>
+  </g>
+</svg>

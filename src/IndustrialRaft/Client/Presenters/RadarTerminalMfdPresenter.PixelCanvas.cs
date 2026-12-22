@@ -102,12 +102,12 @@ namespace IndustrialRaft.Client.Presenters
             return false;
         }
 
-        private static void SetPxSafe(Color32[] buf, int w, int h, int x, int y, Color32 col)
+        internal static void SetPxSafe(Color32[] buf, int w, int h, int x, int y, Color32 col)
         {
             if (x >= 0 && x < w && y >= 0 && y < h) buf[y * w + x] = col;
         }
 
-        private static void FillRect(Color32[] buf, int w, int h, int rx, int ry, int rw, int rh, Color32 col)
+        internal static void FillRect(Color32[] buf, int w, int h, int rx, int ry, int rw, int rh, Color32 col)
         {
             int x0 = Mathf.Max(0, rx);
             int y0 = Mathf.Max(0, ry);
@@ -158,7 +158,7 @@ namespace IndustrialRaft.Client.Presenters
             }
         }
 
-        private static int MeasureTextWidth(string text, int scale)
+        internal static int MeasureTextWidth(string text, int scale)
         {
             if (string.IsNullOrEmpty(text)) return 0;
             scale = Mathf.Max(1, scale);
@@ -192,13 +192,13 @@ namespace IndustrialRaft.Client.Presenters
             return width;
         }
 
-        private static int MeasureTextHeight(string text, int scale)
+        internal static int MeasureTextHeight(string text, int scale)
         {
             scale = Mathf.Max(1, scale);
             return (ContainsCjkGlyph(text) ? CjkGlyphH : 7) * scale;
         }
 
-        private static string TruncateTextToWidth(string text, int maxWidthPx, int scale)
+        internal static string TruncateTextToWidth(string text, int maxWidthPx, int scale)
         {
             if (string.IsNullOrEmpty(text) || maxWidthPx <= 0) return string.Empty;
             if (MeasureTextWidth(text, scale) <= maxWidthPx) return text;
@@ -214,7 +214,7 @@ namespace IndustrialRaft.Client.Presenters
         }
 
         // 混合 5x7 ASCII + 12x12 中文字库军用点阵渲染（在 3D 控制台 MFD 显示器上锐利清晰）
-        private static void DrawText(Color32[] buf, int w, int h, int x, int y, string text, Color32 col, int scale)
+        internal static void DrawText(Color32[] buf, int w, int h, int x, int y, string text, Color32 col, int scale)
         {
             if (string.IsNullOrEmpty(text)) return;
             scale = Mathf.Max(1, scale);
@@ -276,14 +276,14 @@ namespace IndustrialRaft.Client.Presenters
             }
         }
 
-        private static void DrawTextCentered(Color32[] buf, int w, int h, int centerX, int y, string text, Color32 col, int scale)
+        internal static void DrawTextCentered(Color32[] buf, int w, int h, int centerX, int y, string text, Color32 col, int scale)
         {
             if (string.IsNullOrEmpty(text)) return;
             int tw = MeasureTextWidth(text, scale);
             DrawText(buf, w, h, centerX - tw / 2, y, text, col, scale);
         }
 
-        private static void DrawTextRight(Color32[] buf, int w, int h, int rightX, int y, string text, Color32 col, int scale)
+        internal static void DrawTextRight(Color32[] buf, int w, int h, int rightX, int y, string text, Color32 col, int scale)
         {
             if (string.IsNullOrEmpty(text)) return;
             int tw = MeasureTextWidth(text, scale);

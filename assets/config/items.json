@@ -507,6 +507,22 @@
           { "item": "Plastic", "amount": 4 }
         ]
       }
+    },
+    "IR_Multimeter": {
+      "stackSize": 1,
+      "crafting": {
+        "craftable": true,
+        "category": "Tools",
+        "learned": true,
+        "learnedFromBeginning": true,
+        "amountToCraft": 1,
+        "costs": [
+          { "item": "Plastic", "amount": 4 },
+          { "item": "CopperIngot", "amount": 2 },
+          { "item": "Glass", "amount": 1 },
+          { "item": "Scrap", "amount": 2 }
+        ]
+      }
     }
   }
 }

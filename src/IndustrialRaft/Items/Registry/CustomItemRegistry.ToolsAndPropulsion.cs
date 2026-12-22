@@ -38,6 +38,37 @@ namespace IndustrialRaft.Items
             return item;
         }
 
+        private static Item_Base BuildMultimeterItem(List<Item_Base> allItems)
+        {
+            Item_Base item = ScriptableObject.CreateInstance<Item_Base>();
+            item.name = PluginInfo.ItemNameMultimeter;
+            item.Initialize(PluginInfo.ItemIndexMultimeter, PluginInfo.ItemNameMultimeter, 1);
+
+            InitDefaultEmptySettings(item);
+
+            Sprite icon = RuntimeServices.VisualDecorator.LoadItemIcon(PluginInfo.ItemNameMultimeter);
+            item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/Multimeter", ResolveConfiguredStackSize(PluginInfo.ItemNameMultimeter));
+            item.settings_Inventory.DisplayName = "万用表";
+            item.settings_Inventory.Description = "工业线路检测仪。手持对准电缆、飞线或供电设备按左键，即可查看当前线路的发电与负载情况。";
+
+            item.settings_usable = new ItemInstance_Usable(
+                "LMB",
+                0.22f,
+                0,
+                true,
+                false,
+                PlayerAnimation.Index_5_HoldItem,
+                PlayerAnimation.None,
+                false,
+                false,
+                false,
+                string.Empty);
+
+            item.settings_recipe = BuildConfiguredRecipe(allItems, PluginInfo.ItemNameMultimeter);
+
+            return item;
+        }
+
         private static Item_Base BuildCableConnectorItem(List<Item_Base> allItems)
         {
             Item_Base item = ScriptableObject.CreateInstance<Item_Base>();

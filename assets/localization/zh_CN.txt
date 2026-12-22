@@ -405,3 +405,33 @@ hud.cannon.prompt_off=关闭
 hud.cannon.prompt_on=开启
 hud.radar.prompt_off=关闭
 hud.radar.prompt_on=开启
+
+# =========================================================================
+# 15. 万用表 (item.multimeter.* / hud.tool.multimeter.* / meter.*)
+# =========================================================================
+item.multimeter.name=万用表
+item.multimeter.desc=工业线路检测仪。手持对准电缆、飞线或供电设备按左键，即可查看当前线路的发电与负载情况
+hud.tool.multimeter.prompt_measure=左键测电
+hud.tool.multimeter.prompt_release=右键收起
+hud.tool.multimeter.prompt_measure_or_release=左键测电 / 右键收起
+
+meter.title=线路检测
+meter.idle=对准线路按左键
+meter.no_grid=未接入电网
+meter.status.ok=正常
+meter.status.high=高负载
+meter.status.trip=过载跳闸
+meter.status.off=无供电
+meter.gen=发电: {0:0}W
+meter.load=负载: {0:0}W
+meter.demand=需求: {0:0}W
+meter.ratio=负载率: {0:0}%
+meter.bat=储能: {0:0}%
+meter.bat_chg=充电 +{0:0}W
+meter.bat_dis=放电 -{0:0}W
+meter.bat_idle=待机 0W
+meter.bat_none=储能: 无
+meter.nodes=发电:{0} 用电:{1}/{2}
+meter.target_wire=连接线
+meter.target_cable=甲板电缆
+meter.target_prefix=测点: {0}

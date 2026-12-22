@@ -42,6 +42,7 @@ namespace IndustrialRaft.Core
         public const int ItemIndexStorageHopper = 29031;
         public const int ItemIndexSmallSprinkler = 29032;
         public const int ItemIndexInductionCooker = 29033;
+        public const int ItemIndexMultimeter = 29034;
 
         public const string ItemNameWrench = "IR_IndustrialWrench";
         public const string ItemNamePrototypeGenerator = "IR_Placeable_PrototypeGenerator";
@@ -76,5 +77,6 @@ namespace IndustrialRaft.Core
         public const string ItemNameStorageHopper = "IR_Placeable_StorageHopper";
         public const string ItemNameSmallSprinkler = "IR_Placeable_SmallSprinkler";
         public const string ItemNameInductionCooker = "IR_InductionCooker";
+        public const string ItemNameMultimeter = "IR_Multimeter";
     }
 }

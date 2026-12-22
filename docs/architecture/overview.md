@@ -14,7 +14,7 @@
 
 | 目录 / 文件 | 核心职责 |
 | :--- | :--- |
-| `Core/PluginInfo.cs` | 插件元信息与自定义物品号段常量（`29001`–`29033`，位于 `RGD_Slot` `short` 安全区间） |
+| `Core/PluginInfo.cs` | 插件元信息与自定义物品号段常量（`29001`–`29034`，位于 `RGD_Slot` `short` 安全区间） |
 | `Core/GameConfigRuntime.cs` | **统一外部配置与本地化运行时桥接器**：在 `Awake` 阶段集中将纯 C# `GameConfigStore` 与 `LocalizationStore` 绑定到 `AssetResourceLoader.ReadAllText` 和 BepInEx 日志通道，并执行启动期一次性加载，确保全项目配置与翻译文件均由单一入口加载 |
 | `Core/IndustrialRaftPlugin.cs` | BepInEx 入口：启动期解析运行角色（`ServerOnly` / `ListenHost` / `ClientOnly`）、调用 `GameConfigRuntime.EnsureInitialized()`、配置项绑定（`F8` 开关调试面板）、启动期反射自检、按角色装配 `ServerModule` 与 `ClientModule`、统一离局清理订阅及 `Update` 驱动 |
 | `Core/RuntimeRole.cs` & `IRuntimeModule.cs` & `ServerModule.cs` & `ClientModule.cs` & `RuntimeServices.cs` | **S-C 分离运行时骨架**：根据配置与无头服务器信号自动解析运行角色（已纳入 `tests/` 单测）；`ServerModule` 承接权威电网/传送带 Tick、持久化与联机同步，`ClientModule` 承接表现装饰、HUD/VFX/Audio 服务与客户端专属补丁，通过 `RuntimeServices` 注入真实实现或 `NullServices` |
@@ -26,6 +26,7 @@
 | `Compat/RaftGameFacade.cs` | **运行时高频游戏门面**：统一封装 HUD 提示/隐藏、木筏 `lockedPivot` 坐标转换、Layer 常量、主机/读档状态与唯一 `OnSessionCleanup` 离局清理事件 |
 | `Items/Registry/*` | **自定义物品与建筑注册子模块**（`CustomItemRegistry` 拆分为 11 个 partial 文件：核心目录/注册 `CustomItemRegistry.cs`、数据化中文本地化 `*.Localization.cs`、模板/碰撞体/粒子公共助手 `*.PrefabHelpers.cs`，以及按领域拆分的 `*.ToolsAndPropulsion.cs`、`*.PowerPrefabs.cs`、`*.DryProcessorPrefabs.cs`、`*.WetProcessorPrefabs.cs`、`*.RadarPrefabs.cs`、`*.CannonPrefabs.cs`、`*.LogisticsPrefabs.cs`、`*.SprinklerPrefab.cs`） |
 | `Items/IndustrialWrenchBehaviour.cs` | 工业扳手：左键调速/换向/查电网/合闸复位/开关电灯，右键拆除端点连接头并返还（所有变更均经 `IndustrialNetworkSync` 路由） |
+| `Items/MultimeterBehaviour.cs` | **工业万用表**：手持对准甲板电缆、悬空连接线（`PowerWireVisual.TryHitRay` 贝塞尔曲线射线命中）、电缆连接头或任意并网设备按左键，抬起 3D 万用表并在自身 256×256 背光 LCD 上实时渲染该子网的发电、负载、负载率进度条与储能充放电状态（右键或切槽收起，HUD 仅保留极简操作提示） |
 | `Client/WireConnectionController.cs` & `Items/WireToolBehaviour.cs` | **客户端全局接线控制器（严格 S-C 分离）**：仅在 `HasClient` 角色下由 `ClientModule` 挂载（`ServerOnly` 零开销）；按 `E` 放入电池槽时消耗 1 个连接头，无需再手持或额外扣物品，直接对准已安装的连接头按左键即可起线并实时预览、左键点击目标端点完成连线、右键取消或断线（不返还额外物品，取回统一按 `E` 从电池槽拿取） |
 | `Patches/ItemRegistrationPatches.cs` | `ItemManager` 生命周期与旧号段 `GetItemByIndex` 兼容映射、唯一 `Helper.OnLeaveGame` 清理广播、`Settings.LocalizeItemsDirectly`、建筑放置规则代理（`SO_BlockQuadType` / `SO_BlockCollisionMask`）、`UseItemController.Awake` 手持挂点注入 |
 | `Patches/BatteryPowerPatches.cs` | **电池槽电缆连接头挂载与电网供电（S-C 分离）**：向原版 `Battery.itemEnabler.itemConnections` 注入 `IR_CableConnector`（与普通电池互斥，一槽一接头，原生 `RGD_Battery` 持久化），客户端经 `RuntimeServices.VisualDecorator.DecorateCableConnectorSlotModel` 挂载木板双极 3D 模型（`ServerOnly` 零视觉开销），在插入连接头且电网供电期间免扣耐久驱动设备并屏蔽 `BatteryCharger` 对连接头充电 |
@@ -73,7 +74,7 @@ flowchart TD
     BepInEx --> NetSync["IndustrialNetworkSync.Tick()"]
     BepInEx --> Persist["PowerGridPersistence.TickPendingRestore()"]
 
-    Harmony --> Reg["CustomItemRegistry (29001-29033)"]
+    Harmony --> Reg["CustomItemRegistry (29001-29034)"]
     Harmony --> BatPatch["BatteryPowerPatches"]
     Harmony --> SavePatch["SaveLoadPatches"] --> Persist
     Harmony --> NetPatch["NetworkSyncPatches"] --> NetSync
@@ -125,6 +126,7 @@ flowchart TD
 | `29031` | `IR_Placeable_StorageHopper` | 工业漏斗 | `DPS.Wall`（箱侧附着） | 金属锭 x2 + 铜锭 x1 + 塑料 x2 + 电路板 x1 | 安装在原版小/中/大储物箱侧面的自动化装卸漏斗；接入传送带后自动识别提取（箱→带）/放入（带→箱）方向，支持顶部过滤盒物品筛选与扳手切速 |
 | `29032` | `IR_Placeable_SmallSprinkler` | 小型洒水器 | `DPS.Floor` | 金属锭 x4 + 铜锭 x4 + 塑料 x6 + 电路板 x1 + 玻璃 x2 + 螺栓 x4 | 1×1 地基奇数格居中，5×5 正方形（±3.85m、垂直 ±1.21m）自动浇水；水电双供（喷洒 `60W` / 待机 `10W` / 关闭 `0W`，仅限淡水，容量 `120`、每块耕地耗水 `6`），后方 `-Z` 蓝色标准入水法兰 `(0, 0.14, -0.75)` 直连原版淡水管网，前方 `+Z` 双极接线柱 `(±0.06, 0.255, +0.438)` 接入工业电网，支持手持淡水容器按 `E` / `Shift+E` 手动灌水 |
 | `29033` | `IR_InductionCooker` | 电磁炉 | 嵌入原版烹饪锅燃料槽 | 金属锭 x4 + 铜锭 x4 + 电路板 x2 + 玻璃 x2 + 塑料 x4 | 堆叠 5；手持对准原版 `CookingTable_Pot` 燃料槽按 `E` 嵌入（`Shift+E` 拆下返还），支持甲板电缆自动并网或电缆连接头手动接线；烹饪 `120W` / 待机 `10W`，通电且未跳闸即视作无限燃料不消耗木板，断电或跳闸自动停热；严格 S-C 架构（`InductionCookerNode` 纯逻辑 + `InductionCookerVisualPresenter` 客户端 3D 渲染） |
+| `29034` | `IR_Multimeter` | 万用表 | 手持工具 | 塑料 x4 + 铜锭 x2 + 玻璃 x1 + 废料 x2 | 堆叠 1；手持对准甲板电缆、悬空飞线、电缆连接头或任意并网设备按左键，抬起 3D 万用表至眼前并在 256×256 自发光 LCD 屏幕上实时显示当前子网的发电功率、当前负载/超载需求、16 段负载率条、发电/用电设备数及储能电量与充放电功率；右键收起 |
 
 ### 模板复用与放置规则代理
 

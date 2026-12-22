@@ -338,6 +338,10 @@
         "Mat_StatusLed": { "emission": [0.16, 0.96, 0.60], "emission_strength": 4.0 },
         "Mat_PowerBar": { "emission": [0.18, 0.85, 1.0], "emission_strength": 3.0 }
       }
+    },
+    "IR_Multimeter": {
+      "mode": "svg",
+      "source": "assets/textures/icons/svg/IR_Multimeter.svg"
     }
   }
 }

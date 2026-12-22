@@ -884,6 +884,7 @@ namespace IndustrialRaft.UI
             inv.AddItem(PluginInfo.ItemNameCationCannon, 1);
 
             inv.AddItem(PluginInfo.ItemNameWrench, 1);
+            inv.AddItem(PluginInfo.ItemNameMultimeter, 1);
             inv.AddItem(PluginInfo.ItemNameElectricKnife, 1);
             inv.AddItem(PluginInfo.ItemNameElectricBow, 1);
             inv.AddItem(PluginInfo.ItemNameElectricAxe, 1);
@@ -919,6 +920,7 @@ namespace IndustrialRaft.UI
             if (inv == null) return;
 
             inv.AddItem(PluginInfo.ItemNameWrench, 1);
+            inv.AddItem(PluginInfo.ItemNameMultimeter, 1);
             inv.AddItem(PluginInfo.ItemNameElectricKnife, 1);
             inv.AddItem(PluginInfo.ItemNameElectricBow, 1);
             inv.AddItem(PluginInfo.ItemNameElectricAxe, 1);

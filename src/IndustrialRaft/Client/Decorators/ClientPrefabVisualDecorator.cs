@@ -244,7 +244,66 @@ namespace IndustrialRaft.Client.Decorators
                 }
             }
 
-            // 4. 注册电动工具套装（电动刀、电动弓、电动斧、电动铲）
+            // 4. 注册工业万用表手持连接
+            Item_Base multimeter = CustomItemRegistry.MultimeterItem;
+            if (multimeter != null && !dict.ContainsKey(multimeter.UniqueName))
+            {
+                List<GameObject> meterVisuals = new List<GameObject>();
+                List<Renderer> lcdRenderers = new List<Renderer>();
+                List<Renderer> ledRenderers = new List<Renderer>();
+                List<Transform> dialTransforms = new List<Transform>();
+
+                if (hammerConn != null && hammerConn.objs != null && hammerConn.objs.Count > 0)
+                {
+                    for (int i = 0; i < hammerConn.objs.Count; i++)
+                    {
+                        GameObject refVisual = hammerConn.objs[i];
+                        if (refVisual != null && refVisual.transform.parent != null)
+                        {
+                            Renderer lcdRend;
+                            Renderer ledRend;
+                            Transform dialTr;
+                            GameObject meterVisual = CreateMultimeterVisualModel(
+                                refVisual.transform.parent,
+                                refVisual.transform.localPosition,
+                                refVisual.transform.localRotation,
+                                refVisual.layer,
+                                out lcdRend,
+                                out ledRend,
+                                out dialTr);
+                            meterVisuals.Add(meterVisual);
+                            if (lcdRend != null) lcdRenderers.Add(lcdRend);
+                            if (ledRend != null) ledRenderers.Add(ledRend);
+                            if (dialTr != null) dialTransforms.Add(dialTr);
+                        }
+                    }
+                }
+
+                bool needFallbackMeterVisual = meterVisuals.Count == 0;
+                GameObject meterHandObj = CreateMultimeterHandObject(
+                    logicParent,
+                    fallbackLayer,
+                    needFallbackMeterVisual,
+                    meterVisuals,
+                    lcdRenderers,
+                    ledRenderers,
+                    dialTransforms);
+                ItemConnection meterConn = new ItemConnection();
+                meterConn.name = multimeter.UniqueName;
+                meterConn.inventoryItem = multimeter;
+                meterConn.obj = meterHandObj;
+                meterConn.objs = meterVisuals;
+
+                controller.allConnections.Add(meterConn);
+                dict[multimeter.UniqueName] = meterConn;
+
+                if (IndustrialRaftPlugin.Log != null)
+                {
+                    IndustrialRaftPlugin.Log.LogInfo("[IndustrialRaft] Registered Multimeter hand connection on UseItemController.");
+                }
+            }
+
+            // 5. 注册电动工具套装（电动刀、电动弓、电动斧、电动铲）
             ElectricToolSystem.RegisterElectricToolsOnController(controller, dict);
         }
 
@@ -298,6 +357,99 @@ namespace IndustrialRaft.Client.Decorators
                     layer);
                 visualRoot.SetActive(true);
                 behaviour.visualRoot = visualRoot.transform;
+            }
+
+            ProceduralAssetFactory.SetLayerRecursively(root, layer);
+            root.SetActive(false);
+            return root;
+        }
+
+        internal static GameObject CreateMultimeterVisualModel(
+            Transform parent,
+            Vector3 localPos,
+            Quaternion localRot,
+            int layer,
+            out Renderer lcdRenderer,
+            out Renderer ledRenderer,
+            out Transform dialTransform)
+        {
+            GameObject visualRoot = new GameObject("IR_MultimeterVisual");
+            visualRoot.transform.SetParent(parent, false);
+            visualRoot.transform.localPosition = localPos;
+            visualRoot.transform.localRotation = localRot;
+            visualRoot.transform.localScale = Vector3.one;
+
+            GameObject holder = new GameObject("MultimeterHandModel");
+            holder.transform.SetParent(visualRoot.transform, false);
+            holder.transform.localPosition = new Vector3(0f, 0.04f, 0.01f);
+            holder.transform.localRotation = Quaternion.Euler(14f, 165f, -8f);
+            holder.transform.localScale = Vector3.one * 0.92f;
+
+            MultimeterBehaviour.BuildMultimeterBody(
+                holder.transform,
+                layer,
+                false,
+                out lcdRenderer,
+                out ledRenderer,
+                out dialTransform);
+
+            ProceduralAssetFactory.SetLayerRecursively(visualRoot, layer);
+            visualRoot.SetActive(false);
+            return visualRoot;
+        }
+
+        internal static GameObject CreateMultimeterHandObject(
+            Transform parent,
+            int layer,
+            bool includeFallbackVisual,
+            List<GameObject> handVisuals,
+            List<Renderer> lcdRenderers,
+            List<Renderer> ledRenderers,
+            List<Transform> dialTransforms)
+        {
+            GameObject root = new GameObject("IR_Hand_Multimeter");
+            root.transform.SetParent(parent, false);
+            root.transform.localPosition = Vector3.zero;
+            root.transform.localRotation = Quaternion.identity;
+            root.transform.localScale = Vector3.one;
+
+            MultimeterBehaviour behaviour = root.AddComponent<MultimeterBehaviour>();
+
+            if (handVisuals != null)
+            {
+                behaviour.handVisuals.AddRange(handVisuals);
+            }
+            if (lcdRenderers != null)
+            {
+                behaviour.handLcdRenderers.AddRange(lcdRenderers);
+            }
+            if (ledRenderers != null)
+            {
+                behaviour.handLedRenderers.AddRange(ledRenderers);
+            }
+            if (dialTransforms != null)
+            {
+                behaviour.handDialTransforms.AddRange(dialTransforms);
+            }
+
+            if (includeFallbackVisual)
+            {
+                Renderer lcdRend;
+                Renderer ledRend;
+                Transform dialTr;
+                GameObject fallbackVisual = CreateMultimeterVisualModel(
+                    root.transform,
+                    new Vector3(0.30f, -0.24f, 0.54f),
+                    Quaternion.Euler(12f, -18f, 10f),
+                    layer,
+                    out lcdRend,
+                    out ledRend,
+                    out dialTr);
+                fallbackVisual.SetActive(true);
+                behaviour.handVisuals.Add(fallbackVisual);
+                if (lcdRend != null) behaviour.handLcdRenderers.Add(lcdRend);
+                if (ledRend != null) behaviour.handLedRenderers.Add(ledRend);
+                if (dialTr != null) behaviour.handDialTransforms.Add(dialTr);
             }
 
             ProceduralAssetFactory.SetLayerRecursively(root, layer);

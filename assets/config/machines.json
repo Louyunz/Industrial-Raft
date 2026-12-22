@@ -15,10 +15,10 @@
     ]
   },
   "batteryBank": {
-    "capacityWh": 3600.0,
+    "capacityWh": 36.0,
     "maxChargeW": 240.0,
     "maxDischargeW": 360.0,
-    "baseSelfDischargeW": 0.15
+    "baseSelfDischargeW": 0.2
   },
   "industrialLamp": {
     "ratedPowerW": 25.0,
