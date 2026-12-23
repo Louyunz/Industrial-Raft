@@ -614,7 +614,9 @@ namespace IndustrialRaft.Client.Presenters
                     int fillW = Mathf.RoundToInt(gunBarW * Mathf.Clamp01(c.CapacitorCharge));
                     bool lackWater = c.IsSwitchOn && c.IsPowered && !c.IsGridTripped && c.RequiresFreshWater && !c.HasFreshWaterForShot;
                     bool lackPipe = lackWater && !c.IsWaterPipeConnected;
-                    Color32 barCol = c.IsReadyToFire ? green : (lackWater ? orange : (c.IsPowered ? cyan : dim));
+                    Color32 barCol = c.IsReadyToFire
+                        ? green
+                        : (c.IsGridTripped ? red : (lackWater ? orange : (c.IsSwitchOn && c.IsPowered ? cyan : dim)));
                     FillRect(_rightPx, AuxW, AuxH, barX, y, fillW, 12, barCol);
                     string st = c.IsReadyToFire
                         ? LocalizationStore.T("mfd.right.gun_rdy")
@@ -622,7 +624,15 @@ namespace IndustrialRaft.Client.Presenters
                             ? LocalizationStore.T("mfd.right.gun_nopipe")
                             : (lackWater
                                 ? LocalizationStore.T("mfd.right.gun_nowater")
-                                : (c.IsPowered ? string.Format("{0:00}%", c.CapacitorCharge * 100f) : LocalizationStore.T("mfd.right.gun_off"))));
+                                : (c.IsGridTripped
+                                    ? LocalizationStore.T("mfd.right.guns.trp")
+                                    : (!c.IsSwitchOn
+                                        ? LocalizationStore.T("mfd.right.gun_off")
+                                        : (!c.IsPowered
+                                            ? LocalizationStore.T("mfd.right.guns.nop")
+                                            : (c.Phase != CationCannonPhase.Idle
+                                                ? LocalizationStore.T("mfd.sts.busy")
+                                                : string.Format("{0:00}%", c.CapacitorCharge * 100f)))))));
                     DrawTextRight(_rightPx, AuxW, AuxH, AuxW - 14, y, st, barCol, 1);
                 }
                 if (showGuns == 0)
@@ -823,6 +833,11 @@ namespace IndustrialRaft.Client.Presenters
                 case "NO PIPE": return LocalizationStore.T("mfd.sts.no_pipe");
                 case "NO WATER": return LocalizationStore.T("mfd.sts.no_water");
                 case "CHARGING": return LocalizationStore.T("mfd.sts.charging");
+                case "TGT LOST": return LocalizationStore.T("mfd.sts.tgt_lost");
+                case "OUT RANGE": return LocalizationStore.T("mfd.sts.out_range");
+                case "GRID TRIP": return LocalizationStore.T("mfd.sts.grid_trip");
+                case "NO POWER": return LocalizationStore.T("mfd.sts.no_power");
+                case "BUSY": return LocalizationStore.T("mfd.sts.busy");
                 case "OK": return LocalizationStore.T("mfd.sts.ok");
                 case "SCANNED": return LocalizationStore.T("mfd.sts.scanned");
                 case "RESET OK": return LocalizationStore.T("mfd.sts.reset_ok");

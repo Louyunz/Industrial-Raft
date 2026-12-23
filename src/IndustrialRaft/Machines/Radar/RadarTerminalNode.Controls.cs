@@ -950,47 +950,101 @@ private string ExecuteFleetBreakerResetHost()
                 return string.Empty;
             }
 
-            bool hasNoWaterCannon = false;
-            bool hasNoPipeCannon = false;
             if (!salvoAll && selIdx >= 0 && selIdx < cannons.Count)
             {
                 CationCannonNode chosen = cannons[selIdx];
-                if (chosen != null && chosen.IsSwitchOn && chosen.IsPowered && !chosen.IsGridTripped
-                    && chosen.CapacitorCharge >= 0.999f && !chosen.HasFreshWaterForShot)
-                {
-                    hasNoWaterCannon = true;
-                    if (!chosen.IsWaterPipeConnected) hasNoPipeCannon = true;
-                }
+                string status = !string.IsNullOrEmpty(lastFb)
+                    ? lastFb
+                    : DiagnoseCannonNotReadyStatus(chosen);
+                SetFireShortStatus(status);
+                RedrawRightFireTexture();
+                return string.Empty;
             }
-            else
+
+            if (lastFb == "TGT LOST" || lastFb == "OUT RANGE")
             {
-                for (int i = 0; i < cannons.Count; i++)
+                SetFireShortStatus(lastFb);
+                RedrawRightFireTexture();
+                return string.Empty;
+            }
+
+            bool hasNoPipeCannon = false;
+            bool hasNoWaterCannon = false;
+            bool hasBusyCannon = false;
+            bool hasChargingCannon = false;
+            bool hasTrippedCannon = false;
+            bool hasNoPowerCannon = false;
+            for (int i = 0; i < cannons.Count; i++)
+            {
+                CationCannonNode c = cannons[i];
+                if (c == null) continue;
+                if (c.IsSwitchOn && c.IsPowered && !c.IsGridTripped)
                 {
-                    CationCannonNode c = cannons[i];
-                    if (c != null && c.IsSwitchOn && c.IsPowered && !c.IsGridTripped
-                        && c.CapacitorCharge >= 0.999f && !c.HasFreshWaterForShot)
+                    if (c.Phase != CationCannonPhase.Idle)
+                    {
+                        hasBusyCannon = true;
+                    }
+                    else if (c.CapacitorCharge >= 0.999f && !c.HasFreshWaterForShot)
                     {
                         hasNoWaterCannon = true;
                         if (!c.IsWaterPipeConnected) hasNoPipeCannon = true;
                     }
+                    else if (c.CapacitorCharge < 0.999f)
+                    {
+                        hasChargingCannon = true;
+                    }
+                }
+                else if (c.IsGridTripped)
+                {
+                    hasTrippedCannon = true;
+                }
+                else if (c.IsSwitchOn && !c.IsPowered)
+                {
+                    hasNoPowerCannon = true;
                 }
             }
 
             if (hasNoWaterCannon)
             {
                 SetFireShortStatus(hasNoPipeCannon ? "NO PIPE" : "NO WATER");
-                RedrawRightFireTexture();
-                if (!string.IsNullOrEmpty(lastFb)) return lastFb;
-                return hasNoPipeCannon
-                    ? string.Empty
-                    : string.Empty;
+            }
+            else if (hasBusyCannon)
+            {
+                SetFireShortStatus("BUSY");
+            }
+            else if (hasChargingCannon)
+            {
+                SetFireShortStatus("CHARGING");
+            }
+            else if (hasTrippedCannon)
+            {
+                SetFireShortStatus("GRID TRIP");
+            }
+            else if (hasNoPowerCannon)
+            {
+                SetFireShortStatus("NO POWER");
+            }
+            else
+            {
+                SetFireShortStatus("GUN OFF");
             }
 
-            SetFireShortStatus("CHARGING");
             RedrawRightFireTexture();
-            return string.IsNullOrEmpty(lastFb)
-                ? string.Empty
-                : lastFb;
+            return string.Empty;
+        }
+
+        private static string DiagnoseCannonNotReadyStatus(CationCannonNode c)
+        {
+            if (c == null || !c.IsSwitchOn) return "GUN OFF";
+            if (c.IsGridTripped) return "GRID TRIP";
+            if (!c.IsPowered) return "NO POWER";
+            if (c.Phase != CationCannonPhase.Idle) return "BUSY";
+            if (c.CapacitorCharge < 0.999f) return "CHARGING";
+            if (c.RequiresFreshWater && !c.HasFreshWaterForShot)
+            {
+                return c.IsWaterPipeConnected ? "NO WATER" : "NO PIPE";
+            }
+            return "CHARGING";
         }
 
         private bool FireOneCannon(CationCannonNode cannon, out string fb)

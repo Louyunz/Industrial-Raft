@@ -28,8 +28,8 @@
   <div id="clusterStatus"></div>
   <div class="grid">
         <div class="card">
-          <div class="title">共享·高压断路器合闸 (铛) <span class="tag oneshot">ONE-SHOT</span></div>
-          <div class="meta">0.65s | Mono | LUFS -15.5 | TP -3.67dBTP | Crest 10.6dB | Centroid 2221Hz</div>
+          <div class="title">共享·高压断路器合闸 (蓄能+铛) <span class="tag oneshot">ONE-SHOT</span></div>
+          <div class="meta">1.25s | Mono | LUFS -14.5 | TP -4.15dBTP | Crest 10.2dB | Centroid 2532Hz</div>
           <audio controls  src="shared_breaker_close.wav"></audio>
           <div class="actions">
             
@@ -37,8 +37,8 @@
           </div>
         </div>
         <div class="card">
-          <div class="title">共享·高压断路器跳闸 (砰) <span class="tag oneshot">ONE-SHOT</span></div>
-          <div class="meta">0.55s | Mono | LUFS -15.0 | TP -5.33dBTP | Crest 7.0dB | Centroid 2267Hz</div>
+          <div class="title">共享·高压断路器跳闸 (爆发砰+失电) <span class="tag oneshot">ONE-SHOT</span></div>
+          <div class="meta">1.15s | Mono | LUFS -13.5 | TP -4.69dBTP | Crest 7.1dB | Centroid 2356Hz</div>
           <audio controls  src="shared_breaker_open.wav"></audio>
           <div class="actions">
             
@@ -47,7 +47,7 @@
         </div>
         <div class="card">
           <div class="title">共享·旋钮切档 <span class="tag oneshot">ONE-SHOT</span></div>
-          <div class="meta">0.12s | Mono | LUFS -20.0 | TP -7.58dBTP | Crest 23.3dB | Centroid 4632Hz</div>
+          <div class="meta">0.12s | Mono | LUFS -20.0 | TP -6.89dBTP | Crest 24.1dB | Centroid 4816Hz</div>
           <audio controls  src="shared_rotary_click.wav"></audio>
           <div class="actions">
             
@@ -56,7 +56,7 @@
         </div>
         <div class="card">
           <div class="title">共享·急停拍下 <span class="tag oneshot">ONE-SHOT</span></div>
-          <div class="meta">0.22s | Mono | LUFS -17.0 | TP -4.94dBTP | Crest 18.9dB | Centroid 2347Hz</div>
+          <div class="meta">0.22s | Mono | LUFS -17.0 | TP -2.35dBTP | Crest 21.0dB | Centroid 2370Hz</div>
           <audio controls  src="shared_estop_press.wav"></audio>
           <div class="actions">
             
@@ -65,7 +65,7 @@
         </div>
         <div class="card">
           <div class="title">共享·急停复位 <span class="tag oneshot">ONE-SHOT</span></div>
-          <div class="meta">0.18s | Mono | LUFS -18.5 | TP -2.54dBTP | Crest 26.5dB | Centroid 4550Hz</div>
+          <div class="meta">0.18s | Mono | LUFS -18.5 | TP -5.28dBTP | Crest 23.6dB | Centroid 4806Hz</div>
           <audio controls  src="shared_estop_reset.wav"></audio>
           <div class="actions">
             
@@ -74,7 +74,7 @@
         </div>
         <div class="card">
           <div class="title">原型电机·稳态发电 Loop <span class="tag">LOOP</span></div>
-          <div class="meta">6.00s | Mono | LUFS -20.0 | TP -5.79dBTP | Crest 12.7dB | Centroid 2273Hz | Seam -36.6dB</div>
+          <div class="meta">6.00s | Mono | LUFS -20.0 | TP -5.86dBTP | Crest 12.6dB | Centroid 2270Hz | Seam -34.6dB</div>
           <audio controls loop src="gen_loop.wav"></audio>
           <div class="actions">
             <button onclick="playCluster('gen_loop.wav', 2)">2x 集群去同步</button><button onclick="playCluster('gen_loop.wav', 4)">4x 集群去同步</button>
@@ -83,7 +83,7 @@
         </div>
         <div class="card">
           <div class="title">原型电机·启动着车 <span class="tag oneshot">ONE-SHOT</span></div>
-          <div class="meta">1.80s | Mono | LUFS -18.5 | TP -3.97dBTP | Crest 12.9dB | Centroid 1964Hz</div>
+          <div class="meta">1.80s | Mono | LUFS -18.5 | TP -3.26dBTP | Crest 13.6dB | Centroid 1952Hz</div>
           <audio controls  src="gen_start.wav"></audio>
           <div class="actions">
             
@@ -92,7 +92,7 @@
         </div>
         <div class="card">
           <div class="title">原型电机·熄火停机 <span class="tag oneshot">ONE-SHOT</span></div>
-          <div class="meta">1.60s | Mono | LUFS -20.7 | TP -1.00dBTP | Crest 16.1dB | Centroid 1583Hz</div>
+          <div class="meta">1.60s | Mono | LUFS -20.5 | TP -1.00dBTP | Crest 15.9dB | Centroid 1589Hz</div>
           <audio controls  src="gen_stop.wav"></audio>
           <div class="actions">
             
@@ -101,7 +101,7 @@
         </div>
         <div class="card">
           <div class="title">原型电机·加注燃料 <span class="tag oneshot">ONE-SHOT</span></div>
-          <div class="meta">0.55s | Mono | LUFS -19.0 | TP -4.36dBTP | Crest 16.8dB | Centroid 2730Hz</div>
+          <div class="meta">0.55s | Mono | LUFS -19.0 | TP -5.76dBTP | Crest 15.3dB | Centroid 2670Hz</div>
           <audio controls  src="gen_refuel.wav"></audio>
           <div class="actions">
             
@@ -110,7 +110,7 @@
         </div>
         <div class="card">
           <div class="title">粉碎机·双辊研磨 Loop <span class="tag">LOOP</span></div>
-          <div class="meta">6.00s | Mono | LUFS -20.3 | TP -1.00dBTP | Crest 19.8dB | Centroid 3527Hz | Seam -46.7dB</div>
+          <div class="meta">6.00s | Mono | LUFS -20.0 | TP -1.09dBTP | Crest 19.7dB | Centroid 3552Hz | Seam -43.2dB</div>
           <audio controls loop src="crusher_loop_bed.wav"></audio>
           <div class="actions">
             <button onclick="playCluster('crusher_loop_bed.wav', 2)">2x 集群去同步</button><button onclick="playCluster('crusher_loop_bed.wav', 4)">4x 集群去同步</button>
@@ -119,7 +119,7 @@
         </div>
         <div class="card">
           <div class="title">粉碎机·矿石裂解变体 #1 <span class="tag oneshot">ONE-SHOT</span></div>
-          <div class="meta">0.35s | Mono | LUFS -16.5 | TP -2.08dBTP | Crest 26.9dB | Centroid 5807Hz</div>
+          <div class="meta">0.35s | Mono | LUFS -16.5 | TP -1.05dBTP | Crest 26.1dB | Centroid 5499Hz</div>
           <audio controls  src="crusher_crack_01.wav"></audio>
           <div class="actions">
             
@@ -128,7 +128,7 @@
         </div>
         <div class="card">
           <div class="title">粉碎机·矿石裂解变体 #2 <span class="tag oneshot">ONE-SHOT</span></div>
-          <div class="meta">0.35s | Mono | LUFS -16.7 | TP -1.00dBTP | Crest 28.3dB | Centroid 5355Hz</div>
+          <div class="meta">0.35s | Mono | LUFS -16.5 | TP -1.24dBTP | Crest 25.9dB | Centroid 5570Hz</div>
           <audio controls  src="crusher_crack_02.wav"></audio>
           <div class="actions">
             
@@ -137,7 +137,7 @@
         </div>
         <div class="card">
           <div class="title">粉碎机·矿石裂解变体 #3 <span class="tag oneshot">ONE-SHOT</span></div>
-          <div class="meta">0.35s | Mono | LUFS -16.5 | TP -1.04dBTP | Crest 26.4dB | Centroid 5299Hz</div>
+          <div class="meta">0.35s | Mono | LUFS -16.5 | TP -2.58dBTP | Crest 25.1dB | Centroid 5579Hz</div>
           <audio controls  src="crusher_crack_03.wav"></audio>
           <div class="actions">
             
@@ -146,7 +146,7 @@
         </div>
         <div class="card">
           <div class="title">电弧炉·三相熔炼 Loop <span class="tag">LOOP</span></div>
-          <div class="meta">6.00s | Mono | LUFS -19.5 | TP -6.78dBTP | Crest 12.3dB | Centroid 4989Hz | Seam -29.3dB</div>
+          <div class="meta">6.00s | Mono | LUFS -19.5 | TP -6.88dBTP | Crest 12.1dB | Centroid 4993Hz | Seam -30.3dB</div>
           <audio controls loop src="eaf_loop_bed.wav"></audio>
           <div class="actions">
             <button onclick="playCluster('eaf_loop_bed.wav', 2)">2x 集群去同步</button><button onclick="playCluster('eaf_loop_bed.wav', 4)">4x 集群去同步</button>
@@ -155,7 +155,7 @@
         </div>
         <div class="card">
           <div class="title">电弧炉·电弧重燃变体 #1 <span class="tag oneshot">ONE-SHOT</span></div>
-          <div class="meta">0.40s | Mono | LUFS -18.6 | TP -1.00dBTP | Crest 17.6dB | Centroid 8207Hz</div>
+          <div class="meta">0.40s | Mono | LUFS -16.0 | TP -3.58dBTP | Crest 12.8dB | Centroid 8454Hz</div>
           <audio controls  src="eaf_arc_snap_01.wav"></audio>
           <div class="actions">
             
@@ -164,7 +164,7 @@
         </div>
         <div class="card">
           <div class="title">电弧炉·电弧重燃变体 #2 <span class="tag oneshot">ONE-SHOT</span></div>
-          <div class="meta">0.40s | Mono | LUFS -16.8 | TP -1.00dBTP | Crest 15.6dB | Centroid 8550Hz</div>
+          <div class="meta">0.40s | Mono | LUFS -18.5 | TP -1.00dBTP | Crest 18.0dB | Centroid 8487Hz</div>
           <audio controls  src="eaf_arc_snap_02.wav"></audio>
           <div class="actions">
             
@@ -173,7 +173,7 @@
         </div>
         <div class="card">
           <div class="title">电弧炉·电弧重燃变体 #3 <span class="tag oneshot">ONE-SHOT</span></div>
-          <div class="meta">0.40s | Mono | LUFS -19.2 | TP -1.00dBTP | Crest 19.5dB | Centroid 8080Hz</div>
+          <div class="meta">0.40s | Mono | LUFS -16.0 | TP -1.07dBTP | Crest 14.2dB | Centroid 8574Hz</div>
           <audio controls  src="eaf_arc_snap_03.wav"></audio>
           <div class="actions">
             
@@ -182,7 +182,7 @@
         </div>
         <div class="card">
           <div class="title">电弧炉·过载炸炉爆炸 <span class="tag oneshot">ONE-SHOT</span></div>
-          <div class="meta">2.40s | Mono | LUFS -13.0 | TP -4.03dBTP | Crest 10.5dB | Centroid 4044Hz</div>
+          <div class="meta">2.40s | Mono | LUFS -13.0 | TP -4.48dBTP | Crest 10.5dB | Centroid 4065Hz</div>
           <audio controls  src="eaf_overload_explosion.wav"></audio>
           <div class="actions">
             
@@ -191,7 +191,7 @@
         </div>
         <div class="card">
           <div class="title">洗矿机·湿法矿浆滚筒 Loop <span class="tag">LOOP</span></div>
-          <div class="meta">6.00s | Mono | LUFS -20.5 | TP -4.11dBTP | Crest 16.1dB | Centroid 1442Hz | Seam -40.6dB</div>
+          <div class="meta">6.00s | Mono | LUFS -20.5 | TP -5.99dBTP | Crest 14.2dB | Centroid 1430Hz | Seam -65.8dB</div>
           <audio controls loop src="washer_loop_bed.wav"></audio>
           <div class="actions">
             <button onclick="playCluster('washer_loop_bed.wav', 2)">2x 集群去同步</button><button onclick="playCluster('washer_loop_bed.wav', 4)">4x 集群去同步</button>
@@ -200,7 +200,7 @@
         </div>
         <div class="card">
           <div class="title">洗矿机·矿浆涌浪/加水 <span class="tag oneshot">ONE-SHOT</span></div>
-          <div class="meta">0.45s | Mono | LUFS -18.5 | TP -3.12dBTP | Crest 17.2dB | Centroid 3361Hz</div>
+          <div class="meta">0.45s | Mono | LUFS -18.5 | TP -6.90dBTP | Crest 13.9dB | Centroid 3615Hz</div>
           <audio controls  src="washer_splash_01.wav"></audio>
           <div class="actions">
             
@@ -209,7 +209,7 @@
         </div>
         <div class="card">
           <div class="title">电解槽·直流微气泡 Loop <span class="tag">LOOP</span></div>
-          <div class="meta">6.00s | Mono | LUFS -20.5 | TP -2.77dBTP | Crest 18.2dB | Centroid 6841Hz | Seam -29.9dB</div>
+          <div class="meta">6.00s | Mono | LUFS -20.5 | TP -3.84dBTP | Crest 17.4dB | Centroid 6858Hz | Seam -45.7dB</div>
           <audio controls loop src="electrolyzer_loop_bed.wav"></audio>
           <div class="actions">
             <button onclick="playCluster('electrolyzer_loop_bed.wav', 2)">2x 集群去同步</button><button onclick="playCluster('electrolyzer_loop_bed.wav', 4)">4x 集群去同步</button>
@@ -218,7 +218,7 @@
         </div>
         <div class="card">
           <div class="title">电解槽·直流上电起泡 <span class="tag oneshot">ONE-SHOT</span></div>
-          <div class="meta">0.85s | Mono | LUFS -19.0 | TP -2.76dBTP | Crest 17.9dB | Centroid 7659Hz</div>
+          <div class="meta">0.85s | Mono | LUFS -19.0 | TP -2.05dBTP | Crest 18.5dB | Centroid 7518Hz</div>
           <audio controls  src="electrolyzer_start.wav"></audio>
           <div class="actions">
             

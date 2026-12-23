@@ -31,17 +31,17 @@ os.makedirs(OUT_DIR, exist_ok=True)
 def gen_shared_panel_sfx(rng):
     results = []
 
-    # 1.1 高压重型断路器合闸（沉重金属冲击“铛”）
-    t = dsp.make_time(0.65)
+    # 1.1 高压重型断路器合闸（弹簧蓄能上弦 -> 锁止 -> 沉重金属冲击“铛” -> 受电涌流）
+    t = dsp.make_time(1.25)
     sig = dsp.synth_hvcb_close(t, 0.008, rng, scale=1.0)
-    sig = dsp.apply_clean_tail(sig, 0.50, 0.62)
-    results.append(("shared_breaker_close.wav", "共享·高压断路器合闸 (铛)", sig, -15.5, False))
+    sig = dsp.apply_clean_tail(sig, 1.05, 1.22)
+    results.append(("shared_breaker_close.wav", "共享·高压断路器合闸 (蓄能+铛)", sig, -14.5, False))
 
-    # 1.2 高压重型断路器跳闸/分闸（爆发式脱扣“砰”）
-    t = dsp.make_time(0.55)
+    # 1.2 高压重型断路器跳闸/分闸（过载电弧闪络 -> 深低频爆发脱扣“砰！！” -> 失电跌落）
+    t = dsp.make_time(1.15)
     sig = dsp.synth_hvcb_open(t, 0.006, rng, scale=1.0)
-    sig = dsp.apply_clean_tail(sig, 0.42, 0.52)
-    results.append(("shared_breaker_open.wav", "共享·高压断路器跳闸 (砰)", sig, -15.0, False))
+    sig = dsp.apply_clean_tail(sig, 0.92, 1.12)
+    results.append(("shared_breaker_open.wav", "共享·高压断路器跳闸 (爆发砰+失电)", sig, -13.5, False))
 
     # 1.3 工业档位旋钮棘轮
     t = dsp.make_time(0.12)

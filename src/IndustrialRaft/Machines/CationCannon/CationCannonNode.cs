@@ -327,7 +327,7 @@ namespace IndustrialRaft.Machines
                 {
                     return 0f;
                 }
-                if (_capacitorCharge < 0.999f || _phase == CationCannonPhase.ChargingFire)
+                if (_capacitorCharge < 0.999f)
                 {
                     return ChargingPowerW;
                 }
@@ -501,6 +501,7 @@ namespace IndustrialRaft.Machines
             if ((!_isPowered || _isGridTripped) && (_phase == CationCannonPhase.Tracking || _phase == CationCannonPhase.ChargingFire))
             {
                 _phase = CationCannonPhase.Idle;
+                _phaseTimer = 0f;
             }
             if (changed)
             {
@@ -692,6 +693,7 @@ namespace IndustrialRaft.Machines
                 if (!_switchOn)
                 {
                     _phase = CationCannonPhase.Idle;
+                    _phaseTimer = 0f;
                 }
                 PowerGridManager.RecalculatePowerGrid(0f);
                 UpdateVisuals(0f);
@@ -734,7 +736,7 @@ namespace IndustrialRaft.Machines
                 {
                     return false;
                 }
-                uint eid = (uint)Mathf.Max(0, StateCodec.GetInt(args, "eid", 0));
+                uint eid = StateCodec.GetUInt(args, "eid", 0u);
                 Network_Entity target = FindNetworkEntityByIndex(eid);
                 if (target == null || target.IsDead)
                 {
@@ -780,16 +782,18 @@ namespace IndustrialRaft.Machines
                     return false;
                 }
 
-                uint eid = (uint)Mathf.Max(0, StateCodec.GetInt(args, "eid", 0));
+                uint eid = StateCodec.GetUInt(args, "eid", 0u);
                 Network_Entity target = FindNetworkEntityByIndex(eid);
                 if (target == null || target.IsDead)
                 {
+                    feedback = "TGT LOST";
                     return false;
                 }
 
                 float dist = Vector3.Distance(transform.position, target.transform.position);
                 if (dist > MaxRangeMeters + 25f)
                 {
+                    feedback = "OUT RANGE";
                     return false;
                 }
 
@@ -821,6 +825,7 @@ namespace IndustrialRaft.Machines
                 float dist = Vector3.Distance(transform.position, worldPos);
                 if (dist > MaxRangeMeters + 25f)
                 {
+                    feedback = "OUT RANGE";
                     return false;
                 }
 
@@ -843,12 +848,34 @@ namespace IndustrialRaft.Machines
         private bool CanAcceptFireOrder(out string reason)
         {
             reason = string.Empty;
-            if (!_isPlaced || _isGridTripped || !_switchOn || !_isPowered || _phase != CationCannonPhase.Idle || _capacitorCharge < 0.999f)
+            if (!_isPlaced || !_switchOn)
             {
+                reason = "GUN OFF";
+                return false;
+            }
+            if (_isGridTripped)
+            {
+                reason = "GRID TRIP";
+                return false;
+            }
+            if (!_isPowered)
+            {
+                reason = "NO POWER";
+                return false;
+            }
+            if (_phase != CationCannonPhase.Idle)
+            {
+                reason = "BUSY";
+                return false;
+            }
+            if (_capacitorCharge < 0.999f)
+            {
+                reason = "CHARGING";
                 return false;
             }
             if (RequiresFreshWater && !HasFreshWaterForShot)
             {
+                reason = _isWaterPipeConnected ? "NO WATER" : "NO PIPE";
                 return false;
             }
             return true;
@@ -1081,6 +1108,7 @@ namespace IndustrialRaft.Machines
             if (!hasActiveTrack && _phase != CationCannonPhase.Cooldown)
             {
                 _phase = CationCannonPhase.Idle;
+                _phaseTimer = 0f;
                 return;
             }
 

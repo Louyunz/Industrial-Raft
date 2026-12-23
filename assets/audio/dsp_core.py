@@ -392,186 +392,262 @@ def synth_contactor_transient(t, t0, rng, is_release=False, scale=1.0, sr=SR):
 
 def synth_hvcb_close(t, t0, rng, scale=1.0, sr=SR):
     """
-    高压弹簧操动断路器合闸瞬态（沉重金属冲击“铛”）：
+    高压弹簧操动断路器合闸瞬态（弹簧蓄能上弦 -> 掣子锁止 -> 重型金属冲击“铛” -> 受电励磁涌流）：
     依据高压断路器声学文献：
-    - PMC11603140 (2024): 72.5 kV CT126 弹簧机构空气声主频段集中在 0–3 kHz（结构振动 3–5 kHz）
-    - MDPI Energies 18(1):24 (2024) & PolyU (2024): 弹簧储能合闸动作时间约 45–60 ms
+    - PMC11603140 (2024): 72.5 kV CT126 弹簧机构空气声主频段集中在 0–3 kHz
+    - MDPI Energies 18(1):24 (2024) & PolyU (2024): 弹簧储能合闸与释放动力学
     - MDPI Energies 19(17):4108: 三相操动机构存在 3.5–8 ms 级微时差
     - Extrica 22728: 12 kV 真空断路器有效声学瞬态与柜体余振持续 0.06–0.36 s
 
-    物理分阶段：
-    1) t0+4 ms: 合闸电磁铁/掣子解锁清脆预击
-    2) t0+18~30 ms: 三相主弹簧驱动连杆高速推进与动触头预撞（3.5–6 ms 三相微时差）
-    3) t0+44 ms: 重型钢制操动机构砸落开关柜限位块（核心“铛”）：
-       - 低中频重锤体量（145->58 Hz 冲击下扫 + 70–480 Hz 钢体宽带重击）
-       - 0–2.4 kHz 厚钢板/母排非谐模态群（9 模态，Q=12–26，高频衰减快于低频，金属厚重余振而不像细薄陶瓷碗）
-       - 预击穿微电弧/触头咬合尖峰（2.0–6.5 kHz, 3 ms）
-    4) t0+52 ms: 合闸受电后短暂 100/200 Hz 铁芯励磁涌流微嗡
+    物理分阶段（建议总时长 >= 1.25 s）：
+    0) t0+0.00~0.42 s: 弹簧储能机构上弦（减速电机/棘轮上紧过程）：
+       - 10 齿棘轮咬合声（由疏到密、音高随弹簧张力升高微升），伴随重型弹簧拉伸低中频摩擦与减速电机负载嗡鸣
+       - t0+0.425 s 储能到位“卡哒”锁止棘爪，随后 45 ms 满载蓄势停顿
+    1) t0+0.470 s: 合闸电磁铁/掣子解锁清脆预击
+    2) t0+0.484~0.504 s: 三相主弹簧驱动连杆高速推进与动触头预撞（微时差）
+    3) t0+0.514 s: 重型钢制操动机构砸落开关柜限位块（核心“铛”）：
+       - 超厚重低频下扫体量（150->44 Hz 冲击 + 62 Hz 机柜共振）
+       - 厚钢板/母排非谐模态群（215–2400 Hz 金属厚重余振）
+       - 预击穿微电弧与铜触头咬合前缘
+    4) t0+0.522~1.15 s: 合闸受电后 100/200/300 Hz 变压器/母排励磁涌流由强转稳衰减
     """
     n = len(t)
     out = np.zeros(n, dtype=np.float64)
 
     # 预生成因果带通噪声源（零 Pre-ringing）
+    n_sub = causal_bandpass(rng.standard_normal(n), 42.0, 260.0, order=2, sr=sr)
+    n_sub /= (np.std(n_sub) + 1e-12)
     n_low = causal_bandpass(rng.standard_normal(n), 70.0, 480.0, order=2, sr=sr)
     n_low /= (np.std(n_low) + 1e-12)
-    n_mid = causal_bandpass(rng.standard_normal(n), 450.0, 1750.0, order=2, sr=sr)
+    n_mid = causal_bandpass(rng.standard_normal(n), 450.0, 1850.0, order=2, sr=sr)
     n_mid /= (np.std(n_mid) + 1e-12)
-    n_hi = causal_bandpass(rng.standard_normal(n), 1800.0, 5800.0, order=2, sr=sr)
+    n_hi = causal_bandpass(rng.standard_normal(n), 1800.0, 6200.0, order=2, sr=sr)
     n_hi /= (np.std(n_hi) + 1e-12)
 
-    # Stage 1: 掣子解锁轻响 (t0 + 4 ms)
-    t_latch = t0 + 0.004
-    dt_l = np.maximum(t - t_latch, 0.0)
-    m_l = (t >= t_latch).astype(np.float64)
-    out += m_l * (1.0 - np.exp(-dt_l / 0.00025)) * (
-        0.22 * n_hi * np.exp(-dt_l / 0.0038)
-        + 0.16 * n_mid * np.exp(-dt_l / 0.0065)
-    ) + damped_thock(t, t_latch, 210.0, 5.5, 0.14)
+    # =========================================================================
+    # Stage 0: 弹簧蓄能上弦过程 (t0 ~ t0 + 0.425 s)
+    # =========================================================================
+    charge_dur = 0.410
+    dt_c = np.maximum(t - t0, 0.0)
+    m_c = ((t >= t0) & (t <= t0 + charge_dur)).astype(np.float64)
+    prog = np.clip(dt_c / charge_dur, 0.0, 1.0)
+    # 储能电机负载声：随弹簧压缩阻力增大，基频从 215 Hz 爬升至 320 Hz 并带齿轮啮合谐波
+    f_motor = 215.0 + 105.0 * (prog ** 1.35)
+    ph_motor = 2.0 * math.pi * np.cumsum(f_motor * m_c) / float(sr)
+    env_c = m_c * np.minimum(1.0, dt_c / 0.025) * np.minimum(1.0, np.maximum(0.0, (t0 + charge_dur - t) / 0.018))
+    motor_strain = env_c * (0.20 + 0.22 * prog) * (
+        0.55 * np.sin(ph_motor)
+        + 0.35 * np.sin(2.0 * ph_motor + 0.4)
+        + 0.20 * np.sin(3.0 * ph_motor + 1.1)
+        + 0.25 * n_mid * (0.5 + 0.5 * prog)
+        + 0.16 * n_low
+    )
+    out += motor_strain
 
-    # Stage 2: 三相弹簧连杆高速推进预撞 (t0 + 18, 23, 29 ms, 3.5-6 ms stagger)
-    for idx, (dt_off, amp_s) in enumerate([(0.018, 0.24), (0.0235, 0.30), (0.0295, 0.38)]):
-        ts = t0 + dt_off
+    # 10 齿重型棘轮咬合声（节奏略加速、力度与金属张力随压缩进度递增）
+    ratchet_offsets = [0.020, 0.068, 0.114, 0.158, 0.200, 0.240, 0.278, 0.314, 0.348, 0.382]
+    for idx, off in enumerate(ratchet_offsets):
+        frac = idx / float(max(1, len(ratchet_offsets) - 1))
+        tr = t0 + off
+        dtr = np.maximum(t - tr, 0.0)
+        mr = (t >= tr).astype(np.float64)
+        amp_r = 0.24 + 0.22 * frac
+        # 钢齿轻敲 + 弹簧张力微振（频率随张力上升）
+        f_ring = 580.0 + 280.0 * frac
+        tick = mr * (1.0 - np.exp(-dtr / 0.0002)) * amp_r * (
+            0.55 * n_hi * np.exp(-dtr / 0.0032)
+            + 0.65 * n_mid * np.exp(-dtr / 0.0065)
+            + 0.40 * np.sin(2.0 * math.pi * f_ring * dtr) * np.exp(-dtr / 0.014)
+        )
+        out += tick + damped_thock(t, tr, 190.0 + 55.0 * frac, 4.5, 0.12 + 0.10 * frac)
+
+    # 蓄能到位锁止棘爪 "卡哒" (t0 + 0.422 s)
+    t_cocked = t0 + 0.422
+    dt_ck = np.maximum(t - t_cocked, 0.0)
+    m_ck = (t >= t_cocked).astype(np.float64)
+    out += m_ck * (1.0 - np.exp(-dt_ck / 0.0002)) * (
+        0.55 * n_hi * np.exp(-dt_ck / 0.0040)
+        + 0.65 * n_mid * np.exp(-dt_ck / 0.0095)
+        + 0.38 * n_low * np.exp(-dt_ck / 0.016)
+    ) + damped_thock(t, t_cocked, 255.0, 6.0, 0.32)
+
+    # =========================================================================
+    # Stage 1~4: 掣子释放 -> 三相推进 -> 重锤砸落 "铛！" -> 电网受电涌流
+    # =========================================================================
+    t_rel = t0 + 0.470
+
+    # Stage 1: 掣子解锁轻响 (t_rel)
+    dt_l = np.maximum(t - t_rel, 0.0)
+    m_l = (t >= t_rel).astype(np.float64)
+    out += m_l * (1.0 - np.exp(-dt_l / 0.00022)) * (
+        0.30 * n_hi * np.exp(-dt_l / 0.0035)
+        + 0.24 * n_mid * np.exp(-dt_l / 0.0065)
+    ) + damped_thock(t, t_rel, 230.0, 5.0, 0.18)
+
+    # Stage 2: 三相弹簧连杆高速推进预撞 (t_rel + 14, 20, 27 ms)
+    for dt_off, amp_s in [(0.014, 0.28), (0.020, 0.36), (0.027, 0.46)]:
+        ts = t_rel + dt_off
         dts = np.maximum(t - ts, 0.0)
         ms = (t >= ts).astype(np.float64)
-        out += ms * (1.0 - np.exp(-dts / 0.0003)) * amp_s * (
-            0.55 * n_mid * np.exp(-dts / 0.0085)
-            + 0.35 * n_low * np.exp(-dts / 0.012)
-            + 0.25 * n_hi * np.exp(-dts / 0.0035)
+        out += ms * (1.0 - np.exp(-dts / 0.00028)) * amp_s * (
+            0.58 * n_mid * np.exp(-dts / 0.009)
+            + 0.45 * n_low * np.exp(-dts / 0.014)
+            + 0.28 * n_hi * np.exp(-dts / 0.0038)
         )
 
-    # Stage 3: 主触头闭合 & 重型操动机构砸落限位块 ("铛" 核心, t0 + 44 ms)
-    t_slam = t0 + 0.044
+    # Stage 3: 主触头闭合 & 重型操动机构砸落限位块 ("铛！" 核心, t_rel + 44 ms = t0 + 0.514 s)
+    t_slam = t_rel + 0.044
     dt_s = np.maximum(t - t_slam, 0.0)
     m_s = (t >= t_slam).astype(np.float64)
-    atk_s = 1.0 - np.exp(-dt_s / 0.00035)
+    atk_s = 1.0 - np.exp(-dt_s / 0.00032)
 
-    # 3A. 重冲击低频下扫体量 (145 Hz -> 52 Hz)
-    f_sub = 52.0 + 93.0 * np.exp(-dt_s / 0.016)
+    # 3A. 重冲击低频下扫体量 (152 Hz -> 44 Hz) + 62 Hz 开关柜低频重震
+    f_sub = 44.0 + 108.0 * np.exp(-dt_s / 0.018)
     ph_sub = 2.0 * math.pi * np.cumsum(f_sub * m_s) / float(sr)
-    sub_punch = m_s * atk_s * np.sin(ph_sub) * np.exp(-dt_s / 0.058)
+    sub_punch = m_s * atk_s * (
+        1.30 * np.sin(ph_sub) * np.exp(-dt_s / 0.085)
+        + 0.45 * np.sin(2.0 * math.pi * 62.0 * dt_s) * np.exp(-dt_s / 0.115)
+    )
 
-    # 3B. 厚钢宽带冲击主体（0–1.8 kHz 为主，轻微非对称饱和增加铁质冲击感）
+    # 3B. 厚钢宽带冲击主体（带次低频体量）
     impact_body = m_s * atk_s * (
-        1.45 * n_low * np.exp(-dt_s / 0.036)
-        + 0.90 * n_mid * np.exp(-dt_s / 0.018)
-        + 0.25 * n_hi * np.exp(-dt_s / 0.0040)
+        1.15 * n_sub * np.exp(-dt_s / 0.070)
+        + 1.45 * n_low * np.exp(-dt_s / 0.042)
+        + 0.95 * n_mid * np.exp(-dt_s / 0.022)
+        + 0.30 * n_hi * np.exp(-dt_s / 0.0045)
     )
-    out += soft_saturate(1.45 * sub_punch + impact_body, drive=1.55, bias=0.05)
+    out += soft_saturate(1.40 * sub_punch + impact_body, drive=1.45, bias=0.04)
 
-    # 3C. 预击穿/铜触头咬合锐利前缘 (t_slam - 1.5 ms)
-    t_arc = t_slam - 0.0015
+    # 3C. 预击穿/铜触头咬合电弧尖峰 (t_slam - 2 ms)
+    t_arc = t_slam - 0.002
     dt_a = np.maximum(t - t_arc, 0.0)
-    out += (t >= t_arc) * (1.0 - np.exp(-dt_a / 0.00015)) * 0.30 * n_hi * np.exp(-dt_a / 0.0024)
+    out += (t >= t_arc) * (1.0 - np.exp(-dt_a / 0.00015)) * 0.42 * n_hi * np.exp(-dt_a / 0.0030)
 
-    # 3D. 开关柜厚钢板与重型触头架非谐模态群 ("铛" 的核心金属共鸣，主能 240–2400 Hz)
-    # 频率越低 Q 越稳、衰减 160–240 ms；高频阻尼更大、衰减 45–95 ms，避免细薄风铃感
-    steel_freqs = [248.0, 392.0, 568.0, 755.0, 1020.0, 1345.0, 1690.0, 2040.0, 2390.0]
-    steel_qs    = [24.0,  28.0,  27.0,  24.0,  21.0,   18.0,   15.0,   13.0,   11.0]
-    steel_amps  = [1.10,  1.20,  1.05,  0.82,  0.60,   0.42,   0.26,   0.16,   0.10]
-    # 主撞击 + 5 ms 三相机架耦合二次微激振
+    # 3D. 开关柜厚钢板与重型触头架非谐模态群 ("铛" 的厚重金属共鸣，215–2380 Hz)
+    steel_freqs = [215.0, 348.0, 520.0, 718.0, 985.0, 1310.0, 1665.0, 2020.0, 2380.0]
+    steel_qs    = [26.0,  30.0,  28.0,  25.0,  22.0,   19.0,   16.0,   13.0,   11.0]
+    steel_amps  = [1.15,  1.25,  1.08,  0.84,  0.60,   0.42,   0.26,   0.16,   0.10]
     modal_ring = (
-        1.25 * synth_modal_impact(t, t_slam, steel_freqs, steel_qs, steel_amps, rng)
-        + 0.50 * synth_modal_impact(t, t_slam + 0.0052, [f * 1.018 for f in steel_freqs], steel_qs, steel_amps, rng)
+        1.30 * synth_modal_impact(t, t_slam, steel_freqs, steel_qs, steel_amps, rng)
+        + 0.55 * synth_modal_impact(t, t_slam + 0.0058, [f * 1.016 for f in steel_freqs], steel_qs, steel_amps, rng)
     )
-    # 轻微饱和让大撞击初期产生薄壳非线性谐波耦合 (Harmonic Shells, SIGGRAPH 2009)
-    out += 0.95 * soft_saturate(modal_ring, drive=1.40, bias=0.02)
+    out += 1.00 * soft_saturate(modal_ring, drive=1.35, bias=0.02)
 
-    # Stage 4: 合闸受电瞬间短暂 100/200 Hz 铁芯励磁涌流微嗡
-    t_hum = t_slam + 0.008
+    # Stage 4: 合闸受电励磁涌流低沉嗡鸣（100 / 200 / 300 Hz，先涌起再平稳衰减）
+    t_hum = t_slam + 0.010
     dt_h = np.maximum(t - t_hum, 0.0)
-    env_h = (t >= t_hum) * (1.0 - np.exp(-dt_h / 0.010)) * np.exp(-dt_h / 0.165)
-    out += 0.16 * env_h * (np.sin(2.0 * math.pi * 100.0 * dt_h) + 0.45 * np.sin(2.0 * math.pi * 200.0 * dt_h))
+    env_h = (t >= t_hum) * (1.0 - np.exp(-dt_h / 0.020)) * np.exp(-dt_h / 0.300)
+    out += 0.24 * env_h * (
+        1.00 * np.sin(2.0 * math.pi * 100.0 * dt_h)
+        + 0.52 * np.sin(2.0 * math.pi * 200.0 * dt_h + 0.3)
+        + 0.22 * np.sin(2.0 * math.pi * 300.0 * dt_h + 0.8)
+    )
 
-    # 总线瞬态软饱和压控波峰因数，确保厚重体量与冲击感兼具
-    out = soft_saturate(out, drive=1.45, bias=0.0)
+    out = soft_saturate(out, drive=1.35, bias=0.0)
     return out * scale
 
 
 def synth_hvcb_open(t, t0, rng, scale=1.0, sr=SR):
     """
-    高压弹簧操动断路器跳闸/分闸瞬态（爆发式脱扣“砰”）：
+    高压弹簧操动断路器跳闸/分闸瞬态（重型爆发式脱扣“砰！！” + 过载电弧闪络 + 机柜闷震 + 电网失电跌落）：
     依据高压断路器声学文献：
-    - MDPI Energies 18(1):24 (2024): 分闸动作显著快于合闸（平均 29.4 ms vs 45.2 ms）
-    - MDPI Energies 19(17):4108: 预储能分闸弹簧瞬间释放，动触头高速撞入液压油缓冲器（Oil Dashpot），
-      油压阻尼吸收金属长余振，辐射出强低频气压-机柜闷爆声
-    - MDPI Energies 16(18):6551 (2023): 带载分断瞬间伴随 4–8 ms 电弧开断与气体热膨胀爆裂冲击
+    - MDPI Energies 18(1):24 (2024): 分闸动作显著快于合闸
+    - MDPI Energies 19(17):4108: 预储能分闸弹簧瞬间释放，动触头高速撞入液压油缓冲器（Oil Dashpot）
+    - MDPI Energies 16(18):6551 (2023): 带载分断瞬间伴随电弧开断与灭弧室气体热膨胀爆裂冲击
     - PMC11603140 (2024): 空气声主能集中在 0–3 kHz
 
-    物理分阶段：
-    1) t0+3 ms: 脱扣掣子极快解锁清脆一弹
-    2) t0+15 ms: 灭弧室电弧开断爆裂前锋（1.2–7.0 kHz, 5–8 ms）
-    3) t0+18 ms: 跳闸主爆发（核心“砰”）：
-       - 爆发式低频冲击气压波（195->42 Hz 急促下扫 + 软削波产生厚实中低频体量）
-       - 高能量宽带气压/闷爆噪声（60–550 Hz 重体量 + 420–1600 Hz 爆发拍击，极快起音 0.3 ms）
-       - 高阻尼油压缓冲机柜闷震（低 Q=4.5–8.5，30–60 ms 快速衰减，彻底区分于合闸的“铛”）
-    4) t0+34 ms: 分闸连杆落位止动短闷响
+    物理分阶段（建议总时长 >= 1.15 s）：
+    1) t0+0.004~0.022 s: 过载电弧闪络前锋（2–3 次尖锐电弧击穿爆裂 + 脱扣掣子弹开），先立住“电气故障”辨识度
+    2) t0+0.022 s: 跳闸主爆发（超厚重“砰！！”）：
+       - 双层深低频气压冲击波（165->34 Hz 胸腔冲击 + 72->28 Hz 机柜/甲板深沉闷震，衰减 140–185 ms）
+       - 厚实低中频气压爆破噪声（38–420 Hz 饱满体量 + 300–1450 Hz 爆发拍击）
+       - 三相重型连杆微时差撞入油压缓冲器（+0 / +11 / +22 ms）与高阻尼机柜闷震（95–780 Hz，Q=5.5–9.5）
+    3) t0+0.085 s & t0+0.150 s: 重型横梁撞击油压止动块的二次回弹闷响，赋予真实工业机械厚重感
+    4) t0+0.035~0.85 s: 电网失电跌落尾音（100->38 Hz 励磁掉电下滑嗡鸣），强化“整片电网断电”体感
     """
     n = len(t)
     out = np.zeros(n, dtype=np.float64)
 
-    n_sub = causal_bandpass(rng.standard_normal(n), 45.0, 420.0, order=2, sr=sr)
+    n_deep = causal_bandpass(rng.standard_normal(n), 35.0, 210.0, order=2, sr=sr)
+    n_deep /= (np.std(n_deep) + 1e-12)
+    n_sub = causal_bandpass(rng.standard_normal(n), 55.0, 460.0, order=2, sr=sr)
     n_sub /= (np.std(n_sub) + 1e-12)
-    n_mid = causal_bandpass(rng.standard_normal(n), 350.0, 1350.0, order=2, sr=sr)
+    n_mid = causal_bandpass(rng.standard_normal(n), 320.0, 1550.0, order=2, sr=sr)
     n_mid /= (np.std(n_mid) + 1e-12)
-    n_arc = causal_bandpass(rng.standard_normal(n), 1400.0, 6200.0, order=2, sr=sr)
+    n_arc = causal_bandpass(rng.standard_normal(n), 1500.0, 7200.0, order=2, sr=sr)
     n_arc /= (np.std(n_arc) + 1e-12)
 
-    # Stage 1: 脱扣掣子瞬间解锁 (t0 + 3 ms)
-    t_trip = t0 + 0.003
-    dt_t = np.maximum(t - t_trip, 0.0)
-    out += (t >= t_trip) * (1.0 - np.exp(-dt_t / 0.0002)) * (
-        0.18 * n_arc * np.exp(-dt_t / 0.0024)
-        + 0.22 * n_mid * np.exp(-dt_t / 0.0045)
-    )
+    # Stage 1: 过载电弧闪络 & 脱扣掣子解锁前锋 (t0 + 4 ms, 11 ms, 18 ms)
+    for dt_a, amp_a, tau_a in [(0.004, 0.35, 0.0035), (0.011, 0.58, 0.0055), (0.018, 0.72, 0.0070)]:
+        ta = t0 + dt_a
+        dta = np.maximum(t - ta, 0.0)
+        ma = (t >= ta).astype(np.float64)
+        out += ma * (1.0 - np.exp(-dta / 0.00018)) * amp_a * (
+            0.70 * n_arc * np.exp(-dta / tau_a)
+            + 0.55 * n_mid * np.exp(-dta / (tau_a * 1.6))
+        )
 
-    # Stage 2: 电弧开断与灭弧室气压爆裂前锋 (t0 + 15 ms, MDPI 16(18):6551 4-8 ms arc duration)
-    t_arc = t0 + 0.015
-    dt_a = np.maximum(t - t_arc, 0.0)
-    m_a = (t >= t_arc).astype(np.float64)
-    out += m_a * (1.0 - np.exp(-dt_a / 0.0002)) * (
-        0.42 * n_arc * np.exp(-dt_a / 0.0038)
-        + 0.45 * n_mid * np.exp(-dt_a / 0.0075)
-    )
-
-    # Stage 3: 跳闸主爆发 — 气压波 + 油压缓冲器重击机柜 ("砰" 核心, t0 + 18 ms)
-    t_bang = t0 + 0.018
+    # Stage 2: 跳闸主爆发 — 深低频气压波 + 灭弧室爆裂 + 油压缓冲重击 ("砰！！", t0 + 0.022 s)
+    t_bang = t0 + 0.022
     dt_b = np.maximum(t - t_bang, 0.0)
     m_b = (t >= t_bang).astype(np.float64)
-    atk_b = 1.0 - np.exp(-dt_b / 0.0003)
+    atk_b = 1.0 - np.exp(-dt_b / 0.00035)
 
-    # 3A. 爆发式低频冲击波 (175 Hz -> 38 Hz 急促下扫 + 78 Hz 柜体闷震)
-    f_blast = 38.0 + 137.0 * np.exp(-dt_b / 0.011)
-    ph_blast = 2.0 * math.pi * np.cumsum(f_blast * m_b) / float(sr)
+    # 2A. 双层深低频冲击波：快速胸腔重击 (168 -> 34 Hz) + 开关柜/甲板深沉气压闷震 (72 -> 28 Hz)
+    f_punch = 34.0 + 134.0 * np.exp(-dt_b / 0.016)
+    ph_punch = 2.0 * math.pi * np.cumsum(f_punch * m_b) / float(sr)
+    f_chest = 28.0 + 44.0 * np.exp(-dt_b / 0.055)
+    ph_chest = 2.0 * math.pi * np.cumsum(f_chest * m_b) / float(sr)
     blast_wave = m_b * atk_b * (
-        1.25 * np.sin(ph_blast) * np.exp(-dt_b / 0.075)
-        + 0.55 * np.sin(2.0 * math.pi * 78.0 * dt_b) * np.exp(-dt_b / 0.095)
+        1.45 * np.sin(ph_punch) * np.exp(-dt_b / 0.115)
+        + 1.05 * np.sin(ph_chest) * np.exp(-dt_b / 0.195)
     )
 
-    # 3B. 高能量宽带闷爆噪声 (45-1350 Hz 爆发冲击，赋予 "砰" 的厚实空气爆破感)
+    # 2B. 厚实宽带气压爆破噪声（大幅加厚 35–460 Hz 体量并拉长自然衰尾）
     blast_noise = m_b * atk_b * (
-        1.95 * n_sub * np.exp(-dt_b / 0.062)
-        + 1.15 * n_mid * np.exp(-dt_b / 0.025)
-        + 0.22 * n_arc * np.exp(-dt_b / 0.005)
+        1.85 * n_deep * np.exp(-dt_b / 0.165)
+        + 1.65 * n_sub * np.exp(-dt_b / 0.105)
+        + 1.15 * n_mid * np.exp(-dt_b / 0.042)
+        + 0.40 * n_arc * np.exp(-dt_b / 0.011)
     )
-    # 较强软饱和模拟近场冲击波非线性压缩
-    out += soft_saturate(1.65 * blast_wave + blast_noise, drive=2.0, bias=0.06)
+    out += soft_saturate(1.35 * blast_wave + 1.10 * blast_noise, drive=1.45, bias=0.04)
 
-    # 3C. 油压缓冲高阻尼机柜闷震（低 Q=4.5–7.5，短衰减，绝不产生“铛”的金属长鸣）
-    thud_freqs = [118.0, 205.0, 318.0, 485.0, 720.0]
-    thud_qs    = [5.0,   6.0,   6.5,   5.5,   4.5]
-    thud_amps  = [1.15,  0.90,  0.65,  0.38,  0.18]
-    out += 0.65 * synth_modal_impact(t, t_bang, thud_freqs, thud_qs, thud_amps, rng)
+    # 2C. 三相重型触头连杆微时差撞入油压缓冲器 & 机柜低频闷震 (0 / +11 / +22 ms)
+    thud_freqs = [94.0, 158.0, 246.0, 385.0, 560.0, 790.0]
+    thud_qs    = [6.5,  7.5,   8.5,   7.5,   6.0,   5.0]
+    thud_amps  = [1.30, 1.15,  0.85,  0.52,  0.30,  0.16]
+    out += (
+        0.95 * synth_modal_impact(t, t_bang, thud_freqs, thud_qs, thud_amps, rng)
+        + 0.58 * synth_modal_impact(t, t_bang + 0.011, [f * 1.03 for f in thud_freqs], thud_qs, thud_amps, rng)
+        + 0.36 * synth_modal_impact(t, t_bang + 0.022, [f * 0.97 for f in thud_freqs], thud_qs, thud_amps, rng)
+    )
 
-    # Stage 4: 油压缓冲器与分闸弹簧止动回落 (t0 + 34 ms)
-    t_settle = t0 + 0.034
-    dt_st = np.maximum(t - t_settle, 0.0)
-    out += (t >= t_settle) * (1.0 - np.exp(-dt_st / 0.0005)) * (
-        0.45 * n_sub * np.exp(-dt_st / 0.030)
-        + 0.25 * n_mid * np.exp(-dt_st / 0.015)
-    ) + damped_thock(t, t_settle, 145.0, 7.5, 0.35)
+    # Stage 3: 重型横梁与油压缓冲止动二次回弹闷响 (t0 + 85 ms, t0 + 148 ms)
+    for dt_st, amp_st, f_st in [(0.085, 0.55, 118.0), (0.148, 0.32, 92.0)]:
+        ts = t0 + dt_st
+        dts = np.maximum(t - ts, 0.0)
+        ms = (t >= ts).astype(np.float64)
+        out += ms * (1.0 - np.exp(-dts / 0.0006)) * amp_st * (
+            0.85 * n_deep * np.exp(-dts / 0.070)
+            + 0.65 * n_sub * np.exp(-dts / 0.045)
+            + 0.38 * n_mid * np.exp(-dts / 0.022)
+        ) + damped_thock(t, ts, f_st, 11.0, amp_st * 0.65)
 
-    # 总线瞬态软饱和，让爆发体量饱满充沛
-    out = soft_saturate(out, drive=1.65, bias=0.0)
+    # Stage 4: 电网失电跌落尾音（变压器/母排励磁从 100 Hz 急速坠落至 36 Hz 并消散）
+    t_droop = t_bang + 0.015
+    dt_d = np.maximum(t - t_droop, 0.0)
+    m_d = (t >= t_droop).astype(np.float64)
+    f_droop = 36.0 + 64.0 * np.exp(-dt_d / 0.18)
+    ph_droop = 2.0 * math.pi * np.cumsum(f_droop * m_d) / float(sr)
+    env_d = m_d * (1.0 - np.exp(-dt_d / 0.018)) * np.exp(-dt_d / 0.28)
+    out += 0.34 * env_d * (
+        1.00 * np.sin(ph_droop)
+        + 0.45 * np.sin(2.0 * ph_droop + 0.5)
+        + 0.20 * np.sin(3.0 * ph_droop + 1.1)
+    )
+
+    # 适度软限幅，保留冲击波瞬态张力与饱满低频体量
+    out = soft_saturate(out, drive=1.35, bias=0.0)
     return out * scale
 
 

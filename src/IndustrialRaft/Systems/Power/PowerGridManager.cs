@@ -53,6 +53,16 @@ namespace IndustrialRaft.Systems
         private static readonly Dictionary<PowerEndpoint, PowerGridNetworkState> EndpointNetworkStates =
             new Dictionary<PowerEndpoint, PowerGridNetworkState>();
 
+        // 合闸蓄能延迟上电队列（与 shared_breaker_close.wav 0.52s 处的“铛”合闸主撞击点精确对齐）
+        private const float BreakerCloseEnergizeDelay = 0.52f;
+        private sealed class PendingBreakerClose
+        {
+            public PowerEndpoint TriggerEndpoint;
+            public List<PowerEndpoint> Component;
+            public float RemainingSeconds;
+        }
+        private static readonly List<PendingBreakerClose> PendingBreakerCloses = new List<PendingBreakerClose>();
+
         // 原版生物燃料电池充电器按实际输出电量累积耗油
         private static readonly Dictionary<BatteryCharger, float> ChargerFuelUseAccumulator =
             new Dictionary<BatteryCharger, float>();
@@ -743,7 +753,8 @@ namespace IndustrialRaft.Systems
 
         /// <summary>
         /// 合闸复位指定端点所在的跳闸电网；仅允许电源/配电节点（发电机、储电模块、甲板电缆）执行合闸，
-        /// 用电器不承担合闸任务。若合闸瞬间仍然过载会立即再次跳闸并提示电力缺口。
+        /// 用电器不承担合闸任务。立即播放弹簧蓄能与合闸音效，并在 0.52s 重型撞击“铛”瞬间正式给电网上电；
+        /// 若上电瞬间仍然过载会立即再次跳闸并播报跳闸声。
         /// </summary>
         public static bool TryResetBreaker(PowerEndpoint endpoint, out string message)
         {
@@ -755,48 +766,92 @@ namespace IndustrialRaft.Systems
 
             Dictionary<PowerEndpoint, List<PowerEndpoint>> adj = BuildAdjacencyGraph();
             List<PowerEndpoint> component = CollectComponent(adj, endpoint);
-
-            bool wasTripped = false;
-            for (int i = 0; i < component.Count; i++)
+            if (component.Count == 0)
             {
-                if (TrippedEndpoints.Remove(component[i]))
+                component.Add(endpoint);
+            }
+
+            bool isTripped = TrippedEndpoints.Contains(endpoint);
+            if (!isTripped)
+            {
+                for (int i = 0; i < component.Count; i++)
                 {
-                    wasTripped = true;
+                    if (TrippedEndpoints.Contains(component[i]))
+                    {
+                        isTripped = true;
+                        break;
+                    }
                 }
             }
-            if (TrippedEndpoints.Remove(endpoint))
-            {
-                wasTripped = true;
-            }
-
-            RecalculatePowerGrid(0f);
-
-            PowerGridNetworkState state = GetNetworkState(endpoint);
-            if (state != null && state.IsTripped)
+            if (!isTripped)
             {
                 return false;
             }
 
-            if (wasTripped)
+            // 若该子网已在蓄能合闸倒计时中，避免重复播音与重置计时
+            for (int i = 0; i < PendingBreakerCloses.Count; i++)
             {
-                if (component.Count == 0)
+                PendingBreakerClose existing = PendingBreakerCloses[i];
+                if (existing.TriggerEndpoint.Equals(endpoint))
                 {
-                    component.Add(endpoint);
+                    return false;
                 }
-                PlaySubnetworkBreakerAudio(component, "shared_breaker_close.wav", 0.88f);
+                for (int j = 0; j < component.Count; j++)
+                {
+                    if (existing.Component != null && existing.Component.Contains(component[j]))
+                    {
+                        return false;
+                    }
+                }
             }
 
+            PlaySubnetworkBreakerAudio(component, "shared_breaker_close.wav", 0.88f);
+
+            PendingBreakerClose pending = new PendingBreakerClose();
+            pending.TriggerEndpoint = endpoint;
+            pending.Component = component;
+            pending.RemainingSeconds = BreakerCloseEnergizeDelay;
+            PendingBreakerCloses.Add(pending);
             return true;
+        }
+
+        private static void CompletePendingBreakerClose(PendingBreakerClose pending)
+        {
+            if (pending == null)
+            {
+                return;
+            }
+
+            if (pending.Component != null)
+            {
+                for (int i = 0; i < pending.Component.Count; i++)
+                {
+                    TrippedEndpoints.Remove(pending.Component[i]);
+                }
+            }
+
+            if (pending.TriggerEndpoint.IsValid)
+            {
+                TrippedEndpoints.Remove(pending.TriggerEndpoint);
+                Dictionary<PowerEndpoint, List<PowerEndpoint>> adj = BuildAdjacencyGraph();
+                List<PowerEndpoint> liveComp = CollectComponent(adj, pending.TriggerEndpoint);
+                for (int i = 0; i < liveComp.Count; i++)
+                {
+                    TrippedEndpoints.Remove(liveComp[i]);
+                }
+            }
         }
 
         public static void ClearAllTrips()
         {
+            PendingBreakerCloses.Clear();
             TrippedEndpoints.Clear();
             TrippedBatteries.Clear();
         }
 
         public static void ClearAll()
         {
+            PendingBreakerCloses.Clear();
             for (int i = 0; i < Links.Count; i++)
             {
                 if (Links[i].Visual != null)
@@ -843,6 +898,27 @@ namespace IndustrialRaft.Systems
             if (_tripToastCooldown > 0f)
             {
                 _tripToastCooldown -= deltaTime;
+            }
+
+            if (PendingBreakerCloses.Count > 0)
+            {
+                bool anyCompleted = false;
+                for (int i = PendingBreakerCloses.Count - 1; i >= 0; i--)
+                {
+                    PendingBreakerClose pending = PendingBreakerCloses[i];
+                    pending.RemainingSeconds -= deltaTime;
+                    if (pending.RemainingSeconds <= 0f)
+                    {
+                        PendingBreakerCloses.RemoveAt(i);
+                        CompletePendingBreakerClose(pending);
+                        anyCompleted = true;
+                    }
+                }
+                if (anyCompleted)
+                {
+                    RecalculatePowerGrid(0f);
+                    IndustrialNetworkSync.BroadcastFullSnapshot();
+                }
             }
 
             _recalcTimer += deltaTime;
