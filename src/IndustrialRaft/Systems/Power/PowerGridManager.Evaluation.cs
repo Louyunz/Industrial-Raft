@@ -528,6 +528,7 @@ namespace IndustrialRaft.Systems
             state.StorageChargeW = balance.StorageChargeW;
             state.StorageDischargeW = balance.StorageDischargeW;
             state.LoadRatio = balance.LoadRatio;
+            state.SupplyCapacityRatio = balance.SupplyCapacityRatio;
 
             if (balance.IsTripped)
             {

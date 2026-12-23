@@ -343,19 +343,28 @@ namespace IndustrialRaft.Client.Presenters
 
                 PowerGridNetworkState net = PowerGridManager.GetNetworkState(PowerEndpoint.FromRadarTerminal(_terminal));
                 float genW = net != null ? net.GenerationW : 0f;
-                float demW = net != null ? net.DemandW : 0f;
+                float demW = net != null ? (net.IsTripped ? net.DemandW : net.ConsumedW) : 0f;
                 float load = net != null ? net.LoadRatio : 0f;
+                float supplyRatio = net != null ? net.SupplyCapacityRatio : 0f;
                 bool tripped = net != null && net.IsTripped;
+                bool isBatteryDischarging = net != null && net.IsBatteryDischarging;
+                bool hasGeneration = net != null && net.HasGeneration;
 
                 // 发电与负载状态
-                DrawText(_leftPx, AuxW, AuxH, 16, AuxH - 54, LocalizationStore.T("mfd.left.grid.gen", genW), green, 1);
+                DrawText(_leftPx, AuxW, AuxH, 16, AuxH - 54, LocalizationStore.T("mfd.left.grid.gen", genW), genW > 0.01f ? green : dim, 1);
                 DrawTextRight(_leftPx, AuxW, AuxH, AuxW - 14, AuxH - 54, LocalizationStore.T("mfd.left.grid.use", demW), amber, 1);
 
-                // 负载率进度条
-                Color32 loadCol = tripped ? red : (load >= 0.85f ? amber : green);
+                // 负载率进度条（纯发电负载率，电池放电兜底时切为告警色）
+                Color32 loadCol = tripped
+                    ? red
+                    : (isBatteryDischarging
+                        ? (supplyRatio >= 0.85f ? red : amber)
+                        : (load >= 0.85f ? amber : green));
                 string loadLbl = tripped
                     ? LocalizationStore.T("mfd.left.grid.tripped")
-                    : LocalizationStore.T("mfd.left.grid.load", Mathf.Clamp(load * 100f, 0f, 999f));
+                    : ((isBatteryDischarging && !hasGeneration)
+                        ? LocalizationStore.T("mfd.left.grid.load_no_gen")
+                        : LocalizationStore.T("mfd.left.grid.load", Mathf.Clamp(load * 100f, 0f, 999f)));
                 DrawText(_leftPx, AuxW, AuxH, 16, AuxH - 78, loadLbl, loadCol, 1);
                 int barW = AuxW - 30;
                 FillRect(_leftPx, AuxW, AuxH, 16, AuxH - 98, barW, 14, barBg);

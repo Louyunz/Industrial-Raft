@@ -35,6 +35,7 @@ namespace IndustrialRaft.Systems
         public float DemandW;
         public float ConsumedW;
         public float LoadRatio;
+        public float SupplyCapacityRatio;
         public bool IsTripped;
         public bool HasAnyGenerator;
         public int ActiveGeneratorCount;
@@ -44,6 +45,16 @@ namespace IndustrialRaft.Systems
         public float TotalCapacityWh;
         public float StorageChargeW;
         public float StorageDischargeW;
+
+        public bool IsBatteryDischarging
+        {
+            get { return !IsTripped && StorageDischargeW > 0.5f; }
+        }
+
+        public bool HasGeneration
+        {
+            get { return GenerationW > PowerBalanceSolver.EpsilonW; }
+        }
     }
 
     public struct PowerEndpoint : IEquatable<PowerEndpoint>

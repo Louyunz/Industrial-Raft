@@ -168,8 +168,9 @@ namespace IndustrialRaft.Tests
             AssertNear(r.ConsumedW, 300f, 0.01f, "ConsumedW");
             AssertNear(r.StorageDischargeW, 180f, 0.01f, "StorageDischargeW");
             AssertNear(r.GeneratorLoadRatio, 1.0f, 0.001f, "GeneratorLoadRatio");
-            AssertNear(r.LoadRatio, 300f / 480f, 0.001f, "LoadRatio");
-            AssertFalse(r.IsHighLoad, "IsHighLoad at 62.5%");
+            AssertNear(r.LoadRatio, 300f / 120f, 0.001f, "LoadRatio (pure generation)");
+            AssertNear(r.SupplyCapacityRatio, 300f / 480f, 0.001f, "SupplyCapacityRatio");
+            AssertTrue(r.IsHighLoad, "IsHighLoad when generation is in deficit");
         }
 
         private static void TestPureStorageIslandPowersLoad()
@@ -185,7 +186,8 @@ namespace IndustrialRaft.Tests
             AssertFalse(r.IsTripped, "IsTripped");
             AssertNear(r.StorageDischargeW, 150f, 0.01f, "StorageDischargeW");
             AssertNear(r.GeneratorLoadRatio, 0f, 0.001f, "GeneratorLoadRatio");
-            AssertNear(r.LoadRatio, 150f / 360f, 0.001f, "LoadRatio");
+            AssertNear(r.LoadRatio, 1.0f, 0.001f, "LoadRatio (pure storage)");
+            AssertNear(r.SupplyCapacityRatio, 150f / 360f, 0.001f, "SupplyCapacityRatio");
         }
 
         private static void TestOverloadTripsBreaker()
@@ -201,7 +203,8 @@ namespace IndustrialRaft.Tests
             AssertTrue(r.NewlyTripped, "NewlyTripped");
             AssertFalse(r.IsPowered, "IsPowered");
             AssertNear(r.ConsumedW, 0f, 0.01f, "ConsumedW");
-            AssertNear(r.LoadRatio, 400f / 340f, 0.001f, "LoadRatio");
+            AssertNear(r.LoadRatio, 400f / 240f, 0.001f, "LoadRatio (pure generation)");
+            AssertNear(r.SupplyCapacityRatio, 400f / 340f, 0.001f, "SupplyCapacityRatio");
         }
 
         private static void TestAlreadyTrippedStaysTripped()

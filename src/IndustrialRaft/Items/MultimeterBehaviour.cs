@@ -695,9 +695,10 @@ namespace IndustrialRaft.Items
 
             float genW = state != null ? state.GenerationW : 0f;
             float loadW = state != null ? (state.IsTripped ? state.DemandW : state.ConsumedW) : 0f;
-            bool isBatteryDischarging;
-            bool hasGeneration;
-            float loadRatio = ComputeGenerationLoadRatio(state, out isBatteryDischarging, out hasGeneration);
+            bool isBatteryDischarging = state != null && state.IsBatteryDischarging;
+            bool hasGeneration = state != null && state.HasGeneration;
+            float loadRatio = state != null ? state.LoadRatio : 0f;
+            float supplyRatio = state != null ? state.SupplyCapacityRatio : 0f;
             float loadPct = Mathf.Clamp(loadRatio * 100f, 0f, 999f);
 
             // 发电功率大号卡片
@@ -714,7 +715,7 @@ namespace IndustrialRaft.Items
             Color32 loadCol = (state != null && state.IsTripped)
                 ? red
                 : (isBatteryDischarging
-                    ? (state.LoadRatio >= 0.80f ? red : amber)
+                    ? (supplyRatio >= 0.80f ? red : amber)
                     : (loadRatio >= 0.80f ? amber : cyan));
             RadarTerminalMfdPresenter.DrawText(_lcdPx, LcdSize, LcdSize, 14, 135, loadLine, loadCol, 2);
 
@@ -820,13 +821,13 @@ namespace IndustrialRaft.Items
 
             float genW = state != null ? state.GenerationW : 0f;
             float loadW = state != null ? (state.IsTripped ? state.DemandW : state.ConsumedW) : 0f;
-            bool isBatteryDischarging;
-            bool hasGeneration;
-            float loadRatio = ComputeGenerationLoadRatio(state, out isBatteryDischarging, out hasGeneration);
+            bool isBatteryDischarging = state != null && state.IsBatteryDischarging;
+            float loadRatio = state != null ? state.LoadRatio : 0f;
+            float supplyRatio = state != null ? state.SupplyCapacityRatio : 0f;
             Color32 loadCol = (state != null && state.IsTripped)
                 ? red
                 : (isBatteryDischarging
-                    ? (state.LoadRatio >= 0.80f ? red : amber)
+                    ? (supplyRatio >= 0.80f ? red : amber)
                     : (loadRatio >= 0.80f ? amber : cyan));
 
             string genShort = LocalizationStore.T("meter.gen_short", genW);
@@ -878,7 +879,7 @@ namespace IndustrialRaft.Items
                     }
                     else if (isBatteryDischarging)
                     {
-                        segCol = (s >= 13 || (state != null && state.LoadRatio >= 0.80f)) ? red : amber;
+                        segCol = (s >= 13 || (state != null && state.SupplyCapacityRatio >= 0.80f)) ? red : amber;
                     }
                     else if (s >= 13)
                     {
@@ -952,36 +953,6 @@ namespace IndustrialRaft.Items
             }
         }
 
-        private static float ComputeGenerationLoadRatio(
-            PowerGridNetworkState state,
-            out bool isBatteryDischarging,
-            out bool hasGeneration)
-        {
-            isBatteryDischarging = state != null && !state.IsTripped && state.StorageDischargeW > 0.5f;
-            hasGeneration = state != null && state.GenerationW > 0.01f;
-            if (state == null)
-            {
-                return 0f;
-            }
-            if (state.IsTripped)
-            {
-                return state.LoadRatio;
-            }
-            if (hasGeneration)
-            {
-                if (isBatteryDischarging)
-                {
-                    return state.ConsumedW / state.GenerationW;
-                }
-                return state.LoadRatio;
-            }
-            if (isBatteryDischarging)
-            {
-                return 1f;
-            }
-            return 0f;
-        }
-
         private static void ResolveGridStatus(
             PowerGridNetworkState state,
             Color32 green,
@@ -1015,10 +986,10 @@ namespace IndustrialRaft.Items
                 ledBase = new Color(0.24f, 0.28f, 0.30f, 1f);
                 ledEmit = Color.black;
             }
-            else if (state.StorageDischargeW > 0.5f)
+            else if (state.IsBatteryDischarging)
             {
-                bool nearTrip = state.LoadRatio >= 0.80f;
-                statusText = state.GenerationW <= 0.01f
+                bool nearTrip = state.SupplyCapacityRatio >= 0.80f;
+                statusText = !state.HasGeneration
                     ? LocalizationStore.T("meter.status.battery_only")
                     : LocalizationStore.T("meter.status.deficit");
                 statusCol = nearTrip ? red : amber;

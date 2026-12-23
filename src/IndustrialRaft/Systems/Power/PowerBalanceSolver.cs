@@ -30,7 +30,10 @@ namespace IndustrialRaft.Systems
         public float StorageChargeW;
         public float StorageDischargeW;
         public float GeneratorLoadRatio;
+        /// <summary>纯发电负载率（仅对比发电功率，不计入电池放电功率；纯电池放电时为 1.0）。</summary>
         public float LoadRatio;
+        /// <summary>含储能放电能力的总供电容量占用率（用于评估跳闸裕度）。</summary>
+        public float SupplyCapacityRatio;
     }
 
     /// <summary>
@@ -77,7 +80,8 @@ namespace IndustrialRaft.Systems
                     result.StorageChargeW = 0f;
                     result.StorageDischargeW = 0f;
                     result.GeneratorLoadRatio = 0f;
-                    result.LoadRatio = totalAvailableSupplyW > EpsilonW ? (demandW / totalAvailableSupplyW) : 9.99f;
+                    result.SupplyCapacityRatio = totalAvailableSupplyW > EpsilonW ? (demandW / totalAvailableSupplyW) : 9.99f;
+                    result.LoadRatio = genW > EpsilonW ? (demandW / genW) : result.SupplyCapacityRatio;
                     return result;
                 }
 
@@ -96,7 +100,8 @@ namespace IndustrialRaft.Systems
                 result.StorageChargeW = 0f;
                 result.StorageDischargeW = 0f;
                 result.GeneratorLoadRatio = 0f;
-                result.LoadRatio = totalAvailableSupplyW > EpsilonW ? (demandW / totalAvailableSupplyW) : 9.99f;
+                result.SupplyCapacityRatio = totalAvailableSupplyW > EpsilonW ? (demandW / totalAvailableSupplyW) : 9.99f;
+                result.LoadRatio = genW > EpsilonW ? (demandW / genW) : result.SupplyCapacityRatio;
                 return result;
             }
 
@@ -109,6 +114,7 @@ namespace IndustrialRaft.Systems
                 result.StorageDischargeW = 0f;
                 result.GeneratorLoadRatio = 0f;
                 result.LoadRatio = 0f;
+                result.SupplyCapacityRatio = 0f;
                 return result;
             }
 
@@ -123,6 +129,7 @@ namespace IndustrialRaft.Systems
                 result.StorageDischargeW = 0f;
                 result.GeneratorLoadRatio = genW > EpsilonW ? Clamp01((demandW + actualChargeW) / genW) : 0f;
                 result.LoadRatio = result.GeneratorLoadRatio;
+                result.SupplyCapacityRatio = totalAvailableSupplyW > EpsilonW ? Clamp01((demandW + actualChargeW) / totalAvailableSupplyW) : 0f;
             }
             else
             {
@@ -131,7 +138,8 @@ namespace IndustrialRaft.Systems
                 result.StorageChargeW = 0f;
                 result.StorageDischargeW = actualDischargeW;
                 result.GeneratorLoadRatio = genW > EpsilonW ? 1f : 0f;
-                result.LoadRatio = Clamp01(demandW / totalAvailableSupplyW);
+                result.SupplyCapacityRatio = Clamp01(demandW / totalAvailableSupplyW);
+                result.LoadRatio = genW > EpsilonW ? (demandW / genW) : (actualDischargeW > EpsilonW ? 1f : 0f);
             }
 
             float threshold = HighLoadThreshold;

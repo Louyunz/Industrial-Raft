@@ -58,6 +58,7 @@ mfd.left.grid.gen=发电: {0:0}W
 mfd.left.grid.use=负载: {0:0}W
 mfd.left.grid.tripped=!! 电网离线 !!
 mfd.left.grid.load=负载率: {0:0}%
+mfd.left.grid.load_no_gen=负载率: --%
 mfd.left.grid.bat=储能({0}): {1:0}%
 mfd.left.grid.bat_chg=充电 +{0:0}W
 mfd.left.grid.bat_dis=放电 -{0:0}W

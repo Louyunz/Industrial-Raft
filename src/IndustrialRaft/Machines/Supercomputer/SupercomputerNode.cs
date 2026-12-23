@@ -404,18 +404,18 @@ namespace IndustrialRaft.Machines
                 PowerGridManager.RecalculatePowerGrid(0f);
             }
 
-            // 4. 3D 音频（客户端复用已有低沉电子/雷达终端嗡鸣循环）
+            // 4. 3D 音频（计算期间循环播放服务器散热风扇声）
             RuntimeServices.Audio.SyncMachineLoop(
                 this,
-                "radar_hum_loop.wav",
+                "supercomputer_fan_loop.wav",
                 isComputingNow,
                 !_hasSyncedAudioOnce,
                 TypeId,
                 3,
-                0.42f,
+                0.55f,
                 2.0f,
                 16.0f,
-                isComputingNow ? 1.12f : 1.0f);
+                1.0f);
             _hasSyncedAudioOnce = true;
         }
 
@@ -696,9 +696,7 @@ namespace IndustrialRaft.Machines
             bool on = StateCodec.GetBool(data, "on", _switchOn);
             string sel = StateCodec.GetString(data, "sel", _logic.SelectedTechId);
             string act = StateCodec.GetString(data, "act", _logic.ActiveTechId);
-            float hash = data.ContainsKey("hash")
-                ? StateCodec.GetFloat(data, "hash", _logic.ComputedHashBlocks)
-                : StateCodec.GetFloat(data, "elap", 0f) * _hashBlocksPerSecond;
+            float hash = StateCodec.GetFloat(data, "hash", _logic.ComputedHashBlocks);
             int bc = StateCodec.GetInt(data, "bc", _logic.BoardsConsumed);
             int buf = StateCodec.GetInt(data, "buf", _logic.BufferedBoards);
             float wat = StateCodec.GetFloat(data, "wat", _logic.WaterTank.CurrentAmount);
