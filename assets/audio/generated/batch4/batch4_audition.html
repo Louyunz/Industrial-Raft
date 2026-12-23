@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>Industrial Raft · Batch 4 试听验收（传送带 / 智能分流器 / 工业漏斗）</title>
+<style>
+  body { font-family: system-ui, -apple-system, sans-serif; background:#12151a; color:#e6ecf4; margin:24px; }
+  h1 { font-size:20px; margin-bottom:6px; }
+  .sub { color:#95a3b8; font-size:13px; margin-bottom:18px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(360px, 1fr)); gap:14px; }
+  .card { background:#1b2029; border:1px solid #2c3545; border-radius:8px; padding:14px; }
+  .title { font-weight:600; font-size:15px; margin-bottom:4px; }
+  .meta { font-size:12px; color:#9fb0c7; margin-bottom:10px; font-family:Consolas, monospace; }
+  .tag { font-size:10px; padding:2px 6px; border-radius:4px; background:#1f4e3d; color:#8ef0c8; margin-left:6px; }
+  .tag.oneshot { background:#4a3520; color:#ffd08a; }
+  audio { width:100%; height:34px; }
+  .actions { margin-top:8px; display:flex; gap:8px; }
+  button { background:#283344; color:#e6ecf4; border:1px solid #3c4d66; border-radius:5px; padding:5px 10px; cursor:pointer; font-size:12px; }
+  button:hover { background:#34445c; }
+  .spec { margin-top:24px; }
+  .spec img { max-width:100%; border:1px solid #2c3545; border-radius:6px; }
+  #clusterStatus { display:none; margin-bottom:14px; padding:8px 12px; border-radius:6px; background:#1c2e26; border:1px solid #2e5c46; color:#9af2cc; font-size:13px; }
+</style>
+</head>
+<body>
+  <h1>Industrial Raft · Batch 4 试听验收（传送带 / 智能分流器 / 工业漏斗）</h1>
+  <div class="sub">支持原生单机试听，以及多实例随机相位偏移 + ±2.5% 微音高集群试听（直接本地双击 HTML 即可运行，无需起服务）。</div>
+  <div id="clusterStatus"></div>
+  <div class="grid">
+        <div class="card">
+          <div class="title">传送带·平稳运行 Loop — conveyor_loop_run.wav <span class="tag">LOOP</span></div>
+          <div class="meta">6.00s | Mono | LUFS -22.5 | TP -9.11dBTP | Crest 12.6dB | Centroid 1292Hz | Seam -40.6dB</div>
+          <audio controls loop src="conveyor_loop_run.wav"></audio>
+          <div class="actions">
+            <button onclick="playCluster('conveyor_loop_run.wav', 2)">2x 集群去同步</button><button onclick="playCluster('conveyor_loop_run.wav', 4)">4x 集群去同步</button>
+            <button onclick="stopAll()">停止集群</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="title">传送带·启停微开关 — conveyor_toggle.wav <span class="tag oneshot">ONE-SHOT</span></div>
+          <div class="meta">0.16s | Mono | LUFS -19.5 | TP -7.07dBTP | Crest 24.3dB | Centroid 4689Hz</div>
+          <audio controls  src="conveyor_toggle.wav"></audio>
+          <div class="actions">
+            
+            <button onclick="stopAll()">停止集群</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="title">传送带·放置物品 — conveyor_item_place.wav <span class="tag oneshot">ONE-SHOT</span></div>
+          <div class="meta">0.18s | Mono | LUFS -19.5 | TP -6.57dBTP | Crest 18.3dB | Centroid 1711Hz</div>
+          <audio controls  src="conveyor_item_place.wav"></audio>
+          <div class="actions">
+            
+            <button onclick="stopAll()">停止集群</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="title">传送带·拿取物品 — conveyor_item_take.wav <span class="tag oneshot">ONE-SHOT</span></div>
+          <div class="meta">0.15s | Mono | LUFS -20.0 | TP -8.01dBTP | Crest 16.6dB | Centroid 3017Hz</div>
+          <audio controls  src="conveyor_item_take.wav"></audio>
+          <div class="actions">
+            
+            <button onclick="stopAll()">停止集群</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="title">分流器·内部滚轮 Loop — splitter_loop_run.wav <span class="tag">LOOP</span></div>
+          <div class="meta">6.00s | Mono | LUFS -23.0 | TP -9.61dBTP | Crest 13.1dB | Centroid 1164Hz | Seam -37.4dB</div>
+          <audio controls loop src="splitter_loop_run.wav"></audio>
+          <div class="actions">
+            <button onclick="playCluster('splitter_loop_run.wav', 2)">2x 集群去同步</button><button onclick="playCluster('splitter_loop_run.wav', 4)">4x 集群去同步</button>
+            <button onclick="stopAll()">停止集群</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="title">分流器·分拣拨叉 A — splitter_divert_01.wav <span class="tag oneshot">ONE-SHOT</span></div>
+          <div class="meta">0.18s | Mono | LUFS -18.5 | TP -4.57dBTP | Crest 21.7dB | Centroid 3353Hz</div>
+          <audio controls  src="splitter_divert_01.wav"></audio>
+          <div class="actions">
+            
+            <button onclick="stopAll()">停止集群</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="title">分流器·分拣拨叉 B — splitter_divert_02.wav <span class="tag oneshot">ONE-SHOT</span></div>
+          <div class="meta">0.18s | Mono | LUFS -18.5 | TP -4.22dBTP | Crest 21.6dB | Centroid 3541Hz</div>
+          <audio controls  src="splitter_divert_02.wav"></audio>
+          <div class="actions">
+            
+            <button onclick="stopAll()">停止集群</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="title">物流·筛选设置提示 — splitter_filter_set.wav <span class="tag oneshot">ONE-SHOT</span></div>
+          <div class="meta">0.24s | Mono | LUFS -19.0 | TP -17.30dBTP | Crest 6.2dB | Centroid 1851Hz</div>
+          <audio controls  src="splitter_filter_set.wav"></audio>
+          <div class="actions">
+            
+            <button onclick="stopAll()">停止集群</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="title">物流·筛选清除提示 — splitter_filter_clear.wav <span class="tag oneshot">ONE-SHOT</span></div>
+          <div class="meta">0.24s | Mono | LUFS -19.5 | TP -17.13dBTP | Crest 6.2dB | Centroid 1604Hz</div>
+          <audio controls  src="splitter_filter_clear.wav"></audio>
+          <div class="actions">
+            
+            <button onclick="stopAll()">停止集群</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="title">工业漏斗·装卸吞吐 A — hopper_transfer_01.wav <span class="tag oneshot">ONE-SHOT</span></div>
+          <div class="meta">0.22s | Mono | LUFS -19.0 | TP -5.43dBTP | Crest 18.5dB | Centroid 1559Hz</div>
+          <audio controls  src="hopper_transfer_01.wav"></audio>
+          <div class="actions">
+            
+            <button onclick="stopAll()">停止集群</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="title">工业漏斗·装卸吞吐 B — hopper_transfer_02.wav <span class="tag oneshot">ONE-SHOT</span></div>
+          <div class="meta">0.22s | Mono | LUFS -19.0 | TP -5.42dBTP | Crest 18.8dB | Centroid 1694Hz</div>
+          <audio controls  src="hopper_transfer_02.wav"></audio>
+          <div class="actions">
+            
+            <button onclick="stopAll()">停止集群</button>
+          </div>
+        </div></div>
+  <div class="spec"><h2>Spectrogram Inspection</h2><img src="batch4_spectral_analysis.png" /></div>
+<script>
+  let activeAudios = [];
+  function setStatus(text) {
+    const el = document.getElementById('clusterStatus');
+    if (!text) { el.style.display = 'none'; el.textContent = ''; }
+    else { el.style.display = 'block'; el.textContent = text; }
+  }
+  function stopAll() {
+    activeAudios.forEach(a => { try { a.pause(); a.src = ''; } catch(e) {} });
+    activeAudios = [];
+    setStatus('');
+  }
+  function playCluster(url, count) {
+    stopAll();
+    document.querySelectorAll('audio').forEach(a => { try { a.pause(); } catch(e) {} });
+    const vol = Math.min(1.0, 0.80 / Math.sqrt(count));
+    const pitches = [];
+    for (let i = 0; i < count; i++) {
+      const a = new Audio(url);
+      a.loop = true;
+      a.volume = vol;
+      const rate = 1.0 + (Math.random() * 0.05 - 0.025);
+      pitches.push((rate * 100 - 100).toFixed(1) + '%');
+      if ('preservesPitch' in a) a.preservesPitch = false;
+      if ('mozPreservesPitch' in a) a.mozPreservesPitch = false;
+      if ('webkitPreservesPitch' in a) a.webkitPreservesPitch = false;
+      a.playbackRate = rate;
+      const startWithOffset = () => {
+        if (isFinite(a.duration) && a.duration > 0.2) {
+          a.currentTime = Math.random() * a.duration;
+        }
+        a.play().catch(err => setStatus('播放受限：' + err.message));
+      };
+      a.addEventListener('loadedmetadata', startWithOffset, { once: true });
+      a.load();
+      activeAudios.push(a);
+    }
+    setStatus(`正在播放 ${count}x 集群去同步：${url}（微音高偏移：${pitches.join(', ')}）`);
+  }
+</script>
+</body>
+</html>

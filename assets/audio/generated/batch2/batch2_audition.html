@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>Industrial Raft · Batch 2 试听验收（电磁炉 / 洒水器 / 相控阵雷达 / 充电站）</title>
+<style>
+  body { font-family: system-ui, -apple-system, sans-serif; background:#12151a; color:#e6ecf4; margin:24px; }
+  h1 { font-size:20px; margin-bottom:6px; }
+  .sub { color:#95a3b8; font-size:13px; margin-bottom:18px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(360px, 1fr)); gap:14px; }
+  .card { background:#1b2029; border:1px solid #2c3545; border-radius:8px; padding:14px; }
+  .title { font-weight:600; font-size:15px; margin-bottom:4px; }
+  .meta { font-size:12px; color:#9fb0c7; margin-bottom:10px; font-family:Consolas, monospace; }
+  .tag { font-size:10px; padding:2px 6px; border-radius:4px; background:#1f4e3d; color:#8ef0c8; margin-left:6px; }
+  .tag.oneshot { background:#4a3520; color:#ffd08a; }
+  audio { width:100%; height:34px; }
+  .actions { margin-top:8px; display:flex; gap:8px; }
+  button { background:#283344; color:#e6ecf4; border:1px solid #3c4d66; border-radius:5px; padding:5px 10px; cursor:pointer; font-size:12px; }
+  button:hover { background:#34445c; }
+  .spec { margin-top:24px; }
+  .spec img { max-width:100%; border:1px solid #2c3545; border-radius:6px; }
+  #clusterStatus { display:none; margin-bottom:14px; padding:8px 12px; border-radius:6px; background:#1c2e26; border:1px solid #2e5c46; color:#9af2cc; font-size:13px; }
+</style>
+</head>
+<body>
+  <h1>Industrial Raft · Batch 2 试听验收（电磁炉 / 洒水器 / 相控阵雷达 / 充电站）</h1>
+  <div class="sub">支持原生单机试听，以及多实例随机相位偏移 + ±2.5% 微音高集群试听（直接本地双击 HTML 即可运行，无需起服务）。</div>
+  <div id="clusterStatus"></div>
+  <div class="grid">
+        <div class="card">
+          <div class="title">电磁炉·安装嵌入 — induction_install.wav <span class="tag oneshot">ONE-SHOT</span></div>
+          <div class="meta">0.35s | Mono | LUFS -18.5 | TP -4.43dBTP | Crest 21.5dB | Centroid 3090Hz</div>
+          <audio controls  src="induction_install.wav"></audio>
+          <div class="actions">
+            
+            <button onclick="stopAll()">停止集群</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="title">电磁炉·拆下底座 — induction_uninstall.wav <span class="tag oneshot">ONE-SHOT</span></div>
+          <div class="meta">0.30s | Mono | LUFS -19.0 | TP -2.43dBTP | Crest 22.9dB | Centroid 3670Hz</div>
+          <audio controls  src="induction_uninstall.wav"></audio>
+          <div class="actions">
+            
+            <button onclick="stopAll()">停止集群</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="title">电磁炉·加热稳态 Loop — induction_loop_heating.wav <span class="tag">LOOP</span></div>
+          <div class="meta">6.00s | Mono | LUFS -21.0 | TP -9.39dBTP | Crest 10.8dB | Centroid 1962Hz | Seam -40.2dB</div>
+          <audio controls loop src="induction_loop_heating.wav"></audio>
+          <div class="actions">
+            <button onclick="playCluster('induction_loop_heating.wav', 2)">2x 集群去同步</button><button onclick="playCluster('induction_loop_heating.wav', 4)">4x 集群去同步</button>
+            <button onclick="stopAll()">停止集群</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="title">电磁炉·功率继电器微响 — induction_relay_tick.wav <span class="tag oneshot">ONE-SHOT</span></div>
+          <div class="meta">0.14s | Mono | LUFS -21.0 | TP -5.07dBTP | Crest 22.3dB | Centroid 3156Hz</div>
+          <audio controls  src="induction_relay_tick.wav"></audio>
+          <div class="actions">
+            
+            <button onclick="stopAll()">停止集群</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="title">洒水器·喷洒循环 Loop — sprinkler_spray_loop.wav <span class="tag">LOOP</span></div>
+          <div class="meta">6.00s | Mono | LUFS -20.0 | TP -4.39dBTP | Crest 17.9dB | Centroid 5431Hz | Seam -59.8dB</div>
+          <audio controls loop src="sprinkler_spray_loop.wav"></audio>
+          <div class="actions">
+            <button onclick="playCluster('sprinkler_spray_loop.wav', 2)">2x 集群去同步</button><button onclick="playCluster('sprinkler_spray_loop.wav', 4)">4x 集群去同步</button>
+            <button onclick="stopAll()">停止集群</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="title">洒水器·水阀开启 — sprinkler_valve_on.wav <span class="tag oneshot">ONE-SHOT</span></div>
+          <div class="meta">0.35s | Mono | LUFS -21.3 | TP -1.00dBTP | Crest 24.1dB | Centroid 5068Hz</div>
+          <audio controls  src="sprinkler_valve_on.wav"></audio>
+          <div class="actions">
+            
+            <button onclick="stopAll()">停止集群</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="title">洒水器·水阀关闭 — sprinkler_valve_off.wav <span class="tag oneshot">ONE-SHOT</span></div>
+          <div class="meta">0.32s | Mono | LUFS -19.0 | TP -3.44dBTP | Crest 22.9dB | Centroid 4857Hz</div>
+          <audio controls  src="sprinkler_valve_off.wav"></audio>
+          <div class="actions">
+            
+            <button onclick="stopAll()">停止集群</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="title">洒水器·加注淡水 — sprinkler_pour_water.wav <span class="tag oneshot">ONE-SHOT</span></div>
+          <div class="meta">1.10s | Mono | LUFS -18.5 | TP -3.76dBTP | Crest 17.0dB | Centroid 3804Hz</div>
+          <audio controls  src="sprinkler_pour_water.wav"></audio>
+          <div class="actions">
+            
+            <button onclick="stopAll()">停止集群</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="title">相控阵雷达·上电起转 — radar_tower_power_on.wav <span class="tag oneshot">ONE-SHOT</span></div>
+          <div class="meta">1.80s | Mono | LUFS -18.5 | TP -5.28dBTP | Crest 15.7dB | Centroid 3763Hz</div>
+          <audio controls  src="radar_tower_power_on.wav"></audio>
+          <div class="actions">
+            
+            <button onclick="stopAll()">停止集群</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="title">相控阵雷达·稳态工作 Loop — radar_tower_loop_active.wav <span class="tag">LOOP</span></div>
+          <div class="meta">6.00s | Mono | LUFS -20.5 | TP -8.44dBTP | Crest 12.7dB | Centroid 2230Hz | Seam -36.2dB</div>
+          <audio controls loop src="radar_tower_loop_active.wav"></audio>
+          <div class="actions">
+            <button onclick="playCluster('radar_tower_loop_active.wav', 2)">2x 集群去同步</button><button onclick="playCluster('radar_tower_loop_active.wav', 4)">4x 集群去同步</button>
+            <button onclick="stopAll()">停止集群</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="title">相控阵雷达·断电停机 — radar_tower_power_off.wav <span class="tag oneshot">ONE-SHOT</span></div>
+          <div class="meta">1.60s | Mono | LUFS -19.5 | TP -2.84dBTP | Crest 18.1dB | Centroid 3409Hz</div>
+          <audio controls  src="radar_tower_power_off.wav"></audio>
+          <div class="actions">
+            
+            <button onclick="stopAll()">停止集群</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="title">充电站·磁吸放入 — charger_dock.wav <span class="tag oneshot">ONE-SHOT</span></div>
+          <div class="meta">0.30s | Mono | LUFS -18.1 | TP -1.00dBTP | Crest 21.9dB | Centroid 3412Hz</div>
+          <audio controls  src="charger_dock.wav"></audio>
+          <div class="actions">
+            
+            <button onclick="stopAll()">停止集群</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="title">充电站·拔出脱离 — charger_undock.wav <span class="tag oneshot">ONE-SHOT</span></div>
+          <div class="meta">0.25s | Mono | LUFS -19.0 | TP -3.31dBTP | Crest 21.5dB | Centroid 3601Hz</div>
+          <audio controls  src="charger_undock.wav"></audio>
+          <div class="actions">
+            
+            <button onclick="stopAll()">停止集群</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="title">充电站·磁感应充电 Loop — charger_loop_charging.wav <span class="tag">LOOP</span></div>
+          <div class="meta">6.00s | Mono | LUFS -22.0 | TP -12.04dBTP | Crest 8.5dB | Centroid 1467Hz | Seam -40.7dB</div>
+          <audio controls loop src="charger_loop_charging.wav"></audio>
+          <div class="actions">
+            <button onclick="playCluster('charger_loop_charging.wav', 2)">2x 集群去同步</button><button onclick="playCluster('charger_loop_charging.wav', 4)">4x 集群去同步</button>
+            <button onclick="stopAll()">停止集群</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="title">充电站·充满提示音 — charger_complete.wav <span class="tag oneshot">ONE-SHOT</span></div>
+          <div class="meta">0.42s | Mono | LUFS -17.5 | TP -14.71dBTP | Crest 5.6dB | Centroid 2569Hz</div>
+          <audio controls  src="charger_complete.wav"></audio>
+          <div class="actions">
+            
+            <button onclick="stopAll()">停止集群</button>
+          </div>
+        </div></div>
+  <div class="spec"><h2>Spectrogram Inspection</h2><img src="batch2_spectral_analysis.png" /></div>
+<script>
+  let activeAudios = [];
+  function setStatus(text) {
+    const el = document.getElementById('clusterStatus');
+    if (!text) { el.style.display = 'none'; el.textContent = ''; }
+    else { el.style.display = 'block'; el.textContent = text; }
+  }
+  function stopAll() {
+    activeAudios.forEach(a => { try { a.pause(); a.src = ''; } catch(e) {} });
+    activeAudios = [];
+    setStatus('');
+  }
+  function playCluster(url, count) {
+    stopAll();
+    document.querySelectorAll('audio').forEach(a => { try { a.pause(); } catch(e) {} });
+    const vol = Math.min(1.0, 0.80 / Math.sqrt(count));
+    const pitches = [];
+    for (let i = 0; i < count; i++) {
+      const a = new Audio(url);
+      a.loop = true;
+      a.volume = vol;
+      const rate = 1.0 + (Math.random() * 0.05 - 0.025);
+      pitches.push((rate * 100 - 100).toFixed(1) + '%');
+      if ('preservesPitch' in a) a.preservesPitch = false;
+      if ('mozPreservesPitch' in a) a.mozPreservesPitch = false;
+      if ('webkitPreservesPitch' in a) a.webkitPreservesPitch = false;
+      a.playbackRate = rate;
+      const startWithOffset = () => {
+        if (isFinite(a.duration) && a.duration > 0.2) {
+          a.currentTime = Math.random() * a.duration;
+        }
+        a.play().catch(err => setStatus('播放受限：' + err.message));
+      };
+      a.addEventListener('loadedmetadata', startWithOffset, { once: true });
+      a.load();
+      activeAudios.push(a);
+    }
+    setStatus(`正在播放 ${count}x 集群去同步：${url}（微音高偏移：${pitches.join(', ')}）`);
+  }
+</script>
+</body>
+</html>

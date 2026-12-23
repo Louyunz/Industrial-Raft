@@ -942,38 +942,53 @@ def generate_audition_html(title, items, out_html_path, spectrogram_rel_path=Non
   button:hover {{ background:#34445c; }}
   .spec {{ margin-top:24px; }}
   .spec img {{ max-width:100%; border:1px solid #2c3545; border-radius:6px; }}
+  #clusterStatus {{ display:none; margin-bottom:14px; padding:8px 12px; border-radius:6px; background:#1c2e26; border:1px solid #2e5c46; color:#9af2cc; font-size:13px; }}
 </style>
 </head>
 <body>
   <h1>{html.escape(title)}</h1>
-  <div class="sub">支持原生单机试听，以及基于 Web Audio API 的多实例随机相位偏移 + ±2.5% 微音高集群试听（排查梳状滤波与听觉疲劳）。</div>
+  <div class="sub">支持原生单机试听，以及多实例随机相位偏移 + ±2.5% 微音高集群试听（直接本地双击 HTML 即可运行，无需起服务）。</div>
+  <div id="clusterStatus"></div>
   <div class="grid">{''.join(cards_html)}</div>
   {spec_block}
 <script>
-  let actx = null;
-  let activeNodes = [];
-  function stopAll() {{
-    activeNodes.forEach(n => {{ try {{ n.stop(); }} catch(e) {{}} }});
-    activeNodes = [];
+  let activeAudios = [];
+  function setStatus(text) {{
+    const el = document.getElementById('clusterStatus');
+    if (!text) {{ el.style.display = 'none'; el.textContent = ''; }}
+    else {{ el.style.display = 'block'; el.textContent = text; }}
   }}
-  async function playCluster(url, count) {{
+  function stopAll() {{
+    activeAudios.forEach(a => {{ try {{ a.pause(); a.src = ''; }} catch(e) {{}} }});
+    activeAudios = [];
+    setStatus('');
+  }}
+  function playCluster(url, count) {{
     stopAll();
-    if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
-    const resp = await fetch(url);
-    const buf = await actx.decodeAudioData(await resp.arrayBuffer());
-    const master = actx.createGain();
-    master.gain.value = 1.0 / Math.sqrt(count);
-    master.connect(actx.destination);
+    document.querySelectorAll('audio').forEach(a => {{ try {{ a.pause(); }} catch(e) {{}} }});
+    const vol = Math.min(1.0, 0.80 / Math.sqrt(count));
+    const pitches = [];
     for (let i = 0; i < count; i++) {{
-      const src = actx.createBufferSource();
-      src.buffer = buf;
-      src.loop = true;
-      src.playbackRate.value = 1.0 + (Math.random() * 0.05 - 0.025);
-      const offset = Math.random() * buf.duration;
-      src.connect(master);
-      src.start(0, offset);
-      activeNodes.push(src);
+      const a = new Audio(url);
+      a.loop = true;
+      a.volume = vol;
+      const rate = 1.0 + (Math.random() * 0.05 - 0.025);
+      pitches.push((rate * 100 - 100).toFixed(1) + '%');
+      if ('preservesPitch' in a) a.preservesPitch = false;
+      if ('mozPreservesPitch' in a) a.mozPreservesPitch = false;
+      if ('webkitPreservesPitch' in a) a.webkitPreservesPitch = false;
+      a.playbackRate = rate;
+      const startWithOffset = () => {{
+        if (isFinite(a.duration) && a.duration > 0.2) {{
+          a.currentTime = Math.random() * a.duration;
+        }}
+        a.play().catch(err => setStatus('播放受限：' + err.message));
+      }};
+      a.addEventListener('loadedmetadata', startWithOffset, {{ once: true }});
+      a.load();
+      activeAudios.push(a);
     }}
+    setStatus(`正在播放 ${{count}}x 集群去同步：${{url}}（微音高偏移：${{pitches.join(', ')}}）`);
   }}
 </script>
 </body>
