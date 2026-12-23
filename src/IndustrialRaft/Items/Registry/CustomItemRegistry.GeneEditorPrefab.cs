@@ -12,7 +12,7 @@ namespace IndustrialRaft.Items
         {
             Item_Base item = ScriptableObject.CreateInstance<Item_Base>();
             item.name = PluginInfo.ItemNameGeneEditor;
-            item.Initialize(PluginInfo.ItemIndexGeneEditor, PluginInfo.ItemNameGeneEditor, 2);
+            item.Initialize(PluginInfo.ItemIndexGeneEditor, PluginInfo.ItemNameGeneEditor, 1);
 
             InitDefaultEmptySettings(item);
 
@@ -51,8 +51,8 @@ namespace IndustrialRaft.Items
         {
             Item_Base item = ScriptableObject.CreateInstance<Item_Base>();
             item.name = PluginInfo.ItemNameGeneDataDisk;
-            // maxUses = 2：Uses = 1 表示空盘，Uses = 2 表示已存储 1 条基因特性
-            item.Initialize(PluginInfo.ItemIndexGeneDataDisk, PluginInfo.ItemNameGeneDataDisk, Systems.Genetics.GeneEditorLogic.DiskMaxUses);
+            // maxUses = 1：无耐久条，基因数据直接编码在 exclusiveString 中并在物品悬浮信息展示
+            item.Initialize(PluginInfo.ItemIndexGeneDataDisk, PluginInfo.ItemNameGeneDataDisk, 1);
 
             InitDefaultEmptySettings(item);
 

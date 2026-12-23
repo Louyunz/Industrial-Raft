@@ -117,16 +117,17 @@ namespace IndustrialRaft.Client.Decorators
             matMap["Mat_HazardYellow"] = matHazard;
             matMap["Mat_PostRed"] = matPostRed;
             matMap["Mat_PostBlue"] = matPostBlue;
-            matMap["Mat_ChamberGlass"] = matGlass;
-            matMap["Mat_ScanLaser"] = matScanLaser;
-            matMap["Mat_ReagentGlow"] = matReagent;
-            matMap["Mat_LedGreen"] = matLed;
-            matMap["Mat_ScreenBg"] = matScreenBg;
-            matMap["Mat_DiskCart"] = matDiskCart;
-            matMap["Mat_BtnGreen"] = matBtnGreen;
-            matMap["Mat_BtnCyan"] = matBtnCyan;
-            matMap["Mat_BtnAmber"] = matBtnAmber;
-            matMap["Mat_BtnRed"] = matBtnRed;
+            matMap["Mat_BioGlass"] = matGlass;
+            matMap["Mat_ScanGlow"] = matScanLaser;
+            matMap["Mat_ReagentGreen"] = matReagent;
+            matMap["Mat_StatusLed"] = matLed;
+            matMap["Mat_DiskLed"] = matBtnCyan;
+            matMap["Mat_Screen"] = matScreenBg;
+            matMap["Mat_DiskShell"] = matDiskCart;
+            matMap["Mat_BtnExtract"] = matBtnGreen;
+            matMap["Mat_BtnSplice"] = matBtnCyan;
+            matMap["Mat_BtnSelect"] = matBtnAmber;
+            matMap["Mat_BtnErase"] = matBtnRed;
 
             Dictionary<string, Renderer> parts = ObjMeshLoader.InstantiateParts(
                 "IndustrialRaft.Assets.gene_editor.obj",
@@ -181,11 +182,12 @@ namespace IndustrialRaft.Client.Decorators
             Renderer screenRend = screenQuad.GetComponent<Renderer>();
             if (screenRend != null)
             {
-                Shader unlitShader = Shader.Find("Unlit/Texture");
-                Material screenMat = unlitShader != null
-                    ? new Material(unlitShader)
-                    : ProceduralAssetFactory.CreateSolidMaterial("IR_Gene_LiveScreen", Color.white, 0f, 0.1f, Color.white);
-                screenMat.name = "IR_Gene_LiveScreen";
+                Material screenMat = ProceduralAssetFactory.CreateSolidMaterial(
+                    "IR_Gene_LiveScreen",
+                    new Color(0.04f, 0.08f, 0.07f, 1f),
+                    0f,
+                    0.15f,
+                    Color.black);
                 screenRend.sharedMaterial = screenMat;
                 node.screenRenderer = screenRend;
             }

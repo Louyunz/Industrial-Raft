@@ -382,20 +382,60 @@ namespace IndustrialRaft.Patches
     }
 
     /// <summary>
-    /// 客户端专属补丁：在背包悬停基因数据盘或转基因种子时，自动展示盘内/种子携带的外来基因详情。
+    /// 客户端专属补丁：在背包悬停或快捷栏选中基因数据盘/转基因种子时，自动展示存储基因与复杂度/不稳定度详情。
     /// </summary>
     public static class GeneEditorClientPatches
     {
+        private static Slot _lastHoveredSlot;
+
+        [HarmonyPatch(typeof(Inventory), "HoverEnter")]
+        [HarmonyPrefix]
+        private static void Inventory_HoverEnter_Prefix(Slot slot)
+        {
+            _lastHoveredSlot = slot;
+        }
+
         [HarmonyPatch(typeof(Inventory), "HoverEnter")]
         [HarmonyPostfix]
         private static void Inventory_HoverEnter_Postfix(Slot slot)
         {
-            if (slot == null || slot.IsEmpty || slot.itemInstance == null)
+            PlayerInventory playerInv = ComponentManager<PlayerInventory>.Value;
+            ApplyGeneTooltip(playerInv, slot);
+        }
+
+        [HarmonyPatch(typeof(PlayerInventory), "SetItemDescription")]
+        [HarmonyPostfix]
+        private static void PlayerInventory_SetItemDescription_Postfix(PlayerInventory __instance, Item_Base item)
+        {
+            if (__instance == null || item == null)
             {
                 return;
             }
-            PlayerInventory playerInv = ComponentManager<PlayerInventory>.Value;
-            if (playerInv == null || playerInv.itemDescriptionText == null)
+            Slot targetSlot = null;
+            if (_lastHoveredSlot != null && !_lastHoveredSlot.IsEmpty && _lastHoveredSlot.itemInstance != null
+                && _lastHoveredSlot.itemInstance.UniqueIndex == item.UniqueIndex)
+            {
+                targetSlot = _lastHoveredSlot;
+            }
+            else
+            {
+                Slot selected = __instance.GetSelectedHotbarSlot();
+                if (selected != null && !selected.IsEmpty && selected.itemInstance != null
+                    && selected.itemInstance.UniqueIndex == item.UniqueIndex)
+                {
+                    targetSlot = selected;
+                }
+            }
+            if (targetSlot != null)
+            {
+                ApplyGeneTooltip(__instance, targetSlot);
+            }
+        }
+
+        private static void ApplyGeneTooltip(PlayerInventory playerInv, Slot slot)
+        {
+            if (playerInv == null || playerInv.itemDescriptionText == null
+                || slot == null || slot.IsEmpty || slot.itemInstance == null)
             {
                 return;
             }
@@ -434,13 +474,21 @@ namespace IndustrialRaft.Patches
                 GenePayload payload;
                 if (GenePayload.TryParse(exclusive, out payload) && !payload.IsEmpty)
                 {
+                    Item_Base baseItem = slot.itemInstance.baseItem;
+                    string baseName = baseItem != null && baseItem.settings_Inventory != null
+                        ? baseItem.settings_Inventory.DisplayName
+                        : (playerInv.itemNameText != null ? playerInv.itemNameText.text : string.Empty);
+                    string baseDesc = baseItem != null && baseItem.settings_Inventory != null
+                        ? baseItem.settings_Inventory.Description
+                        : playerInv.itemDescriptionText.text;
+
                     if (playerInv.itemNameText != null)
                     {
-                        playerInv.itemNameText.text = LocalizationStore.T("tooltip.transgenic.name", playerInv.itemNameText.text);
+                        playerInv.itemNameText.text = LocalizationStore.T("tooltip.transgenic.name", baseName);
                     }
                     playerInv.itemDescriptionText.text = string.Format(
                         "{0}\n{1}\n{2}",
-                        playerInv.itemDescriptionText.text,
+                        baseDesc,
                         LocalizationStore.T("tooltip.transgenic.traits", payload.FormatCompactSummaryZh()),
                         LocalizationStore.T("tooltip.transgenic.stats", payload.ComputeNetComplexity(), payload.Instability));
                 }

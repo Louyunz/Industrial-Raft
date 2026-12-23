@@ -24,7 +24,7 @@ namespace IndustrialRaft.Systems.Genetics
         public const float DefaultExtractDurationSec = 4.0f;
         public const float DefaultSpliceDurationSec = 5.0f;
 
-        public const int DiskMaxUses = PlantGeneCatalog.MaxTraitsPerDisk + 1; // 1=空白, 2=已存1条基因
+        public const int DiskMaxUses = 1; // 无耐久条，基因内容在物品详情与终端屏展示
         public const int InstabilityGainPerSplice = 20;
         public const float ComplexityPenaltyPerPoint = 0.03f;
         public const float InstabilityPenaltyPerPoint = 0.01f;
@@ -33,9 +33,7 @@ namespace IndustrialRaft.Systems.Genetics
 
         public static int DiskUsesForTraitCount(int traitCount)
         {
-            if (traitCount <= 0) return 1;
-            if (traitCount > PlantGeneCatalog.MaxTraitsPerDisk) traitCount = PlantGeneCatalog.MaxTraitsPerDisk;
-            return 1 + traitCount;
+            return DiskMaxUses;
         }
 
         public static float ComputePowerDemandW(bool isPlaced, bool switchOn, bool isWorking, float activePowerW, float standbyPowerW)

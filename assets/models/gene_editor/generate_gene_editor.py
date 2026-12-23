@@ -105,19 +105,23 @@ def add_ring(bm, center, r_outer, r_inner, height, segs=24):
         bm.faces.new((top_in[i], top_in[j], bot_in[j], bot_in[i]))
 
 
+def _srgb_to_lin(rgb):
+    return tuple((c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4) for c in rgb)
+
+
 def make_mat(name, base_color, metallic=0.2, roughness=0.55, emission=None, emission_strength=1.0, alpha=1.0):
     mat = bpy.data.materials.new(name=name)
     mat.use_nodes = True
-    bsdf = mat.node_tree.nodes.get("Principled BSDF")
+    bsdf = next((n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
     if bsdf:
-        bsdf.inputs["Base Color"].default_value = (*base_color, 1.0)
+        bsdf.inputs["Base Color"].default_value = (*_srgb_to_lin(base_color), 1.0)
         bsdf.inputs["Metallic"].default_value = metallic
         bsdf.inputs["Roughness"].default_value = roughness
         if "Alpha" in bsdf.inputs:
             bsdf.inputs["Alpha"].default_value = alpha
         if emission is not None:
             if "Emission Color" in bsdf.inputs:
-                bsdf.inputs["Emission Color"].default_value = (*emission, 1.0)
+                bsdf.inputs["Emission Color"].default_value = (*_srgb_to_lin(emission), 1.0)
             if "Emission Strength" in bsdf.inputs:
                 bsdf.inputs["Emission Strength"].default_value = emission_strength
     return mat

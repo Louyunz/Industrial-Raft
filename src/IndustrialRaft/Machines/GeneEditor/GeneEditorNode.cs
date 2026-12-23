@@ -838,18 +838,42 @@ namespace IndustrialRaft.Machines
 
         private void InitScreenSurface()
         {
-            if (!RuntimeServices.HasClient || screenRenderer == null || _screenTex != null)
+            if (!RuntimeServices.HasClient || _screenTex != null)
             {
                 return;
             }
+            if (screenRenderer == null)
+            {
+                Transform live = transform.Find("VisualRoot/GeneEditor_LiveScreen");
+                if (live != null)
+                {
+                    screenRenderer = live.GetComponent<Renderer>();
+                }
+            }
+            if (screenRenderer == null)
+            {
+                return;
+            }
+
             _screenTex = new Texture2D(ScreenW, ScreenH, TextureFormat.RGBA32, false);
             _screenTex.filterMode = FilterMode.Point;
             _screenTex.wrapMode = TextureWrapMode.Clamp;
             _screenPx = new Color32[ScreenW * ScreenH];
 
-            Material mat = new Material(Shader.Find("Unlit/Texture"));
-            mat.mainTexture = _screenTex;
-            screenRenderer.sharedMaterial = mat;
+            Material mat = screenRenderer.material;
+            if (mat != null)
+            {
+                mat.color = Color.white;
+                mat.mainTexture = _screenTex;
+                if (mat.HasProperty("_EmissionMap"))
+                {
+                    mat.SetTexture("_EmissionMap", _screenTex);
+                    mat.SetColor("_EmissionColor", new Color(0.88f, 1.0f, 0.92f, 1f));
+                    mat.EnableKeyword("_EMISSION");
+                }
+            }
+            RenderScreen();
+            _screenDirty = false;
         }
 
         private void RenderScreen()

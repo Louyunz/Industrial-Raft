@@ -1582,14 +1582,14 @@ namespace IndustrialRaft.Tests
             }
             AssertFalse(PlantGeneCatalog.IsSupportedPlant("Plank"), "Plank is not a supported plant");
 
-            // 2. Disk holds strictly 1 gene (MaxTraitsPerDisk == 1, DiskMaxUses == 2)
+            // 2. Disk holds strictly 1 gene (MaxTraitsPerDisk == 1, DiskMaxUses == 1 without durability bar)
             AssertTrue(PlantGeneCatalog.MaxTraitsPerDisk == 1, "disk holds strictly 1 gene");
-            AssertTrue(GeneEditorLogic.DiskMaxUses == 2, "disk maxUses == 2");
+            AssertTrue(GeneEditorLogic.DiskMaxUses == 1, "disk maxUses == 1 (no durability bar)");
             GenePayload disk = new GenePayload();
             AssertTrue(GeneEditorLogic.CanStartExtract("Seed_Watermelon", null, 0, true, disk), "can extract 1st gene from Seed_Watermelon");
             AssertTrue(GeneEditorLogic.ExecuteExtract("Seed_Watermelon", null, 0, ref disk), "extract DroughtResist succeeds");
             AssertTrue(disk.Count == 1 && disk.ContainsTrait(GeneTraitId.DroughtResist), "disk holds DroughtResist");
-            AssertTrue(GeneEditorLogic.DiskUsesForTraitCount(disk.Count) == 2, "1 gene -> Uses == 2");
+            AssertTrue(GeneEditorLogic.DiskUsesForTraitCount(disk.Count) == 1, "1 gene -> Uses == 1 (no durability bar)");
             AssertFalse(GeneEditorLogic.CanStartExtract("Seed_Palm", null, 0, true, disk), "loaded disk blocks second extraction");
 
             // Can select and extract a negative gene from a multi-gene plant (e.g., SlowGrowth at index 2 of Seed_Watermelon)
