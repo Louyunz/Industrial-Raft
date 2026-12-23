@@ -1714,6 +1714,53 @@ namespace IndustrialRaft.Items
                 return true;
             }
 
+            if (ep.Kind == PowerEndpointKind.GeneEditor && ep.GeneEditor != null)
+            {
+                GeneEditorNode editor = ep.GeneEditor;
+                bool tripped = editor.IsGridTripped || gridTripped;
+                bool powered = editor.IsGridPowered && !tripped;
+                float drawW = (powered && editor.SwitchOn) ? editor.CurrentPowerDemandW : 0f;
+
+                snap.Title = LocalizationStore.T("item.gene_editor.name");
+                snap.ModeLine = LocalizationStore.T(
+                    "meter.switch_prefix",
+                    LocalizationStore.T(editor.SwitchOn ? "meter.mode.on" : "meter.mode.off"));
+                snap.PowerText = LocalizationStore.T("meter.power_w", drawW);
+                snap.PowerColor = drawW > 0.5f ? cyan : dim;
+                snap.HasProgressBar = editor.IsWorking;
+                snap.ProgressRatio = Mathf.Clamp01(editor.JobProgress);
+                snap.ProgressColor = green;
+
+                if (tripped)
+                {
+                    snap.StateText = LocalizationStore.T("meter.status.trip");
+                    snap.StateColor = red;
+                }
+                else if (!editor.SwitchOn)
+                {
+                    snap.StateText = LocalizationStore.T("meter.dev.state.off");
+                    snap.StateColor = dim;
+                }
+                else if (!editor.IsGridPowered)
+                {
+                    snap.StateText = LocalizationStore.T("meter.dev.state.no_power");
+                    snap.StateColor = dim;
+                }
+                else if (editor.IsWorking)
+                {
+                    snap.StateText = LocalizationStore.T("meter.dev.state.running");
+                    snap.StateColor = green;
+                }
+                else
+                {
+                    snap.StateText = LocalizationStore.T("meter.dev.state.standby");
+                    snap.StateColor = cyan;
+                }
+
+                SetLedForState(tripped, powered && editor.SwitchOn, false, out snap.LedBaseColor, out snap.LedEmissionColor);
+                return true;
+            }
+
             return false;
         }
 
@@ -1902,6 +1949,16 @@ namespace IndustrialRaft.Items
                     best = PowerEndpoint.FromEjectionSeat(ejectionSeat);
                     bestLabel = GetEndpointTargetLabel(best);
                     found = true;
+                    continue;
+                }
+
+                GeneEditorNode geneEditor = col.GetComponentInParent<GeneEditorNode>();
+                if (geneEditor != null && geneEditor.IsPlaced)
+                {
+                    bestDist = hits[i].distance;
+                    best = PowerEndpoint.FromGeneEditor(geneEditor);
+                    bestLabel = GetEndpointTargetLabel(best);
+                    found = true;
                 }
             }
 
@@ -2003,6 +2060,8 @@ namespace IndustrialRaft.Items
                     return LocalizationStore.T("item.induction_cooker.name");
                 case PowerEndpointKind.EjectionSeat:
                     return LocalizationStore.T("item.ejection_seat.name");
+                case PowerEndpointKind.GeneEditor:
+                    return LocalizationStore.T("item.gene_editor.name");
                 case PowerEndpointKind.Battery:
                 {
                     if (ep.Battery != null)

@@ -221,6 +221,14 @@ namespace IndustrialRaft.Systems.Config
         public int DefaultCountdownSec;
     }
 
+    public sealed class GeneEditorConfig
+    {
+        public float ActivePowerW;
+        public float StandbyPowerW;
+        public float ExtractDurationSeconds;
+        public float SpliceDurationSeconds;
+    }
+
     public sealed class ConveyorBeltConfig
     {
         public float Speed1xMetersPerSec;
@@ -261,6 +269,7 @@ namespace IndustrialRaft.Systems.Config
         public SmallSprinklerConfig SmallSprinkler;
         public InductionCookerConfig InductionCooker;
         public EjectionSeatConfig EjectionSeat;
+        public GeneEditorConfig GeneEditor;
         public LogisticsConfig Logistics;
     }
 

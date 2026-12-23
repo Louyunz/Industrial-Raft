@@ -86,6 +86,7 @@ namespace IndustrialRaft.Core
             _harmony.PatchAll(typeof(NetworkSyncPatches));
             _harmony.PatchAll(typeof(RadarCompatPatches));
             _harmony.PatchAll(typeof(InductionCookerSharedPatches));
+            _harmony.PatchAll(typeof(GeneEditorSharedPatches));
 
             // 2. Server 模块（ServerOnly 与 ListenHost 装配）
             if (RuntimeServices.HasServer)
@@ -157,6 +158,7 @@ namespace IndustrialRaft.Core
             MachineStateRegistry.Clear();
             Systems.Logistics.ConveyorNetworkManager.ClearAll();
             Systems.Logistics.LogisticsManager.ClearAll();
+            Systems.Genetics.TransgenicPlantRegistry.ClearAll();
             PowerGridManager.ClearAll();
         }
 

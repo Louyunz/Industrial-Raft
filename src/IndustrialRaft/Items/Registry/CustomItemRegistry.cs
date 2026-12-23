@@ -53,6 +53,8 @@ namespace IndustrialRaft.Items
         private static Item_Base _multimeterItem;
         private static Item_Base _capacitorBankItem;
         private static Item_Base _ejectionSeatItem;
+        private static Item_Base _geneEditorItem;
+        private static Item_Base _geneDataDiskItem;
         private static bool _initialized;
 
         private static void RegisterPlacementTemplate(int uniqueIndex, Item_Base templateItem)
@@ -245,6 +247,16 @@ namespace IndustrialRaft.Items
             get { return _ejectionSeatItem; }
         }
 
+        public static Item_Base GeneEditorItem
+        {
+            get { return _geneEditorItem; }
+        }
+
+        public static Item_Base GeneDataDiskItem
+        {
+            get { return _geneDataDiskItem; }
+        }
+
         public static void EnsureRegistered()
         {
             GameConfigRuntime.EnsureInitialized();
@@ -309,7 +321,9 @@ namespace IndustrialRaft.Items
                 _inductionCookerItem,
                 _multimeterItem,
                 _capacitorBankItem,
-                _ejectionSeatItem
+                _ejectionSeatItem,
+                _geneEditorItem,
+                _geneDataDiskItem
             };
         }
 
@@ -471,6 +485,8 @@ namespace IndustrialRaft.Items
             _multimeterItem = BuildMultimeterItem(allItems);
             _capacitorBankItem = BuildCapacitorBankItem(allItems);
             _ejectionSeatItem = BuildEjectionSeatItem(allItems);
+            _geneEditorItem = BuildGeneEditorItem(allItems);
+            _geneDataDiskItem = BuildGeneDataDiskItem(allItems);
             Systems.Logistics.StorageHopperMountHelper.GetOrCreateHopperQuadType();
             totalSw.Stop();
 

@@ -7,6 +7,7 @@ using IndustrialRaft.Machines;
 using IndustrialRaft.Systems;
 using IndustrialRaft.Systems.Config;
 using IndustrialRaft.Systems.Fluids;
+using IndustrialRaft.Systems.Genetics;
 using IndustrialRaft.Systems.Logistics;
 using IndustrialRaft.Utils;
 
@@ -41,6 +42,7 @@ namespace IndustrialRaft.Tests
             Run("SmallSprinkler_InletGeometryPowerAndConfig", TestSmallSprinklerInletGeometryAndPowerDemand);
             Run("InductionCooker_InfiniteFuelPowerAndConfig", TestInductionCookerInfiniteFuelPowerAndConfig);
             Run("EjectionSeat_BallisticsParamsImpactAndConfig", TestEjectionSeatBallisticsParamsImpactAndConfig);
+            Run("Genetics_CatalogPayloadCodecAndEditorWorkflow", TestGeneticsCatalogPayloadAndEditorWorkflow);
 
             LoadRealConfigForTests();
 
@@ -885,9 +887,11 @@ namespace IndustrialRaft.Tests
             AssertTrue(GameConfigStore.Machines.IsLoaded, "machines.json loaded");
             AssertTrue(GameConfigStore.Recipes.IsLoaded, "recipes.json loaded");
 
-            AssertTrue(GameConfigStore.Items.Items.Count == 36, "expected 36 items, got " + GameConfigStore.Items.Items.Count);
+            AssertTrue(GameConfigStore.Items.Items.Count == 38, "expected 38 items, got " + GameConfigStore.Items.Items.Count);
             AssertTrue(GameConfigStore.Items.Items.ContainsKey("IR_Multimeter"), "IR_Multimeter config exists");
             AssertTrue(GameConfigStore.Items.Items.ContainsKey("IR_Placeable_CapacitorBank"), "IR_Placeable_CapacitorBank config exists");
+            AssertTrue(GameConfigStore.Items.Items.ContainsKey("IR_Placeable_GeneEditor"), "IR_Placeable_GeneEditor config exists");
+            AssertTrue(GameConfigStore.Items.Items.ContainsKey("IR_Item_GeneDataDisk"), "IR_Item_GeneDataDisk config exists");
             AssertTrue(GameConfigStore.Items.Items.ContainsKey("IR_Placeable_EjectionSeat"), "IR_Placeable_EjectionSeat config exists");
             AssertTrue(GameConfigStore.Recipes.Recipes.Count == 26, "expected 26 recipes, got " + GameConfigStore.Recipes.Recipes.Count);
 
@@ -1564,6 +1568,117 @@ namespace IndustrialRaft.Tests
             AssertNear(cfg.DefaultPitchDeg, 45f, 0.001f, "ejectionSeat.defaultPitchDeg == 45");
             AssertNear(cfg.DefaultSpeedMps, 35f, 0.001f, "ejectionSeat.defaultSpeedMps == 35");
             AssertTrue(cfg.DefaultCountdownSec == 3, "ejectionSeat.defaultCountdownSec == 3");
+        }
+
+        private static void TestGeneticsCatalogPayloadAndEditorWorkflow()
+        {
+            // 1. All 15 vanilla cropplot plants are registered with multiple native genes (including negative genes)
+            IList<PlantGeneProfile> plants = PlantGeneCatalog.GetAllPlants();
+            AssertTrue(plants.Count == 15, "15 vanilla cropplot plants registered");
+            for (int i = 0; i < plants.Count; i++)
+            {
+                AssertTrue(plants[i].NativeTraits != null && plants[i].NativeTraits.Length >= 2,
+                    "plant " + plants[i].UniqueName + " has >= 2 native traits");
+            }
+            AssertFalse(PlantGeneCatalog.IsSupportedPlant("Plank"), "Plank is not a supported plant");
+
+            // 2. Disk holds strictly 1 gene (MaxTraitsPerDisk == 1, DiskMaxUses == 2)
+            AssertTrue(PlantGeneCatalog.MaxTraitsPerDisk == 1, "disk holds strictly 1 gene");
+            AssertTrue(GeneEditorLogic.DiskMaxUses == 2, "disk maxUses == 2");
+            GenePayload disk = new GenePayload();
+            AssertTrue(GeneEditorLogic.CanStartExtract("Seed_Watermelon", null, 0, true, disk), "can extract 1st gene from Seed_Watermelon");
+            AssertTrue(GeneEditorLogic.ExecuteExtract("Seed_Watermelon", null, 0, ref disk), "extract DroughtResist succeeds");
+            AssertTrue(disk.Count == 1 && disk.ContainsTrait(GeneTraitId.DroughtResist), "disk holds DroughtResist");
+            AssertTrue(GeneEditorLogic.DiskUsesForTraitCount(disk.Count) == 2, "1 gene -> Uses == 2");
+            AssertFalse(GeneEditorLogic.CanStartExtract("Seed_Palm", null, 0, true, disk), "loaded disk blocks second extraction");
+
+            // Can select and extract a negative gene from a multi-gene plant (e.g., SlowGrowth at index 2 of Seed_Watermelon)
+            GenePayload negDisk = new GenePayload();
+            AssertTrue(GeneEditorLogic.ExecuteExtract("Seed_Watermelon", null, 2, ref negDisk), "extract SlowGrowth negative gene succeeds");
+            AssertTrue(negDisk.ContainsTrait(GeneTraitId.SlowGrowth), "negative disk holds SlowGrowth");
+            AssertTrue(PlantGeneCatalog.GetTraitDefinition(GeneTraitId.SlowGrowth).IsNegative, "SlowGrowth is negative");
+
+            // 3. Infinite gene stacking + V2 ASCII codec round-trip (with Instability)
+            GenePayload seed = new GenePayload();
+            for (int i = 0; i < 6; i++)
+            {
+                AssertTrue(seed.AddOrStackEntry(GeneTraitId.FastGrowth, "Raw_Beet", 1, 0), "infinite stack FastGrowth #" + (i + 1));
+            }
+            AssertTrue(seed.AddOrStackEntry(GeneTraitId.YieldBoost, "Raw_Potato", 2, 0), "add YieldBoost x2");
+            AssertTrue(seed.AddOrStackEntry(GeneTraitId.WoodFiber, "Seed_Palm", 3, 0), "add WoodFiber x3");
+            seed.Instability = 40;
+            AssertTrue(seed.TotalStacks == 11, "seed supports unlimited stacking (11 total stacks)");
+            AssertNear(seed.ComputeGrowthSpeedMultiplier(), 2.50f, 0.001f, "FastGrowth x6 -> 1 + 6*0.25 = 2.50x");
+
+            string encoded = seed.Encode();
+            AssertTrue(encoded.StartsWith(PlantGeneCatalog.PayloadPrefix), "encoded starts with IRG2|");
+            GenePayload decoded;
+            AssertTrue(GenePayload.TryParse(encoded, out decoded), "TryParse V2 succeeds");
+            AssertTrue(decoded.TotalStacks == 11, "decoded total stacks == 11");
+            AssertTrue(decoded.GetTraitStacks(GeneTraitId.FastGrowth) == 6, "decoded FastGrowth x6");
+            AssertTrue(decoded.Instability == 40, "decoded Instability == 40");
+
+            // 4. Complexity (positive + negative) & Instability determine success rate; offspring clears Instability to 0
+            GenePayload host = new GenePayload();
+            GenePayload fastDisk = new GenePayload();
+            fastDisk.AddOrStackEntry(GeneTraitId.FastGrowth, "Raw_Beet", 1, 1);
+
+            float rateBefore;
+            AssertTrue(GeneEditorLogic.ExecuteSpliceAttempt("Raw_Potato", ref host, fastDisk, 0.01f, out rateBefore), "first splice succeeds");
+            AssertNear(rateBefore, 0.94f, 0.001f, "1st FastGrowth (+2 complexity, 0 instability) -> 94%");
+            AssertTrue(host.Instability == GeneEditorLogic.InstabilityGainPerSplice, "instability increases by 20 after splice");
+            AssertTrue(fastDisk.Count == 1, "disk preserved (non-destructive)");
+
+            // Second splice has lower success rate due to higher complexity & instability
+            float rateSecond = GeneEditorLogic.ComputeSpliceSuccessRate(host, fastDisk.Entries[0]);
+            AssertTrue(rateSecond < rateBefore, "higher complexity + instability lowers success rate");
+
+            // Splicing a negative gene reduces net complexity and increases success rate vs positive-only
+            float rateWithNeg = GeneEditorLogic.ComputeSpliceSuccessRate(host, negDisk.Entries[0]);
+            AssertTrue(rateWithNeg > rateSecond, "negative gene reduces net complexity -> higher splice success rate");
+
+            // Failure roll returns false (caller destroys specimen seed)
+            float failRate;
+            AssertFalse(GeneEditorLogic.ExecuteSpliceAttempt("Raw_Potato", ref host, fastDisk, 0.99f, out failRate), "roll >= rate fails splice");
+
+            // Harvesting offspring seed clones genes and resets Instability to 0
+            GenePayload offspring = host.CloneClearedForOffspring();
+            AssertTrue(offspring.Instability == 0, "offspring Instability cleared to 0");
+            AssertTrue(offspring.GetTraitStacks(GeneTraitId.FastGrowth) == host.GetTraitStacks(GeneTraitId.FastGrowth), "offspring inherits all genes");
+            AssertTrue(GeneEditorLogic.ComputeSpliceSuccessRate(offspring, fastDisk.Entries[0]) > rateSecond, "cleared instability restores success rate");
+
+            // 5. Bonus drops calculation (WoodFiber x3 -> Plank x6; YieldBoost x2 -> primary +2; SeedReturn x4 -> 140% -> guaranteed >=1 + roll)
+            GenePayload dropHost = new GenePayload();
+            dropHost.AddOrStackEntry(GeneTraitId.WoodFiber, "Seed_Palm", 3, 0);
+            dropHost.AddOrStackEntry(GeneTraitId.YieldBoost, "Raw_Potato", 2, 0);
+            dropHost.AddOrStackEntry(GeneTraitId.SeedReturn, "Seed_Strawberry", 4, 0);
+            List<GeneDropSpec> drops = dropHost.ComputeBonusDrops("Raw_Potato", 0.2f);
+            bool hasPlank6 = false;
+            bool hasPotato2 = false;
+            bool hasSeed2 = false;
+            for (int i = 0; i < drops.Count; i++)
+            {
+                if (drops[i].ItemUniqueName == "Plank" && drops[i].Amount == 6) hasPlank6 = true;
+                if (drops[i].ItemUniqueName == "Raw_Potato" && !drops[i].CarryHostGenes && drops[i].Amount == 2) hasPotato2 = true;
+                if (drops[i].ItemUniqueName == "Raw_Potato" && drops[i].CarryHostGenes && drops[i].Amount == 2) hasSeed2 = true;
+            }
+            AssertTrue(hasPlank6, "WoodFiber x3 grants Plank x6");
+            AssertTrue(hasPotato2, "YieldBoost x2 grants primary Raw_Potato x2");
+            AssertTrue(hasSeed2, "SeedReturn x4 (140%) with roll 0.2 grants 2 inherited seeds");
+
+            // 6. Power demand & machines.json config check
+            AssertNear(GeneEditorLogic.ComputePowerDemandW(false, true, true, 240f, 20f), 0f, 0.001f, "unplaced -> 0W");
+            AssertNear(GeneEditorLogic.ComputePowerDemandW(true, false, true, 240f, 20f), 0f, 0.001f, "switch off -> 0W");
+            AssertNear(GeneEditorLogic.ComputePowerDemandW(true, true, false, 240f, 20f), 20f, 0.001f, "standby -> 20W");
+            AssertNear(GeneEditorLogic.ComputePowerDemandW(true, true, true, 240f, 20f), 240f, 0.001f, "working -> 240W");
+
+            LoadRealConfigForTests();
+            GeneEditorConfig cfg = GameConfigStore.GetGeneEditorConfig();
+            AssertTrue(cfg != null, "machines.json -> geneEditor config loaded");
+            AssertNear(cfg.ActivePowerW, 240f, 0.001f, "geneEditor.activePowerW == 240");
+            AssertNear(cfg.StandbyPowerW, 20f, 0.001f, "geneEditor.standbyPowerW == 20");
+            AssertNear(cfg.ExtractDurationSeconds, 4f, 0.001f, "geneEditor.extractDurationSeconds == 4");
+            AssertNear(cfg.SpliceDurationSeconds, 4f, 0.001f, "geneEditor.spliceDurationSeconds == 4");
         }
     }
 }

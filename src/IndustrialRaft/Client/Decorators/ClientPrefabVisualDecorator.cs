@@ -86,6 +86,9 @@ namespace IndustrialRaft.Client.Decorators
                 case PluginInfo.ItemIndexEjectionSeat:
                     DecorateEjectionSeat(prefabRoot, allItems);
                     break;
+                case PluginInfo.ItemIndexGeneEditor:
+                    DecorateGeneEditor(prefabRoot);
+                    break;
             }
         }
 

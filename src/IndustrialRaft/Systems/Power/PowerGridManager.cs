@@ -41,6 +41,7 @@ namespace IndustrialRaft.Systems
         private static readonly List<SmallSprinklerNode> SmallSprinklers = new List<SmallSprinklerNode>();
         private static readonly List<InductionCookerNode> InductionCookers = new List<InductionCookerNode>();
         private static readonly List<EjectionSeatNode> EjectionSeats = new List<EjectionSeatNode>();
+        private static readonly List<GeneEditorNode> GeneEditors = new List<GeneEditorNode>();
         private static readonly List<Battery> ConnectedBatteries = new List<Battery>();
         private static readonly List<PowerWireLink> Links = new List<PowerWireLink>();
 
@@ -151,6 +152,11 @@ namespace IndustrialRaft.Systems
         internal static List<EjectionSeatNode> GetEjectionSeatsSnapshot()
         {
             return new List<EjectionSeatNode>(EjectionSeats);
+        }
+
+        internal static List<GeneEditorNode> GetGeneEditorsSnapshot()
+        {
+            return new List<GeneEditorNode>(GeneEditors);
         }
 
         internal static List<PowerWireLink> GetLinksSnapshot()
@@ -632,6 +638,31 @@ namespace IndustrialRaft.Systems
             RecalculatePowerGrid(0f);
         }
 
+        public static void RegisterGeneEditor(GeneEditorNode editor)
+        {
+            if (editor == null || GeneEditors.Contains(editor))
+            {
+                return;
+            }
+            GeneEditors.Add(editor);
+            RefreshAllCableVisuals();
+            RecalculatePowerGrid(0f);
+        }
+
+        public static void UnregisterGeneEditor(GeneEditorNode editor)
+        {
+            if (editor == null)
+            {
+                return;
+            }
+            GeneEditors.Remove(editor);
+            PowerEndpoint ep = PowerEndpoint.FromGeneEditor(editor);
+            TrippedEndpoints.Remove(ep);
+            DisconnectAllFrom(ep);
+            RefreshAllCableVisuals();
+            RecalculatePowerGrid(0f);
+        }
+
         public static void RegisterConnectedBattery(Battery battery)
         {
             if (battery == null || ConnectedBatteries.Contains(battery))
@@ -874,6 +905,7 @@ namespace IndustrialRaft.Systems
             SmallSprinklers.Clear();
             InductionCookers.Clear();
             EjectionSeats.Clear();
+            GeneEditors.Clear();
             ConnectedBatteries.Clear();
             PoweredBatteries.Clear();
             TrippedBatteries.Clear();
@@ -1040,6 +1072,14 @@ namespace IndustrialRaft.Systems
                 if (EjectionSeats[i] == null)
                 {
                     EjectionSeats.RemoveAt(i);
+                    pruned = true;
+                }
+            }
+            for (int i = GeneEditors.Count - 1; i >= 0; i--)
+            {
+                if (GeneEditors[i] == null)
+                {
+                    GeneEditors.RemoveAt(i);
                     pruned = true;
                 }
             }

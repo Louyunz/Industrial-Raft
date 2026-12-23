@@ -72,6 +72,27 @@ namespace IndustrialRaft.Patches
             CustomItemRegistry.RefreshLocalization();
         }
 
+        [HarmonyPatch(typeof(Helper), "GetTerm")]
+        [HarmonyPostfix]
+        private static void Helper_GetTerm_Postfix(string term, ref string __result)
+        {
+            if (!string.IsNullOrEmpty(__result) || string.IsNullOrEmpty(term))
+            {
+                return;
+            }
+            const string prefix = "CraftingSub/IR_";
+            if (!term.StartsWith(prefix, System.StringComparison.Ordinal))
+            {
+                return;
+            }
+            string subKey = term.Substring("CraftingSub/".Length);
+            string locKey = "craft.sub." + subKey;
+            if (Utils.LocalizationStore.HasKey(locKey))
+            {
+                __result = Utils.LocalizationStore.T(locKey);
+            }
+        }
+
         [HarmonyPatch(typeof(Storage_Small), "OnFinishedPlacement")]
         [HarmonyPostfix]
         private static void Storage_Small_OnFinishedPlacement_Postfix(Storage_Small __instance)

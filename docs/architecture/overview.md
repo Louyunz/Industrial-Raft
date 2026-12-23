@@ -14,7 +14,7 @@
 
 | 目录 / 文件 | 核心职责 |
 | :--- | :--- |
-| `Core/PluginInfo.cs` | 插件元信息与自定义物品号段常量（`29001`–`29036`，位于 `RGD_Slot` `short` 安全区间） |
+| `Core/PluginInfo.cs` | 插件元信息与自定义物品号段常量（`29001`–`29038`，位于 `RGD_Slot` `short` 安全区间） |
 | `Core/GameConfigRuntime.cs` | **统一外部配置与本地化运行时桥接器**：在 `Awake` 阶段集中将纯 C# `GameConfigStore` 与 `LocalizationStore` 绑定到 `AssetResourceLoader.ReadAllText` 和 BepInEx 日志通道，并执行启动期一次性加载，确保全项目配置与翻译文件均由单一入口加载 |
 | `Core/IndustrialRaftPlugin.cs` | BepInEx 入口：启动期解析运行角色（`ServerOnly` / `ListenHost` / `ClientOnly`）、调用 `GameConfigRuntime.EnsureInitialized()`、配置项绑定（`F8` 开关调试面板）、启动期反射自检、按角色装配 `ServerModule` 与 `ClientModule`、统一离局清理订阅及 `Update` 驱动 |
 | `Core/RuntimeRole.cs` & `IRuntimeModule.cs` & `ServerModule.cs` & `ClientModule.cs` & `RuntimeServices.cs` | **S-C 分离运行时骨架**：根据配置与无头服务器信号自动解析运行角色（已纳入 `tests/` 单测）；`ServerModule` 承接权威电网/传送带 Tick、持久化与联机同步，`ClientModule` 承接表现装饰、HUD/VFX/Audio 服务与客户端专属补丁，通过 `RuntimeServices` 注入真实实现或 `NullServices` |
@@ -43,6 +43,7 @@
 | `Systems/Fluids/*` | **原版水管直连与流体供给子模块**（详见 [water-pipe-system.md](water-pipe-system.md)）：零 Unity 依赖储罐逻辑与入水口几何 `FluidTankLogic.cs`、净室 3D 6 邻域管网 BFS 与 6 向弯管位掩码求解器 `WaterPipeNetworkSolver.cs`（均已纳入 `tests/` 单测），以及运行时适配器 `VanillaFluidSupplyAdapter.cs`（原版淡水管/储水箱/电动净水器拓扑扫描、视线遮挡校验、64 项 `SO_TileBitmaskAsset_Pipe_Water` 弯管视觉联动与 `LateUpdate` 守护、房主权威抽水及手持水杯/水瓶/水壶手动灌水） |
 | `Systems/Logistics/*` | **组合式自动化物流与连续传送带底座**：物理端口子物体 `AutomationPortNode.cs`、统一能力接口 `AutomationPortTypes.cs`、纯 C# 通用缓冲仓 `MachineItemBuffer.cs`、零 Unity 依赖 3D 样条路径规划器 `ConveyorPathMath.cs`（支持 `StraightFirst` 优先直线圆角与 `ShortestPath` 最短路径）与可变长度车道/分拣路由器 `ConveyorLaneSimulator.cs`（均已纳入 `tests/` 单测）、程序化连续样条传送带网格生成器 `ConveyorSplineMeshBuilder.cs`、原版储物箱适配器 `VanillaStoragePortAdapter.cs`、全局端口管理器 `LogisticsManager.cs` 及连续传送带网络总控 `ConveyorNetworkManager.cs` |
 | `Systems/OreProcessingRecipes.cs` | 现实世界矿物倍增配方表（粉碎 1→2 矿粉 + 伴生沙子、电弧炉免木板高速冶炼与砂烧玻璃） |
+| `Systems/Genetics/*` & `Patches/GeneEditorPatches.cs` | **转基因与植物基因工程子模块**：零 Unity 依赖基因目录 `PlantGeneCatalog.cs`（覆盖 15 种原版多基因植物与 14 种单特性正/负面基因，ASCII `IRG2\|I=...\|G=...` 支持无限叠层并兼容 V1）、纯逻辑编辑器状态机与成功率模型 `GeneEditorLogic.cs`（已纳入 `tests/` 单测）、运行时转基因作物注册表 `TransgenicPlantRegistry.cs`（同步持久化 `PLANTGENE\|<objIdx>\|<encoded>` 至世界快照），以及共享/客户端分离补丁 `GeneEditorPatches.cs`（抗旱/干渴、速生/迟缓、蜂箱传粉、海鸥免疫/招引、无限叠加掉落、收获新种子继承基因并清空不稳定度、悬浮框与堆叠隔离） |
 | `Machines/DeckCableNode.cs` | 贴面甲板/墙面电缆节点：动态 6 向管段拉伸（支持电器全长贴合臂）、直通/弯头/接线盒形态切换与电网状态指示灯 |
 | `Machines/PrototypeGeneratorAnimator.cs` | 工业原型电机（实现 `IStatefulMachine`，组合挂载 `fuel_in` `AutomationPortNode`）：燃料管理、1x/2x/3x 挡位、按电网负载动态调耗油与动画、房主权威自动化供料 |
 | `Machines/BatteryBankNode.cs` | 工业储电模块（实现 `IStatefulMachine`）：`36Wh` 长效储能、三档模式（自动/仅充电/仅放电）、低自放电（`0.2W`）与 5 段电量灯条 |
@@ -60,6 +61,7 @@
 | `Machines/SmallSprinkler*.cs` | **小型洒水器子模块**：零 Unity 纯逻辑 `SmallSprinklerLogic.cs`（5×5 正方形覆盖、跨层高度过滤、功率需求与 1×1 入水口几何）与运行时节点 `SmallSprinklerNode.cs`（`SPRNK`，喷洒 `60W` / 待机 `10W`，后方 `-Z` 蓝色法兰直连原版淡水管网、仅限淡水、前置液位视窗与顶部旋转喷头） |
 | `Machines/InductionCooker*.cs` & `Client/Presenters/InductionCookerVisualPresenter.cs` | **烹饪锅燃料槽电磁炉子模块（严格 S-C 架构）**：零 Unity 纯逻辑 `InductionCookerLogic.cs`、共享/服务端权威节点 `InductionCookerNode.cs`（`INDCOOK`，烹饪 `120W` / 待机 `10W`，挂载于原版 `CookingTable_Pot` 并接入工业电网，通电免木板无限燃料）、共享/客户端分离补丁 `Patches/InductionCookerPatches.cs`（`InductionCookerSharedPatches` / `InductionCookerClientPatches`）与客户端专属视觉呈现器 `InductionCookerVisualPresenter.cs`（`ServerOnly` 零网格开销） |
 | `Machines/EjectionSeat/*` | **电磁弹射座椅子模块**：零 Unity 纯逻辑 `EjectionSeatLogic.cs`（参数步进/限幅、弹道顶点高度与水平射程估算、硬地面高速撞击动能追加伤害曲线）、运行时主控 `EjectionSeatNode.cs`（`EJECT`，充能 `280W` / 满能待机 `25W`，4s 电容充能、平滑转向/俯仰、1.45m 电磁滑车弹射与附属 3D 终端实时 CJK LCD + 9 键物理调参）、交互代理 `EjectionSeatInteractZone.cs` 与抛射飞行驱动 `EjectionFlightController.cs`（突破原版水平速度钳制、保留原版重力与落水无伤、高空硬地面砸落致死）；座椅在客户端自动克隆原版 `Placeable_Sofa` 模型并剥离交互脚本 |
+| `Machines/GeneEditor/*` | **转基因编辑器子模块**：主控节点 `GeneEditorNode.cs`（`GENED`，工作 `240W` / 待机 `20W`，4s 提取/写入，支持样本舱/磁盘插槽 3D 实时展示与 256×180 实时 CJK 点阵 LCD 屏显基因条目与进度）与物理交互代理 `GeneEditorInteractZone.cs`（样本舱、磁盘槽、提取/写入/切换/擦除 4 枚物理按键） |
 | `UI/DebugPanelUI.cs` | **统一可视化调试面板（`F8`）**：集成了物品与套装发放、碰撞箱调试开关以及阳离子炮冲击帧分阶段预览与音效试听 |
 | `UI/ColliderDebugOverlay.cs` | **碰撞体与交互体实时可视化调试层**：由 `F8` 调试面板开关，基于 Unity `GL` 双通道渲染 16m 内实体碰撞体（绿）、交互区（青）、面板仪表/军用终端实体按钮（橙黄）与放置重叠盒（紫）线框，并在左上角 HUD 实时列出准星 5m 内按距离排序的射线命中详情 |
 | `Utils/AssetResourceLoader.cs` | **统一资源加载器**：优先从插件同级 `Assets/` 目录索引读取外部模型、PBR 贴图、仪表清单、WAV 音频、JSON 配置与本地化语言表，缺失时自动回退至内嵌 Manifest 资源；同时提供独立于 `Assets/` 之外的运行时二进制缓存目录 `GetCacheDirectory()`（`<pluginDir>/Cache/`，失败时回退 `%TEMP%\IndustrialRaftCache`）及外置文件元数据查询 `TryGetExternalFileInfo` 供缓存自动失效校验 |
@@ -131,6 +133,8 @@ flowchart TD
 | `29034` | `IR_Multimeter` | 万用表 | 手持工具 | 塑料 x4 + 铜锭 x2 + 玻璃 x1 + 废料 x2 | 堆叠 1；手持对准甲板电缆、悬空飞线、电缆连接头或任意并网设备按左键，抬起 3D 万用表至眼前并在 256×256 自发光 LCD 屏幕上实时显示当前子网的发电功率、当前负载/超载需求、16 段负载率条、发电/用电设备数及储能电量与充放电功率；右键收起 |
 | `29035` | `IR_Placeable_CapacitorBank` | 电容模块 | `DPS.Floor` | 铜锭 x12 + 金属锭 x6 + 钛锭 x4 + 电路板 x4 + 塑料 x6 + 玻璃 x4 | 1×1 地基，堆叠 5；容量 `6Wh`，最大充/放 `720W / 1200W`，基准自放电 `1.5W`；开放式钢架 + 6 支圆柱高压电容罐 + 瓷瓶铜排 + 5 段电光青电量灯条，与电池组按最大功率比例分摊充放电，自然承接瞬时峰值负载 |
 | `29036` | `IR_Placeable_EjectionSeat` | 电磁弹射座椅 | `DPS.Floor` | 金属锭 x16 + 铜锭 x16 + 钛锭 x6 + 电路板 x6 + 高级电池 x2 + 塑料 x8 | 2×2 甲板，堆叠 1；充能 `280W` / 满能待机 `25W`（4s 满能）；下方为重型转向盘 + 俯仰液压机构 + 双轨电磁加速线圈（Blender 建模 + Contact AO），座舱复用原版沙发（`Placeable_Sofa`）模型；右前角附带 3D 参数终端（实时 LCD 弹道预览 + 9 颗物理键调仰角 `15°–80°`、方向 `0°–355°`、速度 `15–75 m/s`、倒计时 `0–10s`），坐上即自动倒计时弹射，落水无伤、高速砸硬地面生死有命 |
+| `29037` | `IR_Placeable_GeneEditor` | 转基因编辑器 | `DPS.Floor` | 金属锭 x10 + 铜锭 x8 + 钛锭 x4 + 电路板 x4 + 玻璃 x4 + 塑料 x8 | 2×1 甲板，堆叠 2；工作 `240W` / 待机 `20W`（提取 `4.0s` / 写入 `5.0s`）；左侧玻璃生物隔离样本舱 + 中部单基因磁盘槽 + 右侧 256×180 实时 CJK 诊断 LCD + 4 枚物理键（提取/写入/切换基因/擦除）；支持从 15 种多基因原版植物（含负面基因）挑选提取单条基因，并以净复杂度+不稳定度成功率模型无限叠加写入种子（失败销毁种子，收获新种子清空不稳定度） |
+| `29038` | `IR_Item_GeneDataDisk` | 基因数据磁盘 | 数据存储介质 | 塑料 x4 + 铜锭 x2 + 电路板 x1 | 堆叠 1，严格存储 `1` 条单特性基因（耐久 `1` 空盘 / `2` 已录 1 条）；基因数据编码于 `ItemInstance.exclusiveString`（`IRG2\|`），写入时非破坏性读取可反复复用，可在编辑器中擦除重录 |
 
 ### 模板复用与放置规则代理
 

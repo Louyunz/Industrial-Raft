@@ -404,6 +404,15 @@ namespace IndustrialRaft.Client
                     continue;
                 }
 
+                GeneEditorNode editor = col.GetComponentInParent<GeneEditorNode>();
+                if (editor != null && editor.IsPlaced && hits[i].distance < bestDist)
+                {
+                    bestDist = hits[i].distance;
+                    best = PowerEndpoint.FromGeneEditor(editor);
+                    found = true;
+                    continue;
+                }
+
                 InductionCookerNode cooker = col.GetComponentInParent<InductionCookerNode>();
                 if (cooker != null && cooker.IsPlaced && cooker.IsInstalled && hits[i].distance < bestDist)
                 {

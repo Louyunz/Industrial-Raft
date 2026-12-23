@@ -42,6 +42,8 @@ namespace IndustrialRaft.Items
             ApplyLocalizedItem(_inductionCookerItem, "induction_cooker");
             ApplyLocalizedItem(_multimeterItem, "multimeter");
             ApplyLocalizedItem(_ejectionSeatItem, "ejection_seat");
+            ApplyLocalizedItem(_geneEditorItem, "gene_editor");
+            ApplyLocalizedItem(_geneDataDiskItem, "gene_data_disk");
         }
 
         private static void ApplyLocalizedItem(Item_Base item, string itemId)

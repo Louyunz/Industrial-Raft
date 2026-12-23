@@ -366,6 +366,18 @@ namespace IndustrialRaft.Systems.Config
             return _machines.EjectionSeat;
         }
 
+        public static GeneEditorConfig GetGeneEditorConfig()
+        {
+            EnsureLoaded();
+            if (_machines.GeneEditor == null)
+            {
+                ReportErrorOnce(
+                    "missing_section:machines.geneEditor",
+                    "machines.json 中缺少 'geneEditor' 配置，转基因编辑器参数将留空。");
+            }
+            return _machines.GeneEditor;
+        }
+
         public static ConveyorBeltConfig GetConveyorBeltConfig()
         {
             EnsureLoaded();
@@ -860,6 +872,16 @@ namespace IndustrialRaft.Systems.Config
                 TryGetRequiredInt(sec, "maxCountdownSec", "machines.json -> ejectionSeat", out c.MaxCountdownSec);
                 TryGetRequiredInt(sec, "defaultCountdownSec", "machines.json -> ejectionSeat", out c.DefaultCountdownSec);
                 root.EjectionSeat = c;
+            }
+
+            if (TryGetRequiredObject(obj, "geneEditor", "machines.json", out sec))
+            {
+                GeneEditorConfig c = new GeneEditorConfig();
+                TryGetRequiredFloat(sec, "activePowerW", "machines.json -> geneEditor", out c.ActivePowerW);
+                TryGetRequiredFloat(sec, "standbyPowerW", "machines.json -> geneEditor", out c.StandbyPowerW);
+                TryGetRequiredFloat(sec, "extractDurationSeconds", "machines.json -> geneEditor", out c.ExtractDurationSeconds);
+                TryGetRequiredFloat(sec, "spliceDurationSeconds", "machines.json -> geneEditor", out c.SpliceDurationSeconds);
+                root.GeneEditor = c;
             }
 
             if (TryGetRequiredObject(obj, "logistics", "machines.json", out sec))

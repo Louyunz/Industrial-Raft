@@ -10,6 +10,8 @@
       "crafting": {
         "craftable": true,
         "category": "Tools",
+        "subCategory": "IR_IndustrialTools",
+        "subCategoryOrder": 1,
         "learned": true,
         "learnedFromBeginning": true,
         "amountToCraft": 1,
@@ -23,7 +25,9 @@
       "stackSize": 5,
       "crafting": {
         "craftable": true,
-        "category": "Resources",
+        "category": "Other",
+        "subCategory": "IR_PowerGrid",
+        "subCategoryOrder": 1,
         "learned": true,
         "learnedFromBeginning": true,
         "amountToCraft": 1,
@@ -39,7 +43,9 @@
       "stackSize": 20,
       "crafting": {
         "craftable": true,
-        "category": "Resources",
+        "category": "Other",
+        "subCategory": "IR_PowerGrid",
+        "subCategoryOrder": 2,
         "learned": true,
         "learnedFromBeginning": true,
         "amountToCraft": 1,
@@ -54,7 +60,9 @@
       "stackSize": 20,
       "crafting": {
         "craftable": true,
-        "category": "Resources",
+        "category": "Other",
+        "subCategory": "IR_PowerGrid",
+        "subCategoryOrder": 3,
         "learned": true,
         "learnedFromBeginning": true,
         "amountToCraft": 1,
@@ -69,7 +77,9 @@
       "stackSize": 5,
       "crafting": {
         "craftable": true,
-        "category": "Resources",
+        "category": "Other",
+        "subCategory": "IR_PowerStorage",
+        "subCategoryOrder": 1,
         "learned": true,
         "learnedFromBeginning": true,
         "amountToCraft": 1,
@@ -86,7 +96,9 @@
       "stackSize": 5,
       "crafting": {
         "craftable": true,
-        "category": "Resources",
+        "category": "Other",
+        "subCategory": "IR_PowerStorage",
+        "subCategoryOrder": 2,
         "learned": true,
         "learnedFromBeginning": true,
         "amountToCraft": 1,
@@ -104,7 +116,7 @@
       "stackSize": 10,
       "crafting": {
         "craftable": true,
-        "category": "Resources",
+        "category": "Decorations",
         "learned": true,
         "learnedFromBeginning": true,
         "amountToCraft": 1,
@@ -120,7 +132,7 @@
       "stackSize": 2,
       "crafting": {
         "craftable": true,
-        "category": "Resources",
+        "category": "Navigation",
         "learned": true,
         "learnedFromBeginning": true,
         "amountToCraft": 1,
@@ -138,7 +150,9 @@
       "stackSize": 1,
       "crafting": {
         "craftable": true,
-        "category": "Tools",
+        "category": "Weapons",
+        "subCategory": "IR_ElectricWeapons",
+        "subCategoryOrder": 1,
         "learned": true,
         "learnedFromBeginning": true,
         "amountToCraft": 1,
@@ -162,7 +176,9 @@
       "stackSize": 1,
       "crafting": {
         "craftable": true,
-        "category": "Tools",
+        "category": "Weapons",
+        "subCategory": "IR_ElectricWeapons",
+        "subCategoryOrder": 2,
         "learned": true,
         "learnedFromBeginning": true,
         "amountToCraft": 1,
@@ -186,6 +202,8 @@
       "crafting": {
         "craftable": true,
         "category": "Tools",
+        "subCategory": "IR_ElectricTools",
+        "subCategoryOrder": 1,
         "learned": true,
         "learnedFromBeginning": true,
         "amountToCraft": 1,
@@ -208,6 +226,8 @@
       "crafting": {
         "craftable": true,
         "category": "Tools",
+        "subCategory": "IR_ElectricTools",
+        "subCategoryOrder": 2,
         "learned": true,
         "learnedFromBeginning": true,
         "amountToCraft": 1,
@@ -230,7 +250,9 @@
       "stackSize": 5,
       "crafting": {
         "craftable": true,
-        "category": "Resources",
+        "category": "Other",
+        "subCategory": "IR_PowerStorage",
+        "subCategoryOrder": 3,
         "learned": true,
         "learnedFromBeginning": true,
         "amountToCraft": 1,
@@ -272,7 +294,9 @@
       "stackSize": 5,
       "crafting": {
         "craftable": true,
-        "category": "Resources",
+        "category": "Other",
+        "subCategory": "IR_OreProcessing",
+        "subCategoryOrder": 1,
         "learned": true,
         "learnedFromBeginning": true,
         "amountToCraft": 1,
@@ -289,7 +313,9 @@
       "stackSize": 5,
       "crafting": {
         "craftable": true,
-        "category": "Resources",
+        "category": "Other",
+        "subCategory": "IR_OreProcessing",
+        "subCategoryOrder": 2,
         "learned": true,
         "learnedFromBeginning": true,
         "amountToCraft": 1,
@@ -330,7 +356,9 @@
       "stackSize": 5,
       "crafting": {
         "craftable": true,
-        "category": "Resources",
+        "category": "Other",
+        "subCategory": "IR_OreProcessing",
+        "subCategoryOrder": 3,
         "learned": true,
         "learnedFromBeginning": true,
         "amountToCraft": 1,
@@ -372,7 +400,9 @@
       "stackSize": 5,
       "crafting": {
         "craftable": true,
-        "category": "Resources",
+        "category": "Other",
+        "subCategory": "IR_OreProcessing",
+        "subCategoryOrder": 4,
         "learned": true,
         "learnedFromBeginning": true,
         "amountToCraft": 1,
@@ -390,7 +420,9 @@
       "stackSize": 1,
       "crafting": {
         "craftable": true,
-        "category": "Resources",
+        "category": "Navigation",
+        "subCategory": "IR_RadarSystem",
+        "subCategoryOrder": 1,
         "learned": true,
         "learnedFromBeginning": true,
         "amountToCraft": 1,
@@ -408,7 +440,7 @@
       "stackSize": 1,
       "crafting": {
         "craftable": true,
-        "category": "Resources",
+        "category": "Weapons",
         "learned": true,
         "learnedFromBeginning": true,
         "amountToCraft": 1,
@@ -426,7 +458,9 @@
       "stackSize": 1,
       "crafting": {
         "craftable": true,
-        "category": "Resources",
+        "category": "Navigation",
+        "subCategory": "IR_RadarSystem",
+        "subCategoryOrder": 2,
         "learned": true,
         "learnedFromBeginning": true,
         "amountToCraft": 1,
@@ -444,7 +478,9 @@
       "stackSize": 20,
       "crafting": {
         "craftable": true,
-        "category": "Resources",
+        "category": "Other",
+        "subCategory": "IR_Logistics",
+        "subCategoryOrder": 1,
         "learned": true,
         "learnedFromBeginning": true,
         "amountToCraft": 1,
@@ -460,7 +496,9 @@
       "stackSize": 10,
       "crafting": {
         "craftable": true,
-        "category": "Resources",
+        "category": "Other",
+        "subCategory": "IR_Logistics",
+        "subCategoryOrder": 2,
         "learned": true,
         "learnedFromBeginning": true,
         "amountToCraft": 1,
@@ -478,7 +516,9 @@
       "stackSize": 10,
       "crafting": {
         "craftable": true,
-        "category": "Resources",
+        "category": "Other",
+        "subCategory": "IR_Logistics",
+        "subCategoryOrder": 3,
         "learned": true,
         "learnedFromBeginning": true,
         "amountToCraft": 1,
@@ -495,7 +535,7 @@
       "stackSize": 5,
       "crafting": {
         "craftable": true,
-        "category": "Resources",
+        "category": "FoodWater",
         "learned": true,
         "learnedFromBeginning": true,
         "amountToCraft": 1,
@@ -513,7 +553,7 @@
       "stackSize": 5,
       "crafting": {
         "craftable": true,
-        "category": "Resources",
+        "category": "FoodWater",
         "learned": true,
         "learnedFromBeginning": true,
         "amountToCraft": 1,
@@ -531,6 +571,8 @@
       "crafting": {
         "craftable": true,
         "category": "Tools",
+        "subCategory": "IR_IndustrialTools",
+        "subCategoryOrder": 2,
         "learned": true,
         "learnedFromBeginning": true,
         "amountToCraft": 1,
@@ -546,7 +588,7 @@
       "stackSize": 2,
       "crafting": {
         "craftable": true,
-        "category": "Resources",
+        "category": "Navigation",
         "learned": true,
         "learnedFromBeginning": true,
         "amountToCraft": 1,
@@ -557,6 +599,43 @@
           { "item": "CircuitBoard", "amount": 6 },
           { "item": "Battery_Advanced", "amount": 2 },
           { "item": "Plastic", "amount": 8 }
+        ]
+      }
+    },
+    "IR_Placeable_GeneEditor": {
+      "stackSize": 2,
+      "crafting": {
+        "craftable": true,
+        "category": "FoodWater",
+        "subCategory": "IR_GeneLab",
+        "subCategoryOrder": 1,
+        "learned": true,
+        "learnedFromBeginning": true,
+        "amountToCraft": 1,
+        "costs": [
+          { "item": "MetalIngot", "amount": 10 },
+          { "item": "CopperIngot", "amount": 8 },
+          { "item": "TitaniumIngot", "amount": 4 },
+          { "item": "CircuitBoard", "amount": 4 },
+          { "item": "Glass", "amount": 4 },
+          { "item": "Plastic", "amount": 8 }
+        ]
+      }
+    },
+    "IR_Item_GeneDataDisk": {
+      "stackSize": 1,
+      "crafting": {
+        "craftable": true,
+        "category": "FoodWater",
+        "subCategory": "IR_GeneLab",
+        "subCategoryOrder": 2,
+        "learned": true,
+        "learnedFromBeginning": true,
+        "amountToCraft": 1,
+        "costs": [
+          { "item": "Plastic", "amount": 4 },
+          { "item": "CopperIngot", "amount": 2 },
+          { "item": "CircuitBoard", "amount": 1 }
         ]
       }
     }

@@ -227,6 +227,16 @@ namespace IndustrialRaft.Systems
                 AddApplianceArmTarget(applianceArmsByCable, FindNearestCableNodeForAppliance(ejBasePos), ejBasePos);
             }
 
+            for (int ge = 0; ge < GeneEditors.Count; ge++)
+            {
+                if (GeneEditors[ge] == null || !GeneEditors[ge].IsPlaced)
+                {
+                    continue;
+                }
+                Vector3 geBasePos = GeneEditors[ge].GetCableBaseWorldPosition();
+                AddApplianceArmTarget(applianceArmsByCable, FindNearestCableNodeForAppliance(geBasePos), geBasePos);
+            }
+
             for (int cb = 0; cb < ConnectedBatteries.Count; cb++)
             {
                 Battery bat = ConnectedBatteries[cb];
@@ -477,6 +487,20 @@ namespace IndustrialRaft.Systems
                     PowerEndpoint epSeat = PowerEndpoint.FromEjectionSeat(seat);
                     AddEdge(adj, epCable, epSeat);
                     AddEdge(adj, epSeat, epCable);
+                }
+            }
+
+            for (int ge = 0; ge < GeneEditors.Count; ge++)
+            {
+                GeneEditorNode editor = GeneEditors[ge];
+                if (editor == null || !editor.IsPlaced) continue;
+                DeckCableNode nearest = FindNearestCableNodeForAppliance(editor.GetCableBaseWorldPosition());
+                if (nearest != null)
+                {
+                    PowerEndpoint epCable = PowerEndpoint.FromCableNode(nearest);
+                    PowerEndpoint epEditor = PowerEndpoint.FromGeneEditor(editor);
+                    AddEdge(adj, epCable, epEditor);
+                    AddEdge(adj, epEditor, epCable);
                 }
             }
 

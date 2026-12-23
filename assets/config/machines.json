@@ -129,6 +129,12 @@
     "maxCountdownSec": 10,
     "defaultCountdownSec": 3
   },
+  "geneEditor": {
+    "activePowerW": 240.0,
+    "standbyPowerW": 20.0,
+    "extractDurationSeconds": 4.0,
+    "spliceDurationSeconds": 4.0
+  },
   "logistics": {
     "conveyorBelt": {
       "speed1xMetersPerSec": 0.65,

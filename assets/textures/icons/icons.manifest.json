@@ -362,6 +362,31 @@
         "Mat_LcdScreen": { "base_color": [0.06, 0.22, 0.20], "emission": [0.14, 0.85, 0.65], "emission_strength": 2.4 },
         "Mat_StatusLed": { "base_color": [0.12, 0.96, 0.56], "emission": [0.16, 0.98, 0.58], "emission_strength": 4.2 }
       }
+    },
+    "IR_Placeable_GeneEditor": {
+      "mode": "3d",
+      "source": "assets/models/gene_editor/gene_editor.blend",
+      "azimuth": 32,
+      "elevation": 22,
+      "lens": 50,
+      "padding": 0.06,
+      "material_overrides": {
+        "Mat_Screen": { "base_color": [0.06, 0.20, 0.16], "emission": [0.16, 0.88, 0.58], "emission_strength": 2.4 },
+        "Mat_ScanGlow": { "base_color": [0.16, 0.96, 0.56], "emission": [0.16, 0.96, 0.56], "emission_strength": 3.8 },
+        "Mat_StatusLed": { "emission": [0.16, 0.96, 0.56], "emission_strength": 4.0 },
+        "Mat_DiskLed": { "emission": [0.20, 0.82, 1.00], "emission_strength": 3.5 }
+      }
+    },
+    "IR_Item_GeneDataDisk": {
+      "mode": "3d",
+      "source": "assets/models/gene_data_disk/gene_data_disk.blend",
+      "azimuth": 34,
+      "elevation": 38,
+      "lens": 55,
+      "padding": 0.08,
+      "material_overrides": {
+        "Mat_BioGlow": { "base_color": [0.16, 0.96, 0.54], "emission": [0.16, 0.96, 0.54], "emission_strength": 3.8 }
+      }
     }
   }
 }
