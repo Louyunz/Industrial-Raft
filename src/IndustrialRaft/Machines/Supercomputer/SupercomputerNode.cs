@@ -96,7 +96,58 @@ namespace IndustrialRaft.Machines
         }
 
         public int BufferedBoards { get { return Logic.BufferedBoards; } }
+        public int BufferedAdvancedChips { get { return Logic.BufferedAdvancedChips; } }
         public bool CanAcceptMoreBoards { get { return Logic.CanAcceptBoardItem(TechTreeCatalog.CircuitBoardItemName, 1); } }
+        public bool CanAcceptChipItem(string itemUniqueName) { return Logic.CanAcceptBoardItem(itemUniqueName, 1); }
+
+        public bool TryResolveTakeableChip(out string chipItemName, out int availableCount)
+        {
+            TechNodeDefinition focusNode = null;
+            if (HasActiveResearch)
+            {
+                TechTreeCatalog.TryGetNode(ActiveTechId, out focusNode);
+            }
+            if (focusNode == null)
+            {
+                TechTreeCatalog.TryGetNode(SelectedTechId, out focusNode);
+            }
+
+            bool preferAdv = focusNode != null && focusNode.RequiresAdvancedChip;
+            if (preferAdv)
+            {
+                if (BufferedAdvancedChips > 0 && !string.IsNullOrEmpty(TechTreeCatalog.AdvancedChipItemName))
+                {
+                    chipItemName = TechTreeCatalog.AdvancedChipItemName;
+                    availableCount = BufferedAdvancedChips;
+                    return true;
+                }
+                if (BufferedBoards > 0 && !string.IsNullOrEmpty(TechTreeCatalog.CircuitBoardItemName))
+                {
+                    chipItemName = TechTreeCatalog.CircuitBoardItemName;
+                    availableCount = BufferedBoards;
+                    return true;
+                }
+            }
+            else
+            {
+                if (BufferedBoards > 0 && !string.IsNullOrEmpty(TechTreeCatalog.CircuitBoardItemName))
+                {
+                    chipItemName = TechTreeCatalog.CircuitBoardItemName;
+                    availableCount = BufferedBoards;
+                    return true;
+                }
+                if (BufferedAdvancedChips > 0 && !string.IsNullOrEmpty(TechTreeCatalog.AdvancedChipItemName))
+                {
+                    chipItemName = TechTreeCatalog.AdvancedChipItemName;
+                    availableCount = BufferedAdvancedChips;
+                    return true;
+                }
+            }
+
+            chipItemName = string.Empty;
+            availableCount = 0;
+            return false;
+        }
         public bool HasActiveResearch { get { return Logic.HasActiveResearch; } }
         public string SelectedTechId { get { return Logic.SelectedTechId; } }
         public string ActiveTechId { get { return Logic.ActiveTechId; } }
@@ -306,11 +357,11 @@ namespace IndustrialRaft.Machines
                 return 0;
             }
             Item_Base item = ItemManager.GetItemByIndex(itemIndex);
-            if (item == null || !string.Equals(item.UniqueName, TechTreeCatalog.CircuitBoardItemName, StringComparison.OrdinalIgnoreCase))
+            if (item == null || !TechTreeCatalog.IsSupportedChipItem(item.UniqueName))
             {
                 return 0;
             }
-            int space = Logic.MaxBoardBuffer - Logic.BufferedBoards;
+            int space = Logic.MaxBoardBuffer - Logic.GetBufferedChips(item.UniqueName);
             int toPush = Mathf.Min(space, maxCount);
             if (toPush <= 0 || !Logic.TryPushBoards(item.UniqueName, toPush))
             {
@@ -526,33 +577,27 @@ namespace IndustrialRaft.Machines
                 return;
             }
 
-            Item_Base boardItem = ItemManager.GetItemByName(TechTreeCatalog.CircuitBoardItemName);
-            if (boardItem == null)
-            {
-                return;
-            }
-            int boardIndex = boardItem.UniqueIndex;
-
             Item_Base held = RaftGameFacade.GetSelectedHotbarItem(player);
             if (held != null
-                && held.UniqueIndex == boardIndex
-                && CanAcceptMoreBoards)
+                && TechTreeCatalog.IsSupportedChipItem(held.UniqueName)
+                && CanAcceptChipItem(held.UniqueName))
             {
-                int space = _maxBoardBuffer - BufferedBoards;
-                int available = VanillaInventoryCompat.CountRealItems(player.Inventory, boardIndex);
+                int space = _maxBoardBuffer - Logic.GetBufferedChips(held.UniqueName);
+                int available = VanillaInventoryCompat.CountRealItems(player.Inventory, held.UniqueIndex);
                 int toInsert = shiftHeld ? Mathf.Min(space, available) : Mathf.Min(1, Mathf.Min(space, available));
                 if (toInsert <= 0)
                 {
                     return;
                 }
 
-                int removed = VanillaInventoryCompat.TryRemoveExact(player.Inventory, boardIndex, toInsert);
+                int removed = VanillaInventoryCompat.TryRemoveExact(player.Inventory, held.UniqueIndex, toInsert);
                 if (removed <= 0)
                 {
                     return;
                 }
 
                 Dictionary<string, string> args = new Dictionary<string, string>(StringComparer.Ordinal);
+                args["item"] = held.UniqueName;
                 args["count"] = StateCodec.FormatInt(removed);
                 string feedback;
                 IndustrialNetworkSync.RequestMachineCommand(this, "insert_board", args, out feedback);
@@ -561,15 +606,24 @@ namespace IndustrialRaft.Machines
                 return;
             }
 
-            if (BufferedBoards > 0)
+            string takeChipName;
+            int takeAvailable;
+            if (TryResolveTakeableChip(out takeChipName, out takeAvailable))
             {
-                int toTake = shiftHeld ? BufferedBoards : 1;
-                if (!VanillaInventoryCompat.CanAccept(player.Inventory, boardIndex))
+                Item_Base chipItem = ItemManager.GetItemByName(takeChipName);
+                if (chipItem == null)
+                {
+                    return;
+                }
+                int chipIndex = chipItem.UniqueIndex;
+                int toTake = shiftHeld ? takeAvailable : 1;
+                if (!VanillaInventoryCompat.CanAccept(player.Inventory, chipIndex))
                 {
                     return;
                 }
 
                 Dictionary<string, string> args = new Dictionary<string, string>(StringComparer.Ordinal);
+                args["item"] = takeChipName;
                 args["count"] = StateCodec.FormatInt(toTake);
                 string feedback;
                 if (IndustrialNetworkSync.RequestMachineCommand(this, "take_board", args, out feedback))
@@ -583,7 +637,7 @@ namespace IndustrialRaft.Machines
                             taken = parsed;
                         }
                     }
-                    VanillaInventoryCompat.TryAddExact(player.Inventory, boardIndex, taken);
+                    VanillaInventoryCompat.TryAddExact(player.Inventory, chipIndex, taken);
                     RuntimeServices.Audio.PlayOneShot3D(
                         "shared_rotary_click.wav", transform.position, 0.60f, 1.5f, 12.0f, 0.03f);
                 }
@@ -656,22 +710,35 @@ namespace IndustrialRaft.Machines
 
         private void ReturnBufferedBoardsOnDestroy()
         {
-            if (_logic == null || _logic.BufferedBoards <= 0 || RaftGameFacade.InMenuScene || RaftGameFacade.IsGameLoading)
+            if (_logic == null || RaftGameFacade.InMenuScene || RaftGameFacade.IsGameLoading)
             {
                 return;
             }
 
-            int count = _logic.TryPopBoards(_logic.BufferedBoards);
-            if (count <= 0)
-            {
-                return;
-            }
-
-            Item_Base boardItem = ItemManager.GetItemByName(TechTreeCatalog.CircuitBoardItemName);
             Network_Player localPlayer = RaftGameFacade.LocalPlayer;
-            if (boardItem != null && localPlayer != null && localPlayer.Inventory != null)
+            if (localPlayer == null || localPlayer.Inventory == null)
             {
-                VanillaInventoryCompat.TryAddExact(localPlayer.Inventory, boardItem.UniqueIndex, count);
+                return;
+            }
+
+            if (_logic.BufferedBoards > 0)
+            {
+                int count = _logic.TryPopBoards(TechTreeCatalog.CircuitBoardItemName, _logic.BufferedBoards);
+                Item_Base boardItem = count > 0 ? ItemManager.GetItemByName(TechTreeCatalog.CircuitBoardItemName) : null;
+                if (boardItem != null)
+                {
+                    VanillaInventoryCompat.TryAddExact(localPlayer.Inventory, boardItem.UniqueIndex, count);
+                }
+            }
+
+            if (_logic.BufferedAdvancedChips > 0)
+            {
+                int advCount = _logic.TryPopBoards(TechTreeCatalog.AdvancedChipItemName, _logic.BufferedAdvancedChips);
+                Item_Base advItem = advCount > 0 ? ItemManager.GetItemByName(TechTreeCatalog.AdvancedChipItemName) : null;
+                if (advItem != null)
+                {
+                    VanillaInventoryCompat.TryAddExact(localPlayer.Inventory, advItem.UniqueIndex, advCount);
+                }
             }
         }
 
@@ -686,6 +753,7 @@ namespace IndustrialRaft.Machines
             data["hash"] = StateCodec.FormatFloat(_logic.ComputedHashBlocks);
             data["bc"] = StateCodec.FormatInt(_logic.BoardsConsumed);
             data["buf"] = StateCodec.FormatInt(_logic.BufferedBoards);
+            data["abuf"] = StateCodec.FormatInt(_logic.BufferedAdvancedChips);
             data["wat"] = StateCodec.FormatFloat(_logic.WaterTank.CurrentAmount);
             data["stl"] = StateCodec.FormatInt((int)_logic.LastStallReason);
         }
@@ -699,12 +767,13 @@ namespace IndustrialRaft.Machines
             float hash = StateCodec.GetFloat(data, "hash", _logic.ComputedHashBlocks);
             int bc = StateCodec.GetInt(data, "bc", _logic.BoardsConsumed);
             int buf = StateCodec.GetInt(data, "buf", _logic.BufferedBoards);
+            int abuf = StateCodec.GetInt(data, "abuf", _logic.BufferedAdvancedChips);
             float wat = StateCodec.GetFloat(data, "wat", _logic.WaterTank.CurrentAmount);
             SupercomputerStallReason stl = (SupercomputerStallReason)StateCodec.GetInt(data, "stl", (int)_logic.LastStallReason);
 
             bool switchChanged = (_switchOn != on);
             _switchOn = on;
-            _logic.LoadPersistedState(sel, act, hash, bc, buf, wat, stl);
+            _logic.LoadPersistedState(sel, act, hash, bc, buf, wat, stl, abuf);
 
             if (switchChanged)
             {
@@ -778,8 +847,11 @@ namespace IndustrialRaft.Machines
 
             if (command == "insert_board")
             {
+                string itemName = args != null
+                    ? StateCodec.GetString(args, "item", TechTreeCatalog.CircuitBoardItemName)
+                    : TechTreeCatalog.CircuitBoardItemName;
                 int count = args != null ? StateCodec.GetInt(args, "count", 1) : 1;
-                if (count > 0 && _logic.TryPushBoards(TechTreeCatalog.CircuitBoardItemName, count))
+                if (count > 0 && _logic.TryPushBoards(itemName, count))
                 {
                     MarkScreensDirty();
                     return true;
@@ -789,8 +861,11 @@ namespace IndustrialRaft.Machines
 
             if (command == "take_board")
             {
+                string itemName = args != null
+                    ? StateCodec.GetString(args, "item", TechTreeCatalog.CircuitBoardItemName)
+                    : TechTreeCatalog.CircuitBoardItemName;
                 int count = args != null ? StateCodec.GetInt(args, "count", 1) : 1;
-                int popped = _logic.TryPopBoards(count);
+                int popped = _logic.TryPopBoards(itemName, count);
                 if (popped > 0)
                 {
                     feedback = StateCodec.FormatInt(popped);

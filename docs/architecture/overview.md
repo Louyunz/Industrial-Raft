@@ -14,7 +14,7 @@
 
 | 目录 / 文件 | 核心职责 |
 | :--- | :--- |
-| `Core/PluginInfo.cs` | 插件元信息与自定义物品号段常量（`29001`–`29038`，位于 `RGD_Slot` `short` 安全区间） |
+| `Core/PluginInfo.cs` | 插件元信息与自定义物品号段常量（`29001`–`29040`，位于 `RGD_Slot` `short` 安全区间） |
 | `Core/GameConfigRuntime.cs` | **统一外部配置与本地化运行时桥接器**：在 `Awake` 阶段集中将纯 C# `GameConfigStore` 与 `LocalizationStore` 绑定到 `AssetResourceLoader.ReadAllText` 和 BepInEx 日志通道，并执行启动期一次性加载，确保全项目配置与翻译文件均由单一入口加载 |
 | `Core/IndustrialRaftPlugin.cs` | BepInEx 入口：启动期解析运行角色（`ServerOnly` / `ListenHost` / `ClientOnly`）、调用 `GameConfigRuntime.EnsureInitialized()`、配置项绑定（`F8` 开关调试面板）、启动期反射自检、按角色装配 `ServerModule` 与 `ClientModule`、统一离局清理订阅及 `Update` 驱动 |
 | `Core/RuntimeRole.cs` & `IRuntimeModule.cs` & `ServerModule.cs` & `ClientModule.cs` & `RuntimeServices.cs` | **S-C 分离运行时骨架**：根据配置与无头服务器信号自动解析运行角色（已纳入 `tests/` 单测）；`ServerModule` 承接权威电网/传送带 Tick、持久化与联机同步，`ClientModule` 承接表现装饰、HUD/VFX/Audio 服务与客户端专属补丁，通过 `RuntimeServices` 注入真实实现或 `NullServices` |
@@ -135,6 +135,8 @@ flowchart TD
 | `29036` | `IR_Placeable_EjectionSeat` | 电磁弹射座椅 | `DPS.Floor` | 金属锭 x16 + 铜锭 x16 + 钛锭 x6 + 电路板 x6 + 高级电池 x2 + 塑料 x8 | 2×2 甲板，堆叠 1；充能 `280W` / 满能待机 `25W`（4s 满能）；下方为重型转向盘 + 俯仰液压机构 + 双轨电磁加速线圈（Blender 建模 + Contact AO），座舱复用原版沙发（`Placeable_Sofa`）模型；右前角附带 3D 参数终端（实时 LCD 弹道预览 + 9 颗物理键调仰角 `15°–80°`、方向 `0°–355°`、速度 `15–75 m/s`、倒计时 `0–10s`），坐上即自动倒计时弹射，落水无伤、高速砸硬地面生死有命 |
 | `29037` | `IR_Placeable_GeneEditor` | 转基因编辑器 | `DPS.Floor` | 金属锭 x10 + 铜锭 x8 + 钛锭 x4 + 电路板 x4 + 玻璃 x4 + 塑料 x8 | 2×1 甲板，堆叠 2；工作 `240W` / 待机 `20W`（提取 `4.0s` / 写入 `5.0s`）；左侧玻璃生物隔离样本舱 + 中部单基因磁盘槽 + 右侧 256×180 实时 CJK 诊断 LCD + 4 枚物理键（提取/写入/切换基因/擦除）；支持从 15 种多基因原版植物（含负面基因）挑选提取单条基因，并以净复杂度+不稳定度成功率模型无限叠加写入种子（失败销毁种子，收获新种子清空不稳定度） |
 | `29038` | `IR_Item_GeneDataDisk` | 基因数据磁盘 | 数据存储介质 | 塑料 x4 + 铜锭 x2 + 电路板 x1 | 堆叠 1，严格存储 `1` 条单特性基因（耐久 `1` 空盘 / `2` 已录 1 条）；基因数据编码于 `ItemInstance.exclusiveString`（`IRG2\|`），写入时非破坏性读取可反复复用，可在编辑器中擦除重录 |
+| `29039` | `IR_Placeable_Supercomputer` | 超级计算机 | `DPS.Floor` | 金属锭 x8 + 铜锭 x6 + 电路板 x2 + 玻璃 x4 + 塑料 x6 | 2×2 甲板，初始解锁；待机 `40W` / 研发 `320W`（恒定 `10 H/s`），支持 5 列 3D 科技树点选、T1/T2 电路板与 T3/T4 高级芯片双缓存研发及 T3/T4 液冷 |
+| `29040` | `IR_Item_AdvancedChip` | 高级芯片 | 堆叠材料（20） | 电路板 x2 + 铜锭 x2 + 钛锭 x1 + 玻璃 x1 | 经 T2–T3 过渡科技 `tech_advanced_chip`（高级芯片工艺）解锁；用于超级计算机研发全部 T3 及 T4 高级科技，支持传送带 3D 模型运输 |
 
 ### 模板复用与放置规则代理
 
@@ -323,7 +325,7 @@ flowchart TD
 - **大木筏快照分包**：当前全量快照通过单条可靠 P2P 消息发送（Raft 底层 `FastBufferWriter` 自带 LZ4 压缩），可轻松覆盖数百台设备；若未来超大型工厂达到数千台机器，可在 `IndustrialNetworkSync` 传输层无缝增加分片重组（对上层 `IStatefulMachine` 零影响）。
 - **纯逻辑单元测试覆盖**：`tests/IndustrialRaft.Tests`（经 `scripts/test.ps1` 编译运行）已覆盖 **55 项**脱离 Unity 的纯逻辑单元测试，涵盖外置 JSON 配置校验、`LocalizationStore` 缺失文件/缺失条目/格式错误回退原始键名与去重日志、流体储罐与净室 3D 水管拓扑/遮挡/6 向弯管位掩码、小型洒水器 5×5 正方形覆盖/跨层过滤/入水口几何与功率计算、电磁炉无限燃料与功率配置、电磁弹射座椅弹道与落点伤害、转基因目录/随机提取/V2 无限叠加编解码与复杂度-不稳定度成功率模型、**工业科技树前置依赖/超级计算机算力推演与后期液冷状态机/屏幕点击命中测试/入水口几何与初始锁定配置**、运行角色 `RuntimeRole` 自动判定、电网平衡求解与拓扑几何、物流缓冲仓/传送带路径与车道/分拣路由/漏斗过滤安全回退逻辑以及分步出料器。
 - **工业科技树与超级计算机（`Systems/TechTree/` & `Machines/Supercomputer/`）**：
-  - 除甲板电缆（`29003`）、电缆连接头（`29004`）与超级计算机（`29039`）外，其余 27 项可合成工业科技均初始锁定并隐藏于原版研究台（`_hiddenInResearchTable = true`），经 T1–T4 共 14 枚科技节点通过超级计算机解锁；创造模式（`learnAllRecipiesAtStart`）自动全解锁。
-  - 超级计算机（2×2 甲板，`TypeId = "SUPCOMP"`）仿照相控阵雷达终端交互，支持在 3D 科技树主屏（512×320）直接准星点选节点并在副屏（256×320）查看电路板消耗、功耗、耗时、液冷需求与解锁配方；T1/T2 仅消耗电力与电路板，T3/T4 强制要求冷却水（支持后置 `-Z` 水管直连或手动加水）；左侧 `-X`（`Y=0.65m`）预留标准传送带自动化输入口接收电路板；存档经 `TECH_INIT|1` / `TECH|<techId>` 持久化并通过 `TECH_UNLOCK|<techId>` 实时广播至客机。3D 正式模型对接规范见 `docs/design/supercomputer-model-spec.md`。
+  - 除甲板电缆（`29003`）、电缆连接头（`29004`）与超级计算机（`29039`）外，其余 28 项可合成工业科技均初始锁定并隐藏于原版研究台（`_hiddenInResearchTable = true`），经 T1–T4 及 T2–T3 过渡节点 `tech_advanced_chip`（高级芯片工艺，解锁 `IR_Item_AdvancedChip`）共 15 枚科技节点通过超级计算机解锁；创造模式（`learnAllRecipiesAtStart`）自动全解锁。
+  - 超级计算机（2×2 甲板，`TypeId = "SUPCOMP"`）仿照相控阵雷达终端交互，支持在 3D 科技树主屏（512×320，5 列布局）直接准星点选节点并在副屏（256×320）查看芯片消耗、功耗、耗时、液冷需求与解锁配方；T1/T2 消耗电力与电路板（`CircuitBoard`），T3/T4 强制要求高级芯片（`IR_Item_AdvancedChip`）与冷却水（支持后置 `-Z` 水管直连或手动加水），内置双独立芯片缓存（`buf` / `abuf`）；左侧 `-X`（`Y=0.65m`）预留标准传送带自动化输入口同时接收电路板与高级芯片；存档经 `TECH_INIT|1` / `TECH|<techId>` 持久化并通过 `TECH_UNLOCK|<techId>` 实时广播至客机。3D 正式模型对接规范见 `docs/design/supercomputer-model-spec.md`。
 - **全量 GB2312 12px 点阵字库（`cjk_font_12px.bin`）**：由 `assets/localization/generate_cjk_font.py` 打包完整 GB2312 字符集与符号（共 7,447 字模，189 KB），二分查找渲染，供雷达 MFD、弹射终端与转基因编辑器屏幕共享，杜绝缺字。
 - **后续工业产线扩展**：依托已就绪的 `IStatefulMachine`、统一电网、组合式物流与单一本地化架构，后续可平滑接入更多加工产线、配电盘/断路器与多语言翻译表切换。

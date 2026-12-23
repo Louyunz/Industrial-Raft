@@ -37,19 +37,20 @@ namespace IndustrialRaft.Systems.TechTree
         public const float DefaultWaterCapacity = 240f;
         public const int DefaultMaxBoardBuffer = 64;
 
-        // 512×320 科技树主屏布局常量（供 MFD 渲染与射线点击命中测试共用）
+        // 512×320 科技树主屏布局常量（供 MFD 渲染与射线点击命中测试共用，5 列：T1 / T2 / T2.5 / T3 / T4）
         public const int MainScreenW = 512;
         public const int MainScreenH = 320;
-        public const int NodeBoxW = 104;
+        public const int NodeBoxW = 88;
         public const int NodeBoxH = 44;
-        public const int MarginLeft = 18;
-        public const int ColStepX = 122;
+        public const int MarginLeft = 10;
+        public const int ColStepX = 100;
         public const int TopHeaderH = 38;
         public const int RowStepY = 66;
         public const int MarginTop = 52;
 
         private readonly int _maxBoardBuffer;
         private int _bufferedBoards;
+        private int _bufferedAdvancedChips;
         private readonly FluidTankLogic _waterTank;
 
         private string _selectedTechId = "tech_grid_basics";
@@ -78,6 +79,33 @@ namespace IndustrialRaft.Systems.TechTree
         public int BufferedBoards
         {
             get { return _bufferedBoards; }
+        }
+
+        public int BufferedAdvancedChips
+        {
+            get { return _bufferedAdvancedChips; }
+        }
+
+        public int GetBufferedChips(string itemUniqueName)
+        {
+            if (TechTreeCatalog.IsAdvancedChipItem(itemUniqueName))
+            {
+                return _bufferedAdvancedChips;
+            }
+            if (TechTreeCatalog.IsBasicBoardItem(itemUniqueName))
+            {
+                return _bufferedBoards;
+            }
+            return 0;
+        }
+
+        public int GetBufferedChipsForNode(TechNodeDefinition node)
+        {
+            if (node == null)
+            {
+                return _bufferedBoards;
+            }
+            return node.RequiresAdvancedChip ? _bufferedAdvancedChips : _bufferedBoards;
         }
 
         public string SelectedTechId
@@ -132,11 +160,15 @@ namespace IndustrialRaft.Systems.TechTree
             {
                 return false;
             }
-            if (!string.Equals(itemUniqueName, TechTreeCatalog.CircuitBoardItemName, StringComparison.OrdinalIgnoreCase))
+            if (TechTreeCatalog.IsBasicBoardItem(itemUniqueName))
             {
-                return false;
+                return _bufferedBoards + count <= _maxBoardBuffer;
             }
-            return _bufferedBoards + count <= _maxBoardBuffer;
+            if (TechTreeCatalog.IsAdvancedChipItem(itemUniqueName))
+            {
+                return _bufferedAdvancedChips + count <= _maxBoardBuffer;
+            }
+            return false;
         }
 
         public bool TryPushBoards(string itemUniqueName, int count)
@@ -145,19 +177,49 @@ namespace IndustrialRaft.Systems.TechTree
             {
                 return false;
             }
-            _bufferedBoards += count;
+            if (TechTreeCatalog.IsAdvancedChipItem(itemUniqueName))
+            {
+                _bufferedAdvancedChips += count;
+            }
+            else
+            {
+                _bufferedBoards += count;
+            }
             return true;
         }
 
         public int TryPopBoards(int maxCount)
         {
-            if (maxCount <= 0 || _bufferedBoards <= 0)
+            return TryPopBoards(TechTreeCatalog.CircuitBoardItemName, maxCount);
+        }
+
+        public int TryPopBoards(string itemUniqueName, int maxCount)
+        {
+            if (maxCount <= 0)
             {
                 return 0;
             }
-            int popped = maxCount < _bufferedBoards ? maxCount : _bufferedBoards;
-            _bufferedBoards -= popped;
-            return popped;
+            if (TechTreeCatalog.IsAdvancedChipItem(itemUniqueName))
+            {
+                if (_bufferedAdvancedChips <= 0)
+                {
+                    return 0;
+                }
+                int poppedAdv = maxCount < _bufferedAdvancedChips ? maxCount : _bufferedAdvancedChips;
+                _bufferedAdvancedChips -= poppedAdv;
+                return poppedAdv;
+            }
+            if (TechTreeCatalog.IsBasicBoardItem(itemUniqueName))
+            {
+                if (_bufferedBoards <= 0)
+                {
+                    return 0;
+                }
+                int popped = maxCount < _bufferedBoards ? maxCount : _bufferedBoards;
+                _bufferedBoards -= popped;
+                return popped;
+            }
+            return 0;
         }
 
         public bool SelectNode(string techId)
@@ -307,25 +369,29 @@ namespace IndustrialRaft.Systems.TechTree
 
             float hashRate = hashBlocksPerSecond > 0f ? hashBlocksPerSecond : DefaultHashBlocksPerSecond;
             float requiredHash = node.HashBlocksRequired > 0 ? (float)node.HashBlocksRequired : 1f;
+            bool useAdvChip = node.RequiresAdvancedChip;
 
-            // 1. 渐进消耗电路板：确保已消耗电路板数量覆盖当前哈希进度门槛（第 1 块在启动计算时即消耗）
+            // 1. 渐进消耗对应芯片（T1/T2 消耗电路板，T3/T4 消耗高级芯片；第 1 块在启动计算时即消耗）
             int targetBoards = ComputeRequiredConsumedBoards(node, _computedHashBlocks);
             while (_boardsConsumed < targetBoards)
             {
-                if (_bufferedBoards <= 0)
+                int avail = useAdvChip ? _bufferedAdvancedChips : _bufferedBoards;
+                if (avail <= 0)
                 {
                     _lastStallReason = SupercomputerStallReason.NoBoards;
                     res.StallReason = _lastStallReason;
                     res.IsComputing = false;
                     return res;
                 }
-                _bufferedBoards--;
+                if (useAdvChip) _bufferedAdvancedChips--;
+                else _bufferedBoards--;
                 _boardsConsumed++;
                 res.ConsumedBoard = true;
             }
 
-            // 2. 先计算本次实际可推进的哈希块上限（同时受剩余哈希需求与当前可用电路板上限约束，避免缺板或越过完成点时过量扣水）
-            int totalAvailableBoards = _boardsConsumed + _bufferedBoards;
+            // 2. 先计算本次实际可推进的哈希块上限（同时受剩余哈希需求与当前可用芯片上限约束，避免缺芯或越过完成点时过量扣水）
+            int curBuf = useAdvChip ? _bufferedAdvancedChips : _bufferedBoards;
+            int totalAvailableBoards = _boardsConsumed + curBuf;
             if (totalAvailableBoards > node.CircuitBoardsRequired)
             {
                 totalAvailableBoards = node.CircuitBoardsRequired;
@@ -360,13 +426,14 @@ namespace IndustrialRaft.Systems.TechTree
             _lastStallReason = SupercomputerStallReason.None;
             res.IsComputing = true;
 
-            // 5. 补齐本次推进后的电路板门槛
+            // 5. 补齐本次推进后的芯片门槛
             int postTargetBoards = ComputeRequiredConsumedBoards(node, _computedHashBlocks);
             while (_boardsConsumed < postTargetBoards && _boardsConsumed < node.CircuitBoardsRequired)
             {
-                if (_bufferedBoards <= 0)
+                int avail = useAdvChip ? _bufferedAdvancedChips : _bufferedBoards;
+                if (avail <= 0)
                 {
-                    // 进度已推进到下块电路板的边界，立即切为 NoBoards 暂停状态
+                    // 进度已推进到下块芯片的边界，立即切为 NoBoards 暂停状态
                     float capHash = ((float)_boardsConsumed / (float)node.CircuitBoardsRequired) * requiredHash;
                     if (_computedHashBlocks > capHash)
                     {
@@ -377,7 +444,8 @@ namespace IndustrialRaft.Systems.TechTree
                     res.IsComputing = false;
                     return res;
                 }
-                _bufferedBoards--;
+                if (useAdvChip) _bufferedAdvancedChips--;
+                else _bufferedBoards--;
                 _boardsConsumed++;
                 res.ConsumedBoard = true;
             }
@@ -463,7 +531,8 @@ namespace IndustrialRaft.Systems.TechTree
             int boardsConsumed,
             int bufferedBoards,
             float waterAmount,
-            SupercomputerStallReason stallReason)
+            SupercomputerStallReason stallReason,
+            int bufferedAdvancedChips = 0)
         {
             TechNodeDefinition dummy;
             if (TechTreeCatalog.TryGetNode(selectedTechId, out dummy))
@@ -486,6 +555,11 @@ namespace IndustrialRaft.Systems.TechTree
             if (bufferedBoards < 0) bufferedBoards = 0;
             if (bufferedBoards > _maxBoardBuffer) bufferedBoards = _maxBoardBuffer;
             _bufferedBoards = bufferedBoards;
+
+            if (bufferedAdvancedChips < 0) bufferedAdvancedChips = 0;
+            if (bufferedAdvancedChips > _maxBoardBuffer) bufferedAdvancedChips = _maxBoardBuffer;
+            _bufferedAdvancedChips = bufferedAdvancedChips;
+
             _waterTank.SetAmount(waterAmount);
             _lastStallReason = stallReason;
         }

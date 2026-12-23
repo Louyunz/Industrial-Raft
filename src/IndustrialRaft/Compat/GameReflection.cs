@@ -67,6 +67,10 @@ namespace IndustrialRaft.Compat
             typeof(RaftVelocityManager).GetField("motorDirection", StaticPrivate);
         public static readonly MethodInfo RaftVelocityRecalculateMotors =
             typeof(RaftVelocityManager).GetMethod("RecalculateMotors", StaticPrivate);
+        public static readonly MethodInfo AnchorStationaryUse =
+            typeof(Anchor_Stationary).GetMethod("Use", InstancePrivate);
+        public static readonly MethodInfo EngineControlsSetAnchorState =
+            typeof(EngineControls).GetMethod("SetAnchorState", InstancePrivate);
         public static readonly FieldInfo BlockCreatorSelectedBlock =
             typeof(BlockCreator).GetField("selectedBlock", InstanceAny);
         public static readonly FieldInfo SOBlockQuadTypeAcceptableBlocks =
@@ -238,6 +242,8 @@ namespace IndustrialRaft.Compat
             CheckMember(PlayerEquipmentArray, "PlayerEquipment.equipment", missing);
             CheckMember(EquipmentModelRemote, "Equipment_Model.remoteModel", missing);
             CheckMember(EquipmentModelLocal, "Equipment_Model.localModel", missing);
+            CheckMember(AnchorStationaryUse, "Anchor_Stationary.Use", missing);
+            CheckMember(EngineControlsSetAnchorState, "EngineControls.SetAnchorState", missing);
 
             if (IndustrialRaftPlugin.Log == null)
             {

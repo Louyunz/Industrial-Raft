@@ -357,50 +357,50 @@ namespace IndustrialRaft.Client.Presenters
 
             TechTreeState treeState = TechTreeRuntime.State;
             string title = LocalizationStore.T("mfd.supercomputer.title");
-            RadarTerminalMfdPresenter.DrawText(_mainPx, MainW, MainH, 10, hdrY + 13, title, ColTextCyan, 1);
+            RadarTerminalMfdPresenter.DrawText(_mainPx, MainW, MainH, 8, hdrY + 13, title, ColTextCyan, 1);
 
             string progText = LocalizationStore.T(
                 "mfd.supercomputer.unlocked_count",
                 treeState.UnlockedCount,
                 TechTreeCatalog.Count);
-            RadarTerminalMfdPresenter.DrawText(_mainPx, MainW, MainH, 136, hdrY + 13, progText, ColTextGreen, 1);
+            RadarTerminalMfdPresenter.DrawText(_mainPx, MainW, MainH, 108, hdrY + 13, progText, ColTextGreen, 1);
 
-            string boardText = LocalizationStore.T("mfd.supercomputer.boards_short", _computer.BufferedBoards);
-            RadarTerminalMfdPresenter.DrawText(_mainPx, MainW, MainH, 246, hdrY + 13, boardText, ColTextAmber, 1);
+            string chipText = LocalizationStore.T(
+                "mfd.supercomputer.chips_short",
+                _computer.BufferedBoards,
+                _computer.BufferedAdvancedChips);
+            RadarTerminalMfdPresenter.DrawText(_mainPx, MainW, MainH, 214, hdrY + 13, chipText, ColTextAmber, 1);
 
             int waterPct = Mathf.RoundToInt(_computer.WaterFillRatio * 100f);
             string waterText = LocalizationStore.T("mfd.supercomputer.water_short", waterPct);
             Color32 waterCol = _computer.IsWaterPipeConnected ? ColTextCyan : ColTextDim;
-            RadarTerminalMfdPresenter.DrawText(_mainPx, MainW, MainH, 344, hdrY + 13, waterText, waterCol, 1);
+            RadarTerminalMfdPresenter.DrawText(_mainPx, MainW, MainH, 342, hdrY + 13, waterText, waterCol, 1);
 
             string powerText = string.Format("{0:0}W", _computer.EffectiveDemandPowerW);
-            RadarTerminalMfdPresenter.DrawText(_mainPx, MainW, MainH, 448, hdrY + 13, powerText, ColTextMain, 1);
+            RadarTerminalMfdPresenter.DrawText(_mainPx, MainW, MainH, 450, hdrY + 13, powerText, ColTextMain, 1);
 
-            // 列阶梯标签（T1..T4）
+            // 列阶梯标签（T1 / T2 / T2.5 芯片过渡 / T3 / T4）
             string[] tierKeys = new string[]
             {
                 "mfd.supercomputer.tier1",
                 "mfd.supercomputer.tier2",
+                "mfd.supercomputer.tier25",
                 "mfd.supercomputer.tier3",
                 "mfd.supercomputer.tier4"
             };
-            for (int col = 0; col < 4; col++)
+            for (int col = 0; col < tierKeys.Length; col++)
             {
                 int cx = SupercomputerLogic.MarginLeft + col * SupercomputerLogic.ColStepX;
                 string label = LocalizationStore.T(tierKeys[col]);
-                Color32 tcol = col >= 2 ? ColTextCyan : ColTextDim;
+                Color32 tcol = col >= 3 ? ColTextCyan : (col == 2 ? ColTextAmber : ColTextDim);
                 RadarTerminalMfdPresenter.DrawText(_mainPx, MainW, MainH, cx + 2, hdrY - 14, label, tcol, 1);
             }
 
-            // 先绘制前置依赖连线
+            // 先绘制前置依赖连线（带跨行/跨列避障绕行，杜绝连线穿越无关节点造成视觉误连）
             TechNodeDefinition[] nodes = TechTreeCatalog.GetAllNodes();
             for (int i = 0; i < nodes.Length; i++)
             {
                 TechNodeDefinition target = nodes[i];
-                int tx, ty, tw, th;
-                SupercomputerLogic.GetNodeScreenRect(target, out tx, out ty, out tw, out th);
-                int tMidY = ty + th / 2;
-
                 for (int p = 0; p < target.Prerequisites.Length; p++)
                 {
                     TechNodeDefinition prereq;
@@ -408,33 +408,13 @@ namespace IndustrialRaft.Client.Presenters
                     {
                         continue;
                     }
-                    int px, py, pw, ph;
-                    SupercomputerLogic.GetNodeScreenRect(prereq, out px, out py, out pw, out ph);
                     bool prereqUnlocked = treeState.IsUnlocked(prereq.Id);
                     Color32 lineCol = prereqUnlocked ? ColUnlockedEdge : ColBorder;
-
-                    if (prereq.Column == target.Column)
-                    {
-                        // 同列纵向连线（父节点底边 -> 子节点顶边）
-                        int cx = px + pw / 2;
-                        DrawVLine(_mainPx, MainW, MainH, cx, ty + th, py, lineCol);
-                    }
-                    else
-                    {
-                        // 跨列折线（父节点右边中点 -> 中间拐点 -> 子节点左边中点）
-                        int x0 = px + pw;
-                        int y0 = py + ph / 2;
-                        int x1 = tx;
-                        int y1 = tMidY;
-                        int midX = x0 + (x1 - x0) / 2;
-                        DrawHLine(_mainPx, MainW, MainH, x0, midX, y0, lineCol);
-                        DrawVLine(_mainPx, MainW, MainH, midX, y0, y1, lineCol);
-                        DrawHLine(_mainPx, MainW, MainH, midX, x1, y1, lineCol);
-                    }
+                    DrawPrerequisiteLink(nodes, prereq, target, lineCol);
                 }
             }
 
-            // 再绘制 14 枚科技节点卡片
+            // 再绘制全部科技节点卡片
             string selectedId = _computer.SelectedTechId;
             string activeId = _computer.ActiveTechId;
             float activeProg = _computer.ActiveProgress01;
@@ -507,9 +487,10 @@ namespace IndustrialRaft.Client.Presenters
                 }
                 else
                 {
+                    string chipTag = node.RequiresAdvancedChip ? "A" : "P";
                     string meta = node.RequiresWaterCooling
-                        ? string.Format("{0}P {1}H*", node.CircuitBoardsRequired, node.HashBlocksRequired)
-                        : string.Format("{0}P {1}H", node.CircuitBoardsRequired, node.HashBlocksRequired);
+                        ? string.Format("{0}{1} {2}H*", node.CircuitBoardsRequired, chipTag, node.HashBlocksRequired)
+                        : string.Format("{0}{1} {2}H", node.CircuitBoardsRequired, chipTag, node.HashBlocksRequired);
                     RadarTerminalMfdPresenter.DrawText(_mainPx, MainW, MainH, rx + 4, ry + 5, meta,
                         node.RequiresWaterCooling ? ColTextCyan : ColTextDim, 1);
                 }
@@ -579,10 +560,22 @@ namespace IndustrialRaft.Client.Presenters
             RadarTerminalMfdPresenter.FillRect(_detailPx, DetailW, DetailH, 8, y + 6, DetailW - 16, 1, ColBorder);
 
             // 消耗参数
-            string boardsLine = status == TechNodeStatus.Researching
-                ? LocalizationStore.T("mfd.supercomputer.req.boards_prog", _computer.Logic.BoardsConsumed, node.CircuitBoardsRequired, _computer.BufferedBoards)
-                : LocalizationStore.T("mfd.supercomputer.req.boards", node.CircuitBoardsRequired, _computer.BufferedBoards);
-            RadarTerminalMfdPresenter.DrawText(_detailPx, DetailW, DetailH, 8, y - 10, boardsLine, ColTextAmber, 1);
+            int nodeBuffered = _computer.Logic.GetBufferedChipsForNode(node);
+            string boardsLine;
+            if (node.RequiresAdvancedChip)
+            {
+                boardsLine = status == TechNodeStatus.Researching
+                    ? LocalizationStore.T("mfd.supercomputer.req.adv_chips_prog", _computer.Logic.BoardsConsumed, node.CircuitBoardsRequired, nodeBuffered)
+                    : LocalizationStore.T("mfd.supercomputer.req.adv_chips", node.CircuitBoardsRequired, nodeBuffered);
+            }
+            else
+            {
+                boardsLine = status == TechNodeStatus.Researching
+                    ? LocalizationStore.T("mfd.supercomputer.req.boards_prog", _computer.Logic.BoardsConsumed, node.CircuitBoardsRequired, nodeBuffered)
+                    : LocalizationStore.T("mfd.supercomputer.req.boards", node.CircuitBoardsRequired, nodeBuffered);
+            }
+            RadarTerminalMfdPresenter.DrawText(_detailPx, DetailW, DetailH, 8, y - 10, boardsLine,
+                node.RequiresAdvancedChip ? ColTextCyan : ColTextAmber, 1);
             y -= 28;
 
             string hashLine = status == TechNodeStatus.Researching
@@ -632,7 +625,12 @@ namespace IndustrialRaft.Client.Presenters
                 Color32 progCol;
                 if (stall == SupercomputerStallReason.NoBoards)
                 {
-                    progLabel = LocalizationStore.T("mfd.supercomputer.stall.boards", pct);
+                    TechNodeDefinition activeNode;
+                    bool activeNeedsAdv = TechTreeCatalog.TryGetNode(_computer.ActiveTechId, out activeNode)
+                        && activeNode != null && activeNode.RequiresAdvancedChip;
+                    progLabel = LocalizationStore.T(
+                        activeNeedsAdv ? "mfd.supercomputer.stall.adv_chips" : "mfd.supercomputer.stall.boards",
+                        pct);
                     progCol = ColTextAmber;
                 }
                 else if (stall == SupercomputerStallReason.NoWater)
@@ -677,6 +675,107 @@ namespace IndustrialRaft.Client.Presenters
                     RadarTerminalMfdPresenter.TruncateTextToWidth(line, DetailW - 18, 1), ColTextMain, 1);
                 y -= 16;
             }
+        }
+
+        private void DrawPrerequisiteLink(TechNodeDefinition[] nodes, TechNodeDefinition prereq, TechNodeDefinition target, Color32 lineCol)
+        {
+            int px, py, pw, ph;
+            int tx, ty, tw, th;
+            SupercomputerLogic.GetNodeScreenRect(prereq, out px, out py, out pw, out ph);
+            SupercomputerLogic.GetNodeScreenRect(target, out tx, out ty, out tw, out th);
+
+            int y0 = py + ph / 2;
+            int y1 = ty + th / 2;
+
+            // 1. 同列连线：若中间无节点遮挡则直连，否则走本列左侧通道绕行，避免贯穿中间节点
+            if (prereq.Column == target.Column)
+            {
+                int minRow = Mathf.Min(prereq.Row, target.Row);
+                int maxRow = Mathf.Max(prereq.Row, target.Row);
+                bool blocked = false;
+                for (int r = minRow + 1; r < maxRow; r++)
+                {
+                    if (HasNodeAt(nodes, prereq.Column, r))
+                    {
+                        blocked = true;
+                        break;
+                    }
+                }
+
+                if (!blocked)
+                {
+                    int cx = px + pw / 2;
+                    int lowerTop = Mathf.Min(py, ty) + ph;
+                    int upperBottom = Mathf.Max(py, ty);
+                    DrawVLine(_mainPx, MainW, MainH, cx, lowerTop, upperBottom, lineCol);
+                    return;
+                }
+
+                int bypassX = prereq.Column == 0 ? 4 : (px - 3);
+                int by0 = y0 - 4;
+                int by1 = y1 + 4;
+                DrawHLine(_mainPx, MainW, MainH, bypassX, px, by0, lineCol);
+                DrawVLine(_mainPx, MainW, MainH, bypassX, by0, by1, lineCol);
+                DrawHLine(_mainPx, MainW, MainH, bypassX, tx, by1, lineCol);
+                return;
+            }
+
+            // 2. 相邻列连线：沿两列间中线折线连接，天然无节点遮挡
+            int colDelta = target.Column - prereq.Column;
+            if (colDelta == 1)
+            {
+                int x0 = px + pw;
+                int x1 = tx;
+                int midX = x0 + (x1 - x0) / 2;
+                DrawHLine(_mainPx, MainW, MainH, x0, midX, y0, lineCol);
+                DrawVLine(_mainPx, MainW, MainH, midX, y0, y1, lineCol);
+                DrawHLine(_mainPx, MainW, MainH, midX, x1, y1, lineCol);
+                return;
+            }
+
+            // 3. 跨多列连线：同行且中间全空时直连，否则借道行间 22px 水平走廊绕行，绝不穿透任何中间节点
+            if (colDelta > 1 && prereq.Row == target.Row)
+            {
+                bool rowBlocked = false;
+                for (int c = prereq.Column + 1; c < target.Column; c++)
+                {
+                    if (HasNodeAt(nodes, c, prereq.Row))
+                    {
+                        rowBlocked = true;
+                        break;
+                    }
+                }
+                if (!rowBlocked)
+                {
+                    DrawHLine(_mainPx, MainW, MainH, px + pw, tx, y0, lineCol);
+                    return;
+                }
+            }
+
+            int corridorAfterRow = prereq.Row < target.Row ? (target.Row - 1) : target.Row;
+            int rowBottom = MainH - SupercomputerLogic.MarginTop - corridorAfterRow * SupercomputerLogic.RowStepY - SupercomputerLogic.NodeBoxH;
+            int nextRowTop = MainH - SupercomputerLogic.MarginTop - (corridorAfterRow + 1) * SupercomputerLogic.RowStepY;
+            int corridorY = (rowBottom + nextRowTop) / 2 + (prereq.Row < target.Row ? -3 : 3);
+
+            int exitX = px + pw + 3;
+            int enterX = tx - 9;
+            DrawHLine(_mainPx, MainW, MainH, px + pw, exitX, y0, lineCol);
+            DrawVLine(_mainPx, MainW, MainH, exitX, y0, corridorY, lineCol);
+            DrawHLine(_mainPx, MainW, MainH, exitX, enterX, corridorY, lineCol);
+            DrawVLine(_mainPx, MainW, MainH, enterX, corridorY, y1, lineCol);
+            DrawHLine(_mainPx, MainW, MainH, enterX, tx, y1, lineCol);
+        }
+
+        private static bool HasNodeAt(TechNodeDefinition[] nodes, int column, int row)
+        {
+            for (int i = 0; i < nodes.Length; i++)
+            {
+                if (nodes[i].Column == column && nodes[i].Row == row)
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         private static void ClearBuf(Color32[] buf, Color32 col)

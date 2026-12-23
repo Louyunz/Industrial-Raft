@@ -12,8 +12,10 @@ namespace IndustrialRaft.Systems.TechTree
         public readonly string Id;
         public readonly string LocKey;
         public readonly int Tier; // 1..4
-        public readonly int Column; // 0..3（对应屏幕左到右 4 列）
+        public readonly int Column; // 0..4（对应屏幕左到右 5 列：T1 / T2 / T2.5过渡 / T3 / T4）
         public readonly int Row; // 0..3（对应屏幕从上到下行位）
+        public readonly string RequiredChipItemName;
+        public readonly bool RequiresAdvancedChip;
         public readonly int CircuitBoardsRequired;
         public readonly int HashBlocksRequired;
         public readonly float WaterRequired; // 0 = 无需水冷，>0 = 后期液冷计算所需总水量
@@ -31,6 +33,8 @@ namespace IndustrialRaft.Systems.TechTree
             int tier,
             int column,
             int row,
+            string requiredChipItemName,
+            bool requiresAdvancedChip,
             int circuitBoardsRequired,
             int hashBlocksRequired,
             float waterRequired,
@@ -42,6 +46,8 @@ namespace IndustrialRaft.Systems.TechTree
             Tier = tier;
             Column = column;
             Row = row;
+            RequiredChipItemName = requiredChipItemName ?? string.Empty;
+            RequiresAdvancedChip = requiresAdvancedChip;
             CircuitBoardsRequired = circuitBoardsRequired;
             HashBlocksRequired = hashBlocksRequired;
             WaterRequired = waterRequired;
@@ -74,6 +80,36 @@ namespace IndustrialRaft.Systems.TechTree
                     ? cfg.CircuitBoardItem
                     : string.Empty;
             }
+        }
+
+        public static string AdvancedChipItemName
+        {
+            get
+            {
+                TechTreeConfigRoot cfg = GameConfigStore.TechTree;
+                return cfg != null && !string.IsNullOrEmpty(cfg.AdvancedChipItem)
+                    ? cfg.AdvancedChipItem
+                    : string.Empty;
+            }
+        }
+
+        public static bool IsBasicBoardItem(string itemUniqueName)
+        {
+            return !string.IsNullOrEmpty(itemUniqueName)
+                && !string.IsNullOrEmpty(CircuitBoardItemName)
+                && string.Equals(itemUniqueName, CircuitBoardItemName, StringComparison.OrdinalIgnoreCase);
+        }
+
+        public static bool IsAdvancedChipItem(string itemUniqueName)
+        {
+            return !string.IsNullOrEmpty(itemUniqueName)
+                && !string.IsNullOrEmpty(AdvancedChipItemName)
+                && string.Equals(itemUniqueName, AdvancedChipItemName, StringComparison.OrdinalIgnoreCase);
+        }
+
+        public static bool IsSupportedChipItem(string itemUniqueName)
+        {
+            return IsBasicBoardItem(itemUniqueName) || IsAdvancedChipItem(itemUniqueName);
         }
 
         private static void EnsureCatalogSynced()
@@ -111,15 +147,25 @@ namespace IndustrialRaft.Systems.TechTree
                 Dictionary<string, TechNodeDefinition> byItem =
                     new Dictionary<string, TechNodeDefinition>(StringComparer.OrdinalIgnoreCase);
 
+                string basicChip = cfg.CircuitBoardItem ?? string.Empty;
+                string advChip = cfg.AdvancedChipItem ?? string.Empty;
                 for (int i = 0; i < src.Count; i++)
                 {
                     TechTreeNodeConfig c = src[i];
+                    string resolvedChip = !string.IsNullOrEmpty(c.ChipItem)
+                        ? c.ChipItem
+                        : (c.Tier >= 3 && !string.IsNullOrEmpty(advChip) ? advChip : basicChip);
+                    bool usesAdv = !string.IsNullOrEmpty(advChip)
+                        && string.Equals(resolvedChip, advChip, StringComparison.OrdinalIgnoreCase);
+
                     TechNodeDefinition def = new TechNodeDefinition(
                         c.Id,
                         c.LocKey,
                         c.Tier,
                         c.Column,
                         c.Row,
+                        resolvedChip,
+                        usesAdv,
                         c.CircuitBoardsRequired,
                         c.HashBlocksRequired,
                         c.WaterRequired,

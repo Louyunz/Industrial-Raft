@@ -15,7 +15,8 @@ namespace IndustrialRaft.Utils
         None = 0,
         Dust = 1,
         Slurry = 2,
-        Crystal = 3
+        Crystal = 3,
+        AdvancedChip = 4
     }
 
     /// <summary>
@@ -41,9 +42,10 @@ namespace IndustrialRaft.Utils
         {
             switch (kind)
             {
-                case IndustrialVisualMeshKind.Dust:    return "IndustrialRaft.Assets.item_dust.obj";
-                case IndustrialVisualMeshKind.Slurry:  return "IndustrialRaft.Assets.item_slurry.obj";
-                case IndustrialVisualMeshKind.Crystal: return "IndustrialRaft.Assets.item_crystal.obj";
+                case IndustrialVisualMeshKind.Dust:         return "IndustrialRaft.Assets.item_dust.obj";
+                case IndustrialVisualMeshKind.Slurry:       return "IndustrialRaft.Assets.item_slurry.obj";
+                case IndustrialVisualMeshKind.Crystal:      return "IndustrialRaft.Assets.item_crystal.obj";
+                case IndustrialVisualMeshKind.AdvancedChip: return "IndustrialRaft.Assets.advanced_chip.obj";
                 default: return null;
             }
         }
@@ -167,6 +169,14 @@ namespace IndustrialRaft.Utils
                 baseColor = new Color(0.82f, 0.88f, 0.96f, 1f);
                 metallic = 0.84f;
                 smoothness = 0.86f;
+                return true;
+            }
+            if (uname == PluginInfo.ItemNameAdvancedChip)
+            {
+                meshKind = IndustrialVisualMeshKind.AdvancedChip;
+                baseColor = new Color(0.14f, 0.34f, 0.52f, 1f);
+                metallic = 0.65f;
+                smoothness = 0.72f;
                 return true;
             }
 

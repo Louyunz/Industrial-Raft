@@ -48,6 +48,7 @@ namespace IndustrialRaft.Core
         public const int ItemIndexGeneEditor = 29037;
         public const int ItemIndexGeneDataDisk = 29038;
         public const int ItemIndexSupercomputer = 29039;
+        public const int ItemIndexAdvancedChip = 29040;
 
         public const string ItemNameWrench = "IR_IndustrialWrench";
         public const string ItemNamePrototypeGenerator = "IR_Placeable_PrototypeGenerator";
@@ -88,5 +89,6 @@ namespace IndustrialRaft.Core
         public const string ItemNameGeneEditor = "IR_Placeable_GeneEditor";
         public const string ItemNameGeneDataDisk = "IR_Item_GeneDataDisk";
         public const string ItemNameSupercomputer = "IR_Placeable_Supercomputer";
+        public const string ItemNameAdvancedChip = "IR_Item_AdvancedChip";
     }
 }

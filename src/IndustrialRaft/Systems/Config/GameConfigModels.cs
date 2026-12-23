@@ -311,6 +311,7 @@ namespace IndustrialRaft.Systems.Config
         public int Tier;
         public int Column;
         public int Row;
+        public string ChipItem;
         public int CircuitBoardsRequired;
         public int HashBlocksRequired;
         public float WaterRequired;
@@ -322,6 +323,7 @@ namespace IndustrialRaft.Systems.Config
     {
         public bool IsLoaded;
         public string CircuitBoardItem = string.Empty;
+        public string AdvancedChipItem = string.Empty;
         public List<TechTreeNodeConfig> Nodes = new List<TechTreeNodeConfig>();
     }
 }

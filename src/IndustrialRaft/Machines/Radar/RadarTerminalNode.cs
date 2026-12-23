@@ -1013,6 +1013,17 @@ namespace IndustrialRaft.Machines
                 return true;
             }
 
+            if (command == "fleet_engines_cycle")
+            {
+                feedback = ExecuteFleetEnginesCycleHost();
+                if (_isPlaced)
+                {
+                    RedrawLeftNavTexture();
+                    UpdateVisuals(0f);
+                }
+                return true;
+            }
+
             if (command == "fleet_engines_toggle")
             {
                 feedback = ExecuteFleetEnginesToggleHost();
@@ -1027,6 +1038,17 @@ namespace IndustrialRaft.Machines
             if (command == "fleet_engines_reverse")
             {
                 feedback = ExecuteFleetEnginesReverseHost();
+                if (_isPlaced)
+                {
+                    RedrawLeftNavTexture();
+                    UpdateVisuals(0f);
+                }
+                return true;
+            }
+
+            if (command == "fleet_anchor_toggle")
+            {
+                feedback = ExecuteFleetAnchorToggleHost();
                 if (_isPlaced)
                 {
                     RedrawLeftNavTexture();

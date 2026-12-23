@@ -80,16 +80,18 @@ namespace IndustrialRaft.Machines
             {
                 Item_Base held = RaftGameFacade.GetSelectedHotbarItem(localPlayer);
                 if (held != null
-                    && string.Equals(held.UniqueName, TechTreeCatalog.CircuitBoardItemName, System.StringComparison.OrdinalIgnoreCase)
-                    && owner.CanAcceptMoreBoards)
+                    && TechTreeCatalog.IsSupportedChipItem(held.UniqueName)
+                    && owner.CanAcceptChipItem(held.UniqueName))
                 {
                     string boardName = RaftGameFacade.GetItemDisplayName(held);
                     RaftGameFacade.ShowInteractPrompt(LocalizationStore.T("hud.supercomputer.insert_board", boardName), localPlayer);
                     return;
                 }
-                if (owner.BufferedBoards > 0)
+                string takeChipName;
+                int takeCount;
+                if (owner.TryResolveTakeableChip(out takeChipName, out takeCount))
                 {
-                    string boardAmount = RaftGameFacade.FormatItemAmount(TechTreeCatalog.CircuitBoardItemName, owner.BufferedBoards);
+                    string boardAmount = RaftGameFacade.FormatItemAmount(takeChipName, takeCount);
                     RaftGameFacade.ShowInteractPrompt(LocalizationStore.T("hud.supercomputer.take_board", boardAmount), localPlayer);
                     return;
                 }

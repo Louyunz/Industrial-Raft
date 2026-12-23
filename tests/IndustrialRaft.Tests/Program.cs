@@ -892,9 +892,10 @@ namespace IndustrialRaft.Tests
             AssertTrue(GameConfigStore.Machines.IsLoaded, "machines.json loaded");
             AssertTrue(GameConfigStore.Recipes.IsLoaded, "recipes.json loaded");
             AssertTrue(GameConfigStore.TechTree.IsLoaded, "tech_tree.json loaded");
-            AssertTrue(GameConfigStore.TechTree.Nodes.Count == 14, "expected 14 tech nodes, got " + GameConfigStore.TechTree.Nodes.Count);
+            AssertTrue(GameConfigStore.TechTree.Nodes.Count == 15, "expected 15 tech nodes, got " + GameConfigStore.TechTree.Nodes.Count);
 
-            AssertTrue(GameConfigStore.Items.Items.Count == 39, "expected 39 items, got " + GameConfigStore.Items.Items.Count);
+            AssertTrue(GameConfigStore.Items.Items.Count == 40, "expected 40 items, got " + GameConfigStore.Items.Items.Count);
+            AssertTrue(GameConfigStore.Items.Items.ContainsKey("IR_Item_AdvancedChip"), "IR_Item_AdvancedChip config exists");
             AssertTrue(GameConfigStore.Items.Items.ContainsKey("IR_Multimeter"), "IR_Multimeter config exists");
             AssertTrue(GameConfigStore.Items.Items.ContainsKey("IR_Placeable_CapacitorBank"), "IR_Placeable_CapacitorBank config exists");
             AssertTrue(GameConfigStore.Items.Items.ContainsKey("IR_Placeable_GeneEditor"), "IR_Placeable_GeneEditor config exists");
@@ -1711,22 +1712,30 @@ namespace IndustrialRaft.Tests
             List<string> cfgErrors = LoadRealConfigForTests();
             AssertTrue(cfgErrors.Count == 0, "tech_tree.json loads with 0 errors");
 
-            // 1. Catalog integrity: 14 nodes loaded from tech_tree.json, all prerequisites exist, initial unlocked items not in locked catalog
+            // 1. Catalog integrity: 15 nodes loaded from tech_tree.json (including T2-T3 transition tech_advanced_chip)
             TechNodeDefinition[] nodes = TechTreeCatalog.GetAllNodes();
-            AssertTrue(nodes.Length == 14, "14 tech nodes in catalog");
+            AssertTrue(nodes.Length == 15, "15 tech nodes in catalog");
+            AssertTrue(string.Equals(TechTreeCatalog.AdvancedChipItemName, "IR_Item_AdvancedChip", StringComparison.OrdinalIgnoreCase),
+                "advancedChipItem == IR_Item_AdvancedChip");
             HashSet<string> allUnlockedItems = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             for (int i = 0; i < nodes.Length; i++)
             {
                 TechNodeDefinition n = nodes[i];
-                AssertTrue(n.CircuitBoardsRequired > 0, n.Id + " requires >0 circuit boards");
+                AssertTrue(n.CircuitBoardsRequired > 0, n.Id + " requires >0 chips");
                 AssertTrue(n.HashBlocksRequired > 0, n.Id + " requires >0 hash blocks");
                 if (n.Tier <= 2)
                 {
                     AssertFalse(n.RequiresWaterCooling, n.Id + " T1/T2 does not require water cooling");
+                    AssertFalse(n.RequiresAdvancedChip, n.Id + " T1/T2 uses basic CircuitBoard");
+                    AssertTrue(string.Equals(n.RequiredChipItemName, "CircuitBoard", StringComparison.OrdinalIgnoreCase),
+                        n.Id + " RequiredChipItemName == CircuitBoard");
                 }
                 else
                 {
                     AssertTrue(n.RequiresWaterCooling && n.WaterRequired > 0f, n.Id + " T3/T4 requires water cooling");
+                    AssertTrue(n.RequiresAdvancedChip, n.Id + " T3/T4 requires AdvancedChip");
+                    AssertTrue(string.Equals(n.RequiredChipItemName, "IR_Item_AdvancedChip", StringComparison.OrdinalIgnoreCase),
+                        n.Id + " RequiredChipItemName == IR_Item_AdvancedChip");
                 }
                 for (int p = 0; p < n.Prerequisites.Length; p++)
                 {
@@ -1738,7 +1747,8 @@ namespace IndustrialRaft.Tests
                     AssertTrue(allUnlockedItems.Add(n.UnlockedItemNames[k]), "no duplicate unlocked item: " + n.UnlockedItemNames[k]);
                 }
             }
-            AssertTrue(allUnlockedItems.Count == 27, "27 locked craftable items covered by tech tree");
+            AssertTrue(allUnlockedItems.Count == 28, "28 locked craftable items covered by tech tree");
+            AssertTrue(allUnlockedItems.Contains("IR_Item_AdvancedChip"), "AdvancedChip unlocked via tech tree");
             AssertFalse(allUnlockedItems.Contains("IR_Placeable_PowerCable"), "PowerCable is initially unlocked");
             AssertFalse(allUnlockedItems.Contains("IR_CableConnector"), "CableConnector is initially unlocked");
             AssertFalse(allUnlockedItems.Contains("IR_Placeable_Supercomputer"), "Supercomputer is initially unlocked");
@@ -1790,37 +1800,60 @@ namespace IndustrialRaft.Tests
             AssertTrue(comp.BufferedBoards == 0, "all 2 circuit boards consumed");
             AssertFalse(comp.HasActiveResearch, "active research cleared on completion");
 
-            // 4. T3/T4 water-cooled research: stalls without water, proportional water on board stall, completes when supplied
+            // 4. T2-T3 transition gating & T3/T4 water-cooled + AdvancedChip research
             state.Unlock("tech_energy_storage");
             state.Unlock("tech_ore_2x");
-            AssertTrue(state.CanStartResearch("tech_ore_4x"), "T3 tech_ore_4x now available");
+            AssertTrue(state.CanStartResearch("tech_advanced_chip"), "T2-T3 transition tech_advanced_chip available after tech_ore_2x");
+            AssertFalse(state.CanStartResearch("tech_ore_4x"), "T3 tech_ore_4x gated behind tech_advanced_chip");
+            state.Unlock("tech_advanced_chip");
+            AssertTrue(state.CanStartResearch("tech_ore_4x"), "T3 tech_ore_4x now available after tech_advanced_chip");
             AssertTrue(comp.TryStartResearch("tech_ore_4x", state), "start T3 tech_ore_4x");
-            AssertTrue(comp.TryPushBoards("CircuitBoard", 1), "insert only 1 board for T3 stall check");
 
-            // No water -> stalls on NoWater with IsComputing == false
+            // Basic CircuitBoard does not satisfy T3 research; AdvancedChip buffer is separate
+            AssertTrue(comp.CanAcceptBoardItem("IR_Item_AdvancedChip", 1), "accepts IR_Item_AdvancedChip");
+            AssertTrue(comp.TryPushBoards("CircuitBoard", 2), "insert 2 basic CircuitBoards");
+            AssertTrue(comp.WaterTank.TryAdd(FluidKind.SaltWater, 100f) > 99f, "accepts AnyWater (SaltWater)");
+            tickRes = comp.TickCompute(10f, scCfg.HashBlocksPerSecond, true, true, false, state);
+            AssertFalse(tickRes.CompletedTech, "basic CircuitBoard cannot advance T3 tech");
+            AssertTrue(tickRes.StallReason == SupercomputerStallReason.NoBoards, "T3 stalls on NoBoards without AdvancedChip");
+            AssertTrue(comp.BufferedBoards == 2, "basic CircuitBoard buffer untouched by T3 stall");
+
+            // Drain water to verify NoWater stall even when AdvancedChip is present
+            AssertTrue(comp.WaterTank.TryConsume(comp.WaterTank.CurrentAmount), "drain water tank");
+            AssertTrue(comp.TryPushBoards("IR_Item_AdvancedChip", 1), "insert only 1 AdvancedChip for T3 stall check");
             tickRes = comp.TickCompute(10f, scCfg.HashBlocksPerSecond, true, true, false, state);
             AssertFalse(tickRes.CompletedTech, "T3 stalls without water");
             AssertFalse(tickRes.IsComputing, "NoWater stall sets IsComputing == false");
             AssertTrue(comp.LastStallReason == SupercomputerStallReason.NoWater, "stall reason is NoWater");
 
-            // Add 100 water (tech_ore_4x requires 60 water, 600 hash blocks & 10 boards):
-            // With only 1 board and large dt=60s, must advance only 60 hash blocks (6s), consume only ~6 water, and stall with IsComputing == false
-            AssertTrue(comp.WaterTank.TryAdd(FluidKind.SaltWater, 100f) > 99f, "accepts AnyWater (SaltWater)");
+            // Add 100 water (tech_ore_4x requires 60 water, 600 hash blocks & 6 AdvancedChips):
+            // With only 1 AdvancedChip and large dt=60s, must advance only 100 hash blocks (10s), consume only ~10 water, and stall with IsComputing == false
+            AssertTrue(comp.WaterTank.TryAdd(FluidKind.SaltWater, 100f) > 99f, "refill 100 SaltWater");
             float waterBeforePartial = comp.WaterTank.CurrentAmount;
             tickRes = comp.TickCompute(60f, scCfg.HashBlocksPerSecond, true, true, false, state);
-            AssertFalse(tickRes.CompletedTech, "1 board cannot complete 10-board T3 tech");
-            AssertTrue(tickRes.StallReason == SupercomputerStallReason.NoBoards, "large dt with 1 board stalls on NoBoards");
+            AssertFalse(tickRes.CompletedTech, "1 AdvancedChip cannot complete 6-chip T3 tech");
+            AssertTrue(tickRes.StallReason == SupercomputerStallReason.NoBoards, "large dt with 1 AdvancedChip stalls on NoBoards");
             AssertFalse(tickRes.IsComputing, "NoBoards stall after partial advance sets IsComputing == false");
-            AssertNear(comp.ComputedHashBlocks, 60f, 0.2f, "1/10 board caps progress at 60/600 hash blocks");
-            AssertNear(waterBeforePartial - comp.WaterTank.CurrentAmount, 6f, 0.25f, "consumes only ~6 water for 60/600 hash blocks");
+            AssertNear(comp.ComputedHashBlocks, 100f, 0.2f, "1/6 AdvancedChip caps progress at 100/600 hash blocks");
+            AssertNear(waterBeforePartial - comp.WaterTank.CurrentAmount, 10f, 0.25f, "consumes only ~10 water for 100/600 hash blocks");
+            AssertTrue(comp.BufferedBoards == 2, "basic CircuitBoard buffer remains untouched while consuming AdvancedChip");
 
-            // Supply remaining 9 boards and finish with large dt=61s -> total water consumed across full research is ~60
-            AssertTrue(comp.TryPushBoards("CircuitBoard", 9), "insert remaining 9 boards for T3");
+            // Supply remaining 5 AdvancedChips and finish with large dt=61s -> total water consumed across full research is ~60
+            AssertTrue(comp.TryPushBoards("IR_Item_AdvancedChip", 5), "insert remaining 5 AdvancedChips for T3");
             tickRes = comp.TickCompute(61f, scCfg.HashBlocksPerSecond, true, true, false, state);
-            AssertTrue(tickRes.CompletedTech, "T3 completes with cooling water");
+            AssertTrue(tickRes.CompletedTech, "T3 completes with cooling water and AdvancedChips");
             AssertFalse(tickRes.IsComputing, "completed tech sets IsComputing == false");
             AssertTrue(tickRes.CompletedTechId == "tech_ore_4x", "completed tech_ore_4x");
+            AssertTrue(comp.BufferedAdvancedChips == 0, "all 6 AdvancedChips consumed");
+            AssertTrue(comp.BufferedBoards == 2, "unused basic CircuitBoards preserved");
             AssertNear(waterBeforePartial - comp.WaterTank.CurrentAmount, 60f, 0.25f, "total water consumed matches 60 without overshoot");
+
+            // Dual-buffer pop & persistence check
+            AssertTrue(comp.TryPopBoards("CircuitBoard", 1) == 1 && comp.BufferedBoards == 1, "pop 1 CircuitBoard");
+            AssertTrue(comp.TryPushBoards("IR_Item_AdvancedChip", 3), "push 3 AdvancedChips");
+            AssertTrue(comp.TryPopBoards("IR_Item_AdvancedChip", 2) == 2 && comp.BufferedAdvancedChips == 1, "pop 2 AdvancedChips");
+            comp.LoadPersistedState(null, null, 0f, 0, 4, 50f, SupercomputerStallReason.None, 7);
+            AssertTrue(comp.BufferedBoards == 4 && comp.BufferedAdvancedChips == 7, "persisted dual-chip buffers restored");
 
             // 5. Constant power demand: 0W when off/unplaced, standby when idle, constant activePowerW when researching any tier
             AssertNear(comp.ComputeDemandPowerW(false, true, scCfg.ActivePowerW, scCfg.StandbyPowerW), 0f, 0.001f, "unplaced -> 0W");
@@ -1860,11 +1893,13 @@ namespace IndustrialRaft.Tests
             ItemConfigEntry compCfg = GameConfigStore.GetItemConfig("IR_Placeable_Supercomputer");
             ItemConfigEntry genCfg = GameConfigStore.GetItemConfig("IR_Placeable_PrototypeGenerator");
             ItemConfigEntry cannonCfg = GameConfigStore.GetItemConfig("IR_Placeable_CationCannon");
+            ItemConfigEntry advChipCfg = GameConfigStore.GetItemConfig("IR_Item_AdvancedChip");
             AssertTrue(cableCfg != null && cableCfg.Crafting != null && cableCfg.Crafting.LearnedFromBeginning, "PowerCable learnedFromBeginning == true");
             AssertTrue(connCfg != null && connCfg.Crafting != null && connCfg.Crafting.LearnedFromBeginning, "CableConnector learnedFromBeginning == true");
             AssertTrue(compCfg != null && compCfg.Crafting != null && compCfg.Crafting.LearnedFromBeginning, "Supercomputer learnedFromBeginning == true");
             AssertTrue(genCfg != null && genCfg.Crafting != null && !genCfg.Crafting.LearnedFromBeginning && !genCfg.Crafting.Learned, "PrototypeGenerator initially locked");
             AssertTrue(cannonCfg != null && cannonCfg.Crafting != null && !cannonCfg.Crafting.LearnedFromBeginning && !cannonCfg.Crafting.Learned, "CationCannon initially locked");
+            AssertTrue(advChipCfg != null && advChipCfg.Crafting != null && !advChipCfg.Crafting.LearnedFromBeginning && !advChipCfg.Crafting.Learned, "AdvancedChip initially locked");
         }
     }
 }

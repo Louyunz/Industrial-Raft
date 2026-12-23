@@ -1054,6 +1054,12 @@ namespace IndustrialRaft.Systems.Config
             {
                 root.CircuitBoardItem = boardItem;
             }
+            string advChipItem;
+            if (TryGetOptionalString(obj, "advancedChipItem", "tech_tree.json", out advChipItem)
+                && !string.IsNullOrEmpty(advChipItem))
+            {
+                root.AdvancedChipItem = advChipItem;
+            }
 
             List<object> nodesList;
             if (TryGetRequiredArray(obj, "nodes", "tech_tree.json", out nodesList))
@@ -1077,6 +1083,7 @@ namespace IndustrialRaft.Systems.Config
                     bool okTier = TryGetRequiredInt(nd, "tier", nCtx, out node.Tier);
                     bool okCol = TryGetRequiredInt(nd, "column", nCtx, out node.Column);
                     bool okRow = TryGetRequiredInt(nd, "row", nCtx, out node.Row);
+                    TryGetOptionalString(nd, "chipItem", nCtx, out node.ChipItem);
                     bool okBoards = TryGetRequiredInt(nd, "circuitBoardsRequired", nCtx, out node.CircuitBoardsRequired);
                     bool okHash = TryGetRequiredInt(nd, "hashBlocksRequired", nCtx, out node.HashBlocksRequired);
                     bool okWater = TryGetRequiredFloat(nd, "waterRequired", nCtx, out node.WaterRequired);

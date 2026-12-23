@@ -474,7 +474,32 @@ namespace IndustrialRaft.Client.Presenters
                 DrawText(_leftPx, AuxW, AuxH, 20, AuxH - 110, dirText, engRun > 0 ? cyan : dim, 1);
                 DrawText(_leftPx, AuxW, AuxH, 20, AuxH - 134, LocalizationStore.T("mfd.left.ship.sw_on", engOn, engTotal), dim, 1);
 
-                // 全船工业加工产线监控
+                // 电动锚泊状态行 + 全船工业加工产线监控
+                int ancTotal, ancDown, ancMoving;
+                RadarTerminalNode.GetRemoteAnchorSummary(out ancTotal, out ancDown, out ancMoving);
+                string ancText;
+                Color32 ancCol;
+                if (ancTotal == 0)
+                {
+                    ancText = LocalizationStore.T("mfd.left.ship.anchor_none");
+                    ancCol = dim;
+                }
+                else if (ancMoving > 0)
+                {
+                    ancText = LocalizationStore.T("mfd.left.ship.anchor_move", ancDown, ancTotal);
+                    ancCol = amber;
+                }
+                else if (ancDown > 0)
+                {
+                    ancText = LocalizationStore.T("mfd.left.ship.anchor_down", ancDown, ancTotal);
+                    ancCol = amber;
+                }
+                else
+                {
+                    ancText = LocalizationStore.T("mfd.left.ship.anchor_up", ancTotal);
+                    ancCol = green;
+                }
+
                 List<IndustrialProcessorNode> procs = PowerGridManager.GetProcessorsSnapshot();
                 int pTotal = 0, pRun = 0, pReady = 0;
                 for (int i = 0; i < procs.Count; i++)
@@ -485,15 +510,20 @@ namespace IndustrialRaft.Client.Presenters
                     if (p.IsActivelyProcessing) pRun++;
                     if (p.HasOutputReady) pReady++;
                 }
-                FillRect(_leftPx, AuxW, AuxH, 14, AuxH - 242, AuxW - 24, 84, cardBg);
-                DrawText(_leftPx, AuxW, AuxH, 20, AuxH - 178, LocalizationStore.T("mfd.left.ship.fac", pRun, pTotal), pRun > 0 ? green : cyan, 1);
-                DrawText(_leftPx, AuxW, AuxH, 20, AuxH - 202, LocalizationStore.T("mfd.left.ship.out_ready", pReady), pReady > 0 ? amber : dim, 1);
-                DrawText(_leftPx, AuxW, AuxH, 20, AuxH - 228, LocalizationStore.T("mfd.left.ship.sts", LocalizeShortStatus(_leftShortStatus)), cyan, 1);
+                FillRect(_leftPx, AuxW, AuxH, 14, AuxH - 252, AuxW - 24, 96, cardBg);
+                DrawText(_leftPx, AuxW, AuxH, 20, AuxH - 174, ancText, ancCol, 1);
+                DrawText(_leftPx, AuxW, AuxH, 20, AuxH - 198, LocalizationStore.T("mfd.left.ship.fac", pRun, pTotal), pRun > 0 ? green : cyan, 1);
+                DrawText(_leftPx, AuxW, AuxH, 20, AuxH - 222, LocalizationStore.T("mfd.left.ship.out_ready", pReady), pReady > 0 ? amber : dim, 1);
+                DrawText(_leftPx, AuxW, AuxH, 20, AuxH - 244, LocalizationStore.T("mfd.left.ship.sts", LocalizeShortStatus(_leftShortStatus)), cyan, 1);
 
+                string anchorBtnLabel = ancDown > 0
+                    ? LocalizationStore.T("mfd.btn.anchor_weigh")
+                    : LocalizationStore.T("mfd.btn.anchor_drop");
+                Color32 anchorBtnCol = ancTotal == 0 ? dim : (ancDown > 0 ? amber : cyan);
                 DrawBottomActionBar(_leftPx, AuxW, AuxH,
-                    LocalizationStore.T("mfd.btn.eng_toggle"),
-                    LocalizationStore.T("mfd.btn.eng_dir"),
-                    green, amber);
+                    LocalizationStore.T("mfd.btn.eng_cycle"),
+                    anchorBtnLabel,
+                    green, anchorBtnCol);
             }
 
             _leftTex.SetPixels32(_leftPx);
@@ -854,6 +884,10 @@ namespace IndustrialRaft.Client.Presenters
                 case "LIGHTS ON": return LocalizationStore.T("mfd.sts.lights_on");
                 case "LIGHTS OFF": return LocalizationStore.T("mfd.sts.lights_off");
                 case "ENG START": return LocalizationStore.T("mfd.sts.eng_start");
+                case "ANCHOR DOWN": return LocalizationStore.T("mfd.sts.anchor_down");
+                case "ANCHOR UP": return LocalizationStore.T("mfd.sts.anchor_up");
+                case "NO ANCHOR": return LocalizationStore.T("mfd.sts.no_anchor");
+                case "ANCHOR BUSY": return LocalizationStore.T("mfd.sts.anchor_busy");
                 case "ENG STOP": return LocalizationStore.T("mfd.sts.eng_stop");
                 case "DIR: FWD": return LocalizationStore.T("mfd.sts.dir_fwd");
                 case "DIR: REV": return LocalizationStore.T("mfd.sts.dir_rev");

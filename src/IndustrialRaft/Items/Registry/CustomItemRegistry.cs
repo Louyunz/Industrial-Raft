@@ -56,6 +56,7 @@ namespace IndustrialRaft.Items
         private static Item_Base _geneEditorItem;
         private static Item_Base _geneDataDiskItem;
         private static Item_Base _supercomputerItem;
+        private static Item_Base _advancedChipItem;
         private static bool _initialized;
 
         private static void RegisterPlacementTemplate(int uniqueIndex, Item_Base templateItem)
@@ -263,6 +264,11 @@ namespace IndustrialRaft.Items
             get { return _supercomputerItem; }
         }
 
+        public static Item_Base AdvancedChipItem
+        {
+            get { return _advancedChipItem; }
+        }
+
         public static void EnsureRegistered()
         {
             GameConfigRuntime.EnsureInitialized();
@@ -330,7 +336,8 @@ namespace IndustrialRaft.Items
                 _ejectionSeatItem,
                 _geneEditorItem,
                 _geneDataDiskItem,
-                _supercomputerItem
+                _supercomputerItem,
+                _advancedChipItem
             };
         }
 
@@ -495,6 +502,7 @@ namespace IndustrialRaft.Items
             _geneEditorItem = BuildGeneEditorItem(allItems);
             _geneDataDiskItem = BuildGeneDataDiskItem(allItems);
             _supercomputerItem = BuildSupercomputerItem(allItems);
+            _advancedChipItem = BuildAdvancedChipItem(allItems);
             Systems.Logistics.StorageHopperMountHelper.GetOrCreateHopperQuadType();
             totalSw.Stop();
 

@@ -658,6 +658,22 @@
           { "item": "Battery", "amount": 2 }
         ]
       }
+    },
+    "IR_Item_AdvancedChip": {
+      "stackSize": 20,
+      "crafting": {
+        "craftable": true,
+        "category": "Resources",
+        "learned": false,
+        "learnedFromBeginning": false,
+        "amountToCraft": 1,
+        "costs": [
+          { "item": "CircuitBoard", "amount": 2 },
+          { "item": "CopperIngot", "amount": 2 },
+          { "item": "TitaniumIngot", "amount": 1 },
+          { "item": "Glass", "amount": 1 }
+        ]
+      }
     }
   }
 }

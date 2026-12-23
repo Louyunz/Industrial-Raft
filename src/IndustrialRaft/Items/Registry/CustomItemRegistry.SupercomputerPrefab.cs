@@ -49,6 +49,25 @@ namespace IndustrialRaft.Items
             return item;
         }
 
+        private static Item_Base BuildAdvancedChipItem(List<Item_Base> allItems)
+        {
+            Item_Base item = ScriptableObject.CreateInstance<Item_Base>();
+            item.name = PluginInfo.ItemNameAdvancedChip;
+            item.Initialize(PluginInfo.ItemIndexAdvancedChip, PluginInfo.ItemNameAdvancedChip, 1);
+
+            InitDefaultEmptySettings(item);
+
+            Sprite icon = RuntimeServices.VisualDecorator.LoadItemIcon(PluginInfo.ItemNameAdvancedChip);
+            item.settings_Inventory = new ItemInstance_Inventory(
+                icon,
+                "IR/Item/AdvancedChip",
+                ResolveConfiguredStackSize(PluginInfo.ItemNameAdvancedChip));
+            item.settings_Inventory.DisplayName = LocalizationStore.T("item.advanced_chip.name");
+            item.settings_Inventory.Description = LocalizationStore.T("item.advanced_chip.desc");
+            item.settings_recipe = BuildConfiguredRecipe(allItems, PluginInfo.ItemNameAdvancedChip);
+            return item;
+        }
+
         private static Block CreateSupercomputerPrefab(Block template, Item_Base item, List<Item_Base> allItems)
         {
             PlaceableBlockPrefabContext ctx = CreateBasePlaceableBlockPrefab(

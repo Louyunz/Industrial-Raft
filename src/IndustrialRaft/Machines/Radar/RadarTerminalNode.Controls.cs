@@ -204,7 +204,7 @@ public string HandleControlInteract(string ctrlId, bool shiftHeld)
                 }
                 {
                     string fb;
-                    IndustrialNetworkSync.RequestMachineCommand(this, "fleet_engines_toggle", null, out fb);
+                    IndustrialNetworkSync.RequestMachineCommand(this, "fleet_engines_cycle", null, out fb);
                     RedrawLeftNavTexture();
                     return fb;
                 }
@@ -234,7 +234,7 @@ public string HandleControlInteract(string ctrlId, bool shiftHeld)
                 }
                 {
                     string fb;
-                    IndustrialNetworkSync.RequestMachineCommand(this, "fleet_engines_reverse", null, out fb);
+                    IndustrialNetworkSync.RequestMachineCommand(this, "fleet_anchor_toggle", null, out fb);
                     RedrawLeftNavTexture();
                     return fb;
                 }
@@ -646,6 +646,77 @@ private string ExecuteFleetBreakerResetHost()
                 : string.Empty;
         }
 
+        private string ExecuteFleetEnginesCycleHost()
+        {
+            List<ElectricEngineNode> engines = PowerGridManager.GetElectricEnginesSnapshot();
+            int placedCount = 0;
+            int onCount = 0;
+            int forwardOnCount = 0;
+            for (int i = 0; i < engines.Count; i++)
+            {
+                ElectricEngineNode eng = engines[i];
+                if (eng == null || !eng.IsPlaced) continue;
+                placedCount++;
+                if (eng.IsSwitchOn)
+                {
+                    onCount++;
+                    if (eng.IsForward) forwardOnCount++;
+                }
+            }
+            if (placedCount == 0) return string.Empty;
+
+            // 三态循环：停止 -> 前进 -> 倒车 -> 停止
+            bool targetOn;
+            bool targetForward = true;
+            string statusCode;
+            if (onCount == 0)
+            {
+                targetOn = true;
+                targetForward = true;
+                statusCode = "DIR: FWD";
+            }
+            else if (forwardOnCount >= (onCount + 1) / 2)
+            {
+                targetOn = true;
+                targetForward = false;
+                statusCode = "DIR: REV";
+            }
+            else
+            {
+                targetOn = false;
+                statusCode = "ENG STOP";
+            }
+
+            for (int i = 0; i < engines.Count; i++)
+            {
+                ElectricEngineNode eng = engines[i];
+                if (eng == null || !eng.IsPlaced) continue;
+                string fb;
+                if (targetOn)
+                {
+                    if (eng.IsForward != targetForward)
+                    {
+                        IndustrialNetworkSync.RequestMachineCommand(eng, "reverse", null, out fb);
+                    }
+                    if (!eng.IsSwitchOn)
+                    {
+                        IndustrialNetworkSync.RequestMachineCommand(eng, "toggle", null, out fb);
+                    }
+                }
+                else
+                {
+                    if (eng.IsSwitchOn)
+                    {
+                        IndustrialNetworkSync.RequestMachineCommand(eng, "toggle", null, out fb);
+                    }
+                }
+            }
+
+            SetLeftShortStatus(statusCode);
+            RedrawLeftNavTexture();
+            return string.Empty;
+        }
+
         private string ExecuteFleetEnginesToggleHost()
         {
             List<ElectricEngineNode> engines = PowerGridManager.GetElectricEnginesSnapshot();
@@ -715,6 +786,110 @@ private string ExecuteFleetBreakerResetHost()
             return targetForward
                 ? string.Empty
                 : string.Empty;
+        }
+
+        public static void GetRemoteAnchorSummary(out int total, out int downCount, out int movingCount)
+        {
+            total = 0;
+            downCount = 0;
+            movingCount = 0;
+            Raft raft = ComponentManager<Raft>.Value;
+            if (raft == null || raft.remoteAnchors == null)
+            {
+                return;
+            }
+            for (int i = 0; i < raft.remoteAnchors.Count; i++)
+            {
+                Anchor_Stationary anchor = raft.remoteAnchors[i];
+                if (anchor == null) continue;
+                total++;
+                if (anchor.AtBottom || anchor.DroppingAnchor)
+                {
+                    downCount++;
+                }
+                if (!anchor.CanUse)
+                {
+                    movingCount++;
+                }
+            }
+        }
+
+        public bool IsRemoteAnchorDown
+        {
+            get
+            {
+                int total, downCount, movingCount;
+                GetRemoteAnchorSummary(out total, out downCount, out movingCount);
+                return total > 0 && downCount > 0;
+            }
+        }
+
+        private string ExecuteFleetAnchorToggleHost()
+        {
+            Raft raft = ComponentManager<Raft>.Value;
+            if (raft == null || raft.remoteAnchors == null || raft.remoteAnchors.Count == 0)
+            {
+                SetLeftShortStatus("NO ANCHOR");
+                RedrawLeftNavTexture();
+                return string.Empty;
+            }
+
+            int total, downCount, movingCount;
+            GetRemoteAnchorSummary(out total, out downCount, out movingCount);
+            if (total == 0)
+            {
+                SetLeftShortStatus("NO ANCHOR");
+                RedrawLeftNavTexture();
+                return string.Empty;
+            }
+
+            bool wantDown = (downCount == 0);
+            int triggered = 0;
+            Raft_Network net = ComponentManager<Raft_Network>.Value;
+
+            for (int i = 0; i < raft.remoteAnchors.Count; i++)
+            {
+                Anchor_Stationary anchor = raft.remoteAnchors[i];
+                if (anchor == null || !anchor.CanUse) continue;
+
+                bool isDown = anchor.AtBottom || anchor.DroppingAnchor;
+                if (isDown == wantDown) continue;
+
+                if (GameReflection.AnchorStationaryUse != null)
+                {
+                    if (net != null && Raft_Network.IsHost)
+                    {
+                        Message_NetworkBehaviour msg = new Message_NetworkBehaviour(Messages.StationaryAnchorUse, anchor);
+                        net.RPC(msg, Target.Other, Steamworks.EP2PSend.k_EP2PSendReliable, NetworkChannel.Channel_Game);
+                    }
+                    GameReflection.AnchorStationaryUse.Invoke(anchor, null);
+                    triggered++;
+                }
+            }
+
+            if (triggered == 0)
+            {
+                SetLeftShortStatus("ANCHOR BUSY");
+                RedrawLeftNavTexture();
+                return string.Empty;
+            }
+
+            // 同步已放置的原版引擎控制器（EngineControls）锚杆状态，保持双端视觉一致
+            if (EngineControls.AllEngineControls != null && GameReflection.EngineControlsSetAnchorState != null)
+            {
+                for (int i = 0; i < EngineControls.AllEngineControls.Count; i++)
+                {
+                    EngineControls ec = EngineControls.AllEngineControls[i];
+                    if (ec != null)
+                    {
+                        GameReflection.EngineControlsSetAnchorState.Invoke(ec, new object[] { wantDown });
+                    }
+                }
+            }
+
+            SetLeftShortStatus(wantDown ? "ANCHOR DOWN" : "ANCHOR UP");
+            RedrawLeftNavTexture();
+            return string.Empty;
         }
 
         private string ExecuteCannonPowerToggleHost(bool forceAll)
