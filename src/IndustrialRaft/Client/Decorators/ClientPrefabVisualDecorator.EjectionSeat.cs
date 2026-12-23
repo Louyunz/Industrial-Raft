@@ -26,51 +26,67 @@ namespace IndustrialRaft.Client.Decorators
                 "IR_EjectionSeat_AO",
                 0.76f);
 
+            Material matWood = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Eject_WoodPlank", new Color(0.45f, 0.30f, 0.18f, 1f), 0.00f, 0.22f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredWood, 0.88f, 1403, 1.25f),
+                aoOverlay);
             Material matIron = ProceduralAssetFactory.ApplyBakedAoOverlay(
                 ProceduralAssetFactory.CreateWeatheredMaterial(
-                    "IR_Eject_CastIron", new Color(0.16f, 0.18f, 0.21f, 1f), 0.76f, 0.50f,
-                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.40f, 1409, 1.10f),
+                    "IR_Eject_CastIron", new Color(0.18f, 0.19f, 0.21f, 1f), 0.72f, 0.44f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.48f, 1409, 1.10f),
                 aoOverlay);
             Material matSteel = ProceduralAssetFactory.ApplyBakedAoOverlay(
                 ProceduralAssetFactory.CreateWeatheredMaterial(
-                    "IR_Eject_Steel", new Color(0.28f, 0.31f, 0.36f, 1f), 0.84f, 0.62f,
-                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.28f, 1423, 1.15f),
+                    "IR_Eject_Steel", new Color(0.38f, 0.40f, 0.43f, 1f), 0.78f, 0.50f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.42f, 1423, 1.18f),
                 aoOverlay);
-            Material matArmor = ProceduralAssetFactory.ApplyBakedAoOverlay(
+            Material matRust = ProceduralAssetFactory.ApplyBakedAoOverlay(
                 ProceduralAssetFactory.CreateWeatheredMaterial(
-                    "IR_Eject_ArmorWhite", new Color(0.76f, 0.79f, 0.82f, 1f), 0.08f, 0.44f,
-                    ProceduralAssetFactory.WeatheringStyle.WeatheredCeramic, 0.18f, 1433, 1.10f),
+                    "IR_Eject_RustScrap", new Color(0.44f, 0.22f, 0.13f, 1f), 0.46f, 0.26f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.72f, 1433, 1.25f),
                 aoOverlay);
             Material matConsole = ProceduralAssetFactory.ApplyBakedAoOverlay(
                 ProceduralAssetFactory.CreateWeatheredMaterial(
-                    "IR_Eject_Console", new Color(0.15f, 0.17f, 0.20f, 1f), 0.34f, 0.48f,
-                    ProceduralAssetFactory.WeatheringStyle.DarkConsole, 0.24f, 1447, 1.20f),
+                    "IR_Eject_Console", new Color(0.16f, 0.18f, 0.17f, 1f), 0.42f, 0.38f,
+                    ProceduralAssetFactory.WeatheringStyle.DarkConsole, 0.40f, 1447, 1.20f),
                 aoOverlay);
             Material matHazard = ProceduralAssetFactory.ApplyBakedAoOverlay(
                 ProceduralAssetFactory.CreateWeatheredMaterial(
-                    "IR_Eject_Hazard", new Color(0.88f, 0.64f, 0.12f, 1f), 0.12f, 0.48f,
-                    ProceduralAssetFactory.WeatheringStyle.HazardStripes, 0.26f, 1453, 1.35f),
+                    "IR_Eject_Hazard", new Color(0.76f, 0.54f, 0.14f, 1f), 0.14f, 0.34f,
+                    ProceduralAssetFactory.WeatheringStyle.HazardStripes, 0.48f, 1453, 1.40f),
                 aoOverlay);
             Material matCopper = ProceduralAssetFactory.ApplyBakedAoOverlay(
                 ProceduralAssetFactory.CreateWeatheredMaterial(
-                    "IR_Eject_Copper", new Color(0.82f, 0.44f, 0.20f, 1f), 0.90f, 0.70f,
-                    ProceduralAssetFactory.WeatheringStyle.OxidizedCopper, 0.16f, 1471, 1.35f),
+                    "IR_Eject_Copper", new Color(0.78f, 0.42f, 0.19f, 1f), 0.86f, 0.58f,
+                    ProceduralAssetFactory.WeatheringStyle.OxidizedCopper, 0.28f, 1471, 1.35f),
+                aoOverlay);
+            Material matBrass = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Eject_Brass", new Color(0.72f, 0.54f, 0.22f, 1f), 0.82f, 0.56f,
+                    ProceduralAssetFactory.WeatheringStyle.OxidizedCopper, 0.26f, 1477, 1.35f),
                 aoOverlay);
             Material matCeramic = ProceduralAssetFactory.ApplyBakedAoOverlay(
                 ProceduralAssetFactory.CreateWeatheredMaterial(
-                    "IR_Eject_Ceramic", new Color(0.86f, 0.83f, 0.76f, 1f), 0.04f, 0.70f,
-                    ProceduralAssetFactory.WeatheringStyle.WeatheredCeramic, 0.12f, 1483, 1.35f),
+                    "IR_Eject_Ceramic", new Color(0.82f, 0.78f, 0.70f, 1f), 0.04f, 0.60f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredCeramic, 0.22f, 1483, 1.35f),
+                aoOverlay);
+            Material matPiston = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Eject_Piston", new Color(0.74f, 0.77f, 0.80f, 1f), 0.90f, 0.74f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.16f, 1489, 1.40f),
                 aoOverlay);
 
-            // 动态/屏幕/按钮材质（不叠加 AO，保留原始 UV0）
-            Material matScreen = ProceduralAssetFactory.CreateSolidMaterial(
-                "IR_Eject_Screen", Color.white, 0.02f, 0.18f, new Color(0.75f, 0.90f, 1.0f, 1f));
-            Material matBtnRed = ProceduralAssetFactory.CreateSolidMaterial(
-                "IR_Eject_BtnRed", new Color(0.84f, 0.18f, 0.14f, 1f), 0.15f, 0.45f, new Color(0.32f, 0.06f, 0.04f, 1f));
-            Material matBtnAmber = ProceduralAssetFactory.CreateSolidMaterial(
-                "IR_Eject_BtnAmber", new Color(0.92f, 0.62f, 0.12f, 1f), 0.15f, 0.45f, new Color(0.30f, 0.18f, 0.03f, 1f));
-            Material matBtnCyan = ProceduralAssetFactory.CreateSolidMaterial(
-                "IR_Eject_BtnCyan", new Color(0.16f, 0.64f, 0.84f, 1f), 0.15f, 0.45f, new Color(0.05f, 0.22f, 0.30f, 1f));
+            // 旧工业金属拨键与发光件（无塑料感）
+            Material matBtnRed = ProceduralAssetFactory.CreateWeatheredMaterial(
+                "IR_Eject_BtnRed", new Color(0.62f, 0.16f, 0.13f, 1f), 0.36f, 0.36f,
+                ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.38f, 1493, 1.2f);
+            Material matBtnAmber = ProceduralAssetFactory.CreateWeatheredMaterial(
+                "IR_Eject_BtnAmber", new Color(0.68f, 0.50f, 0.18f, 1f), 0.72f, 0.46f,
+                ProceduralAssetFactory.WeatheringStyle.OxidizedCopper, 0.30f, 1499, 1.2f);
+            Material matBtnCyan = ProceduralAssetFactory.CreateWeatheredMaterial(
+                "IR_Eject_BtnCyan", new Color(0.26f, 0.40f, 0.45f, 1f), 0.64f, 0.42f,
+                ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.34f, 1511, 1.2f);
             Material matStatusLed = ProceduralAssetFactory.CreateSolidMaterial(
                 "IR_Eject_StatusLed", new Color(0.20f, 0.90f, 0.45f, 1f), 0.08f, 0.85f, new Color(0.18f, 0.75f, 0.36f, 1f));
             Material matChargeBar = ProceduralAssetFactory.CreateSolidMaterial(
@@ -85,19 +101,22 @@ namespace IndustrialRaft.Client.Decorators
                 "IR_Eject_SofaFallback", new Color(0.58f, 0.26f, 0.20f, 1f), 0.02f, 0.18f, Color.black);
 
             Dictionary<string, Material> matMap = new Dictionary<string, Material>(StringComparer.OrdinalIgnoreCase);
+            matMap["Mat_WoodPlank"] = matWood;
+            matMap["Mat_WoodPlank_Mov"] = matWood;
             matMap["Mat_CastIron"] = matIron;
             matMap["Mat_CastIron_Mov"] = matIron;
             matMap["Mat_WeatheredSteel"] = matSteel;
             matMap["Mat_WeatheredSteel_Mov"] = matSteel;
-            matMap["Mat_ArmorWhite"] = matArmor;
-            matMap["Mat_ArmorWhite_Mov"] = matArmor;
+            matMap["Mat_RustScrap"] = matRust;
+            matMap["Mat_RustScrap_Mov"] = matRust;
             matMap["Mat_DarkConsole"] = matConsole;
             matMap["Mat_HazardYellow"] = matHazard;
             matMap["Mat_HazardYellow_Mov"] = matHazard;
             matMap["Mat_CopperCoil"] = matCopper;
             matMap["Mat_CopperCoil_Mov"] = matCopper;
+            matMap["Mat_AgedBrass"] = matBrass;
             matMap["Mat_Ceramic_Mov"] = matCeramic;
-            matMap["Mat_TerminalScreen"] = matScreen;
+            matMap["Mat_PistonSteel_Mov"] = matPiston;
             matMap["Mat_BtnRed"] = matBtnRed;
             matMap["Mat_BtnAmber"] = matBtnAmber;
             matMap["Mat_BtnCyan"] = matBtnCyan;
@@ -116,7 +135,7 @@ namespace IndustrialRaft.Client.Decorators
                 true);
 
             // 机械枢轴层级：
-            // YawPivot (0, 0.42, 0) -> PitchPivot (0, 0.54, 0) [总高 0.96] -> CarriagePivot (0, 0.13, -0.25)
+            // YawPivot (0, 0.42, 0) -> PitchPivot (0, 0.54, 0) [总高 0.96] -> CarriagePivot (0, 0.13, -0.45)
             GameObject yawPivotObj = new GameObject("YawPivot");
             yawPivotObj.transform.SetParent(visualRoot, false);
             yawPivotObj.transform.localPosition = new Vector3(0f, 0.42f, 0f);
@@ -129,13 +148,34 @@ namespace IndustrialRaft.Client.Decorators
 
             GameObject carriagePivotObj = new GameObject("CarriagePivot");
             carriagePivotObj.transform.SetParent(pitchPivotObj.transform, false);
-            carriagePivotObj.transform.localPosition = new Vector3(0f, 0.13f, -0.25f);
+            carriagePivotObj.transform.localPosition = new Vector3(0f, 0.13f, -0.45f);
             carriagePivotObj.transform.localRotation = Quaternion.identity;
 
-            // 玩家乘坐锚点（位于沙发坐垫正上方）
+            // 独立挂载 Unity Quad 作为 3D 终端实时 CRT 荧光屏（正面严格朝向 +Z 面向玩家，绝不背面剔除或被外壳遮挡）
+            GameObject screenQuad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            screenQuad.name = "Terminal_LiveScreen";
+            Collider qCol = screenQuad.GetComponent<Collider>();
+            if (qCol != null) UnityEngine.Object.DestroyImmediate(qCol);
+            screenQuad.transform.SetParent(visualRoot, false);
+            screenQuad.transform.localPosition = new Vector3(1.12f, 1.21f, 0.955f);
+            screenQuad.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+            screenQuad.transform.localScale = new Vector3(0.49f, 0.35f, 1f);
+            Renderer screenRend = screenQuad.GetComponent<Renderer>();
+            if (screenRend != null)
+            {
+                Shader unlitShader = Shader.Find("Unlit/Texture");
+                Material screenMat = unlitShader != null
+                    ? new Material(unlitShader)
+                    : ProceduralAssetFactory.CreateSolidMaterial("IR_Eject_LiveScreen", Color.white, 0f, 0.1f, Color.white);
+                screenMat.name = "IR_Eject_LiveScreen";
+                screenRend.sharedMaterial = screenMat;
+                node.screenRenderer = screenRend;
+            }
+
+            // 玩家乘坐锚点（位于沙发坐垫正上方，朝向 +Z 顺轨道发射方向）
             GameObject seatAnchorObj = new GameObject("SeatPlayerAnchor");
             seatAnchorObj.transform.SetParent(carriagePivotObj.transform, false);
-            seatAnchorObj.transform.localPosition = new Vector3(0f, 0.52f, 0.06f);
+            seatAnchorObj.transform.localPosition = new Vector3(0f, 0.42f, 0.14f);
             seatAnchorObj.transform.localRotation = Quaternion.identity;
 
             // 下座安全落点（终端正前方甲板）
@@ -145,7 +185,7 @@ namespace IndustrialRaft.Client.Decorators
             disembarkObj.transform.localRotation = Quaternion.identity;
 
             Renderer[] chargeBars = new Renderer[4];
-            Renderer[] railGlows = new Renderer[5];
+            Renderer[] railGlows = new Renderer[8];
             Renderer placeholderSofa = null;
 
             foreach (KeyValuePair<string, Renderer> kv in parts)

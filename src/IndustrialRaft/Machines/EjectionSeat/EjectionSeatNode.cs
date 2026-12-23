@@ -86,9 +86,9 @@ namespace IndustrialRaft.Machines
         private static AudioClip _launchBoomClip;
         private static AudioClip _clickClip;
 
-        private const float CarriageLaunchTravelMeters = 1.45f;
-        private const float CarriageLaunchDurationSec = 0.14f;
-        private const float CarriageRetractSpeedMps = 1.6f;
+        private const float CarriageLaunchTravelMeters = 4.35f;
+        private const float CarriageLaunchDurationSec = 0.22f;
+        private const float CarriageRetractSpeedMps = 2.8f;
 
         public string MachineTypeId { get { return "EJECT"; } }
         public string MachineDisplayName { get { return LocalizationStore.T("item.ejection_seat.name"); } }
@@ -217,6 +217,11 @@ namespace IndustrialRaft.Machines
             if (carriagePivot == null && pitchPivot != null) carriagePivot = pitchPivot.Find("CarriagePivot");
             if (seatAnchor == null && carriagePivot != null) seatAnchor = carriagePivot.Find("SeatPlayerAnchor");
             if (disembarkPoint == null) disembarkPoint = vr.Find("DisembarkPoint");
+            if (screenRenderer == null)
+            {
+                Transform scr = vr.Find("Terminal_LiveScreen");
+                if (scr != null) screenRenderer = scr.GetComponent<Renderer>();
+            }
         }
 
         public void SetGridState(bool powered, bool tripped)
@@ -421,13 +426,19 @@ namespace IndustrialRaft.Machines
                 ? seatAnchor.position + launchDir * 0.45f + Vector3.up * 0.25f
                 : transform.position + Vector3.up * 2.0f + launchDir * 1.2f;
 
-            // 解除座舱动画与父物体绑定
+            // 解除座舱动画与父物体绑定（恢复直立姿态，避免带 45° 仰角倾斜飞行）
             if (player.Animator != null)
             {
                 player.Animator.SetAnimation(PlayerFullBodyAnimation.None_0);
             }
+            float launchYaw = pitchPivot != null ? pitchPivot.eulerAngles.y : transform.eulerAngles.y;
             player.transform.SetParent(null);
             player.transform.position = muzzleWorldPos;
+            player.transform.rotation = Quaternion.Euler(0f, launchYaw, 0f);
+            if (player.playerPivot != null)
+            {
+                player.playerPivot.localEulerAngles = Vector3.zero;
+            }
 
             if (player.IsLocalPlayer)
             {
@@ -438,6 +449,11 @@ namespace IndustrialRaft.Machines
                 PlayerItemManager.IsBusy = PlayerItemManager.ShouldItBeBusy();
                 if (player.PlayerScript != null)
                 {
+                    if (player.PlayerScript.mouseLookXScript != null)
+                    {
+                        player.PlayerScript.mouseLookXScript.isChild = false;
+                        player.PlayerScript.mouseLookXScript.SetTargetRotX(launchYaw);
+                    }
                     player.PlayerScript.SetMouseLookScripts(true);
                 }
 
@@ -508,6 +524,11 @@ namespace IndustrialRaft.Machines
                     player.cameraBobAnimator.SetBool("InWater", false);
                     player.cameraBobAnimator.SetFloat("Speed", 0f);
                 }
+                if (player.PlayerScript != null && player.PlayerScript.mouseLookXScript != null)
+                {
+                    player.PlayerScript.mouseLookXScript.isChild = true;
+                    player.PlayerScript.mouseLookXScript.SetTargetRotX(0f);
+                }
                 PlayerItemManager.IsBusy = true;
             }
 
@@ -539,7 +560,13 @@ namespace IndustrialRaft.Machines
                 player.Animator.SetAnimation(PlayerFullBodyAnimation.None_0);
             }
 
+            float exitYaw = transform.eulerAngles.y;
             player.transform.SetParent(null);
+            player.transform.rotation = Quaternion.Euler(0f, exitYaw, 0f);
+            if (player.playerPivot != null)
+            {
+                player.playerPivot.localEulerAngles = Vector3.zero;
+            }
             if (placeAtDisembarkPoint)
             {
                 Vector3 exitPos = disembarkPoint != null
@@ -568,6 +595,11 @@ namespace IndustrialRaft.Machines
                 PlayerItemManager.IsBusy = PlayerItemManager.ShouldItBeBusy();
                 if (player.PlayerScript != null)
                 {
+                    if (player.PlayerScript.mouseLookXScript != null)
+                    {
+                        player.PlayerScript.mouseLookXScript.isChild = false;
+                        player.PlayerScript.mouseLookXScript.SetTargetRotX(exitYaw);
+                    }
                     player.PlayerScript.SetMouseLookScripts(true);
                 }
             }
@@ -584,9 +616,10 @@ namespace IndustrialRaft.Machines
                 _seatedPlayer.transform.SetParent(seatAnchor, false);
             }
             _seatedPlayer.transform.localPosition = Vector3.zero;
-            if (!_seatedPlayer.IsLocalPlayer)
+            _seatedPlayer.transform.localEulerAngles = Vector3.zero;
+            if (_seatedPlayer.playerPivot != null)
             {
-                _seatedPlayer.transform.localRotation = Quaternion.identity;
+                _seatedPlayer.playerPivot.localEulerAngles = Vector3.zero;
             }
         }
 
@@ -861,11 +894,12 @@ namespace IndustrialRaft.Machines
                 if (mat.HasProperty("_EmissionMap"))
                 {
                     mat.SetTexture("_EmissionMap", _screenTex);
-                    mat.SetColor("_EmissionColor", new Color(0.85f, 0.95f, 1.0f, 1f));
+                    mat.SetColor("_EmissionColor", new Color(0.85f, 1.0f, 0.90f, 1f));
                     mat.EnableKeyword("_EMISSION");
                 }
             }
-            _screenDirty = true;
+            RedrawTerminalScreen();
+            _screenDirty = false;
         }
 
         private void RedrawTerminalScreen()
@@ -875,14 +909,15 @@ namespace IndustrialRaft.Machines
                 return;
             }
 
-            Color32 bg = new Color32(10, 18, 24, 255);
-            Color32 barBg = new Color32(18, 34, 46, 255);
-            Color32 border = new Color32(36, 98, 128, 255);
-            Color32 cyan = new Color32(110, 232, 255, 255);
-            Color32 amber = new Color32(255, 198, 72, 255);
-            Color32 green = new Color32(80, 240, 130, 255);
-            Color32 red = new Color32(255, 90, 76, 255);
-            Color32 dim = new Color32(130, 165, 185, 255);
+            // 复古工业 CRT 荧光绿/琥珀配色
+            Color32 bg = new Color32(10, 22, 14, 255);
+            Color32 barBg = new Color32(18, 42, 26, 255);
+            Color32 border = new Color32(52, 145, 84, 255);
+            Color32 cyan = new Color32(130, 245, 170, 255);
+            Color32 amber = new Color32(255, 202, 76, 255);
+            Color32 green = new Color32(95, 255, 140, 255);
+            Color32 red = new Color32(255, 96, 80, 255);
+            Color32 dim = new Color32(150, 205, 165, 255);
 
             for (int i = 0; i < _screenPx.Length; i++)
             {

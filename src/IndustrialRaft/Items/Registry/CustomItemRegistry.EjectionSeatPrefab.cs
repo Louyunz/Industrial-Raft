@@ -68,11 +68,12 @@ namespace IndustrialRaft.Items
                 new Vector3(0f, 0.28f, 0f),
                 new Vector3(2.60f, 0.28f, 2.60f));
 
+            // 终端底座与屏幕背后碰撞盒严格收缩在 Z <= 0.94 以内，绝不包裹/遮挡前方的 9 颗物理按键！
             BoxCollider termCol = AddSolidBoxCollider(
                 rootObj.transform,
                 "EjectionTerminalCol",
-                new Vector3(1.12f, 0.78f, 0.92f),
-                new Vector3(0.62f, 1.28f, 0.56f));
+                new Vector3(1.12f, 0.78f, 0.80f),
+                new Vector3(0.58f, 1.28f, 0.28f));
 
             AddOverlapBox(
                 rootObj.transform,
@@ -91,20 +92,20 @@ namespace IndustrialRaft.Items
             onOffCols.Add(baseCol);
             onOffCols.Add(termCol);
 
-            // 9 颗附属终端物理 3D 按键的独立射线交互区
+            // 9 颗附属终端物理 3D 按键的独立射线交互区（完全裸露在 termCol 之外，准星直接命中）
             // 坐标系：Blender (bx, by, bz) -> Unity (-bx, bz, -by)
             // 终端中心 Blender (-1.12, -0.92, 0) -> Unity (+1.12, 0, +0.92)
             float tx = 1.12f;
             float tz = 0.92f;
-            AddTerminalButtonZone(rootObj.transform, node, "Power",     new Vector3(tx + 0.23f, 1.00f, tz + 0.15f), new Vector3(0.085f, 0.08f, 0.115f), onOffCols);
-            AddTerminalButtonZone(rootObj.transform, node, "PitchUp",   new Vector3(tx + 0.11f, 1.00f, tz + 0.10f), new Vector3(0.085f, 0.08f, 0.080f), onOffCols);
-            AddTerminalButtonZone(rootObj.transform, node, "PitchDown", new Vector3(tx + 0.11f, 1.00f, tz + 0.20f), new Vector3(0.085f, 0.08f, 0.080f), onOffCols);
-            AddTerminalButtonZone(rootObj.transform, node, "YawRight",  new Vector3(tx + 0.01f, 1.00f, tz + 0.10f), new Vector3(0.085f, 0.08f, 0.080f), onOffCols);
-            AddTerminalButtonZone(rootObj.transform, node, "YawLeft",   new Vector3(tx + 0.01f, 1.00f, tz + 0.20f), new Vector3(0.085f, 0.08f, 0.080f), onOffCols);
-            AddTerminalButtonZone(rootObj.transform, node, "SpeedUp",   new Vector3(tx - 0.09f, 1.00f, tz + 0.10f), new Vector3(0.085f, 0.08f, 0.080f), onOffCols);
-            AddTerminalButtonZone(rootObj.transform, node, "SpeedDown", new Vector3(tx - 0.09f, 1.00f, tz + 0.20f), new Vector3(0.085f, 0.08f, 0.080f), onOffCols);
-            AddTerminalButtonZone(rootObj.transform, node, "TimerUp",   new Vector3(tx - 0.19f, 1.00f, tz + 0.10f), new Vector3(0.085f, 0.08f, 0.080f), onOffCols);
-            AddTerminalButtonZone(rootObj.transform, node, "TimerDown", new Vector3(tx - 0.19f, 1.00f, tz + 0.20f), new Vector3(0.085f, 0.08f, 0.080f), onOffCols);
+            AddTerminalButtonZone(rootObj.transform, node, "Power",     new Vector3(tx + 0.23f, 1.035f, tz + 0.145f), new Vector3(0.088f, 0.095f, 0.130f), onOffCols);
+            AddTerminalButtonZone(rootObj.transform, node, "PitchUp",   new Vector3(tx + 0.11f, 1.035f, tz + 0.090f), new Vector3(0.090f, 0.095f, 0.090f), onOffCols);
+            AddTerminalButtonZone(rootObj.transform, node, "PitchDown", new Vector3(tx + 0.11f, 1.035f, tz + 0.200f), new Vector3(0.090f, 0.095f, 0.090f), onOffCols);
+            AddTerminalButtonZone(rootObj.transform, node, "YawRight",  new Vector3(tx + 0.01f, 1.035f, tz + 0.090f), new Vector3(0.090f, 0.095f, 0.090f), onOffCols);
+            AddTerminalButtonZone(rootObj.transform, node, "YawLeft",   new Vector3(tx + 0.01f, 1.035f, tz + 0.200f), new Vector3(0.090f, 0.095f, 0.090f), onOffCols);
+            AddTerminalButtonZone(rootObj.transform, node, "SpeedUp",   new Vector3(tx - 0.09f, 1.035f, tz + 0.090f), new Vector3(0.090f, 0.095f, 0.090f), onOffCols);
+            AddTerminalButtonZone(rootObj.transform, node, "SpeedDown", new Vector3(tx - 0.09f, 1.035f, tz + 0.200f), new Vector3(0.090f, 0.095f, 0.090f), onOffCols);
+            AddTerminalButtonZone(rootObj.transform, node, "TimerUp",   new Vector3(tx - 0.19f, 1.035f, tz + 0.090f), new Vector3(0.090f, 0.095f, 0.090f), onOffCols);
+            AddTerminalButtonZone(rootObj.transform, node, "TimerDown", new Vector3(tx - 0.19f, 1.035f, tz + 0.200f), new Vector3(0.090f, 0.095f, 0.090f), onOffCols);
 
             // 视觉装配（含 YawPivot / PitchPivot / CarriagePivot + 克隆原版沙发）
             RuntimeServices.VisualDecorator.DecoratePrefab(item.UniqueIndex, rootObj, allItems);
