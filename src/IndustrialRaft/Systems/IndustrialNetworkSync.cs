@@ -423,6 +423,19 @@ namespace IndustrialRaft.Systems
             BroadcastToClients(payload);
         }
 
+        public static void BroadcastBreakerTripped(PowerEndpoint endpoint)
+        {
+            if (!HasRemotePlayers() || !endpoint.IsValid)
+            {
+                return;
+            }
+            string epToken = PowerGridPersistence.EncodeEndpointToken(endpoint);
+            if (!string.IsNullOrEmpty(epToken))
+            {
+                BroadcastToClients("BREAKER_TRIPPED|" + epToken);
+            }
+        }
+
         public static void BroadcastFullSnapshot()
         {
             if (!HasRemotePlayers())
@@ -599,6 +612,19 @@ namespace IndustrialRaft.Systems
                         if (PowerGridPersistence.TryDecodeAndResolveEndpoint(parts[1], out ep))
                         {
                             PowerGridManager.PlayBreakerAudioForEndpoint(ep, "shared_breaker_close.wav", 0.88f);
+                        }
+                    }
+                    return true;
+                }
+
+                if (op == "BREAKER_TRIPPED" && parts.Length >= 2)
+                {
+                    if (!IsHostAuthority)
+                    {
+                        PowerEndpoint ep;
+                        if (PowerGridPersistence.TryDecodeAndResolveEndpoint(parts[1], out ep))
+                        {
+                            PowerGridManager.PlayBreakerAudioForEndpoint(ep, "shared_breaker_open.wav", 0.90f);
                         }
                     }
                     return true;

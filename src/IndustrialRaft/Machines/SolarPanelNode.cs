@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Globalization;
 using IndustrialRaft.Compat;
 using IndustrialRaft.Core;
 using IndustrialRaft.Systems;
@@ -32,6 +33,7 @@ namespace IndustrialRaft.Machines
         private bool _gridTripped;
         private float _cachedOutputW;
         private float _cachedDaylightFactor;
+        private bool _hasAuthoritativeOutput;
         private Material _indicatorMatInstance;
         private Material[] _barMatInstances;
         private bool _isHovered;
@@ -136,6 +138,8 @@ namespace IndustrialRaft.Machines
         public void WriteState(Dictionary<string, string> data)
         {
             data["on"] = _isEnabled ? "1" : "0";
+            data["out"] = StateCodec.FormatFloat(_cachedOutputW);
+            data["day"] = StateCodec.FormatFloat(_cachedDaylightFactor);
         }
 
         public void ApplyState(Dictionary<string, string> data)
@@ -144,6 +148,28 @@ namespace IndustrialRaft.Machines
             if (data.TryGetValue("on", out raw))
             {
                 _isEnabled = raw == "1";
+            }
+            if (!IndustrialNetworkSync.IsHostAuthority)
+            {
+                string rawOut;
+                if (data.TryGetValue("out", out rawOut))
+                {
+                    float parsedOut;
+                    if (float.TryParse(rawOut, NumberStyles.Float, CultureInfo.InvariantCulture, out parsedOut))
+                    {
+                        _cachedOutputW = Mathf.Max(0f, parsedOut);
+                        _hasAuthoritativeOutput = true;
+                    }
+                }
+                string rawDay;
+                if (data.TryGetValue("day", out rawDay))
+                {
+                    float parsedDay;
+                    if (float.TryParse(rawDay, NumberStyles.Float, CultureInfo.InvariantCulture, out parsedDay))
+                    {
+                        _cachedDaylightFactor = Mathf.Clamp01(parsedDay);
+                    }
+                }
             }
             RecomputeCurrentOutput();
             UpdateVisuals(Time.time);
@@ -194,6 +220,10 @@ namespace IndustrialRaft.Machines
             {
                 _cachedDaylightFactor = 0f;
                 _cachedOutputW = 0f;
+                return;
+            }
+            if (!IndustrialNetworkSync.IsHostAuthority && _hasAuthoritativeOutput)
+            {
                 return;
             }
 

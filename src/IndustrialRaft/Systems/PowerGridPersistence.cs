@@ -67,10 +67,12 @@ namespace IndustrialRaft.Systems
             public List<SavedPlantGeneState> PlantGenes = new List<SavedPlantGeneState>();
             public List<string> UnlockedTechs = new List<string>();
             public bool HasTechSection;
+            public List<SavedEndpointRef> TrippedEndpoints = new List<SavedEndpointRef>();
+            public bool HasTripSection;
 
             public bool IsEmpty
             {
-                get { return Machines.Count == 0 && Links.Count == 0 && Conveyors.Count == 0 && PlantGenes.Count == 0; }
+                get { return Machines.Count == 0 && Links.Count == 0 && Conveyors.Count == 0 && PlantGenes.Count == 0 && TrippedEndpoints.Count == 0; }
             }
         }
 
@@ -258,6 +260,21 @@ namespace IndustrialRaft.Systems
                 }
             }
 
+            sb.AppendLine("TRIP_INIT|1");
+            List<PowerEndpoint> trippedReps = PowerGridManager.GetTrippedRepresentativeEndpointsSnapshot();
+            for (int i = 0; i < trippedReps.Count; i++)
+            {
+                SavedEndpointRef tripRef;
+                if (!TryBuildEndpointRef(trippedReps[i], out tripRef))
+                {
+                    continue;
+                }
+                sb.AppendFormat(CultureInfo.InvariantCulture,
+                    "TRIP|{0}|{1}|{2}|{3}|{4}|{5}\n",
+                    (int)tripRef.Kind, tripRef.BlockObjectIndex, tripRef.SubIndex,
+                    StateCodec.FormatFloat(tripRef.LocalPos.x), StateCodec.FormatFloat(tripRef.LocalPos.y), StateCodec.FormatFloat(tripRef.LocalPos.z));
+            }
+
             return sb.ToString();
         }
 
@@ -283,7 +300,8 @@ namespace IndustrialRaft.Systems
             }
 
             int prunedLinks;
-            ApplySnapshot(snapshot, syncLinksExact, out appliedMachines, out appliedLinks, out prunedLinks);
+            List<PowerEndpoint> resolvedTrips;
+            ApplySnapshot(snapshot, syncLinksExact, out appliedMachines, out appliedLinks, out prunedLinks, out resolvedTrips);
 
             if (!snapshot.IsEmpty)
             {
@@ -297,7 +315,14 @@ namespace IndustrialRaft.Systems
                 ClearPendingRestore();
             }
 
-            PowerGridManager.ClearAllTrips();
+            if (snapshot.HasTripSection)
+            {
+                PowerGridManager.ReplaceTrippedEndpoints(resolvedTrips);
+            }
+            else
+            {
+                PowerGridManager.ClearAllTrips();
+            }
             PowerGridManager.RefreshAllCableVisuals();
             PowerGridManager.RecalculatePowerGrid(0f);
         }
@@ -325,9 +350,17 @@ namespace IndustrialRaft.Systems
             _pendingSnapshot = null;
 
             int appliedMachines, appliedLinks, prunedLinks;
-            ApplySnapshot(snapshot, syncExact, out appliedMachines, out appliedLinks, out prunedLinks);
+            List<PowerEndpoint> resolvedTrips;
+            ApplySnapshot(snapshot, syncExact, out appliedMachines, out appliedLinks, out prunedLinks, out resolvedTrips);
 
-            PowerGridManager.ClearAllTrips();
+            if (snapshot.HasTripSection)
+            {
+                PowerGridManager.AddTrippedEndpoints(resolvedTrips);
+            }
+            else
+            {
+                PowerGridManager.ClearAllTrips();
+            }
             if (appliedMachines > 0 || appliedLinks > 0 || prunedLinks > 0)
             {
                 PowerGridManager.RefreshAllCableVisuals();
@@ -742,6 +775,22 @@ namespace IndustrialRaft.Systems
                         snapshot.UnlockedTechs.Add(tid);
                     }
                 }
+                else if (tag == "TRIP_INIT")
+                {
+                    snapshot.HasTripSection = true;
+                }
+                else if (tag == "TRIP" && parts.Length >= 7)
+                {
+                    snapshot.HasTripSection = true;
+                    SavedEndpointRef tripRef = new SavedEndpointRef
+                    {
+                        Kind = (PowerEndpointKind)ParseInt(parts[1], 0),
+                        BlockObjectIndex = ParseUInt(parts[2], 0u),
+                        SubIndex = ParseInt(parts[3], 0),
+                        LocalPos = new Vector3(ParseFloat(parts[4], 0f), ParseFloat(parts[5], 0f), ParseFloat(parts[6], 0f))
+                    };
+                    snapshot.TrippedEndpoints.Add(tripRef);
+                }
             }
 
             return snapshot;
@@ -752,11 +801,13 @@ namespace IndustrialRaft.Systems
             bool syncLinksExact,
             out int appliedMachines,
             out int appliedLinks,
-            out int prunedLinks)
+            out int prunedLinks,
+            out List<PowerEndpoint> resolvedTrips)
         {
             appliedMachines = 0;
             appliedLinks = 0;
             prunedLinks = 0;
+            resolvedTrips = new List<PowerEndpoint>();
 
             for (int i = snapshot.Machines.Count - 1; i >= 0; i--)
             {
@@ -790,7 +841,9 @@ namespace IndustrialRaft.Systems
             List<GeneEditorNode> geneEditors = PowerGridManager.GetGeneEditorsSnapshot();
             List<SupercomputerNode> supercomputers = PowerGridManager.GetSupercomputersSnapshot();
             List<IndustrialDesalinatorNode> desalinators = PowerGridManager.GetIndustrialDesalinatorsSnapshot();
-            Battery[] allBatteries = snapshot.Links.Count > 0 ? UnityEngine.Object.FindObjectsOfType<Battery>() : null;
+            Battery[] allBatteries = (snapshot.Links.Count > 0 || snapshot.TrippedEndpoints.Count > 0)
+                ? UnityEngine.Object.FindObjectsOfType<Battery>()
+                : null;
 
             List<KeyValuePair<PowerEndpoint, PowerEndpoint>> resolvedPairs = syncLinksExact
                 ? new List<KeyValuePair<PowerEndpoint, PowerEndpoint>>(snapshot.Links.Count)
@@ -818,6 +871,16 @@ namespace IndustrialRaft.Systems
             if (syncLinksExact && snapshot.Links.Count == 0)
             {
                 prunedLinks = PowerGridManager.PruneLinksNotIn(resolvedPairs);
+            }
+
+            for (int i = snapshot.TrippedEndpoints.Count - 1; i >= 0; i--)
+            {
+                PowerEndpoint trippedEp;
+                if (TryResolveEndpoint(snapshot.TrippedEndpoints[i], cables, gens, windTurbines, solarPanels, biofuelTurbines, banks, caps, lamps, engines, stations, processors, radars, cannons, terminals, sprinklers, cookers, ejectionSeats, geneEditors, supercomputers, desalinators, allBatteries, out trippedEp))
+                {
+                    resolvedTrips.Add(trippedEp);
+                    snapshot.TrippedEndpoints.RemoveAt(i);
+                }
             }
 
             if (snapshot.Conveyors.Count > 0 || syncLinksExact)

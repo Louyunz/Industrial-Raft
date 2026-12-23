@@ -341,14 +341,14 @@ namespace IndustrialRaft.Systems
                 machineName = GetBlockDisplayName(receiver, IndustrialRaft.Utils.LocalizationStore.T("hud.vanilla.receiver"));
                 // 原版 Battery.Update 每 10s 扣 1 点（6 uses/min）
                 ratedActiveW = 6f * WattsPerUsePerMin;
-                isDemandingPower = bat.On;
+                isDemandingPower = bat.On || PowerGridManager.IsBatteryAutoPaused(bat);
                 return;
             }
 
             // 8. 兜底其他未知电池用电器
             machineName = GetBlockDisplayName(bat, IndustrialRaft.Utils.LocalizationStore.T("hud.vanilla.consumer_default"));
             ratedActiveW = UnknownVanillaConsumerFallbackW;
-            isDemandingPower = bat.On;
+            isDemandingPower = bat.On || PowerGridManager.IsBatteryAutoPaused(bat);
         }
 
         private static bool HasRawItemOnCookingStand(Block_CookingStand stand)

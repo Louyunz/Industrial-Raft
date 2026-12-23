@@ -52,6 +52,7 @@ namespace IndustrialRaft.Systems
             HashSet<GeneEditorNode> handledGeneEditors = new HashSet<GeneEditorNode>();
             HashSet<SupercomputerNode> handledSupercomputers = new HashSet<SupercomputerNode>();
             HashSet<IndustrialDesalinatorNode> handledDesalinators = new HashSet<IndustrialDesalinatorNode>();
+            List<PowerEndpoint> newlyTrippedBroadcasts = null;
 
             foreach (PowerEndpoint root in adj.Keys)
             {
@@ -82,7 +83,7 @@ namespace IndustrialRaft.Systems
                     }
                 }
 
-                EvaluateSubnetwork(comp, dt, handledGenerators, handledWindTurbines, handledSolarPanels, handledBiofuelTurbines, handledBanks, handledCapacitors, handledLamps, handledEngines, handledStations, handledProcessors, handledRadars, handledCannons, handledTerminals, handledSprinklers, handledCookers, handledEjectionSeats, handledGeneEditors, handledSupercomputers, handledDesalinators);
+                EvaluateSubnetwork(comp, dt, handledGenerators, handledWindTurbines, handledSolarPanels, handledBiofuelTurbines, handledBanks, handledCapacitors, handledLamps, handledEngines, handledStations, handledProcessors, handledRadars, handledCannons, handledTerminals, handledSprinklers, handledCookers, handledEjectionSeats, handledGeneEditors, handledSupercomputers, handledDesalinators, ref newlyTrippedBroadcasts);
             }
 
             // 未连接任何电网的独立发电机，恢复单机遥测
@@ -275,13 +276,79 @@ namespace IndustrialRaft.Systems
             // 若某个之前由电网供电的电池槽现在失去供电（断电或跳闸），立即强制关停其开关状态
             foreach (Battery bat in prevPowered)
             {
-                if (bat != null && !PoweredBatteries.Contains(bat) && (bat.BatterySlotIsEmpty || BatteryPowerPatches.IsConnectorInstalled(bat)) && bat.On)
+                if (bat != null && !PoweredBatteries.Contains(bat))
                 {
-                    bat.On = false;
+                    ForcePauseConsumerBattery(bat);
+                }
+            }
+
+            // 若某个因跳闸/断电被自动暂停的手动开关类原版设备（如 Reciever）现已恢复供电，自动还原开关状态
+            if (AutoPausedSwitchBatteries.Count > 0)
+            {
+                List<Battery> toRemovePaused = null;
+                foreach (Battery bat in AutoPausedSwitchBatteries)
+                {
+                    if (bat == null)
+                    {
+                        if (toRemovePaused == null) toRemovePaused = new List<Battery>();
+                        toRemovePaused.Add(bat);
+                        continue;
+                    }
+                    if (PoweredBatteries.Contains(bat))
+                    {
+                        if ((bat.BatterySlotIsEmpty || BatteryPowerPatches.IsConnectorInstalled(bat)) && !bat.On)
+                        {
+                            bat.On = true;
+                        }
+                        if (toRemovePaused == null) toRemovePaused = new List<Battery>();
+                        toRemovePaused.Add(bat);
+                    }
+                }
+                if (toRemovePaused != null)
+                {
+                    for (int i = 0; i < toRemovePaused.Count; i++)
+                    {
+                        AutoPausedSwitchBatteries.Remove(toRemovePaused[i]);
+                    }
                 }
             }
 
             SyncBatteryIndicatorLights();
+
+            if (newlyTrippedBroadcasts != null && newlyTrippedBroadcasts.Count > 0 && IndustrialNetworkSync.IsHostAuthority)
+            {
+                for (int i = 0; i < newlyTrippedBroadcasts.Count; i++)
+                {
+                    IndustrialNetworkSync.BroadcastBreakerTripped(newlyTrippedBroadcasts[i]);
+                }
+                IndustrialNetworkSync.BroadcastFullSnapshot();
+            }
+        }
+
+        private static bool IsSelfRestartingVanillaConsumer(Battery bat)
+        {
+            if (bat == null)
+            {
+                return true;
+            }
+            return bat.GetComponentInParent<Block_CookingStand_Electric>() != null
+                || bat.GetComponentInParent<Block_CookingStand_Smelter>() != null;
+        }
+
+        private static void ForcePauseConsumerBattery(Battery bat)
+        {
+            if (bat == null)
+            {
+                return;
+            }
+            if ((bat.BatterySlotIsEmpty || BatteryPowerPatches.IsConnectorInstalled(bat)) && bat.On)
+            {
+                if (!IsSelfRestartingVanillaConsumer(bat))
+                {
+                    AutoPausedSwitchBatteries.Add(bat);
+                }
+                bat.On = false;
+            }
         }
 
         private static void EvaluateSubnetwork(
@@ -305,7 +372,8 @@ namespace IndustrialRaft.Systems
             HashSet<EjectionSeatNode> handledEjectionSeats,
             HashSet<GeneEditorNode> handledGeneEditors,
             HashSet<SupercomputerNode> handledSupercomputers,
-            HashSet<IndustrialDesalinatorNode> handledDesalinators)
+            HashSet<IndustrialDesalinatorNode> handledDesalinators,
+            ref List<PowerEndpoint> newlyTrippedBroadcasts)
         {
             PowerGridNetworkState state = new PowerGridNetworkState();
             List<PowerEndpoint> generatorEndpoints = new List<PowerEndpoint>();
@@ -583,7 +651,8 @@ namespace IndustrialRaft.Systems
             balanceInput.MaxStorageDischargeW = totalMaxDischargeW;
             balanceInput.HasAnyGenerator = state.HasAnyGenerator;
             balanceInput.WasTripped = alreadyTripped;
-            balanceInput.SuppressTrip = PowerGridPersistence.HasPendingRestore;
+            // 仅房主/主机权威判定新跳闸；客机完全遵循房主快照同步的 TrippedEndpoints，避免因本地时钟/风速差异误跳或刷屏
+            balanceInput.SuppressTrip = PowerGridPersistence.HasPendingRestore || !IndustrialNetworkSync.IsHostAuthority;
 
             PowerBalanceResult balance = PowerBalanceSolver.Solve(balanceInput);
             state.IsTripped = balance.IsTripped;
@@ -607,10 +676,7 @@ namespace IndustrialRaft.Systems
                     if (bat != null)
                     {
                         TrippedBatteries.Add(bat);
-                        if ((bat.BatterySlotIsEmpty || BatteryPowerPatches.IsConnectorInstalled(bat)) && bat.On)
-                        {
-                            bat.On = false;
-                        }
+                        ForcePauseConsumerBattery(bat);
                     }
                 }
 
@@ -676,10 +742,25 @@ namespace IndustrialRaft.Systems
                     supercomputers, handledSupercomputers,
                     desalinators, handledDesalinators);
 
-                if (balance.NewlyTripped)
+                if (balance.NewlyTripped && IndustrialNetworkSync.IsHostAuthority)
                 {
                     NotifyCircuitBreakerTripped(state);
                     PlaySubnetworkBreakerAudio(comp, "shared_breaker_open.wav", 0.90f);
+                    PowerEndpoint rep = default(PowerEndpoint);
+                    for (int i = 0; i < comp.Count; i++)
+                    {
+                        if (!comp[i].IsValid) continue;
+                        if (!rep.IsValid || (!rep.CanResetBreaker && comp[i].CanResetBreaker))
+                        {
+                            rep = comp[i];
+                            if (rep.CanResetBreaker) break;
+                        }
+                    }
+                    if (rep.IsValid)
+                    {
+                        if (newlyTrippedBroadcasts == null) newlyTrippedBroadcasts = new List<PowerEndpoint>();
+                        newlyTrippedBroadcasts.Add(rep);
+                    }
                 }
                 return;
             }

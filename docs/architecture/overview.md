@@ -208,7 +208,8 @@ flowchart TD
 - **通用快照格式（`VERSION=2`）**：
   - `MACHINE|<TypeId>|<ObjectIndex>|<x>|<y>|<z>|<k1=v1;k2=v2;...>`：遍历 `MachineStateRegistry` 自动导出，新增机器无需修改读写逻辑。
   - `LINK|<EndpointTokenA>|<EndpointTokenB>`：编码显式电缆连接头两端点（优先 `ObjectIndex` + Raft 本地坐标兜底）。
-  - **向后兼容**：读取器保留对 `VERSION=1` 旧格式行（`BANK` / `LAMP` / `GEN`）的解析，老存档无缝升级。
+  - `TRIP_INIT|1` 与 `TRIP|<EndpointToken>`：持久化并同步房主权威跳闸子网的代表端点（客机不再在收到快照时清空 `TrippedEndpoints` 或独立触发本地跳闸）。
+  - **向后兼容**：读取器保留对 `VERSION=1` 旧格式行（`BANK` / `LAMP` / `GEN`）及无 `TRIP_INIT` 老存档的解析，老存档无缝升级。
 
 ### 6.3 房主权威联机同步（`IndustrialNetworkSync` & `NetworkSyncPatches`）
 
@@ -219,6 +220,7 @@ flowchart TD
   - `M_CMD|<TypeId>|<ObjIdx>|<x>|<y>|<z>|<Cmd>|<ArgsKV>`（客机 → 房主）：客机交互转发至房主执行。
   - `M_STATE|<TypeId>|<ObjIdx>|<x>|<y>|<z>|<StateKV>`（房主 → 客机）：房主执行完指令后立即定向广播该机器最新状态，实现零延迟交互反馈。
   - `LINK_ADD` / `LINK_DEL` / `BREAKER_RESET`（客机 ↔ 房主）：末端连接头插拔与过载跳闸复位，由房主权威执行后触发全量快照广播。
+  - `BREAKER_TRIPPED|<EndpointToken>`（房主 → 客机）：房主权威判定新跳闸时立即广播并触发全量快照同步，客机仅播放断路器脱扣音效并跟随房主跳闸状态，避免客机因本地风电/光伏相位差异产生假通电或反复刷屏告警。
 
 ### 6.4 新增机器接入规范（Standard Checklist）
 

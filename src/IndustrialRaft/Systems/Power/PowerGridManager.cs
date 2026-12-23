@@ -53,6 +53,8 @@ namespace IndustrialRaft.Systems
         private static readonly HashSet<Battery> PoweredBatteries = new HashSet<Battery>();
         private static readonly HashSet<Battery> TrippedBatteries = new HashSet<Battery>();
         private static readonly HashSet<Battery> PreviouslyLitBatteries = new HashSet<Battery>();
+        // 记录因电网跳闸/断电而被强制关停的手动开关类原版设备（如 Reciever），恢复供电后自动还原开关状态
+        private static readonly HashSet<Battery> AutoPausedSwitchBatteries = new HashSet<Battery>();
 
         // 跳闸状态追踪与端点所属子网实时状态表
         private static readonly HashSet<PowerEndpoint> TrippedEndpoints = new HashSet<PowerEndpoint>();
@@ -836,6 +838,7 @@ namespace IndustrialRaft.Systems
                 return;
             }
             ConnectedBatteries.Remove(battery);
+            AutoPausedSwitchBatteries.Remove(battery);
             PowerEndpoint ep = PowerEndpoint.FromBattery(battery);
             TrippedEndpoints.Remove(ep);
             DisconnectAllFrom(ep);
@@ -851,6 +854,19 @@ namespace IndustrialRaft.Systems
         public static bool IsBatteryTripped(Battery battery)
         {
             return battery != null && TrippedBatteries.Contains(battery);
+        }
+
+        internal static bool IsBatteryAutoPaused(Battery battery)
+        {
+            return battery != null && AutoPausedSwitchBatteries.Contains(battery);
+        }
+
+        internal static void ClearAutoPausedBattery(Battery battery)
+        {
+            if (battery != null)
+            {
+                AutoPausedSwitchBatteries.Remove(battery);
+            }
         }
 
         public static bool HasAnyWire(PowerEndpoint endpoint)
@@ -1035,6 +1051,79 @@ namespace IndustrialRaft.Systems
             TrippedBatteries.Clear();
         }
 
+        /// <summary>
+        /// 按连通子网导出每个跳闸子网的 1 个代表端点（优先选择可合闸端点），供持久化与联机快照同步使用。
+        /// </summary>
+        internal static List<PowerEndpoint> GetTrippedRepresentativeEndpointsSnapshot()
+        {
+            List<PowerEndpoint> reps = new List<PowerEndpoint>();
+            if (TrippedEndpoints.Count == 0)
+            {
+                return reps;
+            }
+
+            Dictionary<PowerEndpoint, List<PowerEndpoint>> adj = BuildAdjacencyGraph();
+            HashSet<PowerEndpoint> visited = new HashSet<PowerEndpoint>();
+
+            foreach (PowerEndpoint ep in TrippedEndpoints)
+            {
+                if (!ep.IsValid || !visited.Add(ep))
+                {
+                    continue;
+                }
+
+                List<PowerEndpoint> comp = CollectComponent(adj, ep);
+                PowerEndpoint best = ep;
+                bool bestCanReset = ep.CanResetBreaker;
+                for (int i = 0; i < comp.Count; i++)
+                {
+                    PowerEndpoint member = comp[i];
+                    visited.Add(member);
+                    if (!bestCanReset && member.IsValid && member.CanResetBreaker)
+                    {
+                        best = member;
+                        bestCanReset = true;
+                    }
+                }
+
+                if (best.IsValid)
+                {
+                    reps.Add(best);
+                }
+            }
+
+            return reps;
+        }
+
+        /// <summary>
+        /// 客机/读档按权威快照替换当前跳闸端点集合（同步房主跳闸状态，避免客机清空跳闸后出现假供电）。
+        /// </summary>
+        internal static void ReplaceTrippedEndpoints(List<PowerEndpoint> endpoints)
+        {
+            PendingBreakerCloses.Clear();
+            TrippedEndpoints.Clear();
+            TrippedBatteries.Clear();
+            AddTrippedEndpoints(endpoints);
+        }
+
+        /// <summary>
+        /// 延迟还原阶段追加解析出的跳闸端点，不清空已生效的跳闸状态。
+        /// </summary>
+        internal static void AddTrippedEndpoints(List<PowerEndpoint> endpoints)
+        {
+            if (endpoints == null)
+            {
+                return;
+            }
+            for (int i = 0; i < endpoints.Count; i++)
+            {
+                if (endpoints[i].IsValid)
+                {
+                    TrippedEndpoints.Add(endpoints[i]);
+                }
+            }
+        }
+
         public static void ClearAll()
         {
             PendingBreakerCloses.Clear();
@@ -1070,6 +1159,7 @@ namespace IndustrialRaft.Systems
             PoweredBatteries.Clear();
             TrippedBatteries.Clear();
             PreviouslyLitBatteries.Clear();
+            AutoPausedSwitchBatteries.Clear();
             TrippedEndpoints.Clear();
             EndpointNetworkStates.Clear();
             ChargerFuelUseAccumulator.Clear();

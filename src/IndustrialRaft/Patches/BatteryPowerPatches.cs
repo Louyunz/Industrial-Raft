@@ -286,12 +286,14 @@ namespace IndustrialRaft.Patches
                     {
                         if (onOff.on && canPower)
                         {
+                            PowerGridManager.ClearAutoPausedBattery(__instance);
                             __instance.On = true;
                             __result = true;
                             return false;
                         }
                         if (!onOff.on)
                         {
+                            PowerGridManager.ClearAutoPausedBattery(__instance);
                             __instance.On = false;
                             __result = true;
                             return false;
@@ -299,6 +301,7 @@ namespace IndustrialRaft.Patches
                         __result = false;
                         return false;
                     }
+                    PowerGridManager.ClearAutoPausedBattery(__instance);
                     __instance.On = onOff.on;
                     __result = true;
                     return false;

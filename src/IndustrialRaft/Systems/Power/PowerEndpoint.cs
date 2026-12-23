@@ -192,7 +192,8 @@ namespace IndustrialRaft.Systems
                     || Kind == PowerEndpointKind.BiofuelTurbine
                     || Kind == PowerEndpointKind.DeckCable
                     || Kind == PowerEndpointKind.BatteryBank
-                    || Kind == PowerEndpointKind.CapacitorBank;
+                    || Kind == PowerEndpointKind.CapacitorBank
+                    || (Kind == PowerEndpointKind.Battery && (IsWindTurbineSlot() || IsBatteryChargerSlot()));
             }
         }
 

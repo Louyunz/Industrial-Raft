@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Globalization;
 using IndustrialRaft.Compat;
 using IndustrialRaft.Core;
 using IndustrialRaft.Systems;
@@ -30,6 +31,7 @@ namespace IndustrialRaft.Machines
         private float _gridLoadRatio;
         private bool _gridTripped;
         private float _cachedOutputW;
+        private bool _hasAuthoritativeOutput;
         private float _phaseOffset;
         private Material _indicatorMatInstance;
         private bool _isHovered;
@@ -124,6 +126,7 @@ namespace IndustrialRaft.Machines
         public void WriteState(Dictionary<string, string> data)
         {
             data["on"] = _isEnabled ? "1" : "0";
+            data["out"] = StateCodec.FormatFloat(_cachedOutputW);
         }
 
         public void ApplyState(Dictionary<string, string> data)
@@ -132,6 +135,16 @@ namespace IndustrialRaft.Machines
             if (data.TryGetValue("on", out raw))
             {
                 _isEnabled = raw == "1";
+            }
+            string rawOut;
+            if (!IndustrialNetworkSync.IsHostAuthority && data.TryGetValue("out", out rawOut))
+            {
+                float parsedOut;
+                if (float.TryParse(rawOut, NumberStyles.Float, CultureInfo.InvariantCulture, out parsedOut))
+                {
+                    _cachedOutputW = Mathf.Max(0f, parsedOut);
+                    _hasAuthoritativeOutput = true;
+                }
             }
             RecomputeCurrentOutput();
             UpdateIndicatorVisual(Time.time);
@@ -166,6 +179,10 @@ namespace IndustrialRaft.Machines
             if (!_isPlaced || !_isEnabled || cfg == null)
             {
                 _cachedOutputW = 0f;
+                return;
+            }
+            if (!IndustrialNetworkSync.IsHostAuthority && _hasAuthoritativeOutput)
+            {
                 return;
             }
 

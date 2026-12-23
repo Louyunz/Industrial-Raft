@@ -62,6 +62,7 @@ namespace IndustrialRaft.Tests
             Run("Solver_HighLoadWarningAt85Percent", TestHighLoadWarningAt85Percent);
             Run("Solver_UnpoweredIdleGridDoesNotTrip", TestUnpoweredIdleGridDoesNotTrip);
             Run("Solver_SuppressTripPreventsFalseLatchDuringRestore", TestSuppressTripPreventsFalseLatchDuringRestore);
+            Run("Solver_ClientSyncedTripHonoredAndNonTrippedSuppressed", TestClientSyncedTripHonoredAndNonTrippedSuppressed);
             Run("Topology_HorizontalDeckGridNeighbors", TestHorizontalDeckGridNeighbors);
             Run("Topology_VerticalCrossFloorNeighbors", TestVerticalCrossFloorNeighbors);
             Run("Topology_WallCornerCableVsGenerator", TestWallCornerCableVsGenerator);
@@ -2189,6 +2190,51 @@ namespace IndustrialRaft.Tests
             }
             AssertNear(drawn, 15f, 0.01f, "consumer seamlessly draws 15 freshwater from Buffer when Producer is empty");
             AssertNear(bufferTank.CurrentAmount, 485f, 0.01f, "Buffer tank depleted cleanly from 500 to 485");
+        }
+
+        private static void TestClientSyncedTripHonoredAndNonTrippedSuppressed()
+        {
+            // 1. 客机同步到房主已跳闸状态（WasTripped=true, SuppressTrip=true）时：
+            //    即使当前负载 <= 发电功率，也必须保持跳闸断电且不重复触发 NewlyTripped 告警
+            PowerBalanceInput syncedTrip = new PowerBalanceInput
+            {
+                GenerationW = 300f,
+                DemandW = 100f,
+                HasAnyGenerator = true,
+                WasTripped = true,
+                SuppressTrip = true
+            };
+            PowerBalanceResult r1 = PowerBalanceSolver.Solve(syncedTrip);
+            AssertTrue(r1.IsTripped, "Client must honor host-synced tripped state even when demand <= supply");
+            AssertFalse(r1.NewlyTripped, "Client honoring synced trip must not re-fire NewlyTripped toast");
+            AssertFalse(r1.IsPowered, "Tripped subnetwork must remain unpowered");
+
+            // 2. 客机未收到房主跳闸快照（WasTripped=false, SuppressTrip=true）时：
+            //    即使本地瞬时算得过载，也不应自行锁死本地跳闸或刷屏告警
+            PowerBalanceInput localOverloadOnClient = new PowerBalanceInput
+            {
+                GenerationW = 100f,
+                DemandW = 250f,
+                HasAnyGenerator = true,
+                WasTripped = false,
+                SuppressTrip = true
+            };
+            PowerBalanceResult r2 = PowerBalanceSolver.Solve(localOverloadOnClient);
+            AssertFalse(r2.IsTripped, "Client with SuppressTrip=true must not latch local trip independently");
+            AssertFalse(r2.NewlyTripped, "Client with SuppressTrip=true must not emit NewlyTripped");
+
+            // 3. 房主合闸复位后（WasTripped=false, SuppressTrip=false, Demand <= Supply）：干净恢复供电
+            PowerBalanceInput afterReset = new PowerBalanceInput
+            {
+                GenerationW = 300f,
+                DemandW = 150f,
+                HasAnyGenerator = true,
+                WasTripped = false,
+                SuppressTrip = false
+            };
+            PowerBalanceResult r3 = PowerBalanceSolver.Solve(afterReset);
+            AssertFalse(r3.IsTripped, "Grid clears trip after breaker reset");
+            AssertTrue(r3.IsPowered, "Grid restores power cleanly after breaker reset");
         }
     }
 }
