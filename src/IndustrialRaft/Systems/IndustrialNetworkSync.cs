@@ -266,6 +266,14 @@ namespace IndustrialRaft.Systems
             if (IsHostAuthority)
             {
                 bool ok = PowerGridManager.TryResetBreaker(endpoint, out message);
+                if (ok && HasRemotePlayers())
+                {
+                    string epToken = PowerGridPersistence.EncodeEndpointToken(endpoint);
+                    if (!string.IsNullOrEmpty(epToken))
+                    {
+                        BroadcastToClients("BREAKER_CLOSED|" + epToken);
+                    }
+                }
                 BroadcastFullSnapshot();
                 return ok;
             }
@@ -550,8 +558,25 @@ namespace IndustrialRaft.Systems
                         if (PowerGridPersistence.TryDecodeAndResolveEndpoint(parts[1], out ep))
                         {
                             string unusedMsg;
-                            PowerGridManager.TryResetBreaker(ep, out unusedMsg);
+                            bool ok = PowerGridManager.TryResetBreaker(ep, out unusedMsg);
+                            if (ok && HasRemotePlayers())
+                            {
+                                BroadcastToClients("BREAKER_CLOSED|" + parts[1]);
+                            }
                             BroadcastFullSnapshot();
+                        }
+                    }
+                    return true;
+                }
+
+                if (op == "BREAKER_CLOSED" && parts.Length >= 2)
+                {
+                    if (!IsHostAuthority)
+                    {
+                        PowerEndpoint ep;
+                        if (PowerGridPersistence.TryDecodeAndResolveEndpoint(parts[1], out ep))
+                        {
+                            PowerGridManager.PlayBreakerAudioForEndpoint(ep, "shared_breaker_close.wav", 0.88f);
                         }
                     }
                     return true;

@@ -52,6 +52,8 @@ namespace IndustrialRaft.Machines
         private bool _isGridTripped;
 
         private bool _isHovered;
+        private bool _audioInitialized;
+        private bool _lastAudioSwitchOn;
 
         public event Action OnVisualStateChanged;
 
@@ -117,7 +119,9 @@ namespace IndustrialRaft.Machines
                 presenter.Bind(this);
             }
 
+            _lastAudioSwitchOn = _switchOn;
             NotifyVisualStateChanged();
+            SyncLampAudio(true);
 
             if (IndustrialRaftPlugin.Log != null)
             {
@@ -127,6 +131,7 @@ namespace IndustrialRaft.Machines
 
         private void OnDestroy()
         {
+            RuntimeServices.Audio.ReleaseMachineAudio(this);
             if (_isPlaced)
             {
                 MachineStateRegistry.Unregister(this);
@@ -169,6 +174,35 @@ namespace IndustrialRaft.Machines
             {
                 handler();
             }
+            if (_isPlaced && _audioInitialized)
+            {
+                SyncLampAudio(false);
+            }
+        }
+
+        private void SyncLampAudio(bool immediateOnLoad)
+        {
+            if (!_isPlaced)
+            {
+                return;
+            }
+            if (_audioInitialized && !immediateOnLoad && _switchOn != _lastAudioSwitchOn)
+            {
+                string clip = _switchOn ? "lamp_toggle_on.wav" : "lamp_toggle_off.wav";
+                RuntimeServices.Audio.PlayOneShot3D(clip, transform.position, 0.72f, 1.2f, 10.0f, 0.03f);
+            }
+            _lastAudioSwitchOn = _switchOn;
+            RuntimeServices.Audio.SyncMachineLoop(
+                this,
+                "lamp_ballast_hum.wav",
+                IsLit,
+                immediateOnLoad || !_audioInitialized,
+                "LAMP",
+                2,
+                0.28f,
+                0.8f,
+                4.5f);
+            _audioInitialized = true;
         }
 
         public string MachineTypeId { get { return TypeId; } }

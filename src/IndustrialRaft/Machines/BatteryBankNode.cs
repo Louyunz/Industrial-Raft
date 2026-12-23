@@ -83,6 +83,8 @@ namespace IndustrialRaft.Machines
         private Material _indicatorMatInstance;
         private Material[] _chargeBarMats;
         private bool _isHovered;
+        private bool _audioInitialized;
+        private BatteryBankMode _lastAudioMode;
 
         public bool IsPlaced
         {
@@ -226,6 +228,7 @@ namespace IndustrialRaft.Machines
 
         private void OnDestroy()
         {
+            RuntimeServices.Audio.ReleaseMachineAudio(this);
             if (_isPlaced)
             {
                 MachineStateRegistry.Unregister(this);
@@ -235,7 +238,7 @@ namespace IndustrialRaft.Machines
 
         private void Update()
         {
-if (!_isPlaced)
+            if (!_isPlaced)
             {
                 return;
             }
@@ -253,6 +256,24 @@ if (!_isPlaced)
             }
 
             UpdateVisuals(Time.time);
+
+            if (_audioInitialized && _mode != _lastAudioMode)
+            {
+                RuntimeServices.Audio.PlayOneShot3D("battery_mode_switch.wav", transform.position, 0.72f, 1.5f, 12.0f, 0.03f);
+            }
+            _lastAudioMode = _mode;
+            bool activeFlow = !_isGridTripped && (_lastChargeW > 5f || _lastDischargeW > 5f);
+            RuntimeServices.Audio.SyncMachineLoop(
+                this,
+                "battery_loop_active.wav",
+                activeFlow,
+                !_audioInitialized,
+                "BANK",
+                3,
+                0.42f,
+                1.2f,
+                6.5f);
+            _audioInitialized = true;
         }
 
         public void CycleMode()

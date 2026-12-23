@@ -756,11 +756,18 @@ namespace IndustrialRaft.Systems
             Dictionary<PowerEndpoint, List<PowerEndpoint>> adj = BuildAdjacencyGraph();
             List<PowerEndpoint> component = CollectComponent(adj, endpoint);
 
+            bool wasTripped = false;
             for (int i = 0; i < component.Count; i++)
             {
-                TrippedEndpoints.Remove(component[i]);
+                if (TrippedEndpoints.Remove(component[i]))
+                {
+                    wasTripped = true;
+                }
             }
-            TrippedEndpoints.Remove(endpoint);
+            if (TrippedEndpoints.Remove(endpoint))
+            {
+                wasTripped = true;
+            }
 
             RecalculatePowerGrid(0f);
 
@@ -768,6 +775,15 @@ namespace IndustrialRaft.Systems
             if (state != null && state.IsTripped)
             {
                 return false;
+            }
+
+            if (wasTripped)
+            {
+                if (component.Count == 0)
+                {
+                    component.Add(endpoint);
+                }
+                PlaySubnetworkBreakerAudio(component, "shared_breaker_close.wav", 0.88f);
             }
 
             return true;

@@ -31,6 +31,7 @@ namespace IndustrialRaft.Client.Services
         public void PlayFurnaceExplosion(Vector3 worldPos)
         {
             FurnaceExplosionVfx.Spawn(worldPos);
+            RuntimeServices.Audio.PlayOneShot3D("eaf_overload_explosion.wav", worldPos, 0.95f, 6.0f, 60.0f, 0.02f);
         }
 
         public void ClearImpactFramePreview()

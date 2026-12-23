@@ -287,9 +287,10 @@ flowchart TD
      - 物料尺寸包络：所有独立物料单件水平尺寸须严格小于 `0.64m`（如标准金属锭 `0.21m × 0.35m × 0.11m`、玻璃块 `0.25m × 0.25m × 0.10m`），保证在任何符合标准的接口与传送带上无穿模通行。
 4. **船体推进管线对接（`PropulsionPatches`）**：
    - 通过 Harmony Postfix 挂钩 `RaftVelocityManager.RecalculateMotors`，将所有正在供电运转的 `ElectricEngineNode` 叠加到 `motorDirection`、`motorStrength`、`extraMotorStrength` 与 `motorSpeed`，原生复用木筏物理推进、舵轮转向、抛锚阻力与多人位置同步。
-5. **嵌入式 FMOD 3D 空间音效管线（`ElectricEngineAudio`）**：
-   - 物理合成的 3 段 WAV（`electric_engine_start.wav` 5.6s / `electric_engine_loop.wav` 4.0s / `electric_engine_stop.wav` 4.8s）作为嵌入资源打包进 `IndustrialRaft.dll`，运行时通过 Raft 原生 `FMODUnity.RuntimeManager.CoreSystem`（`MODE.OPENMEMORY | MODE._3D | MODE.CREATESAMPLE`）直接加载到内存，不依赖 Unity Audio。
-   - 运行循环采用 `MODE.LOOP_NORMAL` 实现采样级严格零间断循环；启动→运行（`0.45s`）与运行→停机（`0.095s`，停机 `110ms` 即刻触发高压接触器脱扣）均采用等功率 `cos/sin` 交叉淡化，并实时读取 `vca:/master` 与 `vca:/sfx` 音量滑块与大明轮中心 3D 空间衰减（`3.5m–32m`）。
+5. **嵌入式 FMOD 3D 空间音效管线（`ElectricEngineAudio` & `IndustrialFmodAudio`）**：
+   - **电动引擎专属管线（`ElectricEngineAudio`）**：物理合成的 3 段 WAV（`electric_engine_start.wav` 5.6s / `electric_engine_loop.wav` 4.0s / `electric_engine_stop.wav` 4.8s），运行循环采用 `MODE.LOOP_NORMAL` 采样级零间断循环，启动→运行（`0.45s`）与运行→停机（`0.095s`）采用等功率 `cos/sin` 交叉淡化，3D 空间衰减 `3.5m–32m`。
+   - **通用建筑 3D 音效基础设施（`Utils/IndustrialFmodAudio.cs` + `IAudioService`）**：基于 Raft 原生 `FMODUnity.RuntimeManager.CoreSystem`（`MODE.OPENMEMORY | MODE._3D | MODE.CREATESAMPLE`）提供懒加载内存缓存、`vca:/master` × `vca:/sfx` 音量联动、`PlayOneShot3D` 瞬态音效与 `MachineLoopAudio` 持续循环控制器（含按类型最近距离 N 声道上限 `VoiceCap`、FMOD `setPosition` 随机相位起播、±2.2% 单机微调音高、平滑淡入淡出、启停过渡音与随机瞬态叠加器）；所有机器均经 `RuntimeServices.Audio` 路由，`ServerOnly` 下零加载。
+   - **外置程序化建筑音效包（Batch 1–3，共 47 个 48 kHz Mono WAV）**：由 `assets/audio/dsp_core.py` 物理合成并经 `scripts/build.ps1` 同步至 `Assets/audio/`，覆盖共享工业面板/高压断路器（`shared_breaker_close/open`、`shared_estop_press/reset`、`shared_rotary_click`）、原型电机、4 台矿石加工机（粉碎/电弧炉含喷炉爆炸/洗矿/电解）、电磁炉、小型洒水器、相控阵雷达、工具充电站、储电模块、电容模块、工业电灯与甲板电缆/飞线插拔（刻意排除传送带/分流器/漏斗等高频物流建筑以控制工厂底噪）。
 6. **统一物品图标离线导出管线（`scripts/export-icons.ps1`）**：
    - 所有 28 个自定义物品均不再在 C# 中手绘像素图标，统一由 `ProceduralAssetFactory.LoadItemIcon(uniqueName)` 按约定加载 `assets/textures/icons/icon_<UniqueName>.png`（256×256 透明 RGBA PNG）。
    - **双源自动导出**：大/中型 3D 建模物品（14 件）通过 `scripts/icons/render_3d_icons.py` 在单次 Blender 无头批次中以 Cycles 工作室三点布光 + 自动包围盒居中 + 柔和投影渲染导出；无 3D 模型或体积极小的通用物料（14 件）通过 `assets/textures/icons/svg/<UniqueName>.svg` 手绘矢量原稿经无头浏览器高倍抗锯齿光栅化导出。

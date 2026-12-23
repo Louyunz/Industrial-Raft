@@ -135,10 +135,15 @@ namespace IndustrialRaft.Client
                 }
                 else if (hasAimed && !holdingWrench && !holdingConveyor)
                 {
-                    bool canDirectDisconnect = aimedInstalledConnector && PowerGridManager.HasAnyWire(aimed);
+                    bool hasWire = PowerGridManager.HasAnyWire(aimed);
+                    bool canDirectDisconnect = aimedInstalledConnector && hasWire;
                     if (canDirectDisconnect || holdingConnector)
                     {
                         IndustrialNetworkSync.RequestDisconnectAll(aimed);
+                        if (hasWire)
+                        {
+                            RuntimeServices.Audio.PlayOneShot3D("cable_plug_disconnect.wav", aimed.GetWorldCenter(), 0.78f, 1.5f, 12f, 0.04f);
+                        }
                     }
                 }
             }
@@ -153,6 +158,7 @@ namespace IndustrialRaft.Client
                         string msg;
                         if (IndustrialNetworkSync.RequestConnectLink(_startEndpoint, aimed, out msg))
                         {
+                            RuntimeServices.Audio.PlayOneShot3D("cable_plug_connect.wav", aimed.GetWorldCenter(), 0.80f, 1.5f, 12f, 0.04f);
                             CancelSelection();
                         }
                     }

@@ -76,6 +76,9 @@ namespace IndustrialRaft.Machines
         private Material _indicatorMatInstance;
         private Material[] _chargeBarMats;
         private bool _isHovered;
+        private bool _audioInitialized;
+        private BatteryBankMode _lastAudioMode;
+        private bool _wasHeavyDischarge;
 
         public bool IsPlaced
         {
@@ -225,6 +228,7 @@ namespace IndustrialRaft.Machines
 
         private void OnDestroy()
         {
+            RuntimeServices.Audio.ReleaseMachineAudio(this);
             if (_isPlaced)
             {
                 MachineStateRegistry.Unregister(this);
@@ -251,6 +255,35 @@ namespace IndustrialRaft.Machines
             }
 
             UpdateVisuals(Time.time);
+
+            if (_audioInitialized && _mode != _lastAudioMode)
+            {
+                RuntimeServices.Audio.PlayOneShot3D("capacitor_mode_switch.wav", transform.position, 0.75f, 1.5f, 14.0f, 0.03f);
+            }
+            _lastAudioMode = _mode;
+
+            bool heavyDischarge = !_isGridTripped && _lastDischargeW > 350f;
+            if (_audioInitialized && heavyDischarge && !_wasHeavyDischarge)
+            {
+                RuntimeServices.Audio.PlayOneShot3D("capacitor_surge_discharge.wav", transform.position, 0.82f, 2.0f, 18.0f, 0.03f);
+            }
+            _wasHeavyDischarge = heavyDischarge;
+
+            float activeW = Mathf.Max(_lastChargeW, _lastDischargeW);
+            bool activeFlow = !_isGridTripped && activeW > 5f;
+            float powerRatio = Mathf.Clamp01(activeW / Mathf.Max(1f, maxDischargeW));
+            RuntimeServices.Audio.SyncMachineLoop(
+                this,
+                "capacitor_loop_whine.wav",
+                activeFlow,
+                !_audioInitialized,
+                "CAP",
+                3,
+                0.35f + 0.35f * powerRatio,
+                1.5f,
+                10.0f,
+                0.90f + 0.25f * powerRatio);
+            _audioInitialized = true;
         }
 
         public void CycleMode()

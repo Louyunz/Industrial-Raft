@@ -60,6 +60,8 @@ namespace IndustrialRaft.Machines
         private Material _statusLedMat;
         private Material _chargePadMat;
         private Material[] _chargeBarMats;
+        private bool _hasSyncedAudioOnce;
+        private bool _wasDockedAudio;
 
 
         public string MachineTypeId
@@ -226,8 +228,30 @@ if (IsActivelyCharging && ChargeRateFractionPerSec > 0f)
                 if (!wasFull && IsDockedToolFull)
                 {
                     PowerGridManager.RecalculatePowerGrid(0f);
+                    RuntimeServices.Audio.PlayOneShot3D("charger_complete.wav", transform.position, 0.72f, 1.5f, 12.0f, 0.01f);
                 }
             }
+
+            bool dockedNow = HasDockedTool;
+            if (_hasSyncedAudioOnce && dockedNow != _wasDockedAudio)
+            {
+                RuntimeServices.Audio.PlayOneShot3D(
+                    dockedNow ? "charger_dock.wav" : "charger_undock.wav",
+                    transform.position, 0.72f, 1.5f, 12.0f, 0.03f);
+            }
+            _wasDockedAudio = dockedNow;
+
+            RuntimeServices.Audio.SyncMachineLoop(
+                this,
+                "charger_loop_charging.wav",
+                IsActivelyCharging,
+                !_hasSyncedAudioOnce,
+                TypeId,
+                3,
+                0.50f,
+                1.2f,
+                8.0f);
+            _hasSyncedAudioOnce = true;
 
             if (_dockedVisualObj != null)
             {

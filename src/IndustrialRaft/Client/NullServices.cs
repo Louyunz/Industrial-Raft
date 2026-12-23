@@ -100,6 +100,30 @@ namespace IndustrialRaft.Client
         {
         }
 
+        public void PlayOneShot3D(string clipName, Vector3 worldPos, float volume = 0.75f, float minDistance = 2.0f, float maxDistance = 22.0f, float pitchJitter = 0.03f)
+        {
+        }
+
+        public void SyncMachineLoop(
+            Component machine,
+            string loopClipName,
+            bool isActive,
+            bool immediateOnLoad,
+            string voiceGroup,
+            int maxVoices,
+            float volume,
+            float minDistance,
+            float maxDistance,
+            float pitchMultiplier = 1.0f,
+            string startClipName = null,
+            string stopClipName = null,
+            string[] stochasticClips = null,
+            float stochasticMinInterval = 1.5f,
+            float stochasticMaxInterval = 4.0f,
+            float stochasticVolume = 0.65f)
+        {
+        }
+
         public void ReleaseMachineAudio(Component machine)
         {
         }

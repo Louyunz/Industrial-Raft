@@ -79,6 +79,8 @@ namespace IndustrialRaft.Machines
 
         private Material _statusLedMat;
         private bool _isHovered;
+        private bool _hasSyncedAudioOnce;
+        private bool _wasSwitchOnAudio;
 
         public string MachineTypeId { get { return TypeId; } }
 
@@ -260,6 +262,26 @@ if (!_isPlaced)
                 SetSprayParticlesActive(isSprayingNow, false);
                 PowerGridManager.RecalculatePowerGrid(0f);
             }
+
+            if (_hasSyncedAudioOnce && _switchOn != _wasSwitchOnAudio)
+            {
+                RuntimeServices.Audio.PlayOneShot3D(
+                    _switchOn ? "sprinkler_valve_on.wav" : "sprinkler_valve_off.wav",
+                    transform.position, 0.72f, 1.5f, 14.0f, 0.03f);
+            }
+            _wasSwitchOnAudio = _switchOn;
+
+            RuntimeServices.Audio.SyncMachineLoop(
+                this,
+                "sprinkler_spray_loop.wav",
+                isSprayingNow,
+                !_hasSyncedAudioOnce,
+                TypeId,
+                4,
+                0.62f,
+                2.0f,
+                16.0f);
+            _hasSyncedAudioOnce = true;
 
             // 4. Rotor spin animation
             float targetSpeed = isSprayingNow ? 240f : 0f;
@@ -698,6 +720,7 @@ if (!_isPlaced)
                         args["kind"] = StateCodec.FormatInt((int)pouredKind);
                         string fb;
                         IndustrialNetworkSync.RequestMachineCommand(this, "add_water", args, out fb);
+                        RuntimeServices.Audio.PlayOneShot3D("sprinkler_pour_water.wav", transform.position, 0.72f, 1.5f, 12.0f, 0.03f);
                     }
                     return;
                 }

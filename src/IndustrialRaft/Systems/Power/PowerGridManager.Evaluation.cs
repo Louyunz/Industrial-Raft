@@ -543,6 +543,7 @@ namespace IndustrialRaft.Systems
                 if (balance.NewlyTripped)
                 {
                     NotifyCircuitBreakerTripped(state);
+                    PlaySubnetworkBreakerAudio(comp, "shared_breaker_open.wav", 0.90f);
                 }
                 return;
             }
@@ -828,6 +829,81 @@ namespace IndustrialRaft.Systems
                 charger.fuelTank.ModifyTankRPC(-fuelTicks, null);
             }
             ChargerFuelUseAccumulator[charger] = acc;
+        }
+
+        private const float GridBreakerAudioMinDist = 10.0f;
+        private const float GridBreakerAudioMaxDist = 42.0f;
+
+        internal static void PlayBreakerAudioForEndpoint(PowerEndpoint endpoint, string clipName, float volume)
+        {
+            if (!RuntimeServices.HasClient || !endpoint.IsValid)
+            {
+                return;
+            }
+            Dictionary<PowerEndpoint, List<PowerEndpoint>> adj = BuildAdjacencyGraph();
+            List<PowerEndpoint> component = CollectComponent(adj, endpoint);
+            if (component.Count == 0)
+            {
+                component.Add(endpoint);
+            }
+            PlaySubnetworkBreakerAudio(component, clipName, volume);
+        }
+
+        private static void PlaySubnetworkBreakerAudio(List<PowerEndpoint> comp, string clipName, float volume)
+        {
+            if (!RuntimeServices.HasClient || comp == null || comp.Count == 0 || string.IsNullOrEmpty(clipName))
+            {
+                return;
+            }
+
+            Vector3 listenerPos;
+            Camera cam = Helper.MainCamera;
+            if (cam != null)
+            {
+                listenerPos = cam.transform.position;
+            }
+            else
+            {
+                Network_Player localPlayer = IndustrialRaft.Compat.RaftGameFacade.LocalPlayer;
+                if (localPlayer == null)
+                {
+                    return;
+                }
+                listenerPos = localPlayer.transform.position;
+            }
+
+            float bestSqrDist = float.MaxValue;
+            Vector3 bestPos = Vector3.zero;
+            bool found = false;
+            for (int i = 0; i < comp.Count; i++)
+            {
+                PowerEndpoint ep = comp[i];
+                if (!ep.IsValid)
+                {
+                    continue;
+                }
+                Vector3 p = ep.GetWorldCenter();
+                float sqr = (p - listenerPos).sqrMagnitude;
+                if (sqr < bestSqrDist)
+                {
+                    bestSqrDist = sqr;
+                    bestPos = p;
+                    found = true;
+                }
+            }
+
+            if (!found || bestSqrDist > GridBreakerAudioMaxDist * GridBreakerAudioMaxDist)
+            {
+                return;
+            }
+
+            RuntimeServices.Audio.PlayOneShot3D(
+                clipName,
+                bestPos,
+                volume,
+                GridBreakerAudioMinDist,
+                GridBreakerAudioMaxDist,
+                0.02f);
         }
 
         private static void NotifyCircuitBreakerTripped(PowerGridNetworkState state)

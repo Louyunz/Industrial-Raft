@@ -354,8 +354,11 @@ namespace IndustrialRaft.Machines
             return false;
         }
 
+        private bool _hasSyncedAudioOnce;
+
         private void OnDestroy()
         {
+            RuntimeServices.Audio.ReleaseMachineAudio(this);
             UnbindAutomationPorts();
             MachineStateRegistry.Unregister(this);
             PowerGridManager.UnregisterGenerator(this);
@@ -505,6 +508,23 @@ namespace IndustrialRaft.Machines
             {
                 UpdateIndicatorVisual(Time.time);
             }
+
+            bool activeAudio = IsRunning && !_gridTripped;
+            float pitchMult = 0.88f + 0.12f * Mathf.Max(0.5f, SpeedMultiplier);
+            RuntimeServices.Audio.SyncMachineLoop(
+                this,
+                "gen_loop.wav",
+                activeAudio,
+                !_hasSyncedAudioOnce,
+                TypeId,
+                4,
+                0.72f,
+                2.5f,
+                24.0f,
+                pitchMult,
+                "gen_start.wav",
+                "gen_stop.wav");
+            _hasSyncedAudioOnce = true;
         }
 
         private void ApplyAnimatorState()
@@ -597,7 +617,10 @@ namespace IndustrialRaft.Machines
                 }
                 else
                 {
-                    TryAddFuelFromPlayer(localPlayer, out msg);
+                    if (TryAddFuelFromPlayer(localPlayer, out msg))
+                    {
+                        RuntimeServices.Audio.PlayOneShot3D("gen_refuel.wav", transform.position, 0.72f, 1.5f, 14.0f, 0.04f);
+                    }
                 }
             }
         }

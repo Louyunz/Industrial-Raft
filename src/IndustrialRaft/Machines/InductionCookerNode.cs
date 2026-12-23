@@ -220,9 +220,45 @@ namespace IndustrialRaft.Machines
             return transform.position + transform.up * DeckCableNode.CableCenterHeight;
         }
 
+        private static readonly string[] InductionRelayClips = { "induction_relay_tick.wav" };
+        private bool _hasSyncedAudioOnce;
+        private bool _wasInstalledAudio;
+
         private void Update()
         {
-            if (!_isPlaced || !_isInstalled)
+            if (!_isPlaced)
+            {
+                return;
+            }
+
+            if (_hasSyncedAudioOnce && _isInstalled != _wasInstalledAudio)
+            {
+                RuntimeServices.Audio.PlayOneShot3D(
+                    _isInstalled ? "induction_install.wav" : "induction_uninstall.wav",
+                    GetFuelSlotWorldPosition(), 0.72f, 1.5f, 12.0f, 0.03f);
+            }
+            _wasInstalledAudio = _isInstalled;
+
+            RuntimeServices.Audio.SyncMachineLoop(
+                this,
+                "induction_loop_heating.wav",
+                _isInstalled && IsActivelyHeating,
+                !_hasSyncedAudioOnce,
+                TypeId,
+                3,
+                0.55f,
+                1.5f,
+                10.0f,
+                1.0f,
+                null,
+                null,
+                InductionRelayClips,
+                2.5f,
+                5.5f,
+                0.45f);
+            _hasSyncedAudioOnce = true;
+
+            if (!_isInstalled)
             {
                 return;
             }

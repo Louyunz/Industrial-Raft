@@ -73,8 +73,11 @@ namespace IndustrialRaft.Machines
 
             if (MyInput.GetButtonDown("Interact"))
             {
+                bool prevBreaker = t.IsBreakerClosed;
+                bool prevEStop = t.IsEStopEngaged;
                 ExecuteInteraction(owner);
                 t = owner.GetTelemetry();
+                PlayInstrumentFeedbackAudio(prevBreaker, prevEStop, t);
             }
 
             bool hasInteractKey;
@@ -86,6 +89,37 @@ namespace IndustrialRaft.Machines
             else
             {
                 IndustrialRaft.Compat.RaftGameFacade.HideHud(localPlayer);
+            }
+        }
+
+        private void PlayInstrumentFeedbackAudio(bool prevBreaker, bool prevEStop, MachineTelemetry after)
+        {
+            Vector3 pos = transform.position;
+            switch (instrumentKind)
+            {
+                case IndustrialInstrumentAnimator.InstrumentKind.KnifeBreaker:
+                    if (after.IsBreakerClosed != prevBreaker)
+                    {
+                        IndustrialRaft.Core.RuntimeServices.Audio.PlayOneShot3D(
+                            after.IsBreakerClosed ? "shared_breaker_close.wav" : "shared_breaker_open.wav",
+                            pos, 0.85f, 2.0f, 22.0f, 0.025f);
+                    }
+                    break;
+                case IndustrialInstrumentAnimator.InstrumentKind.EStopButton:
+                    if (after.IsEStopEngaged != prevEStop)
+                    {
+                        IndustrialRaft.Core.RuntimeServices.Audio.PlayOneShot3D(
+                            after.IsEStopEngaged ? "shared_estop_press.wav" : "shared_estop_reset.wav",
+                            pos, 0.78f, 1.5f, 16.0f, 0.02f);
+                    }
+                    break;
+                case IndustrialInstrumentAnimator.InstrumentKind.RotarySwitch:
+                case IndustrialInstrumentAnimator.InstrumentKind.StartButton:
+                case IndustrialInstrumentAnimator.InstrumentKind.StopButton:
+                    IndustrialRaft.Core.RuntimeServices.Audio.PlayOneShot3D(
+                        "shared_rotary_click.wav",
+                        pos, 0.65f, 1.2f, 12.0f, 0.03f);
+                    break;
             }
         }
 

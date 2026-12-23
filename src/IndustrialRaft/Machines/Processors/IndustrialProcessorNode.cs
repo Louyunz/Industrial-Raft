@@ -398,8 +398,14 @@ namespace IndustrialRaft.Machines
             }
         }
 
+        private static readonly string[] CrusherCrackClips = { "crusher_crack_01.wav", "crusher_crack_02.wav", "crusher_crack_03.wav" };
+        private static readonly string[] EafArcSnapClips = { "eaf_arc_snap_01.wav", "eaf_arc_snap_02.wav", "eaf_arc_snap_03.wav" };
+        private static readonly string[] WasherSplashClips = { "washer_splash_01.wav" };
+        private bool _hasSyncedAudioOnce;
+
         private void OnDestroy()
         {
+            RuntimeServices.Audio.ReleaseMachineAudio(this);
             if (RequiresFluid)
             {
                 VanillaFluidSupplyAdapter.UnregisterMachineInlet(transform);
@@ -457,6 +463,44 @@ if (RequiresFluid)
             if (instrumentAnimator != null)
             {
                 instrumentAnimator.UpdateInstruments(GetTelemetry(), dt);
+            }
+
+            SyncProcessorAudio();
+        }
+
+        private void SyncProcessorAudio()
+        {
+            bool active = IsActivelyProcessing;
+            float speedPitch = 0.85f + 0.18f * Mathf.Clamp(ModeSpeedMultiplier, 0.5f, 1.6f);
+            bool immediate = !_hasSyncedAudioOnce;
+            _hasSyncedAudioOnce = true;
+
+            switch (machineKind)
+            {
+                case ProcessorMachineKind.OreCrusher:
+                    RuntimeServices.Audio.SyncMachineLoop(
+                        this, "crusher_loop_bed.wav", active, immediate, "CRSH", 4,
+                        0.68f, 2.5f, 22.0f, speedPitch,
+                        null, null, CrusherCrackClips, 1.4f, 3.6f, 0.62f);
+                    break;
+                case ProcessorMachineKind.ElectricArcFurnace:
+                    RuntimeServices.Audio.SyncMachineLoop(
+                        this, "eaf_loop_bed.wav", active, immediate, "EAF", 4,
+                        0.72f, 2.5f, 24.0f, 1.0f,
+                        null, null, EafArcSnapClips, 1.2f, 3.2f, 0.65f);
+                    break;
+                case ProcessorMachineKind.OreWasher:
+                    RuntimeServices.Audio.SyncMachineLoop(
+                        this, "washer_loop_bed.wav", active, immediate, "WASH", 4,
+                        0.65f, 2.0f, 20.0f, speedPitch,
+                        null, null, WasherSplashClips, 2.0f, 4.5f, 0.55f);
+                    break;
+                case ProcessorMachineKind.ChemicalElectrolyzer:
+                    RuntimeServices.Audio.SyncMachineLoop(
+                        this, "electrolyzer_loop_bed.wav", active, immediate, "ELEC", 4,
+                        0.60f, 2.0f, 18.0f, 1.0f,
+                        "electrolyzer_start.wav", null);
+                    break;
             }
         }
 

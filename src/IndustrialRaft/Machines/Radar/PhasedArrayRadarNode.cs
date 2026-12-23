@@ -401,8 +401,11 @@ namespace IndustrialRaft.Machines
             }
         }
 
+        private bool _hasSyncedAudioOnce;
+
         private void OnDestroy()
         {
+            RuntimeServices.Audio.ReleaseMachineAudio(this);
             ActiveRadars.Remove(this);
             if (_isPlaced)
             {
@@ -611,10 +614,25 @@ namespace IndustrialRaft.Machines
                 return;
             }
 
-if (RuntimeServices.HasClient)
+            if (RuntimeServices.HasClient)
             {
                 UpdateVisuals(Time.deltaTime);
             }
+
+            RuntimeServices.Audio.SyncMachineLoop(
+                this,
+                "radar_tower_loop_active.wav",
+                IsRunning,
+                !_hasSyncedAudioOnce,
+                TypeId,
+                2,
+                0.65f,
+                3.0f,
+                26.0f,
+                1.0f,
+                "radar_tower_power_on.wav",
+                "radar_tower_power_off.wav");
+            _hasSyncedAudioOnce = true;
 
             if (!IsRunning)
             {
