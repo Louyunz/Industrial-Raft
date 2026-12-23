@@ -31,6 +31,8 @@ namespace IndustrialRaft.Client.Presenters
 
         private Block _trackedPipeBlock;
         private WaterInletConnectionStatus _lastStatus;
+        private Block[] _extraTrackedPipeBlocks;
+        private WaterInletConnectionStatus[] _extraLastStatuses;
 
         /// <summary>
         /// 仅在客户端角色挂载并返回同步组件；ServerOnly 下返回 null，实现零组件与零 LateUpdate 开销。
@@ -62,6 +64,39 @@ namespace IndustrialRaft.Client.Presenters
             ApplyPipeConnectionVisual(ref _trackedPipeBlock, transform, status);
         }
 
+        /// <summary>
+        /// 支持多接口设备（如双通工业储水罐 -Z / +Z）按槽位同步每条相邻原版水管的 6 向弯管视觉。
+        /// slot == 0 等价于 ApplyStatus。
+        /// </summary>
+        public void ApplyStatusForPort(int slot, WaterInletConnectionStatus status)
+        {
+            if (slot <= 0)
+            {
+                ApplyStatus(status);
+                return;
+            }
+            int idx = slot - 1;
+            if (_extraTrackedPipeBlocks == null || _extraTrackedPipeBlocks.Length <= idx)
+            {
+                int newLen = idx + 1;
+                Block[] newBlocks = new Block[newLen];
+                WaterInletConnectionStatus[] newStatuses = new WaterInletConnectionStatus[newLen];
+                if (_extraTrackedPipeBlocks != null)
+                {
+                    for (int i = 0; i < _extraTrackedPipeBlocks.Length; i++)
+                    {
+                        newBlocks[i] = _extraTrackedPipeBlocks[i];
+                        newStatuses[i] = _extraLastStatuses[i];
+                    }
+                }
+                _extraTrackedPipeBlocks = newBlocks;
+                _extraLastStatuses = newStatuses;
+            }
+
+            _extraLastStatuses[idx] = status;
+            ApplyPipeConnectionVisual(ref _extraTrackedPipeBlocks[idx], transform, status);
+        }
+
         public void DisconnectAndRestore()
         {
             if (_trackedPipeBlock != null)
@@ -70,6 +105,22 @@ namespace IndustrialRaft.Client.Presenters
                 _trackedPipeBlock = null;
             }
             _lastStatus = null;
+
+            if (_extraTrackedPipeBlocks != null)
+            {
+                for (int i = 0; i < _extraTrackedPipeBlocks.Length; i++)
+                {
+                    if (_extraTrackedPipeBlocks[i] != null)
+                    {
+                        RestorePipeVisualOnDisconnect(_extraTrackedPipeBlocks[i], transform);
+                        _extraTrackedPipeBlocks[i] = null;
+                    }
+                    if (_extraLastStatuses != null && i < _extraLastStatuses.Length)
+                    {
+                        _extraLastStatuses[i] = null;
+                    }
+                }
+            }
         }
 
         public void RefreshImmediate()
@@ -78,6 +129,16 @@ namespace IndustrialRaft.Client.Presenters
             {
                 EnsureConnectedPipeVisual(_lastStatus);
             }
+            if (_extraLastStatuses != null)
+            {
+                for (int i = 0; i < _extraLastStatuses.Length; i++)
+                {
+                    if (_extraLastStatuses[i] != null && _extraLastStatuses[i].IsPipeConnected)
+                    {
+                        EnsureConnectedPipeVisual(_extraLastStatuses[i]);
+                    }
+                }
+            }
         }
 
         private void LateUpdate()
@@ -85,6 +146,16 @@ namespace IndustrialRaft.Client.Presenters
             if (_lastStatus != null && _lastStatus.IsPipeConnected)
             {
                 EnsureConnectedPipeVisual(_lastStatus);
+            }
+            if (_extraLastStatuses != null)
+            {
+                for (int i = 0; i < _extraLastStatuses.Length; i++)
+                {
+                    if (_extraLastStatuses[i] != null && _extraLastStatuses[i].IsPipeConnected)
+                    {
+                        EnsureConnectedPipeVisual(_extraLastStatuses[i]);
+                    }
+                }
             }
         }
 

@@ -14,7 +14,7 @@
 
 | 目录 / 文件 | 核心职责 |
 | :--- | :--- |
-| `Core/PluginInfo.cs` | 插件元信息与自定义物品号段常量（`29001`–`29040`，位于 `RGD_Slot` `short` 安全区间） |
+| `Core/PluginInfo.cs` | 插件元信息与自定义物品号段常量（`29001`–`29046`，位于 `RGD_Slot` `short` 安全区间） |
 | `Core/GameConfigRuntime.cs` | **统一外部配置与本地化运行时桥接器**：在 `Awake` 阶段集中将纯 C# `GameConfigStore` 与 `LocalizationStore` 绑定到 `AssetResourceLoader.ReadAllText` 和 BepInEx 日志通道，并执行启动期一次性加载，确保全项目配置与翻译文件均由单一入口加载 |
 | `Core/IndustrialRaftPlugin.cs` | BepInEx 入口：启动期解析运行角色（`ServerOnly` / `ListenHost` / `ClientOnly`）、调用 `GameConfigRuntime.EnsureInitialized()`、配置项绑定（`F8` 开关调试面板）、启动期反射自检、按角色装配 `ServerModule` 与 `ClientModule`、统一离局清理订阅及 `Update` 驱动 |
 | `Core/RuntimeRole.cs` & `IRuntimeModule.cs` & `ServerModule.cs` & `ClientModule.cs` & `RuntimeServices.cs` | **S-C 分离运行时骨架**：根据配置与无头服务器信号自动解析运行角色（已纳入 `tests/` 单测）；`ServerModule` 承接权威电网/传送带 Tick、持久化与联机同步，`ClientModule` 承接表现装饰、HUD/VFX/Audio 服务与客户端专属补丁，通过 `RuntimeServices` 注入真实实现或 `NullServices` |
@@ -46,6 +46,7 @@
 | `Systems/Genetics/*` & `Patches/GeneEditorPatches.cs` | **转基因与植物基因工程子模块**：零 Unity 依赖基因目录 `PlantGeneCatalog.cs`（覆盖 15 种原版多基因植物与 14 种单特性正/负面基因，ASCII `IRG2\|I=...\|G=...` 支持无限叠层并兼容 V1）、纯逻辑编辑器状态机与成功率模型 `GeneEditorLogic.cs`（已纳入 `tests/` 单测）、运行时转基因作物注册表 `TransgenicPlantRegistry.cs`（同步持久化 `PLANTGENE\|<objIdx>\|<encoded>` 至世界快照），以及共享/客户端分离补丁 `GeneEditorPatches.cs`（抗旱/干渴、速生/迟缓、蜂箱传粉、海鸥免疫/招引、无限叠加掉落、收获新种子继承基因并清空不稳定度、悬浮框与堆叠隔离） |
 | `Machines/DeckCableNode.cs` | 贴面甲板/墙面电缆节点：动态 6 向管段拉伸（支持电器全长贴合臂）、直通/弯头/接线盒形态切换与电网状态指示灯 |
 | `Machines/PrototypeGeneratorAnimator.cs` | 工业原型电机（实现 `IStatefulMachine`，组合挂载 `fuel_in` `AutomationPortNode`）：燃料管理、1x/2x/3x 挡位、按电网负载动态调耗油与动画、房主权威自动化供料 |
+| `Machines/PowerExpansionLogic.cs` & `WindTurbineNode.cs` / `SolarPanelNode.cs` / `BiofuelTurbineNode.cs` | **发电与能源扩展包**：零 Unity 纯逻辑 `WindTurbineLogic` / `SolarPanelLogic` / `BiofuelTurbineLogic`（已纳入 `tests/` 单测）及三台电网发电节点：`WindTurbineNode`（`WIND`，免燃料海风/高度/航速动态发电 `65–150W` 与实时叶片转速联动）、`SolarPanelNode`（`SOLAR`，随原版昼夜时钟 `sin^1.25` 曲线 `0–180W` 光伏发电，夜间 `0W`）与 `BiofuelTurbineNode`（`BIOTURB`，`600W/1200W/1800W` 三挡大功率生物燃料涡轮机组，支持 `BioFuel` 加料、传送带 `fuel_in` 与后方 `-Z` 流体管道接口预留） |
 | `Machines/BatteryBankNode.cs` | 工业储电模块（实现 `IStatefulMachine`）：`36Wh` 长效储能、三档模式（自动/仅充电/仅放电）、低自放电（`0.2W`）与 5 段电量灯条 |
 | `Machines/CapacitorBankNode.cs` | 电容模块（实现 `IStatefulMachine`，TypeId `CAP`）：`6Wh` 脉冲电容、超高充放倍率（`720W` 充电 / `1200W` 放电）、较高自放电（`1.5W`）、三档模式与电光青 5 段电量灯条，用于吸收阳离子炮与超频产线瞬间高峰用电 |
 | `Machines/IndustrialLampNode.cs` | 航海工业电灯（实现 `IStatefulMachine`）：25W 负载、开关控制、兼容 `RaftAAALighting` 阴影代理的点光源与视觉同步 |
@@ -59,6 +60,7 @@
 | `Machines/CationCannon/*` | **舰载阳离子炮子模块**：核心火控与状态 `CationCannonNode.cs`（`CANNON`，充能 `720W` / 待机 `50W`，每发消耗 `200` 单位淡水，雷达选定目标后即刻带惯性重型持续追踪 `24°/s` 水平、`14°/s` 俯仰，发射前 `0.52s` 同步前置击穿音效 `cseq`，500 直接 + 12m 220 溅射伤害），以及独立特效组件 `CationBeamVfx.cs`（击穿/发射音效 100m 线性衰减、全员爆炸声、木筏/落点近距离开火与起爆视角摇晃、纵向多点与宽限窗口冲击帧判定）、`CationImpactFrameOverlay.cs`（4 阶段漫画冲击帧与独立无漂移震屏）、`CationEvaCrossExplosion.cs`（2D 赛璐璐 EVA 十字光柱爆炸） |
 | `Machines/Logistics/*` | **物流自动化节点子模块**：连续样条传送带 `ConveyorBeltSpan.cs`、三向分拣分流器 `ConveyorSplitterNode.cs` 与原版储物箱侧挂自动化漏斗 `StorageHopperNode.cs` |
 | `Machines/SmallSprinkler*.cs` | **小型洒水器子模块**：零 Unity 纯逻辑 `SmallSprinklerLogic.cs`（5×5 正方形覆盖、跨层高度过滤、功率需求与 1×1 入水口几何）与运行时节点 `SmallSprinklerNode.cs`（`SPRNK`，喷洒 `60W` / 待机 `10W`，后方 `-Z` 蓝色法兰直连原版淡水管网、仅限淡水、前置液位视窗与顶部旋转喷头） |
+| `Machines/IndustrialDesalinator*.cs` & `IndustrialWaterTank*.cs` | **淡水与液体闭环子模块**：零 Unity 纯逻辑 `IndustrialDesalinatorLogic.cs` / `IndustrialWaterTankLogic.cs`（已纳入 `tests/` 单测）及两台实现通用 `IFluidPipeFreshWaterSource` 接口的管网节点：`IndustrialDesalinatorNode`（`DESAL`，`180W` 运行 / `15W` 待机，海面直吸无限产淡水 `12/s` 或手动海水 1:1 淡化，后置 `-Z` 蓝色法兰供水，带低频水泵循环音效）与 `IndustrialWaterTankNode`（`WTANK`，`0W` 无源 `1200` 淡水缓冲罐，`-Z`/`+Z` 双口直通，`Producer` 优先蓄水与双罐液位均衡，断电无缝兜底供水，正面 `1.34m` 可视化液位窗实时升降） |
 | `Machines/InductionCooker*.cs` & `Client/Presenters/InductionCookerVisualPresenter.cs` | **烹饪锅燃料槽电磁炉子模块（严格 S-C 架构）**：零 Unity 纯逻辑 `InductionCookerLogic.cs`、共享/服务端权威节点 `InductionCookerNode.cs`（`INDCOOK`，烹饪 `120W` / 待机 `10W`，挂载于原版 `CookingTable_Pot` 并接入工业电网，通电免木板无限燃料）、共享/客户端分离补丁 `Patches/InductionCookerPatches.cs`（`InductionCookerSharedPatches` / `InductionCookerClientPatches`）与客户端专属视觉呈现器 `InductionCookerVisualPresenter.cs`（`ServerOnly` 零网格开销） |
 | `Machines/EjectionSeat/*` | **电磁弹射座椅子模块**：零 Unity 纯逻辑 `EjectionSeatLogic.cs`（参数步进/限幅、弹道顶点高度与水平射程估算、硬地面高速撞击动能追加伤害曲线）、运行时主控 `EjectionSeatNode.cs`（`EJECT`，充能 `280W` / 满能待机 `25W`，4s 电容充能、平滑转向/俯仰、1.45m 电磁滑车弹射与附属 3D 终端实时 CJK LCD + 9 键物理调参）、交互代理 `EjectionSeatInteractZone.cs` 与抛射飞行驱动 `EjectionFlightController.cs`（突破原版水平速度钳制、保留原版重力与落水无伤、高空硬地面砸落致死）；座椅在客户端自动克隆原版 `Placeable_Sofa` 模型并剥离交互脚本 |
 | `Machines/GeneEditor/*` | **转基因编辑器子模块**：主控节点 `GeneEditorNode.cs`（`GENED`，工作 `240W` / 待机 `20W`，4s 提取/写入，支持样本舱/磁盘插槽 3D 实时展示与 256×180 实时 CJK 点阵 LCD 屏显基因条目与进度）与物理交互代理 `GeneEditorInteractZone.cs`（样本舱、磁盘槽、提取/写入/切换/擦除 4 枚物理按键） |
@@ -137,6 +139,11 @@ flowchart TD
 | `29038` | `IR_Item_GeneDataDisk` | 基因数据磁盘 | 数据存储介质 | 塑料 x4 + 铜锭 x2 + 电路板 x1 | 堆叠 1，严格存储 `1` 条单特性基因（耐久 `1` 空盘 / `2` 已录 1 条）；基因数据编码于 `ItemInstance.exclusiveString`（`IRG2\|`），写入时非破坏性读取可反复复用，可在编辑器中擦除重录 |
 | `29039` | `IR_Placeable_Supercomputer` | 超级计算机 | `DPS.Floor` | 金属锭 x8 + 铜锭 x6 + 电路板 x2 + 玻璃 x4 + 塑料 x6 | 2×2 甲板，初始解锁；待机 `40W` / 研发 `320W`（恒定 `10 H/s`），支持 5 列 3D 科技树点选、T1/T2 电路板与 T3/T4 高级芯片双缓存研发及 T3/T4 液冷 |
 | `29040` | `IR_Item_AdvancedChip` | 高级芯片 | 堆叠材料（20） | 电路板 x2 + 铜锭 x2 + 钛锭 x1 + 玻璃 x1 | 经 T2–T3 过渡科技 `tech_advanced_chip`（高级芯片工艺）解锁；用于超级计算机研发全部 T3 及 T4 高级科技，支持传送带 3D 模型运输 |
+| `29041` | `IR_Placeable_WindTurbine` | 工业风力发电机 | `DPS.Floor` | 金属锭 x6 + 铜锭 x4 + 塑料 x6 + 螺栓 x4 | T1/T2 免燃料基础电源（经 `tech_energy_storage` 解锁）；基准 `90W`（`65–150W` 区间随安装高度、木筏航速与海风阵风动态波动），支持开关启停与按实时发电功率驱动三叶片高速旋转 |
+| `29042` | `IR_Placeable_SolarPanel` | 工业太阳能光伏板 | `DPS.Floor` | 金属锭 x4 + 铜锭 x6 + 玻璃 x6 + 电路板 x2 + 塑料 x4 | T2 日间零耗材稳态光伏发电（经 `tech_solar_power` 解锁）；峰值 `180W`（`05:30–19:30` 随原版昼夜光照曲线动态输出，夜间严格 `0W`），鼓励搭配 `BatteryBank` 储能平滑昼夜波动 |
+| `29043` | `IR_Placeable_BiofuelTurbine` | 高功率生物燃料涡轮发电机 | `DPS.Floor` | 金属锭 x14 + 铜锭 x12 + 钛锭 x6 + 电路板 x4 + 玻璃 x2 + 塑料 x6 | T3/T4 主力大功率机组（经 `tech_high_power` 解锁）；`1x=600W / 2x=1200W / 3x=1800W`（0 挡待机），燃料上限 `600`（原版 `BioFuel` 单罐 `+100`），按电网负载率动态调耗油，支持传送带 `fuel_in` 自动供料并预留后方 `-Z` 流体管道接口 `(0, 0.14, -0.75)` |
+| `29045` | `IR_Placeable_IndustrialDesalinator` | 工业反渗透净水机 | `DPS.Floor` | 金属锭 x8 + 铜锭 x6 + 塑料 x8 + 钛锭 x2 + 电路板 x2 + 玻璃 x4 | T2/T3 高通量电动反渗透海水淡化机组（经 `tech_advanced_chip` 解锁）；1×1 奇数格居中，`180W` 运行 / `15W` 待机，海面层（`Y <= 0.65m`）无限直吸海水以 `12/s` 产淡水（高层支持手动海水 1:1 淡化），后置 `-Z` 法兰直连淡水管网直供超算水冷/洗矿机/洒水器，配双联压力膜罐、旋转增压泵与 48kHz 低频泵循环音效 |
+| `29046` | `IR_Placeable_WaterTank` | 工业储水罐 | `DPS.Floor` | 金属锭 x6 + 塑料 x8 + 玻璃 x4 + 螺栓 x4 | T2 大容量无源淡水缓冲罐（经 `tech_living_elec` 解锁）；1×1 奇数格居中，`0W` 无电耗，`1200` 淡水容量，`-Z`/`+Z` 双向蓝色法兰接入淡水管网（最大传输 `40/s`）；`Producer` 优先蓄水、多罐 `2%` 死区半差均衡，断电或净水机停机时继续平稳向下游供水，正面 `1.34m` 可视化液位窗实时升降 |
 
 ### 模板复用与放置规则代理
 
@@ -149,7 +156,7 @@ flowchart TD
 
 ### 5.1 拓扑构建与视觉贴合
 
-`PowerGridManager` 以 `PowerEndpoint`（支持 `Battery`、`PrototypeGenerator`、`DeckCable`、`BatteryBank`、`CapacitorBank`、`IndustrialLamp`、`ElectricEngine`、`ChargingStation`、`Processor`、`PhasedArrayRadar`、`CationCannon`、`RadarTerminal`、`SmallSprinkler`、`InductionCooker` 十四类）为图节点，边来自三部分：
+`PowerGridManager` 以 `PowerEndpoint`（支持 `Battery`、`PrototypeGenerator`、`WindTurbine`、`SolarPanel`、`BiofuelTurbine`、`DeckCable`、`BatteryBank`、`CapacitorBank`、`IndustrialLamp`、`ElectricEngine`、`ChargingStation`、`Processor`、`PhasedArrayRadar`、`CationCannon`、`RadarTerminal`、`SmallSprinkler`、`InductionCooker` 十七类）为图节点，边来自三部分：
 
 1. **电缆间自动邻接**：转换到 `GameManager.Singleton.lockedPivot` 的 Raft 本地坐标判定（随木筏航行/旋转稳定）：
    - 水平相邻：`ay < 0.55` 且单轴间距 `(0.70, 1.95)`、另一轴偏移 `< 0.55`。

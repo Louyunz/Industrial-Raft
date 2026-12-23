@@ -107,6 +107,36 @@ namespace IndustrialRaft.Systems
                 AddApplianceArmTarget(applianceArmsByCable, FindNearestCableNodeForAppliance(genBasePos), genBasePos);
             }
 
+            for (int wt = 0; wt < WindTurbines.Count; wt++)
+            {
+                if (WindTurbines[wt] == null || !WindTurbines[wt].IsPlaced)
+                {
+                    continue;
+                }
+                Vector3 wtBasePos = WindTurbines[wt].GetCableBaseWorldPosition();
+                AddApplianceArmTarget(applianceArmsByCable, FindNearestCableNodeForAppliance(wtBasePos), wtBasePos);
+            }
+
+            for (int spn = 0; spn < SolarPanels.Count; spn++)
+            {
+                if (SolarPanels[spn] == null || !SolarPanels[spn].IsPlaced)
+                {
+                    continue;
+                }
+                Vector3 spnBasePos = SolarPanels[spn].GetCableBaseWorldPosition();
+                AddApplianceArmTarget(applianceArmsByCable, FindNearestCableNodeForAppliance(spnBasePos), spnBasePos);
+            }
+
+            for (int bt = 0; bt < BiofuelTurbines.Count; bt++)
+            {
+                if (BiofuelTurbines[bt] == null || !BiofuelTurbines[bt].IsPlaced)
+                {
+                    continue;
+                }
+                Vector3 btBasePos = BiofuelTurbines[bt].GetCableBaseWorldPosition();
+                AddApplianceArmTarget(applianceArmsByCable, FindNearestCableNodeForAppliance(btBasePos), btBasePos);
+            }
+
             for (int b = 0; b < BatteryBanks.Count; b++)
             {
                 if (BatteryBanks[b] == null || !BatteryBanks[b].IsPlaced)
@@ -247,6 +277,16 @@ namespace IndustrialRaft.Systems
                 AddApplianceArmTarget(applianceArmsByCable, FindNearestCableNodeForAppliance(scBasePos), scBasePos);
             }
 
+            for (int ds = 0; ds < IndustrialDesalinators.Count; ds++)
+            {
+                if (IndustrialDesalinators[ds] == null || !IndustrialDesalinators[ds].IsPlaced)
+                {
+                    continue;
+                }
+                Vector3 dsBasePos = IndustrialDesalinators[ds].GetCableBaseWorldPosition();
+                AddApplianceArmTarget(applianceArmsByCable, FindNearestCableNodeForAppliance(dsBasePos), dsBasePos);
+            }
+
             for (int cb = 0; cb < ConnectedBatteries.Count; cb++)
             {
                 Battery bat = ConnectedBatteries[cb];
@@ -329,6 +369,48 @@ namespace IndustrialRaft.Systems
                     PowerEndpoint epGen = PowerEndpoint.FromGenerator(gen);
                     AddEdge(adj, epCable, epGen);
                     AddEdge(adj, epGen, epCable);
+                }
+            }
+
+            for (int wt = 0; wt < WindTurbines.Count; wt++)
+            {
+                WindTurbineNode turbine = WindTurbines[wt];
+                if (turbine == null || !turbine.IsPlaced) continue;
+                DeckCableNode nearest = FindNearestCableNodeForAppliance(turbine.GetCableBaseWorldPosition());
+                if (nearest != null)
+                {
+                    PowerEndpoint epCable = PowerEndpoint.FromCableNode(nearest);
+                    PowerEndpoint epWt = PowerEndpoint.FromWindTurbine(turbine);
+                    AddEdge(adj, epCable, epWt);
+                    AddEdge(adj, epWt, epCable);
+                }
+            }
+
+            for (int spn = 0; spn < SolarPanels.Count; spn++)
+            {
+                SolarPanelNode panel = SolarPanels[spn];
+                if (panel == null || !panel.IsPlaced) continue;
+                DeckCableNode nearest = FindNearestCableNodeForAppliance(panel.GetCableBaseWorldPosition());
+                if (nearest != null)
+                {
+                    PowerEndpoint epCable = PowerEndpoint.FromCableNode(nearest);
+                    PowerEndpoint epSp = PowerEndpoint.FromSolarPanel(panel);
+                    AddEdge(adj, epCable, epSp);
+                    AddEdge(adj, epSp, epCable);
+                }
+            }
+
+            for (int bt = 0; bt < BiofuelTurbines.Count; bt++)
+            {
+                BiofuelTurbineNode turbine = BiofuelTurbines[bt];
+                if (turbine == null || !turbine.IsPlaced) continue;
+                DeckCableNode nearest = FindNearestCableNodeForAppliance(turbine.GetCableBaseWorldPosition());
+                if (nearest != null)
+                {
+                    PowerEndpoint epCable = PowerEndpoint.FromCableNode(nearest);
+                    PowerEndpoint epBt = PowerEndpoint.FromBiofuelTurbine(turbine);
+                    AddEdge(adj, epCable, epBt);
+                    AddEdge(adj, epBt, epCable);
                 }
             }
 
@@ -525,6 +607,20 @@ namespace IndustrialRaft.Systems
                     PowerEndpoint epComp = PowerEndpoint.FromSupercomputer(comp);
                     AddEdge(adj, epCable, epComp);
                     AddEdge(adj, epComp, epCable);
+                }
+            }
+
+            for (int ds = 0; ds < IndustrialDesalinators.Count; ds++)
+            {
+                IndustrialDesalinatorNode desal = IndustrialDesalinators[ds];
+                if (desal == null || !desal.IsPlaced) continue;
+                DeckCableNode nearest = FindNearestCableNodeForAppliance(desal.GetCableBaseWorldPosition());
+                if (nearest != null)
+                {
+                    PowerEndpoint epCable = PowerEndpoint.FromCableNode(nearest);
+                    PowerEndpoint epDesal = PowerEndpoint.FromIndustrialDesalinator(desal);
+                    AddEdge(adj, epCable, epDesal);
+                    AddEdge(adj, epDesal, epCable);
                 }
             }
 

@@ -14,6 +14,31 @@
       { "item": "Plank", "seconds": 30.0, "label": "木板" }
     ]
   },
+  "windTurbine": {
+    "baseOutputW": 90.0,
+    "minOutputW": 65.0,
+    "maxOutputW": 150.0,
+    "heightBonusMaxW": 35.0,
+    "heightBonusMaxMeters": 6.0,
+    "speedBonusPerMps": 8.0,
+    "maxSpeedBonusW": 20.0,
+    "gustAmplitudeW": 10.0,
+    "gustPeriodSeconds": 28.0
+  },
+  "solarPanel": {
+    "peakOutputW": 180.0,
+    "sunriseHour": 5.5,
+    "sunsetHour": 19.5
+  },
+  "biofuelTurbine": {
+    "baseOutputW": 600.0,
+    "gearMultipliers": [0.0, 1.0, 2.0, 3.0],
+    "maxFuelUnits": 600.0,
+    "fuelPerBiofuelItem": 100.0,
+    "baseFuelBurnPerSec": 1.0,
+    "idleBurnFraction": 0.15,
+    "fuelItemName": "BioFuel"
+  },
   "batteryBank": {
     "capacityWh": 36.0,
     "maxChargeW": 240.0,
@@ -110,6 +135,18 @@
     "scanIntervalSeconds": 5.0,
     "coverageHalfExtentMeters": 3.85,
     "verticalToleranceMeters": 1.21
+  },
+  "industrialDesalinator": {
+    "activePowerW": 180.0,
+    "standbyPowerW": 15.0,
+    "freshWaterCapacity": 120.0,
+    "seawaterBufferCapacity": 60.0,
+    "productionRatePerSec": 12.0,
+    "seawaterMaxDeckY": 0.65
+  },
+  "industrialWaterTank": {
+    "freshWaterCapacity": 1200.0,
+    "maxPipeTransferRatePerSec": 40.0
   },
   "inductionCooker": {
     "activePowerW": 120.0,

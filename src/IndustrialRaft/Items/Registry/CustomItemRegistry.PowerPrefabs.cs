@@ -710,5 +710,320 @@ namespace IndustrialRaft.Items
 
             return block;
         }
+
+        private static Item_Base BuildWindTurbineItem(List<Item_Base> allItems)
+        {
+            Item_Base item = ScriptableObject.CreateInstance<Item_Base>();
+            item.name = PluginInfo.ItemNameWindTurbine;
+            item.Initialize(PluginInfo.ItemIndexWindTurbine, PluginInfo.ItemNameWindTurbine, 1);
+
+            InitDefaultEmptySettings(item);
+
+            Sprite icon = RuntimeServices.VisualDecorator.LoadItemIcon(PluginInfo.ItemNameWindTurbine);
+            item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/WindTurbine", ResolveConfiguredStackSize(PluginInfo.ItemNameWindTurbine));
+
+            Item_Base templateItem;
+            Block template = FindCleanPlaceableTemplate(allItems, out templateItem);
+            if (templateItem != null)
+            {
+                RegisterPlacementTemplate(item.UniqueIndex, templateItem);
+            }
+            Block customPrefab = CreateWindTurbinePrefab(template, item, allItems);
+
+            item.settings_buildable = new ItemInstance_Buildable(customPrefab, true, true, false);
+            item.settings_usable = new ItemInstance_Usable(
+                "LMB",
+                0.2f,
+                0,
+                true,
+                false,
+                PlayerAnimation.Index_1_Point,
+                PlayerAnimation.None,
+                false,
+                false,
+                false,
+                string.Empty);
+
+            item.settings_recipe = BuildConfiguredRecipe(allItems, PluginInfo.ItemNameWindTurbine);
+            return item;
+        }
+
+        private static Block CreateWindTurbinePrefab(Block template, Item_Base item, List<Item_Base> allItems)
+        {
+            PlaceableBlockPrefabContext ctx = CreateBasePlaceableBlockPrefab(
+                template,
+                item,
+                "IR_Prefab_WindTurbine",
+                DPS.Floor,
+                true,
+                false,
+                Axis.Y,
+                true);
+            GameObject rootObj = ctx.RootObj;
+            Block block = ctx.Block;
+
+            BoxCollider mainCollider = AddSolidBoxCollider(
+                rootObj.transform,
+                "WindTurbineBodyCollider",
+                new Vector3(0f, 1.30f, 0f),
+                new Vector3(0.86f, 2.60f, 0.86f));
+
+            AddOverlapBox(
+                rootObj.transform,
+                "WindTurbineOverlapBox",
+                ctx.OverlapLayer,
+                new Vector3(0f, 1.30f, 0f),
+                new Vector3(0.86f, 2.60f, 0.86f));
+
+            WindTurbineNode wtNode = rootObj.AddComponent<WindTurbineNode>();
+
+            RaycastInteractable raycast = rootObj.GetComponent<RaycastInteractable>();
+            if (raycast == null)
+            {
+                raycast = rootObj.AddComponent<RaycastInteractable>();
+            }
+            raycast.InitRaycastables();
+
+            GameObject interactObj = new GameObject("WindTurbineInteractTrigger");
+            interactObj.transform.SetParent(rootObj.transform, false);
+            interactObj.transform.localPosition = Vector3.zero;
+            int interactLayer = LayerMask.NameToLayer("RaycastInteractable");
+            if (interactLayer >= 0)
+            {
+                interactObj.layer = interactLayer;
+            }
+            BoxCollider interactCol = interactObj.AddComponent<BoxCollider>();
+            interactCol.isTrigger = true;
+            interactCol.center = new Vector3(0f, 0.90f, 0f);
+            interactCol.size = new Vector3(0.94f, 1.80f, 0.94f);
+            RaycastInteractable_Redirect redirect = interactObj.AddComponent<RaycastInteractable_Redirect>();
+            redirect.SetRaycastInteractableTarget(raycast);
+            wtNode.interactTriggerObject = interactObj;
+
+            RuntimeServices.VisualDecorator.DecoratePrefab(item.UniqueIndex, rootObj, allItems);
+
+            FinalizePlaceableBlockPrefab(
+                block,
+                new BoxCollider[] { mainCollider },
+                new Collider[] { mainCollider, interactCol });
+
+            return block;
+        }
+
+        private static Item_Base BuildSolarPanelItem(List<Item_Base> allItems)
+        {
+            Item_Base item = ScriptableObject.CreateInstance<Item_Base>();
+            item.name = PluginInfo.ItemNameSolarPanel;
+            item.Initialize(PluginInfo.ItemIndexSolarPanel, PluginInfo.ItemNameSolarPanel, 1);
+
+            InitDefaultEmptySettings(item);
+
+            Sprite icon = RuntimeServices.VisualDecorator.LoadItemIcon(PluginInfo.ItemNameSolarPanel);
+            item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/SolarPanel", ResolveConfiguredStackSize(PluginInfo.ItemNameSolarPanel));
+
+            Item_Base templateItem;
+            Block template = FindCleanPlaceableTemplate(allItems, out templateItem);
+            if (templateItem != null)
+            {
+                RegisterPlacementTemplate(item.UniqueIndex, templateItem);
+            }
+            Block customPrefab = CreateSolarPanelPrefab(template, item, allItems);
+
+            item.settings_buildable = new ItemInstance_Buildable(customPrefab, true, true, false);
+            item.settings_usable = new ItemInstance_Usable(
+                "LMB",
+                0.2f,
+                0,
+                true,
+                false,
+                PlayerAnimation.Index_1_Point,
+                PlayerAnimation.None,
+                false,
+                false,
+                false,
+                string.Empty);
+
+            item.settings_recipe = BuildConfiguredRecipe(allItems, PluginInfo.ItemNameSolarPanel);
+            return item;
+        }
+
+        private static Block CreateSolarPanelPrefab(Block template, Item_Base item, List<Item_Base> allItems)
+        {
+            PlaceableBlockPrefabContext ctx = CreateBasePlaceableBlockPrefab(
+                template,
+                item,
+                "IR_Prefab_SolarPanel",
+                DPS.Floor,
+                true,
+                false,
+                Axis.Y,
+                true);
+            GameObject rootObj = ctx.RootObj;
+            Block block = ctx.Block;
+
+            BoxCollider mainCollider = AddSolidBoxCollider(
+                rootObj.transform,
+                "SolarPanelBodyCollider",
+                new Vector3(0f, 0.44f, 0f),
+                new Vector3(1.16f, 0.88f, 0.92f));
+
+            AddOverlapBox(
+                rootObj.transform,
+                "SolarPanelOverlapBox",
+                ctx.OverlapLayer,
+                new Vector3(0f, 0.44f, 0f),
+                new Vector3(1.16f, 0.88f, 0.92f));
+
+            SolarPanelNode spNode = rootObj.AddComponent<SolarPanelNode>();
+
+            RaycastInteractable raycast = rootObj.GetComponent<RaycastInteractable>();
+            if (raycast == null)
+            {
+                raycast = rootObj.AddComponent<RaycastInteractable>();
+            }
+            raycast.InitRaycastables();
+
+            GameObject interactObj = new GameObject("SolarPanelInteractTrigger");
+            interactObj.transform.SetParent(rootObj.transform, false);
+            interactObj.transform.localPosition = Vector3.zero;
+            int interactLayer = LayerMask.NameToLayer("RaycastInteractable");
+            if (interactLayer >= 0)
+            {
+                interactObj.layer = interactLayer;
+            }
+            BoxCollider interactCol = interactObj.AddComponent<BoxCollider>();
+            interactCol.isTrigger = true;
+            interactCol.center = new Vector3(0f, 0.47f, 0f);
+            interactCol.size = new Vector3(1.22f, 0.94f, 0.98f);
+            RaycastInteractable_Redirect redirect = interactObj.AddComponent<RaycastInteractable_Redirect>();
+            redirect.SetRaycastInteractableTarget(raycast);
+            spNode.interactTriggerObject = interactObj;
+
+            RuntimeServices.VisualDecorator.DecoratePrefab(item.UniqueIndex, rootObj, allItems);
+
+            FinalizePlaceableBlockPrefab(
+                block,
+                new BoxCollider[] { mainCollider },
+                new Collider[] { mainCollider, interactCol });
+
+            return block;
+        }
+
+        private static Item_Base BuildBiofuelTurbineItem(List<Item_Base> allItems)
+        {
+            Item_Base item = ScriptableObject.CreateInstance<Item_Base>();
+            item.name = PluginInfo.ItemNameBiofuelTurbine;
+            item.Initialize(PluginInfo.ItemIndexBiofuelTurbine, PluginInfo.ItemNameBiofuelTurbine, 1);
+
+            InitDefaultEmptySettings(item);
+
+            Sprite icon = RuntimeServices.VisualDecorator.LoadItemIcon(PluginInfo.ItemNameBiofuelTurbine);
+            item.settings_Inventory = new ItemInstance_Inventory(icon, "IR/Item/BiofuelTurbine", ResolveConfiguredStackSize(PluginInfo.ItemNameBiofuelTurbine));
+
+            Item_Base templateItem;
+            Block template = FindCleanPlaceableTemplate(allItems, out templateItem);
+            if (templateItem != null)
+            {
+                RegisterPlacementTemplate(item.UniqueIndex, templateItem);
+            }
+            Block customPrefab = CreateBiofuelTurbinePrefab(template, item, allItems);
+
+            item.settings_buildable = new ItemInstance_Buildable(customPrefab, true, true, false);
+            item.settings_usable = new ItemInstance_Usable(
+                "LMB",
+                0.2f,
+                0,
+                true,
+                false,
+                PlayerAnimation.Index_1_Point,
+                PlayerAnimation.None,
+                false,
+                false,
+                false,
+                string.Empty);
+
+            item.settings_recipe = BuildConfiguredRecipe(allItems, PluginInfo.ItemNameBiofuelTurbine);
+            return item;
+        }
+
+        private static Block CreateBiofuelTurbinePrefab(Block template, Item_Base item, List<Item_Base> allItems)
+        {
+            PlaceableBlockPrefabContext ctx = CreateBasePlaceableBlockPrefab(
+                template,
+                item,
+                "IR_Prefab_BiofuelTurbine",
+                DPS.Floor,
+                true,
+                false,
+                Axis.Y,
+                true);
+            GameObject rootObj = ctx.RootObj;
+            Block block = ctx.Block;
+
+            BoxCollider mainCollider = AddSolidBoxCollider(
+                rootObj.transform,
+                "BiofuelTurbineBodyCollider",
+                new Vector3(0f, 0.66f, 0f),
+                new Vector3(1.18f, 1.32f, 1.38f));
+
+            AddOverlapBox(
+                rootObj.transform,
+                "BiofuelTurbineOverlapBox",
+                ctx.OverlapLayer,
+                new Vector3(0f, 0.66f, 0f),
+                new Vector3(1.18f, 1.32f, 1.38f));
+
+            BiofuelTurbineNode btNode = rootObj.AddComponent<BiofuelTurbineNode>();
+
+            AutomationPortNode.AttachTo(
+                rootObj.transform,
+                "AutoPort_FuelIn",
+                "fuel_in",
+                AutomationPortDirection.Input,
+                AutomationTransportMedium.SolidBelt,
+                new Vector3(0f, IndustrialItemVisuals.StandardConveyorSurfaceY, -0.58f),
+                Vector3.back);
+
+            AutomationPortNode.AttachTo(
+                rootObj.transform,
+                "AutoPort_BiofuelPipeIn",
+                "biofuel_pipe_in",
+                AutomationPortDirection.Input,
+                AutomationTransportMedium.FluidPipe,
+                new Vector3(0f, 0.14f, -0.75f),
+                Vector3.back);
+
+            RaycastInteractable raycast = rootObj.GetComponent<RaycastInteractable>();
+            if (raycast == null)
+            {
+                raycast = rootObj.AddComponent<RaycastInteractable>();
+            }
+            raycast.InitRaycastables();
+
+            GameObject interactObj = new GameObject("BiofuelTurbineInteractTrigger");
+            interactObj.transform.SetParent(rootObj.transform, false);
+            interactObj.transform.localPosition = Vector3.zero;
+            int interactLayer = LayerMask.NameToLayer("RaycastInteractable");
+            if (interactLayer >= 0)
+            {
+                interactObj.layer = interactLayer;
+            }
+            BoxCollider interactCol = interactObj.AddComponent<BoxCollider>();
+            interactCol.isTrigger = true;
+            interactCol.center = new Vector3(0f, 0.68f, 0f);
+            interactCol.size = new Vector3(1.24f, 1.38f, 1.44f);
+            RaycastInteractable_Redirect redirect = interactObj.AddComponent<RaycastInteractable_Redirect>();
+            redirect.SetRaycastInteractableTarget(raycast);
+            btNode.interactTriggerObject = interactObj;
+
+            RuntimeServices.VisualDecorator.DecoratePrefab(item.UniqueIndex, rootObj, allItems);
+
+            FinalizePlaceableBlockPrefab(
+                block,
+                new BoxCollider[] { mainCollider },
+                new Collider[] { mainCollider, interactCol });
+
+            return block;
+        }
     }
 }

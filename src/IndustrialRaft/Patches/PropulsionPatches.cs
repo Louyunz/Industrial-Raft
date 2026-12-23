@@ -201,7 +201,9 @@ namespace IndustrialRaft.Patches
             bool snapOddFoundationCenter = (idx == PluginInfo.ItemIndexElectricEngine
                 || idx == PluginInfo.ItemIndexOreWasher
                 || idx == PluginInfo.ItemIndexChemicalElectrolyzer
-                || idx == PluginInfo.ItemIndexSmallSprinkler);
+                || idx == PluginInfo.ItemIndexSmallSprinkler
+                || idx == PluginInfo.ItemIndexIndustrialDesalinator
+                || idx == PluginInfo.ItemIndexWaterTank);
             if (!snapOddFoundationCenter)
             {
                 return;

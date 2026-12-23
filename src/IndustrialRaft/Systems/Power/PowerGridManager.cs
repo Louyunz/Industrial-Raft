@@ -29,6 +29,9 @@ namespace IndustrialRaft.Systems
 
         private static readonly List<DeckCableNode> CableNodes = new List<DeckCableNode>();
         private static readonly List<PrototypeGeneratorAnimator> Generators = new List<PrototypeGeneratorAnimator>();
+        private static readonly List<WindTurbineNode> WindTurbines = new List<WindTurbineNode>();
+        private static readonly List<SolarPanelNode> SolarPanels = new List<SolarPanelNode>();
+        private static readonly List<BiofuelTurbineNode> BiofuelTurbines = new List<BiofuelTurbineNode>();
         private static readonly List<BatteryBankNode> BatteryBanks = new List<BatteryBankNode>();
         private static readonly List<CapacitorBankNode> CapacitorBanks = new List<CapacitorBankNode>();
         private static readonly List<IndustrialLampNode> IndustrialLamps = new List<IndustrialLampNode>();
@@ -43,6 +46,7 @@ namespace IndustrialRaft.Systems
         private static readonly List<EjectionSeatNode> EjectionSeats = new List<EjectionSeatNode>();
         private static readonly List<GeneEditorNode> GeneEditors = new List<GeneEditorNode>();
         private static readonly List<SupercomputerNode> Supercomputers = new List<SupercomputerNode>();
+        private static readonly List<IndustrialDesalinatorNode> IndustrialDesalinators = new List<IndustrialDesalinatorNode>();
         private static readonly List<Battery> ConnectedBatteries = new List<Battery>();
         private static readonly List<PowerWireLink> Links = new List<PowerWireLink>();
 
@@ -93,6 +97,21 @@ namespace IndustrialRaft.Systems
         internal static List<PrototypeGeneratorAnimator> GetGeneratorsSnapshot()
         {
             return new List<PrototypeGeneratorAnimator>(Generators);
+        }
+
+        internal static List<WindTurbineNode> GetWindTurbinesSnapshot()
+        {
+            return new List<WindTurbineNode>(WindTurbines);
+        }
+
+        internal static List<SolarPanelNode> GetSolarPanelsSnapshot()
+        {
+            return new List<SolarPanelNode>(SolarPanels);
+        }
+
+        internal static List<BiofuelTurbineNode> GetBiofuelTurbinesSnapshot()
+        {
+            return new List<BiofuelTurbineNode>(BiofuelTurbines);
         }
 
         internal static List<BatteryBankNode> GetBatteryBanksSnapshot()
@@ -163,6 +182,11 @@ namespace IndustrialRaft.Systems
         internal static List<SupercomputerNode> GetSupercomputersSnapshot()
         {
             return new List<SupercomputerNode>(Supercomputers);
+        }
+
+        internal static List<IndustrialDesalinatorNode> GetIndustrialDesalinatorsSnapshot()
+        {
+            return new List<IndustrialDesalinatorNode>(IndustrialDesalinators);
         }
 
         internal static List<PowerWireLink> GetLinksSnapshot()
@@ -338,6 +362,81 @@ namespace IndustrialRaft.Systems
             }
             Generators.Remove(gen);
             PowerEndpoint ep = PowerEndpoint.FromGenerator(gen);
+            TrippedEndpoints.Remove(ep);
+            DisconnectAllFrom(ep);
+            RefreshAllCableVisuals();
+            RecalculatePowerGrid(0f);
+        }
+
+        public static void RegisterWindTurbine(WindTurbineNode turbine)
+        {
+            if (turbine == null || WindTurbines.Contains(turbine))
+            {
+                return;
+            }
+            WindTurbines.Add(turbine);
+            RefreshAllCableVisuals();
+            RecalculatePowerGrid(0f);
+        }
+
+        public static void UnregisterWindTurbine(WindTurbineNode turbine)
+        {
+            if (turbine == null)
+            {
+                return;
+            }
+            WindTurbines.Remove(turbine);
+            PowerEndpoint ep = PowerEndpoint.FromWindTurbine(turbine);
+            TrippedEndpoints.Remove(ep);
+            DisconnectAllFrom(ep);
+            RefreshAllCableVisuals();
+            RecalculatePowerGrid(0f);
+        }
+
+        public static void RegisterSolarPanel(SolarPanelNode panel)
+        {
+            if (panel == null || SolarPanels.Contains(panel))
+            {
+                return;
+            }
+            SolarPanels.Add(panel);
+            RefreshAllCableVisuals();
+            RecalculatePowerGrid(0f);
+        }
+
+        public static void UnregisterSolarPanel(SolarPanelNode panel)
+        {
+            if (panel == null)
+            {
+                return;
+            }
+            SolarPanels.Remove(panel);
+            PowerEndpoint ep = PowerEndpoint.FromSolarPanel(panel);
+            TrippedEndpoints.Remove(ep);
+            DisconnectAllFrom(ep);
+            RefreshAllCableVisuals();
+            RecalculatePowerGrid(0f);
+        }
+
+        public static void RegisterBiofuelTurbine(BiofuelTurbineNode turbine)
+        {
+            if (turbine == null || BiofuelTurbines.Contains(turbine))
+            {
+                return;
+            }
+            BiofuelTurbines.Add(turbine);
+            RefreshAllCableVisuals();
+            RecalculatePowerGrid(0f);
+        }
+
+        public static void UnregisterBiofuelTurbine(BiofuelTurbineNode turbine)
+        {
+            if (turbine == null)
+            {
+                return;
+            }
+            BiofuelTurbines.Remove(turbine);
+            PowerEndpoint ep = PowerEndpoint.FromBiofuelTurbine(turbine);
             TrippedEndpoints.Remove(ep);
             DisconnectAllFrom(ep);
             RefreshAllCableVisuals();
@@ -694,6 +793,31 @@ namespace IndustrialRaft.Systems
             RecalculatePowerGrid(0f);
         }
 
+        public static void RegisterIndustrialDesalinator(IndustrialDesalinatorNode desalinator)
+        {
+            if (desalinator == null || IndustrialDesalinators.Contains(desalinator))
+            {
+                return;
+            }
+            IndustrialDesalinators.Add(desalinator);
+            RefreshAllCableVisuals();
+            RecalculatePowerGrid(0f);
+        }
+
+        public static void UnregisterIndustrialDesalinator(IndustrialDesalinatorNode desalinator)
+        {
+            if (desalinator == null)
+            {
+                return;
+            }
+            IndustrialDesalinators.Remove(desalinator);
+            PowerEndpoint ep = PowerEndpoint.FromIndustrialDesalinator(desalinator);
+            TrippedEndpoints.Remove(ep);
+            DisconnectAllFrom(ep);
+            RefreshAllCableVisuals();
+            RecalculatePowerGrid(0f);
+        }
+
         public static void RegisterConnectedBattery(Battery battery)
         {
             if (battery == null || ConnectedBatteries.Contains(battery))
@@ -924,6 +1048,9 @@ namespace IndustrialRaft.Systems
             Links.Clear();
             CableNodes.Clear();
             Generators.Clear();
+            WindTurbines.Clear();
+            SolarPanels.Clear();
+            BiofuelTurbines.Clear();
             BatteryBanks.Clear();
             CapacitorBanks.Clear();
             IndustrialLamps.Clear();
@@ -938,6 +1065,7 @@ namespace IndustrialRaft.Systems
             EjectionSeats.Clear();
             GeneEditors.Clear();
             Supercomputers.Clear();
+            IndustrialDesalinators.Clear();
             ConnectedBatteries.Clear();
             PoweredBatteries.Clear();
             TrippedBatteries.Clear();
@@ -1007,6 +1135,30 @@ namespace IndustrialRaft.Systems
                 if (Generators[i] == null)
                 {
                     Generators.RemoveAt(i);
+                    pruned = true;
+                }
+            }
+            for (int i = WindTurbines.Count - 1; i >= 0; i--)
+            {
+                if (WindTurbines[i] == null)
+                {
+                    WindTurbines.RemoveAt(i);
+                    pruned = true;
+                }
+            }
+            for (int i = SolarPanels.Count - 1; i >= 0; i--)
+            {
+                if (SolarPanels[i] == null)
+                {
+                    SolarPanels.RemoveAt(i);
+                    pruned = true;
+                }
+            }
+            for (int i = BiofuelTurbines.Count - 1; i >= 0; i--)
+            {
+                if (BiofuelTurbines[i] == null)
+                {
+                    BiofuelTurbines.RemoveAt(i);
                     pruned = true;
                 }
             }
@@ -1120,6 +1272,14 @@ namespace IndustrialRaft.Systems
                 if (Supercomputers[i] == null)
                 {
                     Supercomputers.RemoveAt(i);
+                    pruned = true;
+                }
+            }
+            for (int i = IndustrialDesalinators.Count - 1; i >= 0; i--)
+            {
+                if (IndustrialDesalinators[i] == null)
+                {
+                    IndustrialDesalinators.RemoveAt(i);
                     pruned = true;
                 }
             }

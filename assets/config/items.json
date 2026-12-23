@@ -549,6 +549,44 @@
         ]
       }
     },
+    "IR_Placeable_IndustrialDesalinator": {
+      "stackSize": 2,
+      "crafting": {
+        "craftable": true,
+        "category": "FoodWater",
+        "subCategory": "IR_WaterSystem",
+        "subCategoryOrder": 1,
+        "learned": false,
+        "learnedFromBeginning": false,
+        "amountToCraft": 1,
+        "costs": [
+          { "item": "MetalIngot", "amount": 8 },
+          { "item": "CopperIngot", "amount": 8 },
+          { "item": "TitaniumIngot", "amount": 4 },
+          { "item": "Plastic", "amount": 10 },
+          { "item": "CircuitBoard", "amount": 3 },
+          { "item": "Glass", "amount": 4 }
+        ]
+      }
+    },
+    "IR_Placeable_WaterTank": {
+      "stackSize": 5,
+      "crafting": {
+        "craftable": true,
+        "category": "FoodWater",
+        "subCategory": "IR_WaterSystem",
+        "subCategoryOrder": 2,
+        "learned": false,
+        "learnedFromBeginning": false,
+        "amountToCraft": 1,
+        "costs": [
+          { "item": "MetalIngot", "amount": 8 },
+          { "item": "Plastic", "amount": 10 },
+          { "item": "Glass", "amount": 4 },
+          { "item": "Bolt", "amount": 6 }
+        ]
+      }
+    },
     "IR_InductionCooker": {
       "stackSize": 5,
       "crafting": {
@@ -672,6 +710,64 @@
           { "item": "CopperIngot", "amount": 2 },
           { "item": "TitaniumIngot", "amount": 1 },
           { "item": "Glass", "amount": 1 }
+        ]
+      }
+    },
+    "IR_Placeable_WindTurbine": {
+      "stackSize": 5,
+      "crafting": {
+        "craftable": true,
+        "category": "Other",
+        "subCategory": "IR_PowerGrid",
+        "subCategoryOrder": 4,
+        "learned": false,
+        "learnedFromBeginning": false,
+        "amountToCraft": 1,
+        "costs": [
+          { "item": "Plank", "amount": 6 },
+          { "item": "MetalIngot", "amount": 4 },
+          { "item": "CopperIngot", "amount": 4 },
+          { "item": "Plastic", "amount": 6 },
+          { "item": "Bolt", "amount": 4 }
+        ]
+      }
+    },
+    "IR_Placeable_SolarPanel": {
+      "stackSize": 5,
+      "crafting": {
+        "craftable": true,
+        "category": "Other",
+        "subCategory": "IR_PowerGrid",
+        "subCategoryOrder": 5,
+        "learned": false,
+        "learnedFromBeginning": false,
+        "amountToCraft": 1,
+        "costs": [
+          { "item": "Glass", "amount": 8 },
+          { "item": "CopperIngot", "amount": 6 },
+          { "item": "MetalIngot", "amount": 4 },
+          { "item": "CircuitBoard", "amount": 2 },
+          { "item": "Plastic", "amount": 4 }
+        ]
+      }
+    },
+    "IR_Placeable_BiofuelTurbine": {
+      "stackSize": 2,
+      "crafting": {
+        "craftable": true,
+        "category": "Other",
+        "subCategory": "IR_PowerGrid",
+        "subCategoryOrder": 6,
+        "learned": false,
+        "learnedFromBeginning": false,
+        "amountToCraft": 1,
+        "costs": [
+          { "item": "MetalIngot", "amount": 14 },
+          { "item": "TitaniumIngot", "amount": 8 },
+          { "item": "CopperIngot", "amount": 12 },
+          { "item": "CircuitBoard", "amount": 4 },
+          { "item": "Plastic", "amount": 8 },
+          { "item": "Bolt", "amount": 6 }
         ]
       }
     }

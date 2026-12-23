@@ -34,6 +34,9 @@ namespace IndustrialRaft.Systems
             Dictionary<PowerEndpoint, List<PowerEndpoint>> adj = BuildAdjacencyGraph();
             HashSet<PowerEndpoint> globalVisited = new HashSet<PowerEndpoint>();
             HashSet<PrototypeGeneratorAnimator> handledGenerators = new HashSet<PrototypeGeneratorAnimator>();
+            HashSet<WindTurbineNode> handledWindTurbines = new HashSet<WindTurbineNode>();
+            HashSet<SolarPanelNode> handledSolarPanels = new HashSet<SolarPanelNode>();
+            HashSet<BiofuelTurbineNode> handledBiofuelTurbines = new HashSet<BiofuelTurbineNode>();
             HashSet<BatteryBankNode> handledBanks = new HashSet<BatteryBankNode>();
             HashSet<CapacitorBankNode> handledCapacitors = new HashSet<CapacitorBankNode>();
             HashSet<IndustrialLampNode> handledLamps = new HashSet<IndustrialLampNode>();
@@ -48,6 +51,7 @@ namespace IndustrialRaft.Systems
             HashSet<EjectionSeatNode> handledEjectionSeats = new HashSet<EjectionSeatNode>();
             HashSet<GeneEditorNode> handledGeneEditors = new HashSet<GeneEditorNode>();
             HashSet<SupercomputerNode> handledSupercomputers = new HashSet<SupercomputerNode>();
+            HashSet<IndustrialDesalinatorNode> handledDesalinators = new HashSet<IndustrialDesalinatorNode>();
 
             foreach (PowerEndpoint root in adj.Keys)
             {
@@ -78,7 +82,7 @@ namespace IndustrialRaft.Systems
                     }
                 }
 
-                EvaluateSubnetwork(comp, dt, handledGenerators, handledBanks, handledCapacitors, handledLamps, handledEngines, handledStations, handledProcessors, handledRadars, handledCannons, handledTerminals, handledSprinklers, handledCookers, handledEjectionSeats, handledGeneEditors, handledSupercomputers);
+                EvaluateSubnetwork(comp, dt, handledGenerators, handledWindTurbines, handledSolarPanels, handledBiofuelTurbines, handledBanks, handledCapacitors, handledLamps, handledEngines, handledStations, handledProcessors, handledRadars, handledCannons, handledTerminals, handledSprinklers, handledCookers, handledEjectionSeats, handledGeneEditors, handledSupercomputers, handledDesalinators);
             }
 
             // 未连接任何电网的独立发电机，恢复单机遥测
@@ -88,6 +92,33 @@ namespace IndustrialRaft.Systems
                 if (gen != null && !handledGenerators.Contains(gen))
                 {
                     gen.SetGridLoadTelemetry(false, 0f, 0f, false);
+                }
+            }
+
+            for (int i = 0; i < WindTurbines.Count; i++)
+            {
+                WindTurbineNode wt = WindTurbines[i];
+                if (wt != null && !handledWindTurbines.Contains(wt))
+                {
+                    wt.SetGridLoadTelemetry(false, 0f, 0f, false);
+                }
+            }
+
+            for (int i = 0; i < SolarPanels.Count; i++)
+            {
+                SolarPanelNode sp = SolarPanels[i];
+                if (sp != null && !handledSolarPanels.Contains(sp))
+                {
+                    sp.SetGridLoadTelemetry(false, 0f, 0f, false);
+                }
+            }
+
+            for (int i = 0; i < BiofuelTurbines.Count; i++)
+            {
+                BiofuelTurbineNode bt = BiofuelTurbines[i];
+                if (bt != null && !handledBiofuelTurbines.Contains(bt))
+                {
+                    bt.SetGridLoadTelemetry(false, 0f, 0f, false);
                 }
             }
 
@@ -231,6 +262,16 @@ namespace IndustrialRaft.Systems
                 }
             }
 
+            // 未连接任何电网的独立工业反渗透净水机，保持无电状态
+            for (int i = 0; i < IndustrialDesalinators.Count; i++)
+            {
+                IndustrialDesalinatorNode desal = IndustrialDesalinators[i];
+                if (desal != null && !handledDesalinators.Contains(desal))
+                {
+                    desal.SetGridState(false, false);
+                }
+            }
+
             // 若某个之前由电网供电的电池槽现在失去供电（断电或跳闸），立即强制关停其开关状态
             foreach (Battery bat in prevPowered)
             {
@@ -247,6 +288,9 @@ namespace IndustrialRaft.Systems
             List<PowerEndpoint> comp,
             float dt,
             HashSet<PrototypeGeneratorAnimator> handledGenerators,
+            HashSet<WindTurbineNode> handledWindTurbines,
+            HashSet<SolarPanelNode> handledSolarPanels,
+            HashSet<BiofuelTurbineNode> handledBiofuelTurbines,
             HashSet<BatteryBankNode> handledBanks,
             HashSet<CapacitorBankNode> handledCapacitors,
             HashSet<IndustrialLampNode> handledLamps,
@@ -260,7 +304,8 @@ namespace IndustrialRaft.Systems
             HashSet<InductionCookerNode> handledCookers,
             HashSet<EjectionSeatNode> handledEjectionSeats,
             HashSet<GeneEditorNode> handledGeneEditors,
-            HashSet<SupercomputerNode> handledSupercomputers)
+            HashSet<SupercomputerNode> handledSupercomputers,
+            HashSet<IndustrialDesalinatorNode> handledDesalinators)
         {
             PowerGridNetworkState state = new PowerGridNetworkState();
             List<PowerEndpoint> generatorEndpoints = new List<PowerEndpoint>();
@@ -281,6 +326,7 @@ namespace IndustrialRaft.Systems
             List<EjectionSeatNode> ejectionSeats = new List<EjectionSeatNode>();
             List<GeneEditorNode> geneEditors = new List<GeneEditorNode>();
             List<SupercomputerNode> supercomputers = new List<SupercomputerNode>();
+            List<IndustrialDesalinatorNode> desalinators = new List<IndustrialDesalinatorNode>();
 
             float totalMaxDischargeW = 0f;
             float totalMaxChargeW = 0f;
@@ -481,6 +527,23 @@ namespace IndustrialRaft.Systems
                     continue;
                 }
 
+                if (ep.Kind == PowerEndpointKind.IndustrialDesalinator && ep.IndustrialDesalinator != null && ep.IndustrialDesalinator.IsPlaced)
+                {
+                    IndustrialDesalinatorNode desalNode = ep.IndustrialDesalinator;
+                    desalinators.Add(desalNode);
+                    state.TotalConsumerCount++;
+                    if (desalNode.IsDemandingPower)
+                    {
+                        float demandW = desalNode.EffectiveDemandPowerW;
+                        if (demandW > 0.01f)
+                        {
+                            state.DemandW += demandW;
+                            state.ActiveConsumerCount++;
+                        }
+                    }
+                    continue;
+                }
+
                 if (PowerRatings.IsGeneratorEndpoint(ep))
                 {
                     state.HasAnyGenerator = true;
@@ -564,6 +627,21 @@ namespace IndustrialRaft.Systems
                         handledGenerators.Add(gep.Generator);
                         gep.Generator.SetGridLoadTelemetry(true, 0f, 0f, true);
                     }
+                    else if (gep.Kind == PowerEndpointKind.IndustrialWindTurbine && gep.WindTurbine != null)
+                    {
+                        handledWindTurbines.Add(gep.WindTurbine);
+                        gep.WindTurbine.SetGridLoadTelemetry(true, 0f, 0f, true);
+                    }
+                    else if (gep.Kind == PowerEndpointKind.SolarPanel && gep.SolarPanel != null)
+                    {
+                        handledSolarPanels.Add(gep.SolarPanel);
+                        gep.SolarPanel.SetGridLoadTelemetry(true, 0f, 0f, true);
+                    }
+                    else if (gep.Kind == PowerEndpointKind.BiofuelTurbine && gep.BiofuelTurbine != null)
+                    {
+                        handledBiofuelTurbines.Add(gep.BiofuelTurbine);
+                        gep.BiofuelTurbine.SetGridLoadTelemetry(true, 0f, 0f, true);
+                    }
                 }
 
                 for (int i = 0; i < batteryBanks.Count; i++)
@@ -595,7 +673,8 @@ namespace IndustrialRaft.Systems
                     inductionCookers, handledCookers,
                     ejectionSeats, handledEjectionSeats,
                     geneEditors, handledGeneEditors,
-                    supercomputers, handledSupercomputers);
+                    supercomputers, handledSupercomputers,
+                    desalinators, handledDesalinators);
 
                 if (balance.NewlyTripped)
                 {
@@ -645,6 +724,21 @@ namespace IndustrialRaft.Systems
                     {
                         handledGenerators.Add(gep.Generator);
                         gep.Generator.SetGridLoadTelemetry(true, assignedW, generatorLoadRatio, false);
+                    }
+                    else if (gep.Kind == PowerEndpointKind.IndustrialWindTurbine && gep.WindTurbine != null)
+                    {
+                        handledWindTurbines.Add(gep.WindTurbine);
+                        gep.WindTurbine.SetGridLoadTelemetry(true, assignedW, generatorLoadRatio, false);
+                    }
+                    else if (gep.Kind == PowerEndpointKind.SolarPanel && gep.SolarPanel != null)
+                    {
+                        handledSolarPanels.Add(gep.SolarPanel);
+                        gep.SolarPanel.SetGridLoadTelemetry(true, assignedW, generatorLoadRatio, false);
+                    }
+                    else if (gep.Kind == PowerEndpointKind.BiofuelTurbine && gep.BiofuelTurbine != null)
+                    {
+                        handledBiofuelTurbines.Add(gep.BiofuelTurbine);
+                        gep.BiofuelTurbine.SetGridLoadTelemetry(true, assignedW, generatorLoadRatio, false);
                     }
                     else if (gep.IsBatteryChargerSlot() && dt > 0f && assignedW > 0.01f)
                     {
@@ -707,7 +801,8 @@ namespace IndustrialRaft.Systems
                     inductionCookers, handledCookers,
                     ejectionSeats, handledEjectionSeats,
                     geneEditors, handledGeneEditors,
-                    supercomputers, handledSupercomputers);
+                    supercomputers, handledSupercomputers,
+                    desalinators, handledDesalinators);
             }
             else
             {
@@ -723,6 +818,21 @@ namespace IndustrialRaft.Systems
                     {
                         handledGenerators.Add(gep.Generator);
                         gep.Generator.SetGridLoadTelemetry(true, 0f, 0f, false);
+                    }
+                    else if (gep.Kind == PowerEndpointKind.IndustrialWindTurbine && gep.WindTurbine != null)
+                    {
+                        handledWindTurbines.Add(gep.WindTurbine);
+                        gep.WindTurbine.SetGridLoadTelemetry(true, 0f, 0f, false);
+                    }
+                    else if (gep.Kind == PowerEndpointKind.SolarPanel && gep.SolarPanel != null)
+                    {
+                        handledSolarPanels.Add(gep.SolarPanel);
+                        gep.SolarPanel.SetGridLoadTelemetry(true, 0f, 0f, false);
+                    }
+                    else if (gep.Kind == PowerEndpointKind.BiofuelTurbine && gep.BiofuelTurbine != null)
+                    {
+                        handledBiofuelTurbines.Add(gep.BiofuelTurbine);
+                        gep.BiofuelTurbine.SetGridLoadTelemetry(true, 0f, 0f, false);
                     }
                 }
 
@@ -755,7 +865,8 @@ namespace IndustrialRaft.Systems
                     inductionCookers, handledCookers,
                     ejectionSeats, handledEjectionSeats,
                     geneEditors, handledGeneEditors,
-                    supercomputers, handledSupercomputers);
+                    supercomputers, handledSupercomputers,
+                    desalinators, handledDesalinators);
             }
         }
 
@@ -785,7 +896,9 @@ namespace IndustrialRaft.Systems
             List<GeneEditorNode> geneEditors,
             HashSet<GeneEditorNode> handledGeneEditors,
             List<SupercomputerNode> supercomputers,
-            HashSet<SupercomputerNode> handledSupercomputers)
+            HashSet<SupercomputerNode> handledSupercomputers,
+            List<IndustrialDesalinatorNode> desalinators,
+            HashSet<IndustrialDesalinatorNode> handledDesalinators)
         {
             for (int i = 0; i < industrialLamps.Count; i++)
             {
@@ -869,6 +982,13 @@ namespace IndustrialRaft.Systems
                 SupercomputerNode comp = supercomputers[i];
                 handledSupercomputers.Add(comp);
                 comp.SetGridState(powered, tripped);
+            }
+
+            for (int i = 0; i < desalinators.Count; i++)
+            {
+                IndustrialDesalinatorNode desal = desalinators[i];
+                handledDesalinators.Add(desal);
+                desal.SetGridState(powered, tripped);
             }
         }
 

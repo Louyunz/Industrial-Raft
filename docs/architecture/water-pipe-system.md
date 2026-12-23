@@ -7,9 +7,9 @@
 ## 1. 设计目标与核心特性
 
 1. **零原版 Pipe/Bitmask 编译期依赖（净室拓扑求解）**：不直接依赖原版 `Pipe`、`PipeGroup` 或 `BitmaskTile` 内部状态机，仅基于 `BlockCreator.GetPlacedBlocks()`、物品 `UniqueName` 严格白名单与 `Raft lockedPivot` 离散网格执行 3D 6 邻域 BFS 拓扑求解，并可通过纯逻辑单元测试完整验证。
-2. **双模供水（自动管网 + 手动灌水）**：
-   - **自动供水**：由房主权威通过与设备入水口直连的原版淡水管网（`Placeable_Pipe_Water`）从连通的原版储水箱（`Placeable_WaterTank`）或电动净水器（`Placeable_Electric_Purifier`）自动抽水并广播状态同步。
-   - **手动灌水**：支持玩家手持原版水杯/水瓶/水壶对准设备按 `E` 倒入 1 次（按住 `Shift + E` 持续倒入至满罐或容器耗尽），耗尽自动返还空容器；仅需淡水的设备（如舰载阳离子炮）会明确拒绝海水。
+2. **双模供水（自动管网 + 手动灌/取水）**：
+   - **自动供水与淡水闭环**：由房主权威通过与设备接口直连的原版淡水管网（`Placeable_Pipe_Water`）从连通的淡水源（原版储水箱 `Placeable_WaterTank`、原版电动净水器 `Placeable_Electric_Purifier`，以及实现通用 `IFluidPipeFreshWaterSource` 接口的工业淡水源，如**工业反渗透净水机 `29045`**与**工业储水罐 `29046`**）自动抽水并广播状态同步。管网求解器严格按 **`FluidSourceRole.Producer`（产水设备）优先于 `FluidSourceRole.Buffer`（缓冲储罐）**排序：正常通电时由产水设备直供下游并为缓冲罐蓄水；电网断电或净水机停机时由工业储水罐无缝兜底供水；多台缓冲罐之间采用带防振荡死区（`2%`）的半差收敛均衡传输。
+   - **手动灌水与取水**：支持玩家手持原版水杯/水瓶/水壶对准设备按 `E` 倒入 1 次（按住 `Shift + E` 持续倒入至满罐或容器耗尽），耗尽自动返还空容器；对准工业反渗透净水机或工业储水罐手持空/未满容器亦可按 `E` / `Shift + E` 接取淡水；仅需淡水的设备（如舰载阳离子炮、工业储水罐）会明确拒绝海水。
 3. **原版水管原生弯折视觉联动**：不再在机器与水管之间额外拼接独立“过渡桥管”，而是将设备物理入水法兰直接对齐原版水管中心线高度（`Y = 0.14m`）与地基边界，运行时按 6 向连接位掩码动态驱动相邻 `Placeable_Pipe_Water` 自行切换为直通/弯头/三通/十字/立管网格，并在设备拆除或断开时精确还原原版水管外观。
 4. **物理墙体遮挡校验**：在入水口→首节水管、水管→水管、水管→水源端口三类边上均执行实体射线遮挡检测，防止隔墙穿模通水；同时兼容原版竖向跨层管路穿过地板/地基。
 
@@ -48,6 +48,9 @@
 | **工业洗矿磁选机** (`OreWasher`) | `3×3`（`4.20m × 4.20m`） | 奇数格 `SnapFoundationCenterCoord`（`(n+0.5) * 1.5m`） | `(0, 0, -1.50)` | `-Z` (`Vector3.back`) | `(0, 0.14, -2.25)` | `(0, 0.14, -3.00)` |
 | **工业化学电解槽** (`ChemicalElectrolyzer`) | `3×3`（`4.20m × 4.20m`） | 奇数格 `SnapFoundationCenterCoord`（`(n+0.5) * 1.5m`） | `(0, 0, -1.50)` | `-Z` (`Vector3.back`) | `(0, 0.14, -2.25)` | `(0, 0.14, -3.00)` |
 | **小型洒水器** (`SmallSprinklerNode`) | `1×1`（`1.50m × 1.50m`） | 奇数格 `SnapFoundationCenterCoord`（`(n+0.5) * 1.5m`） | `(0, 0, 0)` | `-Z` (`Vector3.back`) | `(0, 0.14, -0.75)` | `(0, 0.14, -1.50)` |
+| **超级计算机** (`SupercomputerNode`) | `2×2`（`3.00m × 3.00m`） | 偶数格 `SnapEvenFootprintCoord`（`n * 1.5m`） | `(+0.75, 0, -0.75)` | `-Z` (`Vector3.back`) | `(+0.75, 0.14, -1.50)` | `(+0.75, 0.14, -2.25)` |
+| **工业反渗透净水机** (`IndustrialDesalinatorNode`，`29045`) | `1×1`（`1.50m × 1.50m`） | 奇数格 `SnapFoundationCenterCoord`（`(n+0.5) * 1.5m`） | `(0, 0, 0)` | `-Z`（淡水出水口） | `(0, 0.14, -0.75)` | `(0, 0.14, -1.50)` |
+| **工业储水罐** (`IndustrialWaterTankNode`，`29046`) | `1×1`（`1.50m × 1.50m`） | 奇数格 `SnapFoundationCenterCoord`（`(n+0.5) * 1.5m`） | `(0, 0, 0)` | `-Z` 与 `+Z`（双向直通口） | `(0, 0.14, ±0.75)` | `(0, 0.14, ±1.50)` |
 
 ---
 
@@ -107,6 +110,8 @@ flowchart LR
 | **工业化学电解槽** (`ChemicalElectrolyzer`) | `AnyWater`（淡水/海水均可） | `120` | `15` / 批 | 暂停新批次加工，通过 3D 液位管与运行指示灯反馈；玩家 HUD 仅在手持水容器时显示 `加水` |
 | **舰载阳离子炮** (`CationCannon`) | `FreshWater`（仅限淡水） | `120` | `120` / 发 | 禁止充能/开火；雷达 MFD 区分 `未接水` 与 `缺淡水`；炮体液位视窗实时反映淡水占比 |
 | **小型洒水器** (`SmallSprinklerNode`) | `FreshWater`（仅限淡水） | `80` | `4` / 块耕地 | 停止本轮浇水；状态灯琥珀色慢闪，前置液位玻璃管实时反映淡水占比；玩家 HUD 仅显示可执行操作（`加水` / `开启` / `关闭`） |
+| **工业反渗透净水机** (`IndustrialDesalinatorNode`，`29045`) | `Producer`（海面直吸或手动海水 → 淡水） | 淡水 `120` / 手动海水 `60` | 产水 `12/s`（`180W` 运行 / `15W` 待机） | 放于底层海面甲板（`deckY <= 0.65m`）时无限吸取海水；高层甲板可手动倒入海水 1:1 淡化；满罐或无海水自动切 `15W` 待机，3D 液位窗/泵头旋转/LED/低频泵循环音效表达状态 |
+| **工业储水罐** (`IndustrialWaterTankNode`，`29046`) | `Buffer`（仅限淡水，`0W` 无源） | `1200` | 管网最大传输 `40/s` | 自动从管网 `Producer` 蓄水并与更高液位比 `Buffer` 均衡（死区 `2%`、半差收敛防振荡）；断电或净水机停机时继续平稳向超算水冷、洗矿机、洒水器等供水；正面 `1.34m` 可视化液位窗实时升降 |
 
 ### 6.2 手动水容器灌水（`FluidContainerCatalog`）
 
@@ -142,7 +147,7 @@ flowchart LR
 
 ## 8. 单元测试覆盖
 
-`tests/IndustrialRaft.Tests/Program.cs`（运行 `.\scripts\test.ps1`）已包含 9 项零 Unity 纯逻辑测试覆盖流体、水管与小型洒水器系统：
+`tests/IndustrialRaft.Tests/Program.cs`（运行 `.\scripts\test.ps1`）已包含 11 项零 Unity 纯逻辑测试覆盖流体、水管、小型洒水器与淡水闭环系统：
 
 - `Fluid_AnyWaterAndFreshWaterTankLogic`：淡水/海水准入、容量裁剪、消耗、配置解析与偶数/奇数坐标吸附。
 - `FluidPipe_ItemNameAllowListStrictness`：原版水管/储水箱/电动净水器/洒水器白名单严格匹配与燃油管/自制管拒绝。
@@ -153,3 +158,5 @@ flowchart LR
 - `FluidPipe_VisualBitmaskBendingAndRestore`：6 向位掩码映射、单管/弯头/三通/竖向立管/墙体遮挡/拆除还原及与洒水器共邻场景验证。
 - `SmallSprinkler_CoverageSquareCornersSixthTileAndVertical`：5×5 正方形覆盖（全部 25 格及四角边缘耕地纳入、第 6 格严格排除）与跨层高度过滤（±1.21m 纳入、±2.42m 排除）。
 - `SmallSprinkler_InletGeometryPowerAndConfig`：1×1 后置 `-Z` 入水法兰 `(0, 0.14, -0.75)` 与原版水管 `(0, 0.14, -1.50)` 对接几何、30W/5W/0W 功率需求及 `machines.json` 配置校验。
+- `WaterLoop_IndustrialDesalinatorProductionPowerAndOutlet`：工业反渗透净水机 `180W/15W/0W` 功耗、海面直连无限产水（`12/s`）与高层手动海水 1:1 淡化、断电/跳闸/满罐待机切换及后置 `-Z` 出水口几何校验。
+- `WaterLoop_IndustrialWaterTankBufferEqualizationAndPriority`：工业储水罐 `1200` 容量与 `-Z`/`+Z` 双口几何、双罐液位均衡防振荡死区（`2%`）与半差收敛、管网 `Producer` 优先于近距 `Buffer` 排序以及断电后由储水罐无缝兜底供水验证。

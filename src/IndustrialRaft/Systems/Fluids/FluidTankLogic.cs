@@ -50,6 +50,14 @@ namespace IndustrialRaft.Systems.Fluids
                 { "Canteen_SaltWater", new FluidContainerSpec("Canteen_SaltWater", FluidKind.SaltWater, 10f, "Canteen_Empty") }
             };
 
+        private static readonly Dictionary<string, FluidContainerSpec> EmptyToFreshSpecs =
+            new Dictionary<string, FluidContainerSpec>(StringComparer.OrdinalIgnoreCase)
+            {
+                { "PlasticCup_Empty", new FluidContainerSpec("PlasticCup_Water", FluidKind.FreshWater, 10f, "PlasticCup_Empty") },
+                { "PlasticBottle_Empty", new FluidContainerSpec("PlasticBottle_Water", FluidKind.FreshWater, 10f, "PlasticBottle_Empty") },
+                { "Canteen_Empty", new FluidContainerSpec("Canteen_Water", FluidKind.FreshWater, 10f, "Canteen_Empty") }
+            };
+
         public static bool TryGetSpec(string uniqueName, out FluidContainerSpec spec)
         {
             if (string.IsNullOrEmpty(uniqueName))
@@ -58,6 +66,32 @@ namespace IndustrialRaft.Systems.Fluids
                 return false;
             }
             return Specs.TryGetValue(uniqueName, out spec);
+        }
+
+        /// <summary>
+        /// 判断物品是否为可向其中灌装淡水的空容器或淡水容器（返回对应的淡水容器规格）。
+        /// </summary>
+        public static bool TryGetFreshWaterFillSpec(string uniqueName, out FluidContainerSpec freshSpec, out bool isEmptyContainer)
+        {
+            freshSpec = null;
+            isEmptyContainer = false;
+            if (string.IsNullOrEmpty(uniqueName))
+            {
+                return false;
+            }
+            if (EmptyToFreshSpecs.TryGetValue(uniqueName, out freshSpec))
+            {
+                isEmptyContainer = true;
+                return true;
+            }
+            FluidContainerSpec existing;
+            if (Specs.TryGetValue(uniqueName, out existing) && existing.Kind == FluidKind.FreshWater)
+            {
+                freshSpec = existing;
+                isEmptyContainer = false;
+                return true;
+            }
+            return false;
         }
 
         public static FluidRequirementKind ParseRequirement(string raw)
@@ -256,6 +290,19 @@ namespace IndustrialRaft.Systems.Fluids
         public const float SupercomputerInletFlangeY = 0.14f;
         public const float SupercomputerInletFlangeZ = -1.50f;
 
+        // 1×1 工业反渗透净水机后方淡水出水口（锚点 (0, 0, 0)，朝 -Z 对接 (0, 0.14, -1.50)）
+        public const float DesalinatorOutletAnchorX = 0f;
+        public const float DesalinatorOutletAnchorZ = 0f;
+        public const float DesalinatorOutletFlangeY = 0.14f;
+        public const float DesalinatorOutletFlangeZ = -0.75f;
+
+        // 1×1 工业储水罐前后双通接口（锚点 (0, 0, 0)，朝 -Z 与 +Z 分别对接 (0, 0.14, ∓1.50)）
+        public const float WaterTankPortAnchorX = 0f;
+        public const float WaterTankPortAnchorZ = 0f;
+        public const float WaterTankPortFlangeY = 0.14f;
+        public const float WaterTankPortNegZFlangeZ = -0.75f;
+        public const float WaterTankPortPosZFlangeZ = 0.75f;
+
         /// <summary>
         /// Raft 地基中心位于 (n + 0.5) * 1.5m，地基边缘缝隙交点位于 n * 1.5m。
         /// 4×4 / 4×6 等偶数格宽/深建筑必须吸附到 n * 1.5m 缝隙交点，四边才会严丝合缝对齐整格地基。
@@ -316,6 +363,27 @@ namespace IndustrialRaft.Systems.Fluids
             GridVec3 anchor = GridVec3.SnapToRaftPipeGrid(SupercomputerInletAnchorX, 0f, SupercomputerInletAnchorZ);
             GridVec3 pipePos = GridVec3.SnapToRaftPipeGrid(localX, localY, localZ);
             return WaterPipeNetworkSolver.IsPortConnectedToPipe(anchor, 0, -1, pipePos);
+        }
+
+        public static bool IsPipeAtDesalinatorOutlet(float localX, float localY, float localZ)
+        {
+            GridVec3 anchor = GridVec3.SnapToRaftPipeGrid(DesalinatorOutletAnchorX, 0f, DesalinatorOutletAnchorZ);
+            GridVec3 pipePos = GridVec3.SnapToRaftPipeGrid(localX, localY, localZ);
+            return WaterPipeNetworkSolver.IsPortConnectedToPipe(anchor, 0, -1, pipePos);
+        }
+
+        public static bool IsPipeAtWaterTankNegZPort(float localX, float localY, float localZ)
+        {
+            GridVec3 anchor = GridVec3.SnapToRaftPipeGrid(WaterTankPortAnchorX, 0f, WaterTankPortAnchorZ);
+            GridVec3 pipePos = GridVec3.SnapToRaftPipeGrid(localX, localY, localZ);
+            return WaterPipeNetworkSolver.IsPortConnectedToPipe(anchor, 0, -1, pipePos);
+        }
+
+        public static bool IsPipeAtWaterTankPosZPort(float localX, float localY, float localZ)
+        {
+            GridVec3 anchor = GridVec3.SnapToRaftPipeGrid(WaterTankPortAnchorX, 0f, WaterTankPortAnchorZ);
+            GridVec3 pipePos = GridVec3.SnapToRaftPipeGrid(localX, localY, localZ);
+            return WaterPipeNetworkSolver.IsPortConnectedToPipe(anchor, 0, 1, pipePos);
         }
     }
 }

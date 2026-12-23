@@ -305,6 +305,33 @@ namespace IndustrialRaft.Client
                     continue;
                 }
 
+                WindTurbineNode wt = col.GetComponentInParent<WindTurbineNode>();
+                if (wt != null && wt.IsPlaced && hits[i].distance < bestDist)
+                {
+                    bestDist = hits[i].distance;
+                    best = PowerEndpoint.FromWindTurbine(wt);
+                    found = true;
+                    continue;
+                }
+
+                SolarPanelNode sp = col.GetComponentInParent<SolarPanelNode>();
+                if (sp != null && sp.IsPlaced && hits[i].distance < bestDist)
+                {
+                    bestDist = hits[i].distance;
+                    best = PowerEndpoint.FromSolarPanel(sp);
+                    found = true;
+                    continue;
+                }
+
+                BiofuelTurbineNode bt = col.GetComponentInParent<BiofuelTurbineNode>();
+                if (bt != null && bt.IsPlaced && hits[i].distance < bestDist)
+                {
+                    bestDist = hits[i].distance;
+                    best = PowerEndpoint.FromBiofuelTurbine(bt);
+                    found = true;
+                    continue;
+                }
+
                 BatteryBankNode bank = col.GetComponentInParent<BatteryBankNode>();
                 if (bank != null && bank.IsPlaced && hits[i].distance < bestDist)
                 {
@@ -418,6 +445,15 @@ namespace IndustrialRaft.Client
                 {
                     bestDist = hits[i].distance;
                     best = PowerEndpoint.FromSupercomputer(supercomp);
+                    found = true;
+                    continue;
+                }
+
+                IndustrialDesalinatorNode desal = col.GetComponentInParent<IndustrialDesalinatorNode>();
+                if (desal != null && desal.IsPlaced && hits[i].distance < bestDist)
+                {
+                    bestDist = hits[i].distance;
+                    best = PowerEndpoint.FromIndustrialDesalinator(desal);
                     found = true;
                     continue;
                 }

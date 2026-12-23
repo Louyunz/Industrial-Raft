@@ -676,3 +676,27 @@ tech.cation_cannon.name=舰载阳离子主炮
 tech.cation_cannon.short=阳离子炮
 tech.ejection.name=甲板电磁弹射
 tech.ejection.short=电磁弹射
+tech.solar_power.name=光伏清洁能源
+tech.solar_power.short=光伏能源
+
+# =========================================================================
+# 20. 发电与能源扩展包 (item.wind_turbine.* / item.solar_panel.* / item.biofuel_turbine.*)
+# =========================================================================
+item.wind_turbine.name=工业风力发电机
+item.wind_turbine.desc=免燃料基础风力电源，可随架设高度、海风与木筏航速提升输出功率
+item.solar_panel.name=工业太阳能光伏板
+item.solar_panel.desc=零耗材日间稳态光伏发电板，随昼夜光照曲线动态发电，建议搭配储电模块使用
+item.biofuel_turbine.name=高功率生物燃料涡轮发电机
+item.biofuel_turbine.desc=高功率生物燃料燃气涡轮机组，支持生物燃料加注并预留流体管道接口
+
+# =========================================================================
+# 21. 淡水与液体闭环包 (item.industrial_desalinator.* / item.water_tank.* / hud.desalinator.* / hud.fluid.*)
+# =========================================================================
+item.industrial_desalinator.name=工业反渗透净水机
+item.industrial_desalinator.desc=高通量电动反渗透海水淡化设备，置于海平面边缘或水口旁自动取水，通电持续产出淡水并直连工业淡水管网
+item.water_tank.name=工业储水罐
+item.water_tank.desc=大容量无源淡水缓冲罐，前后双法兰直连淡水管网，断电或停机时继续平稳供水并实时显示液位
+hud.desalinator.prompt_on=开启
+hud.desalinator.prompt_off=关闭
+hud.fluid.prompt_pour=加水
+hud.fluid.prompt_take=取水

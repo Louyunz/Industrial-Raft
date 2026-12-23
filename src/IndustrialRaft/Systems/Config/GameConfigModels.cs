@@ -96,6 +96,37 @@ namespace IndustrialRaft.Systems.Config
         public List<GeneratorFuelConfig> Fuels = new List<GeneratorFuelConfig>();
     }
 
+    public sealed class WindTurbineConfig
+    {
+        public float BaseOutputW;
+        public float MinOutputW;
+        public float MaxOutputW;
+        public float HeightBonusMaxW;
+        public float HeightBonusMaxMeters;
+        public float SpeedBonusPerMps;
+        public float MaxSpeedBonusW;
+        public float GustAmplitudeW;
+        public float GustPeriodSeconds;
+    }
+
+    public sealed class SolarPanelConfig
+    {
+        public float PeakOutputW;
+        public float SunriseHour;
+        public float SunsetHour;
+    }
+
+    public sealed class BiofuelTurbineConfig
+    {
+        public float BaseOutputW;
+        public float[] GearMultipliers = new float[0];
+        public float MaxFuelUnits;
+        public float FuelPerBiofuelItem;
+        public float BaseFuelBurnPerSec;
+        public float IdleBurnFraction;
+        public string FuelItemName;
+    }
+
     public sealed class BatteryBankConfig
     {
         public float CapacityWh;
@@ -199,6 +230,22 @@ namespace IndustrialRaft.Systems.Config
         public float VerticalToleranceMeters;
     }
 
+    public sealed class IndustrialDesalinatorConfig
+    {
+        public float ActivePowerW;
+        public float StandbyPowerW;
+        public float FreshWaterCapacity;
+        public float SeawaterBufferCapacity;
+        public float ProductionRatePerSec;
+        public float SeawaterMaxDeckY;
+    }
+
+    public sealed class IndustrialWaterTankConfig
+    {
+        public float FreshWaterCapacity;
+        public float MaxPipeTransferRatePerSec;
+    }
+
     public sealed class InductionCookerConfig
     {
         public float ActivePowerW;
@@ -266,6 +313,9 @@ namespace IndustrialRaft.Systems.Config
         public bool IsLoaded;
         public PowerGridConfig PowerGrid;
         public PrototypeGeneratorConfig PrototypeGenerator;
+        public WindTurbineConfig WindTurbine;
+        public SolarPanelConfig SolarPanel;
+        public BiofuelTurbineConfig BiofuelTurbine;
         public BatteryBankConfig BatteryBank;
         public CapacitorBankConfig CapacitorBank;
         public IndustrialLampConfig IndustrialLamp;
@@ -276,6 +326,8 @@ namespace IndustrialRaft.Systems.Config
         public RadarTerminalConfig RadarTerminal;
         public CationCannonConfig CationCannon;
         public SmallSprinklerConfig SmallSprinkler;
+        public IndustrialDesalinatorConfig IndustrialDesalinator;
+        public IndustrialWaterTankConfig IndustrialWaterTank;
         public InductionCookerConfig InductionCooker;
         public EjectionSeatConfig EjectionSeat;
         public GeneEditorConfig GeneEditor;

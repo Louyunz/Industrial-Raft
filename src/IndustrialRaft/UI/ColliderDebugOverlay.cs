@@ -243,7 +243,9 @@ namespace IndustrialRaft.UI
                 || col.GetComponentInParent<PhasedArrayRadarNode>() != null
                 || col.GetComponentInParent<EjectionSeatNode>() != null
                 || col.GetComponentInParent<GeneEditorNode>() != null
-                || col.GetComponentInParent<SupercomputerNode>() != null)
+                || col.GetComponentInParent<SupercomputerNode>() != null
+                || col.GetComponentInParent<IndustrialDesalinatorNode>() != null
+                || col.GetComponentInParent<IndustrialWaterTankNode>() != null)
             {
                 return true;
             }

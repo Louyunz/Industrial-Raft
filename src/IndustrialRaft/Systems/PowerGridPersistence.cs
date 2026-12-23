@@ -382,6 +382,9 @@ namespace IndustrialRaft.Systems
 
             List<DeckCableNode> cables = PowerGridManager.GetCableNodesSnapshot();
             List<PrototypeGeneratorAnimator> gens = PowerGridManager.GetGeneratorsSnapshot();
+            List<WindTurbineNode> windTurbines = PowerGridManager.GetWindTurbinesSnapshot();
+            List<SolarPanelNode> solarPanels = PowerGridManager.GetSolarPanelsSnapshot();
+            List<BiofuelTurbineNode> biofuelTurbines = PowerGridManager.GetBiofuelTurbinesSnapshot();
             List<BatteryBankNode> banks = PowerGridManager.GetBatteryBanksSnapshot();
             List<CapacitorBankNode> caps = PowerGridManager.GetCapacitorBanksSnapshot();
             List<IndustrialLampNode> lamps = PowerGridManager.GetIndustrialLampsSnapshot();
@@ -396,9 +399,10 @@ namespace IndustrialRaft.Systems
             List<EjectionSeatNode> ejectionSeats = PowerGridManager.GetEjectionSeatsSnapshot();
             List<GeneEditorNode> geneEditors = PowerGridManager.GetGeneEditorsSnapshot();
             List<SupercomputerNode> supercomputers = PowerGridManager.GetSupercomputersSnapshot();
+            List<IndustrialDesalinatorNode> desalinators = PowerGridManager.GetIndustrialDesalinatorsSnapshot();
             Battery[] allBatteries = r.Kind == PowerEndpointKind.Battery ? UnityEngine.Object.FindObjectsOfType<Battery>() : null;
 
-            return TryResolveEndpoint(r, cables, gens, banks, caps, lamps, engines, stations, processors, radars, cannons, terminals, sprinklers, cookers, ejectionSeats, geneEditors, supercomputers, allBatteries, out endpoint);
+            return TryResolveEndpoint(r, cables, gens, windTurbines, solarPanels, biofuelTurbines, banks, caps, lamps, engines, stations, processors, radars, cannons, terminals, sprinklers, cookers, ejectionSeats, geneEditors, supercomputers, desalinators, allBatteries, out endpoint);
         }
 
         private static string GetCurrentWorldDirectory()
@@ -580,6 +584,26 @@ namespace IndustrialRaft.Systems
                     epRef.SubIndex = 0;
                     epRef.LocalPos = PowerGridManager.GetRaftLocalPosition(ep.Supercomputer.transform.position);
                     return true;
+                case PowerEndpointKind.IndustrialDesalinator:
+                    epRef.BlockObjectIndex = MachineStateRegistry.GetBlockObjectIndex(ep.IndustrialDesalinator.transform);
+                    epRef.SubIndex = 0;
+                    epRef.LocalPos = PowerGridManager.GetRaftLocalPosition(ep.IndustrialDesalinator.transform.position);
+                    return true;
+                case PowerEndpointKind.IndustrialWindTurbine:
+                    epRef.BlockObjectIndex = MachineStateRegistry.GetBlockObjectIndex(ep.WindTurbine.transform);
+                    epRef.SubIndex = 0;
+                    epRef.LocalPos = PowerGridManager.GetRaftLocalPosition(ep.WindTurbine.transform.position);
+                    return true;
+                case PowerEndpointKind.SolarPanel:
+                    epRef.BlockObjectIndex = MachineStateRegistry.GetBlockObjectIndex(ep.SolarPanel.transform);
+                    epRef.SubIndex = 0;
+                    epRef.LocalPos = PowerGridManager.GetRaftLocalPosition(ep.SolarPanel.transform.position);
+                    return true;
+                case PowerEndpointKind.BiofuelTurbine:
+                    epRef.BlockObjectIndex = MachineStateRegistry.GetBlockObjectIndex(ep.BiofuelTurbine.transform);
+                    epRef.SubIndex = 0;
+                    epRef.LocalPos = PowerGridManager.GetRaftLocalPosition(ep.BiofuelTurbine.transform.position);
+                    return true;
                 default:
                     return false;
             }
@@ -748,6 +772,9 @@ namespace IndustrialRaft.Systems
 
             List<DeckCableNode> cables = PowerGridManager.GetCableNodesSnapshot();
             List<PrototypeGeneratorAnimator> gens = PowerGridManager.GetGeneratorsSnapshot();
+            List<WindTurbineNode> windTurbines = PowerGridManager.GetWindTurbinesSnapshot();
+            List<SolarPanelNode> solarPanels = PowerGridManager.GetSolarPanelsSnapshot();
+            List<BiofuelTurbineNode> biofuelTurbines = PowerGridManager.GetBiofuelTurbinesSnapshot();
             List<BatteryBankNode> banks = PowerGridManager.GetBatteryBanksSnapshot();
             List<CapacitorBankNode> caps = PowerGridManager.GetCapacitorBanksSnapshot();
             List<IndustrialLampNode> lamps = PowerGridManager.GetIndustrialLampsSnapshot();
@@ -762,6 +789,7 @@ namespace IndustrialRaft.Systems
             List<EjectionSeatNode> ejectionSeats = PowerGridManager.GetEjectionSeatsSnapshot();
             List<GeneEditorNode> geneEditors = PowerGridManager.GetGeneEditorsSnapshot();
             List<SupercomputerNode> supercomputers = PowerGridManager.GetSupercomputersSnapshot();
+            List<IndustrialDesalinatorNode> desalinators = PowerGridManager.GetIndustrialDesalinatorsSnapshot();
             Battery[] allBatteries = snapshot.Links.Count > 0 ? UnityEngine.Object.FindObjectsOfType<Battery>() : null;
 
             List<KeyValuePair<PowerEndpoint, PowerEndpoint>> resolvedPairs = syncLinksExact
@@ -772,8 +800,8 @@ namespace IndustrialRaft.Systems
             {
                 SavedLinkState s = snapshot.Links[i];
                 PowerEndpoint epA, epB;
-                if (TryResolveEndpoint(s.EndpointA, cables, gens, banks, caps, lamps, engines, stations, processors, radars, cannons, terminals, sprinklers, cookers, ejectionSeats, geneEditors, supercomputers, allBatteries, out epA)
-                    && TryResolveEndpoint(s.EndpointB, cables, gens, banks, caps, lamps, engines, stations, processors, radars, cannons, terminals, sprinklers, cookers, ejectionSeats, geneEditors, supercomputers, allBatteries, out epB))
+                if (TryResolveEndpoint(s.EndpointA, cables, gens, windTurbines, solarPanels, biofuelTurbines, banks, caps, lamps, engines, stations, processors, radars, cannons, terminals, sprinklers, cookers, ejectionSeats, geneEditors, supercomputers, desalinators, allBatteries, out epA)
+                    && TryResolveEndpoint(s.EndpointB, cables, gens, windTurbines, solarPanels, biofuelTurbines, banks, caps, lamps, engines, stations, processors, radars, cannons, terminals, sprinklers, cookers, ejectionSeats, geneEditors, supercomputers, desalinators, allBatteries, out epB))
                 {
                     if (resolvedPairs != null)
                     {
@@ -926,6 +954,9 @@ namespace IndustrialRaft.Systems
             SavedEndpointRef epRef,
             List<DeckCableNode> cables,
             List<PrototypeGeneratorAnimator> gens,
+            List<WindTurbineNode> windTurbines,
+            List<SolarPanelNode> solarPanels,
+            List<BiofuelTurbineNode> biofuelTurbines,
             List<BatteryBankNode> banks,
             List<CapacitorBankNode> caps,
             List<IndustrialLampNode> lamps,
@@ -940,6 +971,7 @@ namespace IndustrialRaft.Systems
             List<EjectionSeatNode> ejectionSeats,
             List<GeneEditorNode> geneEditors,
             List<SupercomputerNode> supercomputers,
+            List<IndustrialDesalinatorNode> desalinators,
             Battery[] allBatteries,
             out PowerEndpoint endpoint)
         {
@@ -1086,6 +1118,42 @@ namespace IndustrialRaft.Systems
                     if (comp != null)
                     {
                         endpoint = PowerEndpoint.FromSupercomputer(comp);
+                        return true;
+                    }
+                    return false;
+
+                case PowerEndpointKind.IndustrialDesalinator:
+                    IndustrialDesalinatorNode desal = MatchComponent(desalinators, epRef.BlockObjectIndex, epRef.LocalPos);
+                    if (desal != null)
+                    {
+                        endpoint = PowerEndpoint.FromIndustrialDesalinator(desal);
+                        return true;
+                    }
+                    return false;
+
+                case PowerEndpointKind.IndustrialWindTurbine:
+                    WindTurbineNode wt = MatchComponent(windTurbines, epRef.BlockObjectIndex, epRef.LocalPos);
+                    if (wt != null)
+                    {
+                        endpoint = PowerEndpoint.FromWindTurbine(wt);
+                        return true;
+                    }
+                    return false;
+
+                case PowerEndpointKind.SolarPanel:
+                    SolarPanelNode sp = MatchComponent(solarPanels, epRef.BlockObjectIndex, epRef.LocalPos);
+                    if (sp != null)
+                    {
+                        endpoint = PowerEndpoint.FromSolarPanel(sp);
+                        return true;
+                    }
+                    return false;
+
+                case PowerEndpointKind.BiofuelTurbine:
+                    BiofuelTurbineNode bt = MatchComponent(biofuelTurbines, epRef.BlockObjectIndex, epRef.LocalPos);
+                    if (bt != null)
+                    {
+                        endpoint = PowerEndpoint.FromBiofuelTurbine(bt);
                         return true;
                     }
                     return false;

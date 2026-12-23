@@ -635,9 +635,9 @@ namespace IndustrialRaft.Items
                 ? PowerGridManager.GetNetworkState(_measuredEndpoint)
                 : null;
 
-            // 若对准未并网的独立工业原型电机，仍读取其单机发电功率
+            // 若对准未并网的独立发电机，仍读取其单机发电功率
             bool isStandaloneGen = false;
-            if (state == null && _hasMeasuredTarget && _measuredEndpoint.Kind == PowerEndpointKind.PrototypeGenerator)
+            if (state == null && _hasMeasuredTarget && PowerRatings.IsGeneratorEndpoint(_measuredEndpoint))
             {
                 float ratedMaxW;
                 float outW = PowerRatings.GetGeneratorOutputW(_measuredEndpoint, out ratedMaxW);
@@ -1217,6 +1217,141 @@ namespace IndustrialRaft.Items
                 return true;
             }
 
+            if (ep.Kind == PowerEndpointKind.IndustrialWindTurbine && ep.WindTurbine != null)
+            {
+                WindTurbineNode wt = ep.WindTurbine;
+                bool tripped = wt.IsGridTripped || gridTripped;
+                float maxW = wt.RatedMaxOutputW;
+                float availW = wt.CurrentAvailableOutputW;
+                float outRatio = maxW > 0.01f ? Mathf.Clamp01(availW / maxW) : 0f;
+                snap.Title = LocalizationStore.T("item.wind_turbine.name");
+                snap.ModeLine = LocalizationStore.T("meter.dev.rated", maxW);
+                snap.DetailLeft = LocalizationStore.T("meter.gen_short", availW);
+                snap.DetailRight = LocalizationStore.T("meter.ratio", outRatio * 100f);
+                snap.HasProgressBar = true;
+                snap.ProgressRatio = outRatio;
+                snap.ProgressColor = green;
+
+                if (tripped)
+                {
+                    snap.StateText = LocalizationStore.T("meter.status.trip");
+                    snap.StateColor = red;
+                    snap.PowerText = LocalizationStore.T("meter.power_w", 0f);
+                    snap.PowerColor = dim;
+                }
+                else if (wt.IsEnabled && availW > 0.01f)
+                {
+                    snap.StateText = LocalizationStore.T("meter.dev.state.running");
+                    snap.StateColor = green;
+                    snap.PowerText = LocalizationStore.T("meter.power_chg", wt.CurrentOutputW > 0.01f ? wt.CurrentOutputW : availW);
+                    snap.PowerColor = green;
+                }
+                else
+                {
+                    snap.StateText = LocalizationStore.T("meter.status.off");
+                    snap.StateColor = dim;
+                    snap.PowerText = LocalizationStore.T("meter.power_w", 0f);
+                    snap.PowerColor = dim;
+                }
+
+                SetLedForState(tripped, wt.IsEnabled && availW > 0.01f, false, out snap.LedBaseColor, out snap.LedEmissionColor);
+                return true;
+            }
+
+            if (ep.Kind == PowerEndpointKind.SolarPanel && ep.SolarPanel != null)
+            {
+                SolarPanelNode sp = ep.SolarPanel;
+                bool tripped = sp.IsGridTripped || gridTripped;
+                float peakW = sp.PeakOutputW;
+                float availW = sp.CurrentAvailableOutputW;
+                float dayFactor = sp.CurrentDaylightFactor;
+                snap.Title = LocalizationStore.T("item.solar_panel.name");
+                snap.ModeLine = LocalizationStore.T("meter.dev.rated", peakW);
+                snap.DetailLeft = LocalizationStore.T("meter.gen_short", availW);
+                snap.DetailRight = LocalizationStore.T("meter.ratio", dayFactor * 100f);
+                snap.HasProgressBar = true;
+                snap.ProgressRatio = dayFactor;
+                snap.ProgressColor = dayFactor < 0.25f ? amber : cyan;
+
+                if (tripped)
+                {
+                    snap.StateText = LocalizationStore.T("meter.status.trip");
+                    snap.StateColor = red;
+                    snap.PowerText = LocalizationStore.T("meter.power_w", 0f);
+                    snap.PowerColor = dim;
+                }
+                else if (!sp.IsEnabled)
+                {
+                    snap.StateText = LocalizationStore.T("meter.status.off");
+                    snap.StateColor = dim;
+                    snap.PowerText = LocalizationStore.T("meter.power_w", 0f);
+                    snap.PowerColor = dim;
+                }
+                else if (availW > 0.01f)
+                {
+                    snap.StateText = LocalizationStore.T("meter.dev.state.running");
+                    snap.StateColor = green;
+                    snap.PowerText = LocalizationStore.T("meter.power_chg", sp.CurrentOutputW > 0.01f ? sp.CurrentOutputW : availW);
+                    snap.PowerColor = green;
+                }
+                else
+                {
+                    snap.StateText = LocalizationStore.T("meter.dev.state.standby");
+                    snap.StateColor = dim;
+                    snap.PowerText = LocalizationStore.T("meter.power_w", 0f);
+                    snap.PowerColor = dim;
+                }
+
+                SetLedForState(tripped, sp.IsEnabled && availW > 0.01f, false, out snap.LedBaseColor, out snap.LedEmissionColor);
+                return true;
+            }
+
+            if (ep.Kind == PowerEndpointKind.BiofuelTurbine && ep.BiofuelTurbine != null)
+            {
+                BiofuelTurbineNode bt = ep.BiofuelTurbine;
+                bool tripped = bt.IsGridTripped || gridTripped;
+                float fuelRatio = bt.FuelRatio;
+                snap.Title = LocalizationStore.T("item.biofuel_turbine.name");
+                snap.ModeLine = LocalizationStore.T("meter.gear_prefix", bt.SpeedGear);
+                snap.DetailLeft = LocalizationStore.T("meter.dev.fuel", bt.FuelUnits);
+                snap.DetailRight = LocalizationStore.T("meter.dev.rated", bt.RatedOutputW);
+                snap.HasProgressBar = true;
+                snap.ProgressRatio = fuelRatio;
+                snap.ProgressColor = fuelRatio < 0.20f ? amber : green;
+
+                if (tripped)
+                {
+                    snap.StateText = LocalizationStore.T("meter.status.trip");
+                    snap.StateColor = red;
+                    snap.PowerText = LocalizationStore.T("meter.power_w", 0f);
+                    snap.PowerColor = dim;
+                }
+                else if (bt.IsRunning)
+                {
+                    snap.StateText = LocalizationStore.T("meter.dev.state.running");
+                    snap.StateColor = green;
+                    snap.PowerText = LocalizationStore.T("meter.power_chg", bt.CurrentOutputW > 0.01f ? bt.CurrentOutputW : bt.RatedOutputW);
+                    snap.PowerColor = green;
+                }
+                else if (!bt.HasFuel)
+                {
+                    snap.StateText = LocalizationStore.T("meter.dev.state.no_fuel");
+                    snap.StateColor = amber;
+                    snap.PowerText = LocalizationStore.T("meter.power_w", 0f);
+                    snap.PowerColor = dim;
+                }
+                else
+                {
+                    snap.StateText = LocalizationStore.T("meter.dev.state.standby");
+                    snap.StateColor = dim;
+                    snap.PowerText = LocalizationStore.T("meter.power_w", 0f);
+                    snap.PowerColor = dim;
+                }
+
+                SetLedForState(tripped, bt.IsRunning, !bt.HasFuel, out snap.LedBaseColor, out snap.LedEmissionColor);
+                return true;
+            }
+
             if (ep.Kind == PowerEndpointKind.Processor && ep.Processor != null)
             {
                 IndustrialProcessorNode p = ep.Processor;
@@ -1779,6 +1914,53 @@ namespace IndustrialRaft.Items
                 return true;
             }
 
+            if (ep.Kind == PowerEndpointKind.IndustrialDesalinator && ep.IndustrialDesalinator != null)
+            {
+                IndustrialDesalinatorNode desal = ep.IndustrialDesalinator;
+                bool tripped = desal.IsGridTripped || gridTripped;
+                bool active = desal.IsSwitchOn && desal.IsPowered && !tripped;
+                float drawW = active ? desal.EffectiveDemandPowerW : 0f;
+
+                snap.Title = LocalizationStore.T("item.industrial_desalinator.name");
+                snap.ModeLine = LocalizationStore.T(
+                    "meter.switch_prefix",
+                    LocalizationStore.T(desal.IsSwitchOn ? "meter.mode.on" : "meter.mode.off"));
+                snap.PowerText = LocalizationStore.T("meter.power_w", drawW);
+                snap.PowerColor = drawW > 0.5f ? cyan : dim;
+                snap.HasProgressBar = true;
+                snap.ProgressRatio = Mathf.Clamp01(desal.FreshWaterFillRatio);
+                snap.ProgressColor = desal.FreshWaterFillRatio >= 0.99f ? green : cyan;
+
+                if (tripped)
+                {
+                    snap.StateText = LocalizationStore.T("meter.status.trip");
+                    snap.StateColor = red;
+                }
+                else if (!desal.IsSwitchOn)
+                {
+                    snap.StateText = LocalizationStore.T("meter.dev.state.off");
+                    snap.StateColor = dim;
+                }
+                else if (!desal.IsPowered)
+                {
+                    snap.StateText = LocalizationStore.T("meter.dev.state.no_power");
+                    snap.StateColor = dim;
+                }
+                else if (desal.IsProducing)
+                {
+                    snap.StateText = LocalizationStore.T("meter.dev.state.running");
+                    snap.StateColor = green;
+                }
+                else
+                {
+                    snap.StateText = LocalizationStore.T("meter.dev.state.standby");
+                    snap.StateColor = cyan;
+                }
+
+                SetLedForState(tripped, active, false, out snap.LedBaseColor, out snap.LedEmissionColor);
+                return true;
+            }
+
             return false;
         }
 
@@ -1845,6 +2027,36 @@ namespace IndustrialRaft.Items
                 {
                     bestDist = hits[i].distance;
                     best = PowerEndpoint.FromGenerator(gen);
+                    bestLabel = GetEndpointTargetLabel(best);
+                    found = true;
+                    continue;
+                }
+
+                WindTurbineNode wt = col.GetComponentInParent<WindTurbineNode>();
+                if (wt != null && wt.IsPlaced)
+                {
+                    bestDist = hits[i].distance;
+                    best = PowerEndpoint.FromWindTurbine(wt);
+                    bestLabel = GetEndpointTargetLabel(best);
+                    found = true;
+                    continue;
+                }
+
+                SolarPanelNode sp = col.GetComponentInParent<SolarPanelNode>();
+                if (sp != null && sp.IsPlaced)
+                {
+                    bestDist = hits[i].distance;
+                    best = PowerEndpoint.FromSolarPanel(sp);
+                    bestLabel = GetEndpointTargetLabel(best);
+                    found = true;
+                    continue;
+                }
+
+                BiofuelTurbineNode bt = col.GetComponentInParent<BiofuelTurbineNode>();
+                if (bt != null && bt.IsPlaced)
+                {
+                    bestDist = hits[i].distance;
+                    best = PowerEndpoint.FromBiofuelTurbine(bt);
                     bestLabel = GetEndpointTargetLabel(best);
                     found = true;
                     continue;
@@ -1987,6 +2199,16 @@ namespace IndustrialRaft.Items
                     best = PowerEndpoint.FromSupercomputer(supercomp);
                     bestLabel = GetEndpointTargetLabel(best);
                     found = true;
+                    continue;
+                }
+
+                IndustrialDesalinatorNode desal = col.GetComponentInParent<IndustrialDesalinatorNode>();
+                if (desal != null && desal.IsPlaced)
+                {
+                    bestDist = hits[i].distance;
+                    best = PowerEndpoint.FromIndustrialDesalinator(desal);
+                    bestLabel = GetEndpointTargetLabel(best);
+                    found = true;
                 }
             }
 
@@ -2092,6 +2314,14 @@ namespace IndustrialRaft.Items
                     return LocalizationStore.T("item.gene_editor.name");
                 case PowerEndpointKind.Supercomputer:
                     return LocalizationStore.T("item.supercomputer.name");
+                case PowerEndpointKind.IndustrialDesalinator:
+                    return LocalizationStore.T("item.industrial_desalinator.name");
+                case PowerEndpointKind.IndustrialWindTurbine:
+                    return LocalizationStore.T("item.wind_turbine.name");
+                case PowerEndpointKind.SolarPanel:
+                    return LocalizationStore.T("item.solar_panel.name");
+                case PowerEndpointKind.BiofuelTurbine:
+                    return LocalizationStore.T("item.biofuel_turbine.name");
                 case PowerEndpointKind.Battery:
                 {
                     if (ep.Battery != null)

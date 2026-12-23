@@ -92,6 +92,21 @@ namespace IndustrialRaft.Client.Decorators
                 case PluginInfo.ItemIndexSupercomputer:
                     DecorateSupercomputer(prefabRoot);
                     break;
+                case PluginInfo.ItemIndexIndustrialDesalinator:
+                    DecorateIndustrialDesalinator(prefabRoot);
+                    break;
+                case PluginInfo.ItemIndexWaterTank:
+                    DecorateWaterTank(prefabRoot);
+                    break;
+                case PluginInfo.ItemIndexWindTurbine:
+                    DecorateWindTurbine(prefabRoot);
+                    break;
+                case PluginInfo.ItemIndexSolarPanel:
+                    DecorateSolarPanel(prefabRoot);
+                    break;
+                case PluginInfo.ItemIndexBiofuelTurbine:
+                    DecorateBiofuelTurbine(prefabRoot);
+                    break;
             }
         }
 

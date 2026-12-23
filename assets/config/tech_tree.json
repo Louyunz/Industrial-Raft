@@ -31,7 +31,8 @@
       "prerequisites": ["tech_grid_basics"],
       "unlockedItems": [
         "IR_Placeable_BatteryBank",
-        "IR_Placeable_ToolChargingStation"
+        "IR_Placeable_ToolChargingStation",
+        "IR_Placeable_WindTurbine"
       ]
     },
     {
@@ -46,7 +47,8 @@
       "prerequisites": ["tech_grid_basics"],
       "unlockedItems": [
         "IR_InductionCooker",
-        "IR_Placeable_SmallSprinkler"
+        "IR_Placeable_SmallSprinkler",
+        "IR_Placeable_WaterTank"
       ]
     },
     {
@@ -110,6 +112,20 @@
       ]
     },
     {
+      "id": "tech_solar_power",
+      "locKey": "tech.solar_power",
+      "tier": 2,
+      "column": 2,
+      "row": 0,
+      "circuitBoardsRequired": 6,
+      "hashBlocksRequired": 400,
+      "waterRequired": 0,
+      "prerequisites": ["tech_energy_storage"],
+      "unlockedItems": [
+        "IR_Placeable_SolarPanel"
+      ]
+    },
+    {
       "id": "tech_advanced_chip",
       "locKey": "tech.advanced_chip",
       "tier": 2,
@@ -120,7 +136,8 @@
       "waterRequired": 0,
       "prerequisites": ["tech_ore_2x"],
       "unlockedItems": [
-        "IR_Item_AdvancedChip"
+        "IR_Item_AdvancedChip",
+        "IR_Placeable_IndustrialDesalinator"
       ]
     },
     {
@@ -151,7 +168,8 @@
       "waterRequired": 60,
       "prerequisites": ["tech_advanced_chip"],
       "unlockedItems": [
-        "IR_Placeable_CapacitorBank"
+        "IR_Placeable_CapacitorBank",
+        "IR_Placeable_BiofuelTurbine"
       ]
     },
     {

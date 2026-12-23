@@ -427,6 +427,64 @@
       "material_overrides": {
         "Mat_ChipGlow": { "base_color": [0.14, 0.88, 1.00], "emission": [0.14, 0.88, 1.00], "emission_strength": 4.2 }
       }
+    },
+    "IR_Placeable_WindTurbine": {
+      "mode": "3d",
+      "source": "assets/models/wind_turbine/wind_turbine.blend",
+      "azimuth": -32,
+      "elevation": 18,
+      "lens": 52,
+      "padding": 0.06,
+      "material_overrides": {
+        "Mat_StatusLed": { "emission": [0.18, 0.96, 0.44], "emission_strength": 4.0 }
+      }
+    },
+    "IR_Placeable_SolarPanel": {
+      "mode": "3d",
+      "source": "assets/models/solar_panel/solar_panel.blend",
+      "azimuth": -34,
+      "elevation": 28,
+      "lens": 52,
+      "padding": 0.06,
+      "material_overrides": {
+        "Mat_StatusLed": { "emission": [0.18, 0.96, 0.44], "emission_strength": 4.0 },
+        "Mat_OutputBar": { "base_color": [0.20, 0.88, 1.0], "emission": [0.20, 0.88, 1.0], "emission_strength": 2.6 }
+      }
+    },
+    "IR_Placeable_BiofuelTurbine": {
+      "mode": "3d",
+      "source": "assets/models/biofuel_turbine/biofuel_turbine.blend",
+      "azimuth": -34,
+      "elevation": 22,
+      "lens": 50,
+      "padding": 0.06,
+      "material_overrides": {
+        "Mat_StatusLed": { "emission": [0.18, 0.96, 0.44], "emission_strength": 4.0 },
+        "Mat_FuelBar": { "base_color": [0.95, 0.72, 0.14], "emission": [0.95, 0.72, 0.14], "emission_strength": 2.8 }
+      }
+    },
+    "IR_Placeable_IndustrialDesalinator": {
+      "mode": "3d",
+      "source": "assets/models/industrial_desalinator/industrial_desalinator.blend",
+      "azimuth": -34,
+      "elevation": 22,
+      "lens": 50,
+      "padding": 0.06,
+      "material_overrides": {
+        "Mat_StatusLed": { "emission": [0.18, 0.96, 0.46], "emission_strength": 4.0 },
+        "Mat_WaterFill": { "base_color": [0.16, 0.78, 0.98], "emission": [0.10, 0.62, 0.90], "emission_strength": 1.8 }
+      }
+    },
+    "IR_Placeable_WaterTank": {
+      "mode": "3d",
+      "source": "assets/models/water_tank/water_tank.blend",
+      "azimuth": -32,
+      "elevation": 20,
+      "lens": 52,
+      "padding": 0.06,
+      "material_overrides": {
+        "Mat_WaterFill": { "base_color": [0.16, 0.78, 0.98], "emission": [0.10, 0.64, 0.92], "emission_strength": 2.0 }
+      }
     }
   }
 }

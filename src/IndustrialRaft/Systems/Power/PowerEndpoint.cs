@@ -26,7 +26,11 @@ namespace IndustrialRaft.Systems
         CapacitorBank = 14,
         EjectionSeat = 15,
         GeneEditor = 16,
-        Supercomputer = 17
+        Supercomputer = 17,
+        IndustrialWindTurbine = 18,
+        SolarPanel = 19,
+        BiofuelTurbine = 20,
+        IndustrialDesalinator = 21
     }
 
     public class PowerGridNetworkState
@@ -77,6 +81,10 @@ namespace IndustrialRaft.Systems
         public EjectionSeatNode EjectionSeat;
         public GeneEditorNode GeneEditor;
         public SupercomputerNode Supercomputer;
+        public WindTurbineNode WindTurbine;
+        public SolarPanelNode SolarPanel;
+        public BiofuelTurbineNode BiofuelTurbine;
+        public IndustrialDesalinatorNode IndustrialDesalinator;
 
         public bool IsValid
         {
@@ -150,6 +158,22 @@ namespace IndustrialRaft.Systems
                 {
                     return Supercomputer != null;
                 }
+                if (Kind == PowerEndpointKind.IndustrialWindTurbine)
+                {
+                    return WindTurbine != null;
+                }
+                if (Kind == PowerEndpointKind.SolarPanel)
+                {
+                    return SolarPanel != null;
+                }
+                if (Kind == PowerEndpointKind.BiofuelTurbine)
+                {
+                    return BiofuelTurbine != null;
+                }
+                if (Kind == PowerEndpointKind.IndustrialDesalinator)
+                {
+                    return IndustrialDesalinator != null;
+                }
                 return false;
             }
         }
@@ -163,6 +187,9 @@ namespace IndustrialRaft.Systems
             get
             {
                 return Kind == PowerEndpointKind.PrototypeGenerator
+                    || Kind == PowerEndpointKind.IndustrialWindTurbine
+                    || Kind == PowerEndpointKind.SolarPanel
+                    || Kind == PowerEndpointKind.BiofuelTurbine
                     || Kind == PowerEndpointKind.DeckCable
                     || Kind == PowerEndpointKind.BatteryBank
                     || Kind == PowerEndpointKind.CapacitorBank;
@@ -188,7 +215,11 @@ namespace IndustrialRaft.Systems
                     || Kind == PowerEndpointKind.InductionCooker
                     || Kind == PowerEndpointKind.EjectionSeat
                     || Kind == PowerEndpointKind.GeneEditor
-                    || Kind == PowerEndpointKind.Supercomputer;
+                    || Kind == PowerEndpointKind.Supercomputer
+                    || Kind == PowerEndpointKind.IndustrialWindTurbine
+                    || Kind == PowerEndpointKind.SolarPanel
+                    || Kind == PowerEndpointKind.BiofuelTurbine
+                    || Kind == PowerEndpointKind.IndustrialDesalinator;
             }
         }
 
@@ -328,6 +359,38 @@ namespace IndustrialRaft.Systems
             return ep;
         }
 
+        public static PowerEndpoint FromWindTurbine(WindTurbineNode turbine)
+        {
+            PowerEndpoint ep = new PowerEndpoint();
+            ep.Kind = PowerEndpointKind.IndustrialWindTurbine;
+            ep.WindTurbine = turbine;
+            return ep;
+        }
+
+        public static PowerEndpoint FromSolarPanel(SolarPanelNode panel)
+        {
+            PowerEndpoint ep = new PowerEndpoint();
+            ep.Kind = PowerEndpointKind.SolarPanel;
+            ep.SolarPanel = panel;
+            return ep;
+        }
+
+        public static PowerEndpoint FromBiofuelTurbine(BiofuelTurbineNode turbine)
+        {
+            PowerEndpoint ep = new PowerEndpoint();
+            ep.Kind = PowerEndpointKind.BiofuelTurbine;
+            ep.BiofuelTurbine = turbine;
+            return ep;
+        }
+
+        public static PowerEndpoint FromIndustrialDesalinator(IndustrialDesalinatorNode desalinator)
+        {
+            PowerEndpoint ep = new PowerEndpoint();
+            ep.Kind = PowerEndpointKind.IndustrialDesalinator;
+            ep.IndustrialDesalinator = desalinator;
+            return ep;
+        }
+
         public bool IsWindTurbineSlot()
         {
             return Kind == PowerEndpointKind.Battery
@@ -428,6 +491,22 @@ namespace IndustrialRaft.Systems
             if (Kind == PowerEndpointKind.Supercomputer && Supercomputer != null)
             {
                 return Supercomputer.GetCableBaseWorldPosition();
+            }
+            if (Kind == PowerEndpointKind.IndustrialWindTurbine && WindTurbine != null)
+            {
+                return WindTurbine.transform.position + Vector3.up * 0.24f;
+            }
+            if (Kind == PowerEndpointKind.SolarPanel && SolarPanel != null)
+            {
+                return SolarPanel.transform.position + Vector3.up * 0.22f;
+            }
+            if (Kind == PowerEndpointKind.BiofuelTurbine && BiofuelTurbine != null)
+            {
+                return BiofuelTurbine.transform.position + Vector3.up * 0.26f;
+            }
+            if (Kind == PowerEndpointKind.IndustrialDesalinator && IndustrialDesalinator != null)
+            {
+                return IndustrialDesalinator.transform.TransformPoint(new Vector3(0f, 0.182f, 0.502f));
             }
             return Vector3.zero;
         }
@@ -649,6 +728,49 @@ namespace IndustrialRaft.Systems
                 return;
             }
 
+            if (Kind == PowerEndpointKind.IndustrialWindTurbine && WindTurbine != null)
+            {
+                Transform t = WindTurbine.transform;
+                Vector3 baseOrigin = t.position + t.up * 0.16f + t.forward * 0.42f;
+                posRed = baseOrigin - t.right * 0.08f;
+                posBlue = baseOrigin + t.right * 0.08f;
+                posJunction = baseOrigin + t.forward * 0.10f - t.up * 0.03f;
+                exitDir = (t.forward - t.up * 0.20f).normalized;
+                return;
+            }
+
+            if (Kind == PowerEndpointKind.SolarPanel && SolarPanel != null)
+            {
+                Transform t = SolarPanel.transform;
+                Vector3 baseOrigin = t.position + t.up * 0.16f + t.forward * 0.44f;
+                posRed = baseOrigin - t.right * 0.08f;
+                posBlue = baseOrigin + t.right * 0.08f;
+                posJunction = baseOrigin + t.forward * 0.10f - t.up * 0.03f;
+                exitDir = (t.forward - t.up * 0.20f).normalized;
+                return;
+            }
+
+            if (Kind == PowerEndpointKind.BiofuelTurbine && BiofuelTurbine != null)
+            {
+                Transform t = BiofuelTurbine.transform;
+                Vector3 baseOrigin = t.position + t.up * 0.20f + t.forward * 0.56f;
+                posRed = baseOrigin - t.right * 0.10f;
+                posBlue = baseOrigin + t.right * 0.10f;
+                posJunction = baseOrigin + t.forward * 0.12f - t.up * 0.03f;
+                exitDir = (t.forward - t.up * 0.20f).normalized;
+                return;
+            }
+
+            if (Kind == PowerEndpointKind.IndustrialDesalinator && IndustrialDesalinator != null)
+            {
+                Transform t = IndustrialDesalinator.transform;
+                posRed = t.TransformPoint(new Vector3(-0.075f, 0.182f, 0.502f));
+                posBlue = t.TransformPoint(new Vector3(0.075f, 0.182f, 0.502f));
+                posJunction = t.TransformPoint(new Vector3(0f, 0.16f, 0.60f));
+                exitDir = (t.forward - t.up * 0.20f).normalized;
+                return;
+            }
+
             posRed = Vector3.zero;
             posBlue = Vector3.zero;
             posJunction = Vector3.zero;
@@ -728,6 +850,22 @@ namespace IndustrialRaft.Systems
             if (Kind == PowerEndpointKind.Supercomputer)
             {
                 return Supercomputer == other.Supercomputer;
+            }
+            if (Kind == PowerEndpointKind.IndustrialWindTurbine)
+            {
+                return WindTurbine == other.WindTurbine;
+            }
+            if (Kind == PowerEndpointKind.SolarPanel)
+            {
+                return SolarPanel == other.SolarPanel;
+            }
+            if (Kind == PowerEndpointKind.BiofuelTurbine)
+            {
+                return BiofuelTurbine == other.BiofuelTurbine;
+            }
+            if (Kind == PowerEndpointKind.IndustrialDesalinator)
+            {
+                return IndustrialDesalinator == other.IndustrialDesalinator;
             }
             return true;
         }
@@ -810,6 +948,22 @@ namespace IndustrialRaft.Systems
             if (Kind == PowerEndpointKind.Supercomputer && Supercomputer != null)
             {
                 return Supercomputer.GetInstanceID();
+            }
+            if (Kind == PowerEndpointKind.IndustrialWindTurbine && WindTurbine != null)
+            {
+                return WindTurbine.GetInstanceID();
+            }
+            if (Kind == PowerEndpointKind.SolarPanel && SolarPanel != null)
+            {
+                return SolarPanel.GetInstanceID();
+            }
+            if (Kind == PowerEndpointKind.BiofuelTurbine && BiofuelTurbine != null)
+            {
+                return BiofuelTurbine.GetInstanceID();
+            }
+            if (Kind == PowerEndpointKind.IndustrialDesalinator && IndustrialDesalinator != null)
+            {
+                return IndustrialDesalinator.GetInstanceID();
             }
             return 0;
         }

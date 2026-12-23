@@ -871,5 +871,315 @@ namespace IndustrialRaft.Client.Decorators
             CreateVisualPart("ArrowWingRight", PrimitiveType.Cube, arrowRoot.transform,
                 new Vector3(0.11f, 0f, 0.13f), new Vector3(0.095f, 0.025f, 0.30f), Quaternion.Euler(0f, -45f, 0f), arrowMat);
         }
+
+        private static void DecorateWindTurbine(GameObject rootObj)
+        {
+            WindTurbineNode wtNode = rootObj.GetComponent<WindTurbineNode>();
+            if (wtNode == null) return;
+
+            Transform visualRoot = EnsureVisualRoot(rootObj);
+            visualRoot.localPosition = Vector3.zero;
+            visualRoot.localRotation = Quaternion.identity;
+
+            Texture2D aoOverlay = ProceduralAssetFactory.LoadBakedAoDetailTexture(
+                "IndustrialRaft.Assets.wind_turbine_ao.png",
+                "IR_WindTurbine_ContactAO_Overlay",
+                0.72f);
+
+            Dictionary<string, Material> matMap = new Dictionary<string, Material>(StringComparer.OrdinalIgnoreCase);
+            Material matIron = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_WT_CastIron", new Color(0.20f, 0.22f, 0.25f, 1f), 0.72f, 0.48f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.42f, 4101, 1.15f),
+                aoOverlay);
+            Material matSteel = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_WT_Steel", new Color(0.56f, 0.60f, 0.64f, 1f), 0.78f, 0.60f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.28f, 4109, 1.25f),
+                aoOverlay);
+            Material matTowerPaint = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_WT_TowerPaint", new Color(0.84f, 0.85f, 0.82f, 1f), 0.14f, 0.56f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.24f, 4117, 1.20f),
+                aoOverlay);
+            Material matBlade = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_WT_Blade", new Color(0.90f, 0.91f, 0.88f, 1f), 0.12f, 0.64f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.16f, 4127, 1.30f),
+                aoOverlay);
+            Material matAccent = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_WT_Accent", new Color(0.86f, 0.34f, 0.12f, 1f), 0.16f, 0.52f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.24f, 4133, 1.25f),
+                aoOverlay);
+            Material matCopper = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_WT_Copper", new Color(0.82f, 0.45f, 0.20f, 1f), 0.88f, 0.72f,
+                    ProceduralAssetFactory.WeatheringStyle.OxidizedCopper, 0.16f, 4139, 1.35f),
+                aoOverlay);
+            Material matDark = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_WT_DarkPanel", new Color(0.13f, 0.15f, 0.18f, 1f), 0.34f, 0.46f,
+                    ProceduralAssetFactory.WeatheringStyle.DarkConsole, 0.28f, 4153, 1.20f),
+                aoOverlay);
+            Material matHazard = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_WT_Hazard", new Color(0.90f, 0.68f, 0.14f, 1f), 0.12f, 0.46f,
+                    ProceduralAssetFactory.WeatheringStyle.HazardStripes, 0.36f, 4157, 1.50f),
+                aoOverlay);
+
+            Material ledMat = ProceduralAssetFactory.CreateSolidMaterial("IR_WT_Led", new Color(0.18f, 0.96f, 0.44f, 1f), 0.08f, 0.86f, new Color(0.18f, 0.96f, 0.44f, 1f));
+            Material redTermMat = ProceduralAssetFactory.CreateSolidMaterial("IR_WT_RedTerm", new Color(0.86f, 0.18f, 0.15f, 1f), 0.40f, 0.62f, Color.black);
+            Material blueTermMat = ProceduralAssetFactory.CreateSolidMaterial("IR_WT_BlueTerm", new Color(0.16f, 0.44f, 0.88f, 1f), 0.40f, 0.62f, Color.black);
+
+            matMap["Mat_CastIron"] = matIron;
+            matMap["Mat_WeatheredSteel"] = matSteel;
+            matMap["Mat_TowerPaint"] = matTowerPaint;
+            matMap["Mat_BladeWhite"] = matBlade;
+            matMap["Mat_BladeAccent"] = matAccent;
+            matMap["Mat_CopperCoil"] = matCopper;
+            matMap["Mat_DarkPanel"] = matDark;
+            matMap["Mat_HazardYellow"] = matHazard;
+            matMap["Mat_StatusLed"] = ledMat;
+            matMap["Mat_RedTerminal"] = redTermMat;
+            matMap["Mat_BlueTerminal"] = blueTermMat;
+
+            Dictionary<string, Renderer> parts = ObjMeshLoader.InstantiateParts(
+                "IndustrialRaft.Assets.wind_turbine.obj",
+                visualRoot,
+                matMap,
+                matIron,
+                true);
+
+            Vector3 hubCenter = new Vector3(0f, 2.28f, 0.24f);
+            GameObject hubPivot = new GameObject("BladeHubPivot");
+            hubPivot.transform.SetParent(visualRoot, false);
+            hubPivot.transform.localPosition = hubCenter;
+            hubPivot.transform.localRotation = Quaternion.identity;
+
+            string[] rotorParts = new string[] { "WT_RotorHub", "WT_Blades", "WT_BladeTips", "WT_SpinnerCap" };
+            for (int i = 0; i < rotorParts.Length; i++)
+            {
+                Renderer r;
+                if (parts.TryGetValue(rotorParts[i], out r) && r != null)
+                {
+                    r.transform.SetParent(hubPivot.transform, false);
+                    r.transform.localPosition = -hubCenter;
+                }
+            }
+
+            Renderer ledRend = null;
+            parts.TryGetValue("WT_StatusLed", out ledRend);
+
+            wtNode.bladeHubTransform = hubPivot.transform;
+            wtNode.indicatorRenderer = ledRend;
+        }
+
+        private static void DecorateSolarPanel(GameObject rootObj)
+        {
+            SolarPanelNode spNode = rootObj.GetComponent<SolarPanelNode>();
+            if (spNode == null) return;
+
+            Transform visualRoot = EnsureVisualRoot(rootObj);
+            visualRoot.localPosition = Vector3.zero;
+            visualRoot.localRotation = Quaternion.identity;
+
+            Texture2D aoOverlay = ProceduralAssetFactory.LoadBakedAoDetailTexture(
+                "IndustrialRaft.Assets.solar_panel_ao.png",
+                "IR_SolarPanel_ContactAO_Overlay",
+                0.72f);
+
+            Dictionary<string, Material> matMap = new Dictionary<string, Material>(StringComparer.OrdinalIgnoreCase);
+            Material matIron = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_SP_CastIron", new Color(0.20f, 0.22f, 0.25f, 1f), 0.72f, 0.48f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.40f, 4201, 1.15f),
+                aoOverlay);
+            Material matSteel = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_SP_GalvSteel", new Color(0.62f, 0.66f, 0.70f, 1f), 0.84f, 0.66f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.22f, 4211, 1.25f),
+                aoOverlay);
+            Material matPvCell = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateSolidMaterial(
+                    "IR_SP_PvCell", new Color(0.06f, 0.14f, 0.30f, 1f), 0.42f, 0.88f, Color.black),
+                aoOverlay);
+            Material matBusbar = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateSolidMaterial(
+                    "IR_SP_Busbar", new Color(0.84f, 0.88f, 0.92f, 1f), 0.90f, 0.82f, Color.black),
+                aoOverlay);
+            Material matDark = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_SP_DarkBox", new Color(0.13f, 0.15f, 0.18f, 1f), 0.34f, 0.46f,
+                    ProceduralAssetFactory.WeatheringStyle.DarkConsole, 0.28f, 4219, 1.20f),
+                aoOverlay);
+            Material matCopper = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_SP_Copper", new Color(0.82f, 0.45f, 0.20f, 1f), 0.88f, 0.72f,
+                    ProceduralAssetFactory.WeatheringStyle.OxidizedCopper, 0.16f, 4229, 1.35f),
+                aoOverlay);
+
+            Material ledMat = ProceduralAssetFactory.CreateSolidMaterial("IR_SP_Led", new Color(0.18f, 0.96f, 0.44f, 1f), 0.08f, 0.86f, new Color(0.18f, 0.96f, 0.44f, 1f));
+            Material barOffMat = ProceduralAssetFactory.CreateSolidMaterial("IR_SP_BarOff", new Color(0.14f, 0.16f, 0.20f, 1f), 0.10f, 0.76f, Color.black);
+            Material redTermMat = ProceduralAssetFactory.CreateSolidMaterial("IR_SP_RedTerm", new Color(0.86f, 0.18f, 0.15f, 1f), 0.40f, 0.62f, Color.black);
+            Material blueTermMat = ProceduralAssetFactory.CreateSolidMaterial("IR_SP_BlueTerm", new Color(0.16f, 0.44f, 0.88f, 1f), 0.40f, 0.62f, Color.black);
+
+            matMap["Mat_CastIron"] = matIron;
+            matMap["Mat_WeatheredSteel"] = matSteel;
+            matMap["Mat_PvCell"] = matPvCell;
+            matMap["Mat_SilverBusbar"] = matBusbar;
+            matMap["Mat_DarkPanel"] = matDark;
+            matMap["Mat_CopperCoil"] = matCopper;
+            matMap["Mat_StatusLed"] = ledMat;
+            matMap["Mat_OutputBar"] = barOffMat;
+            matMap["Mat_RedTerminal"] = redTermMat;
+            matMap["Mat_BlueTerminal"] = blueTermMat;
+
+            Dictionary<string, Renderer> parts = ObjMeshLoader.InstantiateParts(
+                "IndustrialRaft.Assets.solar_panel.obj",
+                visualRoot,
+                matMap,
+                matIron,
+                true);
+
+            Renderer ledRend = null;
+            parts.TryGetValue("SP_StatusLed", out ledRend);
+            spNode.indicatorRenderer = ledRend;
+
+            Renderer[] bars = new Renderer[5];
+            for (int i = 0; i < 5; i++)
+            {
+                Renderer br;
+                if (parts.TryGetValue("SP_OutBar_" + i, out br))
+                {
+                    bars[i] = br;
+                }
+            }
+            spNode.outputBarRenderers = bars;
+        }
+
+        private static void DecorateBiofuelTurbine(GameObject rootObj)
+        {
+            BiofuelTurbineNode btNode = rootObj.GetComponent<BiofuelTurbineNode>();
+            if (btNode == null) return;
+
+            Transform visualRoot = EnsureVisualRoot(rootObj);
+            visualRoot.localPosition = Vector3.zero;
+            visualRoot.localRotation = Quaternion.identity;
+
+            Texture2D aoOverlay = ProceduralAssetFactory.LoadBakedAoDetailTexture(
+                "IndustrialRaft.Assets.biofuel_turbine_ao.png",
+                "IR_BiofuelTurbine_ContactAO_Overlay",
+                0.74f);
+
+            Dictionary<string, Material> matMap = new Dictionary<string, Material>(StringComparer.OrdinalIgnoreCase);
+            Material matIron = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_BT_CastIron", new Color(0.19f, 0.21f, 0.24f, 1f), 0.74f, 0.48f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.44f, 4301, 1.12f),
+                aoOverlay);
+            Material matSteel = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_BT_Steel", new Color(0.50f, 0.54f, 0.58f, 1f), 0.82f, 0.62f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.30f, 4313, 1.22f),
+                aoOverlay);
+            Material matHull = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_BT_Hull", new Color(0.24f, 0.36f, 0.28f, 1f), 0.22f, 0.52f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.32f, 4327, 1.18f),
+                aoOverlay);
+            Material matCopper = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_BT_Copper", new Color(0.84f, 0.46f, 0.18f, 1f), 0.88f, 0.72f,
+                    ProceduralAssetFactory.WeatheringStyle.OxidizedCopper, 0.16f, 4337, 1.35f),
+                aoOverlay);
+            Material matBrass = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_BT_Brass", new Color(0.82f, 0.64f, 0.24f, 1f), 0.86f, 0.70f,
+                    ProceduralAssetFactory.WeatheringStyle.OxidizedCopper, 0.16f, 4349, 1.35f),
+                aoOverlay);
+            Material matDark = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_BT_DarkPanel", new Color(0.12f, 0.14f, 0.17f, 1f), 0.34f, 0.46f,
+                    ProceduralAssetFactory.WeatheringStyle.DarkConsole, 0.28f, 4357, 1.20f),
+                aoOverlay);
+            Material matHazard = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_BT_Hazard", new Color(0.90f, 0.68f, 0.14f, 1f), 0.12f, 0.46f,
+                    ProceduralAssetFactory.WeatheringStyle.HazardStripes, 0.36f, 4363, 1.50f),
+                aoOverlay);
+            Material matRotor = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_BT_Rotor", new Color(0.76f, 0.80f, 0.84f, 1f), 0.90f, 0.78f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.12f, 4373, 1.40f),
+                aoOverlay);
+            Material matBioPipe = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_BT_BioPipe", new Color(0.72f, 0.56f, 0.16f, 1f), 0.55f, 0.58f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.22f, 4391, 1.25f),
+                aoOverlay);
+
+            Material ledMat = ProceduralAssetFactory.CreateSolidMaterial("IR_BT_Led", new Color(0.18f, 0.96f, 0.44f, 1f), 0.08f, 0.86f, new Color(0.18f, 0.96f, 0.44f, 1f));
+            Material barOffMat = ProceduralAssetFactory.CreateSolidMaterial("IR_BT_BarOff", new Color(0.14f, 0.16f, 0.18f, 1f), 0.10f, 0.76f, Color.black);
+            Material redTermMat = ProceduralAssetFactory.CreateSolidMaterial("IR_BT_RedTerm", new Color(0.86f, 0.18f, 0.15f, 1f), 0.40f, 0.62f, Color.black);
+            Material blueTermMat = ProceduralAssetFactory.CreateSolidMaterial("IR_BT_BlueTerm", new Color(0.16f, 0.44f, 0.88f, 1f), 0.40f, 0.62f, Color.black);
+            Material warnHotMat = ProceduralAssetFactory.CreateWarningDecalMaterial("IR_BT_WarnHot", 1);
+
+            matMap["Mat_CastIron"] = matIron;
+            matMap["Mat_WeatheredSteel"] = matSteel;
+            matMap["Mat_TurbineHull"] = matHull;
+            matMap["Mat_CopperCoil"] = matCopper;
+            matMap["Mat_Brass"] = matBrass;
+            matMap["Mat_DarkPanel"] = matDark;
+            matMap["Mat_HazardYellow"] = matHazard;
+            matMap["Mat_RotorSteel"] = matRotor;
+            matMap["Mat_BioPipe"] = matBioPipe;
+            matMap["Mat_StatusLed"] = ledMat;
+            matMap["Mat_FuelBar"] = barOffMat;
+            matMap["Mat_RedTerminal"] = redTermMat;
+            matMap["Mat_BlueTerminal"] = blueTermMat;
+            matMap["Mat_WarningHot"] = warnHotMat;
+
+            Dictionary<string, Renderer> parts = ObjMeshLoader.InstantiateParts(
+                "IndustrialRaft.Assets.biofuel_turbine.obj",
+                visualRoot,
+                matMap,
+                matIron,
+                true);
+
+            Vector3 rotorCenter = new Vector3(0f, 0.62f, 0.56f);
+            GameObject rotorPivot = new GameObject("TurbineRotorPivot");
+            rotorPivot.transform.SetParent(visualRoot, false);
+            rotorPivot.transform.localPosition = rotorCenter;
+            rotorPivot.transform.localRotation = Quaternion.identity;
+
+            string[] rotorParts = new string[] { "BT_RotorBlades", "BT_RotorHub" };
+            for (int i = 0; i < rotorParts.Length; i++)
+            {
+                Renderer r;
+                if (parts.TryGetValue(rotorParts[i], out r) && r != null)
+                {
+                    r.transform.SetParent(rotorPivot.transform, false);
+                    r.transform.localPosition = -rotorCenter;
+                }
+            }
+
+            Renderer ledRend = null;
+            parts.TryGetValue("BT_StatusLed", out ledRend);
+
+            Renderer[] fuelBars = new Renderer[5];
+            for (int i = 0; i < 5; i++)
+            {
+                Renderer br;
+                if (parts.TryGetValue("BT_FuelBar_" + i, out br))
+                {
+                    fuelBars[i] = br;
+                }
+            }
+
+            btNode.turbineRotorTransform = rotorPivot.transform;
+            btNode.indicatorRenderer = ledRend;
+            btNode.fuelBarRenderers = fuelBars;
+        }
     }
 }

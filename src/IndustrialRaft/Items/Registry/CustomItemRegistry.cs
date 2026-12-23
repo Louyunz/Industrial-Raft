@@ -57,6 +57,11 @@ namespace IndustrialRaft.Items
         private static Item_Base _geneDataDiskItem;
         private static Item_Base _supercomputerItem;
         private static Item_Base _advancedChipItem;
+        private static Item_Base _windTurbineItem;
+        private static Item_Base _solarPanelItem;
+        private static Item_Base _biofuelTurbineItem;
+        private static Item_Base _industrialDesalinatorItem;
+        private static Item_Base _waterTankItem;
         private static bool _initialized;
 
         private static void RegisterPlacementTemplate(int uniqueIndex, Item_Base templateItem)
@@ -269,6 +274,31 @@ namespace IndustrialRaft.Items
             get { return _advancedChipItem; }
         }
 
+        public static Item_Base IndustrialDesalinatorItem
+        {
+            get { return _industrialDesalinatorItem; }
+        }
+
+        public static Item_Base WaterTankItem
+        {
+            get { return _waterTankItem; }
+        }
+
+        public static Item_Base WindTurbineItem
+        {
+            get { return _windTurbineItem; }
+        }
+
+        public static Item_Base SolarPanelItem
+        {
+            get { return _solarPanelItem; }
+        }
+
+        public static Item_Base BiofuelTurbineItem
+        {
+            get { return _biofuelTurbineItem; }
+        }
+
         public static void EnsureRegistered()
         {
             GameConfigRuntime.EnsureInitialized();
@@ -337,7 +367,12 @@ namespace IndustrialRaft.Items
                 _geneEditorItem,
                 _geneDataDiskItem,
                 _supercomputerItem,
-                _advancedChipItem
+                _advancedChipItem,
+                _windTurbineItem,
+                _solarPanelItem,
+                _biofuelTurbineItem,
+                _industrialDesalinatorItem,
+                _waterTankItem
             };
         }
 
@@ -503,6 +538,11 @@ namespace IndustrialRaft.Items
             _geneDataDiskItem = BuildGeneDataDiskItem(allItems);
             _supercomputerItem = BuildSupercomputerItem(allItems);
             _advancedChipItem = BuildAdvancedChipItem(allItems);
+            _windTurbineItem = BuildWindTurbineItem(allItems);
+            _solarPanelItem = BuildSolarPanelItem(allItems);
+            _biofuelTurbineItem = BuildBiofuelTurbineItem(allItems);
+            _industrialDesalinatorItem = BuildIndustrialDesalinatorItem(allItems);
+            _waterTankItem = BuildWaterTankItem(allItems);
             Systems.Logistics.StorageHopperMountHelper.GetOrCreateHopperQuadType();
             totalSw.Stop();
 

@@ -210,6 +210,42 @@ namespace IndustrialRaft.Systems.Config
             return _machines.PrototypeGenerator;
         }
 
+        public static WindTurbineConfig GetWindTurbineConfig()
+        {
+            EnsureLoaded();
+            if (_machines.WindTurbine == null)
+            {
+                ReportErrorOnce(
+                    "missing_section:machines.windTurbine",
+                    "machines.json 中缺少 'windTurbine' 配置，工业风力发电机参数将留空。");
+            }
+            return _machines.WindTurbine;
+        }
+
+        public static SolarPanelConfig GetSolarPanelConfig()
+        {
+            EnsureLoaded();
+            if (_machines.SolarPanel == null)
+            {
+                ReportErrorOnce(
+                    "missing_section:machines.solarPanel",
+                    "machines.json 中缺少 'solarPanel' 配置，工业太阳能光伏板参数将留空。");
+            }
+            return _machines.SolarPanel;
+        }
+
+        public static BiofuelTurbineConfig GetBiofuelTurbineConfig()
+        {
+            EnsureLoaded();
+            if (_machines.BiofuelTurbine == null)
+            {
+                ReportErrorOnce(
+                    "missing_section:machines.biofuelTurbine",
+                    "machines.json 中缺少 'biofuelTurbine' 配置，高功率生物燃料涡轮发电机参数将留空。");
+            }
+            return _machines.BiofuelTurbine;
+        }
+
         public static BatteryBankConfig GetBatteryBankConfig()
         {
             EnsureLoaded();
@@ -369,6 +405,30 @@ namespace IndustrialRaft.Systems.Config
                     "machines.json 中缺少 'smallSprinkler' 配置，小型洒水器参数将留空。");
             }
             return _machines.SmallSprinkler;
+        }
+
+        public static IndustrialDesalinatorConfig GetIndustrialDesalinatorConfig()
+        {
+            EnsureLoaded();
+            if (_machines.IndustrialDesalinator == null)
+            {
+                ReportErrorOnce(
+                    "missing_section:machines.industrialDesalinator",
+                    "machines.json 中缺少 'industrialDesalinator' 配置，工业反渗透净水机参数将留空。");
+            }
+            return _machines.IndustrialDesalinator;
+        }
+
+        public static IndustrialWaterTankConfig GetIndustrialWaterTankConfig()
+        {
+            EnsureLoaded();
+            if (_machines.IndustrialWaterTank == null)
+            {
+                ReportErrorOnce(
+                    "missing_section:machines.industrialWaterTank",
+                    "machines.json 中缺少 'industrialWaterTank' 配置，工业储水罐参数将留空。");
+            }
+            return _machines.IndustrialWaterTank;
         }
 
         public static InductionCookerConfig GetInductionCookerConfig()
@@ -743,6 +803,43 @@ namespace IndustrialRaft.Systems.Config
                 root.PrototypeGenerator = c;
             }
 
+            if (TryGetRequiredObject(obj, "windTurbine", "machines.json", out sec))
+            {
+                WindTurbineConfig c = new WindTurbineConfig();
+                TryGetRequiredFloat(sec, "baseOutputW", "machines.json -> windTurbine", out c.BaseOutputW);
+                TryGetRequiredFloat(sec, "minOutputW", "machines.json -> windTurbine", out c.MinOutputW);
+                TryGetRequiredFloat(sec, "maxOutputW", "machines.json -> windTurbine", out c.MaxOutputW);
+                TryGetRequiredFloat(sec, "heightBonusMaxW", "machines.json -> windTurbine", out c.HeightBonusMaxW);
+                TryGetRequiredFloat(sec, "heightBonusMaxMeters", "machines.json -> windTurbine", out c.HeightBonusMaxMeters);
+                TryGetRequiredFloat(sec, "speedBonusPerMps", "machines.json -> windTurbine", out c.SpeedBonusPerMps);
+                TryGetRequiredFloat(sec, "maxSpeedBonusW", "machines.json -> windTurbine", out c.MaxSpeedBonusW);
+                TryGetRequiredFloat(sec, "gustAmplitudeW", "machines.json -> windTurbine", out c.GustAmplitudeW);
+                TryGetRequiredFloat(sec, "gustPeriodSeconds", "machines.json -> windTurbine", out c.GustPeriodSeconds);
+                root.WindTurbine = c;
+            }
+
+            if (TryGetRequiredObject(obj, "solarPanel", "machines.json", out sec))
+            {
+                SolarPanelConfig c = new SolarPanelConfig();
+                TryGetRequiredFloat(sec, "peakOutputW", "machines.json -> solarPanel", out c.PeakOutputW);
+                TryGetRequiredFloat(sec, "sunriseHour", "machines.json -> solarPanel", out c.SunriseHour);
+                TryGetRequiredFloat(sec, "sunsetHour", "machines.json -> solarPanel", out c.SunsetHour);
+                root.SolarPanel = c;
+            }
+
+            if (TryGetRequiredObject(obj, "biofuelTurbine", "machines.json", out sec))
+            {
+                BiofuelTurbineConfig c = new BiofuelTurbineConfig();
+                TryGetRequiredFloat(sec, "baseOutputW", "machines.json -> biofuelTurbine", out c.BaseOutputW);
+                TryGetRequiredFloatArray(sec, "gearMultipliers", "machines.json -> biofuelTurbine", out c.GearMultipliers);
+                TryGetRequiredFloat(sec, "maxFuelUnits", "machines.json -> biofuelTurbine", out c.MaxFuelUnits);
+                TryGetRequiredFloat(sec, "fuelPerBiofuelItem", "machines.json -> biofuelTurbine", out c.FuelPerBiofuelItem);
+                TryGetRequiredFloat(sec, "baseFuelBurnPerSec", "machines.json -> biofuelTurbine", out c.BaseFuelBurnPerSec);
+                TryGetRequiredFloat(sec, "idleBurnFraction", "machines.json -> biofuelTurbine", out c.IdleBurnFraction);
+                TryGetRequiredString(sec, "fuelItemName", "machines.json -> biofuelTurbine", out c.FuelItemName);
+                root.BiofuelTurbine = c;
+            }
+
             if (TryGetRequiredObject(obj, "batteryBank", "machines.json", out sec))
             {
                 BatteryBankConfig c = new BatteryBankConfig();
@@ -891,6 +988,26 @@ namespace IndustrialRaft.Systems.Config
                 TryGetRequiredFloat(sec, "coverageHalfExtentMeters", "machines.json -> smallSprinkler", out c.CoverageHalfExtentMeters);
                 TryGetRequiredFloat(sec, "verticalToleranceMeters", "machines.json -> smallSprinkler", out c.VerticalToleranceMeters);
                 root.SmallSprinkler = c;
+            }
+
+            if (TryGetRequiredObject(obj, "industrialDesalinator", "machines.json", out sec))
+            {
+                IndustrialDesalinatorConfig c = new IndustrialDesalinatorConfig();
+                TryGetRequiredFloat(sec, "activePowerW", "machines.json -> industrialDesalinator", out c.ActivePowerW);
+                TryGetRequiredFloat(sec, "standbyPowerW", "machines.json -> industrialDesalinator", out c.StandbyPowerW);
+                TryGetRequiredFloat(sec, "freshWaterCapacity", "machines.json -> industrialDesalinator", out c.FreshWaterCapacity);
+                TryGetRequiredFloat(sec, "seawaterBufferCapacity", "machines.json -> industrialDesalinator", out c.SeawaterBufferCapacity);
+                TryGetRequiredFloat(sec, "productionRatePerSec", "machines.json -> industrialDesalinator", out c.ProductionRatePerSec);
+                TryGetRequiredFloat(sec, "seawaterMaxDeckY", "machines.json -> industrialDesalinator", out c.SeawaterMaxDeckY);
+                root.IndustrialDesalinator = c;
+            }
+
+            if (TryGetRequiredObject(obj, "industrialWaterTank", "machines.json", out sec))
+            {
+                IndustrialWaterTankConfig c = new IndustrialWaterTankConfig();
+                TryGetRequiredFloat(sec, "freshWaterCapacity", "machines.json -> industrialWaterTank", out c.FreshWaterCapacity);
+                TryGetRequiredFloat(sec, "maxPipeTransferRatePerSec", "machines.json -> industrialWaterTank", out c.MaxPipeTransferRatePerSec);
+                root.IndustrialWaterTank = c;
             }
 
             if (TryGetRequiredObject(obj, "inductionCooker", "machines.json", out sec))

@@ -45,6 +45,11 @@ namespace IndustrialRaft.Tests
             Run("EjectionSeat_BallisticsParamsImpactAndConfig", TestEjectionSeatBallisticsParamsImpactAndConfig);
             Run("Genetics_CatalogPayloadCodecAndEditorWorkflow", TestGeneticsCatalogPayloadAndEditorWorkflow);
             Run("TechTree_CatalogPrereqsSupercomputerComputeAndWaterCooling", TestTechTreeAndSupercomputerWorkflow);
+            Run("PowerExpansion_WindTurbineOutputCurveHeightSpeedGust", TestPowerExpansionWindTurbine);
+            Run("PowerExpansion_SolarPanelDayNightCurveAndNightZero", TestPowerExpansionSolarPanel);
+            Run("PowerExpansion_BiofuelTurbineGearsFuelBurnAndRefuel", TestPowerExpansionBiofuelTurbine);
+            Run("WaterLoop_IndustrialDesalinatorProductionPowerAndOutlet", TestWaterLoopIndustrialDesalinator);
+            Run("WaterLoop_IndustrialWaterTankBufferEqualizationAndPriority", TestWaterLoopIndustrialWaterTankAndPipePriority);
 
             LoadRealConfigForTests();
 
@@ -892,10 +897,13 @@ namespace IndustrialRaft.Tests
             AssertTrue(GameConfigStore.Machines.IsLoaded, "machines.json loaded");
             AssertTrue(GameConfigStore.Recipes.IsLoaded, "recipes.json loaded");
             AssertTrue(GameConfigStore.TechTree.IsLoaded, "tech_tree.json loaded");
-            AssertTrue(GameConfigStore.TechTree.Nodes.Count == 15, "expected 15 tech nodes, got " + GameConfigStore.TechTree.Nodes.Count);
+            AssertTrue(GameConfigStore.TechTree.Nodes.Count == 16, "expected 16 tech nodes, got " + GameConfigStore.TechTree.Nodes.Count);
 
-            AssertTrue(GameConfigStore.Items.Items.Count == 40, "expected 40 items, got " + GameConfigStore.Items.Items.Count);
+            AssertTrue(GameConfigStore.Items.Items.Count == 45, "expected 45 items, got " + GameConfigStore.Items.Items.Count);
             AssertTrue(GameConfigStore.Items.Items.ContainsKey("IR_Item_AdvancedChip"), "IR_Item_AdvancedChip config exists");
+            AssertTrue(GameConfigStore.Items.Items.ContainsKey("IR_Placeable_WindTurbine"), "IR_Placeable_WindTurbine config exists");
+            AssertTrue(GameConfigStore.Items.Items.ContainsKey("IR_Placeable_SolarPanel"), "IR_Placeable_SolarPanel config exists");
+            AssertTrue(GameConfigStore.Items.Items.ContainsKey("IR_Placeable_BiofuelTurbine"), "IR_Placeable_BiofuelTurbine config exists");
             AssertTrue(GameConfigStore.Items.Items.ContainsKey("IR_Multimeter"), "IR_Multimeter config exists");
             AssertTrue(GameConfigStore.Items.Items.ContainsKey("IR_Placeable_CapacitorBank"), "IR_Placeable_CapacitorBank config exists");
             AssertTrue(GameConfigStore.Items.Items.ContainsKey("IR_Placeable_GeneEditor"), "IR_Placeable_GeneEditor config exists");
@@ -1712,9 +1720,9 @@ namespace IndustrialRaft.Tests
             List<string> cfgErrors = LoadRealConfigForTests();
             AssertTrue(cfgErrors.Count == 0, "tech_tree.json loads with 0 errors");
 
-            // 1. Catalog integrity: 15 nodes loaded from tech_tree.json (including T2-T3 transition tech_advanced_chip)
+            // 1. Catalog integrity: 16 nodes loaded from tech_tree.json (including T2 tech_solar_power & T2-T3 transition tech_advanced_chip)
             TechNodeDefinition[] nodes = TechTreeCatalog.GetAllNodes();
-            AssertTrue(nodes.Length == 15, "15 tech nodes in catalog");
+            AssertTrue(nodes.Length == 16, "16 tech nodes in catalog");
             AssertTrue(string.Equals(TechTreeCatalog.AdvancedChipItemName, "IR_Item_AdvancedChip", StringComparison.OrdinalIgnoreCase),
                 "advancedChipItem == IR_Item_AdvancedChip");
             HashSet<string> allUnlockedItems = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -1747,8 +1755,11 @@ namespace IndustrialRaft.Tests
                     AssertTrue(allUnlockedItems.Add(n.UnlockedItemNames[k]), "no duplicate unlocked item: " + n.UnlockedItemNames[k]);
                 }
             }
-            AssertTrue(allUnlockedItems.Count == 28, "28 locked craftable items covered by tech tree");
+            AssertTrue(allUnlockedItems.Count == 33, "33 locked craftable items covered by tech tree");
             AssertTrue(allUnlockedItems.Contains("IR_Item_AdvancedChip"), "AdvancedChip unlocked via tech tree");
+            AssertTrue(allUnlockedItems.Contains("IR_Placeable_WindTurbine"), "WindTurbine unlocked via tech tree");
+            AssertTrue(allUnlockedItems.Contains("IR_Placeable_SolarPanel"), "SolarPanel unlocked via tech tree");
+            AssertTrue(allUnlockedItems.Contains("IR_Placeable_BiofuelTurbine"), "BiofuelTurbine unlocked via tech tree");
             AssertFalse(allUnlockedItems.Contains("IR_Placeable_PowerCable"), "PowerCable is initially unlocked");
             AssertFalse(allUnlockedItems.Contains("IR_CableConnector"), "CableConnector is initially unlocked");
             AssertFalse(allUnlockedItems.Contains("IR_Placeable_Supercomputer"), "Supercomputer is initially unlocked");
@@ -1903,6 +1914,281 @@ namespace IndustrialRaft.Tests
             AssertTrue(genCfg != null && genCfg.Crafting != null && !genCfg.Crafting.LearnedFromBeginning && !genCfg.Crafting.Learned, "PrototypeGenerator initially locked");
             AssertTrue(cannonCfg != null && cannonCfg.Crafting != null && !cannonCfg.Crafting.LearnedFromBeginning && !cannonCfg.Crafting.Learned, "CationCannon initially locked");
             AssertTrue(advChipCfg != null && advChipCfg.Crafting != null && !advChipCfg.Crafting.LearnedFromBeginning && !advChipCfg.Crafting.Learned, "AdvancedChip initially locked");
+        }
+
+        private static void TestPowerExpansionWindTurbine()
+        {
+            LoadRealConfigForTests();
+            WindTurbineConfig cfg = GameConfigStore.GetWindTurbineConfig();
+            AssertTrue(cfg != null, "machines.json -> windTurbine config loaded");
+            AssertNear(cfg.BaseOutputW, 90f, 0.01f, "windTurbine.baseOutputW == 90");
+            AssertNear(cfg.MinOutputW, 65f, 0.01f, "windTurbine.minOutputW == 65");
+            AssertNear(cfg.MaxOutputW, 150f, 0.01f, "windTurbine.maxOutputW == 150");
+
+            // Unplaced, disabled, or tripped -> 0W
+            AssertNear(WindTurbineLogic.ComputeOutputW(false, true, false, 0f, 0f, 0f, cfg), 0f, 0.001f, "unplaced wind turbine -> 0W");
+            AssertNear(WindTurbineLogic.ComputeOutputW(true, false, false, 3f, 2f, 0f, cfg), 0f, 0.001f, "disabled wind turbine -> 0W");
+            AssertNear(WindTurbineLogic.ComputeOutputW(true, true, true, 3f, 2f, 0f, cfg), 0f, 0.001f, "tripped wind turbine -> 0W");
+
+            // Deck level, stationary, neutral gust (sin(0)=0) -> baseOutputW (90W)
+            float baseW = WindTurbineLogic.ComputeOutputW(true, true, false, 0f, 0f, 0f, cfg);
+            AssertNear(baseW, 90f, 0.01f, "deck level stationary neutral gust == 90W");
+
+            // Higher altitude increases output smoothly up to heightBonusMaxW
+            float midHeightW = WindTurbineLogic.ComputeOutputW(true, true, false, 3f, 0f, 0f, cfg);
+            float maxHeightW = WindTurbineLogic.ComputeOutputW(true, true, false, 12f, 0f, 0f, cfg);
+            AssertTrue(midHeightW > baseW, "3m height produces more than deck level");
+            AssertNear(maxHeightW, 90f + 35f, 0.01f, "height bonus caps at heightBonusMaxW (125W)");
+
+            // Raft speed adds bonus up to maxSpeedBonusW
+            float movingW = WindTurbineLogic.ComputeOutputW(true, true, false, 0f, 2.0f, 0f, cfg);
+            AssertNear(movingW, 90f + 16f, 0.01f, "2 m/s raft speed adds 16W");
+            float clampedMaxW = WindTurbineLogic.ComputeOutputW(true, true, false, 10f, 10f, cfg.GustPeriodSeconds * 0.25f, cfg);
+            AssertNear(clampedMaxW, cfg.MaxOutputW, 0.01f, "output clamps to maxOutputW (150W)");
+
+            // Gust oscillation stays within [minOutputW, maxOutputW]
+            float troughW = WindTurbineLogic.ComputeOutputW(true, true, false, 0f, 0f, cfg.GustPeriodSeconds * 0.75f, cfg);
+            AssertTrue(troughW >= cfg.MinOutputW && troughW < baseW, "gust trough stays above minOutputW and below base");
+
+            // Blade spin speed scales with output
+            AssertNear(WindTurbineLogic.ComputeBladeDegPerSec(0f, cfg), 0f, 0.001f, "0W -> 0 deg/s spin");
+            AssertTrue(WindTurbineLogic.ComputeBladeDegPerSec(150f, cfg) > WindTurbineLogic.ComputeBladeDegPerSec(90f, cfg), "higher output spins faster");
+        }
+
+        private static void TestPowerExpansionSolarPanel()
+        {
+            LoadRealConfigForTests();
+            SolarPanelConfig cfg = GameConfigStore.GetSolarPanelConfig();
+            AssertTrue(cfg != null, "machines.json -> solarPanel config loaded");
+            AssertNear(cfg.PeakOutputW, 180f, 0.01f, "solarPanel.peakOutputW == 180");
+            AssertNear(cfg.SunriseHour, 5.5f, 0.01f, "solarPanel.sunriseHour == 5.5");
+            AssertNear(cfg.SunsetHour, 19.5f, 0.01f, "solarPanel.sunsetHour == 19.5");
+
+            // Night hours strictly 0W
+            AssertNear(SolarPanelLogic.ComputeOutputW(true, true, false, 0.0f, cfg), 0f, 0.001f, "midnight 00:00 -> 0W");
+            AssertNear(SolarPanelLogic.ComputeOutputW(true, true, false, 5.5f, cfg), 0f, 0.001f, "exact sunrise 05:30 -> 0W");
+            AssertNear(SolarPanelLogic.ComputeOutputW(true, true, false, 19.5f, cfg), 0f, 0.001f, "exact sunset 19:30 -> 0W");
+            AssertNear(SolarPanelLogic.ComputeOutputW(true, true, false, 23.0f, cfg), 0f, 0.001f, "night 23:00 -> 0W");
+
+            // Solar noon (12:30) reaches full peakOutputW
+            float noonW = SolarPanelLogic.ComputeOutputW(true, true, false, 12.5f, cfg);
+            AssertNear(noonW, 180f, 0.01f, "solar noon 12:30 -> 180W peak");
+
+            // Symmetry: morning 09:00 == afternoon 16:00 (both 3.5h from noon)
+            float morningW = SolarPanelLogic.ComputeOutputW(true, true, false, 9.0f, cfg);
+            float afternoonW = SolarPanelLogic.ComputeOutputW(true, true, false, 16.0f, cfg);
+            AssertNear(morningW, afternoonW, 0.01f, "symmetric daylight curve morning == afternoon");
+            AssertTrue(morningW > 80f && morningW < 180f, "mid-morning output between 80W and 180W");
+
+            // Disabled, unplaced, or tripped -> 0W even at noon
+            AssertNear(SolarPanelLogic.ComputeOutputW(true, false, false, 12.5f, cfg), 0f, 0.001f, "disabled solar panel -> 0W");
+            AssertNear(SolarPanelLogic.ComputeOutputW(false, true, false, 12.5f, cfg), 0f, 0.001f, "unplaced solar panel -> 0W");
+            AssertNear(SolarPanelLogic.ComputeOutputW(true, true, true, 12.5f, cfg), 0f, 0.001f, "tripped solar panel -> 0W");
+
+            // Wrap-around hour normalization (e.g. 36.5h == 12.5h)
+            AssertNear(SolarPanelLogic.ComputeOutputW(true, true, false, 36.5f, cfg), 180f, 0.01f, "hour wraps mod 24");
+        }
+
+        private static void TestPowerExpansionBiofuelTurbine()
+        {
+            LoadRealConfigForTests();
+            BiofuelTurbineConfig cfg = GameConfigStore.GetBiofuelTurbineConfig();
+            AssertTrue(cfg != null, "machines.json -> biofuelTurbine config loaded");
+            AssertNear(cfg.BaseOutputW, 600f, 0.01f, "biofuelTurbine.baseOutputW == 600");
+            AssertNear(cfg.MaxFuelUnits, 600f, 0.01f, "biofuelTurbine.maxFuelUnits == 600");
+            AssertNear(cfg.FuelPerBiofuelItem, 100f, 0.01f, "biofuelTurbine.fuelPerBiofuelItem == 100");
+            AssertTrue(string.Equals(cfg.FuelItemName, "BioFuel", StringComparison.OrdinalIgnoreCase), "fuelItemName == BioFuel");
+
+            BiofuelTurbineLogic logic = new BiofuelTurbineLogic();
+            AssertFalse(logic.IsRunning(true, cfg), "starts empty and not running");
+            AssertNear(logic.ComputeRatedOutputW(true, cfg), 0f, 0.001f, "empty turbine outputs 0W");
+
+            // Refuel 2 BioFuel items -> 200 units
+            AssertTrue(logic.TryAddFuel(cfg.FuelPerBiofuelItem, cfg) > 99f, "add 1st BioFuel (+100)");
+            AssertTrue(logic.TryAddFuel(cfg.FuelPerBiofuelItem, cfg) > 99f, "add 2nd BioFuel (+100)");
+            AssertNear(logic.FuelUnits, 200f, 0.01f, "200 fuel units stored");
+            AssertTrue(logic.IsRunning(true, cfg), "running with fuel at default gear 1");
+            AssertNear(logic.ComputeRatedOutputW(true, cfg), 600f, 0.01f, "gear 1 -> 600W");
+
+            // Gear cycling: 1 -> 2 (1200W) -> 3 (1800W) -> 0 (standby 0W)
+            AssertTrue(logic.CycleGear(cfg) == 2, "cycle to gear 2");
+            AssertNear(logic.ComputeRatedOutputW(true, cfg), 1200f, 0.01f, "gear 2 -> 1200W");
+            AssertTrue(logic.CycleGear(cfg) == 3, "cycle to gear 3");
+            AssertNear(logic.ComputeRatedOutputW(true, cfg), 1800f, 0.01f, "gear 3 -> 1800W");
+            AssertTrue(logic.CycleGear(cfg) == 0, "cycle to gear 0 (standby)");
+            AssertFalse(logic.IsRunning(true, cfg), "gear 0 is standby");
+            AssertNear(logic.ComputeRatedOutputW(true, cfg), 0f, 0.001f, "gear 0 -> 0W");
+
+            // Fuel burn rate scales with gear and grid load ratio
+            logic.RestoreState(logic.FuelUnits, 3, cfg);
+            float fullBurn = logic.ComputeBurnRateUnitsPerSec(true, true, 1.0f, false, cfg);
+            float idleBurn = logic.ComputeBurnRateUnitsPerSec(true, true, 0.0f, false, cfg);
+            float trippedBurn = logic.ComputeBurnRateUnitsPerSec(true, true, 1.0f, true, cfg);
+            AssertNear(fullBurn, 3.0f, 0.01f, "gear 3 at 100% load burns 3.0 units/s");
+            AssertNear(idleBurn, 3.0f * 0.15f, 0.01f, "gear 3 at 0% load burns idleBurnFraction (0.45 units/s)");
+            AssertNear(trippedBurn, 0f, 0.001f, "tripped grid burns 0 fuel");
+
+            // StepFuelBurn drains fuel cleanly
+            bool ranOut = logic.StepFuelBurn(10f, true, true, 1.0f, false, cfg);
+            AssertFalse(ranOut, "still has fuel after 10s burn");
+            AssertNear(logic.FuelUnits, 170f, 0.01f, "170 units remain after 30 units burned");
+
+            // Fluid pipe intake caps at MaxFuelUnits
+            float added = logic.TryAddFuel(1000f, cfg);
+            AssertNear(added, 430f, 0.01f, "fluid top-up clamped to remaining capacity (430)");
+            AssertNear(logic.FuelUnits, 600f, 0.01f, "tank full at 600 units");
+            AssertNear(logic.GetFuelRatio(cfg), 1.0f, 0.001f, "fuel ratio == 1.0 when full");
+
+            // Reserved rear fluid pipe flange geometry check
+            AssertTrue(BiofuelTurbineLogic.IsPipeAtBiofuelInlet(0f, 0.14f, -0.75f), "rear flange (-Z) accepted");
+            AssertFalse(BiofuelTurbineLogic.IsPipeAtBiofuelInlet(0f, 0.14f, 0.75f), "front (+Z) rejected");
+        }
+
+        private static void TestWaterLoopIndustrialDesalinator()
+        {
+            LoadRealConfigForTests();
+            IndustrialDesalinatorConfig cfg = GameConfigStore.GetIndustrialDesalinatorConfig();
+            AssertTrue(cfg != null, "machines.json -> industrialDesalinator config loaded");
+            AssertNear(cfg.ActivePowerW, 180f, 0.01f, "industrialDesalinator.activePowerW == 180");
+            AssertNear(cfg.StandbyPowerW, 15f, 0.01f, "industrialDesalinator.standbyPowerW == 15");
+            AssertNear(cfg.FreshWaterCapacity, 120f, 0.01f, "industrialDesalinator.freshWaterCapacity == 120");
+            AssertNear(cfg.SeawaterBufferCapacity, 60f, 0.01f, "industrialDesalinator.seawaterBufferCapacity == 60");
+            AssertNear(cfg.ProductionRatePerSec, 12f, 0.01f, "industrialDesalinator.productionRatePerSec == 12");
+            AssertNear(cfg.SeawaterMaxDeckY, 0.65f, 0.01f, "industrialDesalinator.seawaterMaxDeckY == 0.65");
+
+            // Power demand: off -> 0W, active -> 180W, standby -> 15W
+            AssertNear(IndustrialDesalinatorLogic.ComputeDemandPowerW(false, true, cfg.ActivePowerW, cfg.StandbyPowerW), 0f, 0.001f, "switch off -> 0W");
+            AssertNear(IndustrialDesalinatorLogic.ComputeDemandPowerW(true, true, cfg.ActivePowerW, cfg.StandbyPowerW), 180f, 0.001f, "producing -> 180W");
+            AssertNear(IndustrialDesalinatorLogic.ComputeDemandPowerW(true, false, cfg.ActivePowerW, cfg.StandbyPowerW), 15f, 0.001f, "standby -> 15W");
+
+            FluidTankLogic freshTank = new FluidTankLogic(FluidRequirementKind.FreshWater, cfg.FreshWaterCapacity);
+            FluidTankLogic seaTank = new FluidTankLogic(FluidRequirementKind.AnyWater, cfg.SeawaterBufferCapacity);
+
+            // Ocean access mode: produces 12/s without consuming manual seawater buffer
+            bool producing;
+            float produced = IndustrialDesalinatorLogic.StepProduction(
+                freshTank, seaTank, true, true, false, true, cfg.ProductionRatePerSec, 5f, out producing);
+            AssertTrue(producing, "ocean access step produces actively");
+            AssertNear(produced, 60f, 0.01f, "5s at 12/s -> 60 freshwater");
+            AssertNear(freshTank.CurrentAmount, 60f, 0.01f, "freshTank now 60/120");
+            AssertNear(seaTank.CurrentAmount, 0f, 0.01f, "ocean access does not touch seaTank");
+
+            // Power outage or tripped grid halts production
+            float outageProd = IndustrialDesalinatorLogic.StepProduction(
+                freshTank, seaTank, true, false, false, true, cfg.ProductionRatePerSec, 2f, out producing);
+            AssertFalse(producing, "unpowered does not produce");
+            AssertNear(outageProd, 0f, 0.001f, "unpowered produced 0");
+
+            float trippedProd = IndustrialDesalinatorLogic.StepProduction(
+                freshTank, seaTank, true, true, true, true, cfg.ProductionRatePerSec, 2f, out producing);
+            AssertFalse(producing, "tripped grid does not produce");
+            AssertNear(trippedProd, 0f, 0.001f, "tripped produced 0");
+
+            // Upper deck (no ocean access): empty seaTank cannot produce
+            float dryProd = IndustrialDesalinatorLogic.StepProduction(
+                freshTank, seaTank, true, true, false, false, cfg.ProductionRatePerSec, 2f, out producing);
+            AssertFalse(producing, "no ocean and empty seaTank -> standby");
+            AssertNear(dryProd, 0f, 0.001f, "no seawater produced 0");
+
+            // Pouring 18 units of seawater converts 1:1 into freshwater
+            seaTank.TryAdd(FluidKind.SaltWater, 18f);
+            float manualProd = IndustrialDesalinatorLogic.StepProduction(
+                freshTank, seaTank, true, true, false, false, cfg.ProductionRatePerSec, 2f, out producing);
+            AssertTrue(producing, "manual seawater converts actively");
+            AssertNear(manualProd, 18f, 0.01f, "capped by available 18 seawater (want 24)");
+            AssertNear(seaTank.CurrentAmount, 0f, 0.01f, "manual seawater fully consumed");
+            AssertNear(freshTank.CurrentAmount, 78f, 0.01f, "freshTank now 78/120");
+
+            // Filling to capacity transitions cleanly to standby
+            float fillProd = IndustrialDesalinatorLogic.StepProduction(
+                freshTank, seaTank, true, true, false, true, cfg.ProductionRatePerSec, 10f, out producing);
+            AssertTrue(producing, "final top-up produces remaining 42");
+            AssertNear(fillProd, 42f, 0.01f, "clamped to remaining space 42");
+            AssertTrue(freshTank.IsFull, "freshTank full at 120");
+
+            float fullProd = IndustrialDesalinatorLogic.StepProduction(
+                freshTank, seaTank, true, true, false, true, cfg.ProductionRatePerSec, 2f, out producing);
+            AssertFalse(producing, "full tank switches to standby");
+            AssertNear(fullProd, 0f, 0.001f, "full tank produces 0");
+
+            // Outlet geometry: rear -Z flange at Z=-0.75 -> connects to pipe tile center at (0, 0.14, -1.50)
+            AssertTrue(IndustrialDesalinatorLogic.IsPipeAtDesalinatorOutlet(0f, 0.14f, -1.50f), "pipe at -Z tile connects");
+            AssertFalse(IndustrialDesalinatorLogic.IsPipeAtDesalinatorOutlet(0f, 0.14f, 1.50f), "front +Z power side rejects pipe");
+        }
+
+        private static void TestWaterLoopIndustrialWaterTankAndPipePriority()
+        {
+            LoadRealConfigForTests();
+            IndustrialWaterTankConfig cfg = GameConfigStore.GetIndustrialWaterTankConfig();
+            AssertTrue(cfg != null, "machines.json -> industrialWaterTank config loaded");
+            AssertNear(cfg.FreshWaterCapacity, 1200f, 0.01f, "industrialWaterTank.freshWaterCapacity == 1200");
+            AssertNear(cfg.MaxPipeTransferRatePerSec, 40f, 0.01f, "industrialWaterTank.maxPipeTransferRatePerSec == 40");
+
+            // Dual-port geometry: both -Z and +Z pipe tile centers at (0, 0.14, ±1.50) connect
+            AssertTrue(IndustrialWaterTankLogic.IsPipeAtNegZPort(0f, 0.14f, -1.50f), "WaterTank -Z port connects");
+            AssertTrue(IndustrialWaterTankLogic.IsPipeAtPosZPort(0f, 0.14f, 1.50f), "WaterTank +Z port connects");
+            AssertFalse(IndustrialWaterTankLogic.IsPipeAtNegZPort(1.50f, 0.14f, 0f), "WaterTank +X side rejects pipe");
+            AssertFalse(IndustrialWaterTankLogic.IsPipeAtPosZPort(-1.50f, 0.14f, 0f), "WaterTank -X side rejects pipe");
+
+            // Tank-to-tank equalization: deadband (2%) prevents oscillation; 50% convergence step
+            float eqStep = IndustrialWaterTankLogic.ComputeEqualizationTransfer(1000f, 1200f, 200f, 1200f, 40f);
+            AssertNear(eqStep, 40f, 0.01f, "large imbalance clamped to maxStepTransfer (40)");
+
+            float smallGapStep = IndustrialWaterTankLogic.ComputeEqualizationTransfer(620f, 1200f, 580f, 1200f, 40f);
+            AssertNear(smallGapStep, 10f, 0.01f, "target=600, delta=20, 50% convergence step=10");
+
+            float deadbandStep = IndustrialWaterTankLogic.ComputeEqualizationTransfer(610f, 1200f, 600f, 1200f, 40f);
+            AssertNear(deadbandStep, 0f, 0.001f, "ratio diff 0.83% <= 2% deadband -> 0 transfer");
+
+            float reverseStep = IndustrialWaterTankLogic.ComputeEqualizationTransfer(400f, 1200f, 800f, 1200f, 40f);
+            AssertNear(reverseStep, 0f, 0.001f, "lower-fill src never pushes to higher-fill dst");
+
+            // Multi-hop pipe network priority: Producer (Desalinator) sorted BEFORE Buffer (WaterTank)
+            // even when WaterTank is physically closer to the consumer!
+            List<WaterPipeNode> pipes = new List<WaterPipeNode>();
+            pipes.Add(new WaterPipeNode(1, new GridVec3(0f, 0f, 1.5f)));
+            pipes.Add(new WaterPipeNode(2, new GridVec3(0f, 0f, 3.0f)));
+            pipes.Add(new WaterPipeNode(3, new GridVec3(0f, 0f, 4.5f)));
+
+            // Consumer at (0,0,0) facing +Z -> connects to pipe 1 at (0,0,1.5)
+            MachineWaterInletSpec consumerInlet = new MachineWaterInletSpec(new GridVec3(0f, 0f, 0f), 0, 1);
+
+            List<WaterSourcePort> sources = new List<WaterSourcePort>();
+            // Closer Buffer at (1.5, 0, 1.5) facing -X -> connects to pipe 1 (distance 0)
+            sources.Add(new WaterSourcePort(200, new GridVec3(1.5f, 0f, 1.5f), -1, 0, FluidSourceRole.Buffer));
+            // Farther Producer at (0, 0, 6.0) facing -Z -> connects to pipe 3 (distance 2)
+            sources.Add(new WaterSourcePort(100, new GridVec3(0f, 0f, 6.0f), 0, -1, FluidSourceRole.Producer));
+
+            WaterPipeTopologyResult topo = WaterPipeNetworkSolver.SolveInlet(
+                consumerInlet, pipes, sources, null, null, null);
+            List<int> ordered = topo.ReachableSourceIds;
+            AssertTrue(topo.IsPipeConnected, "consumer inlet connected to pipe network");
+            AssertTrue(ordered.Count == 2, "both Producer and Buffer are reachable");
+            AssertTrue(ordered[0] == 100, "Producer (100) is prioritized ahead of closer Buffer (200)");
+            AssertTrue(ordered[1] == 200, "Buffer (200) serves as backup when Producer is depleted/offline");
+
+            // Power-outage continuity simulation: Desalinator offline (0 water), Buffer tank (1200) continues supplying
+            FluidTankLogic desalTank = new FluidTankLogic(FluidRequirementKind.FreshWater, 120f);
+            FluidTankLogic bufferTank = new FluidTankLogic(FluidRequirementKind.FreshWater, 1200f);
+            bufferTank.TryAdd(FluidKind.FreshWater, 500f);
+
+            float drawn = 0f;
+            float consumerNeed = 15f;
+            for (int i = 0; i < ordered.Count && drawn < consumerNeed; i++)
+            {
+                FluidTankLogic srcTank = ordered[i] == 100 ? desalTank : bufferTank;
+                float want = consumerNeed - drawn;
+                if (srcTank.CurrentAmount > 0.001f)
+                {
+                    float take = want < srcTank.CurrentAmount ? want : srcTank.CurrentAmount;
+                    if (srcTank.TryConsume(take))
+                    {
+                        drawn += take;
+                    }
+                }
+            }
+            AssertNear(drawn, 15f, 0.01f, "consumer seamlessly draws 15 freshwater from Buffer when Producer is empty");
+            AssertNear(bufferTank.CurrentAmount, 485f, 0.01f, "Buffer tank depleted cleanly from 500 to 485");
         }
     }
 }

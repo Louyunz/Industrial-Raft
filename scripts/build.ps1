@@ -184,6 +184,14 @@ function Collect-RuntimeAssets {
         'batch3\lamp_ballast_hum.wav'        = 'lamp_ballast_hum.wav'
         'batch3\cable_plug_connect.wav'      = 'cable_plug_connect.wav'
         'batch3\cable_plug_disconnect.wav'   = 'cable_plug_disconnect.wav'
+        # Power Expansion Pack: 工业风力发电机 + 工业太阳能光伏板 + 高功率生物燃料涡轮发电机
+        'power_expansion\wind_turbine_loop.wav'    = 'wind_turbine_loop.wav'
+        'power_expansion\solar_panel_loop.wav'     = 'solar_panel_loop.wav'
+        'power_expansion\biofuel_turbine_start.wav'= 'biofuel_turbine_start.wav'
+        'power_expansion\biofuel_turbine_loop.wav' = 'biofuel_turbine_loop.wav'
+        'power_expansion\biofuel_turbine_stop.wav' = 'biofuel_turbine_stop.wav'
+        # Water Loop Pack: 工业反渗透净水机水泵低频循环音效
+        'water_loop\desalinator_pump_loop.wav'     = 'desalinator_pump_loop.wav'
     }
     foreach ($kv in $audioMap.GetEnumerator()) {
         $wavPath = Join-Path $audioGenDir $kv.Key

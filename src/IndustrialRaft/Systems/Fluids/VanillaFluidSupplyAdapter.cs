@@ -3,13 +3,119 @@ using System.Collections.Generic;
 using IndustrialRaft.Client.Presenters;
 using IndustrialRaft.Compat;
 using IndustrialRaft.Core;
+using IndustrialRaft.Machines;
 using UnityEngine;
 
 namespace IndustrialRaft.Systems.Fluids
 {
     /// <summary>
+    /// 通用工业流体管网端口描述（用于所有产水机与缓冲储水罐，避免按机器类型硬编码）。
+    /// </summary>
+    public struct FluidPipePortDescriptor
+    {
+        public readonly Vector3 AnchorTileLocalPos;
+        public readonly Vector3 OutwardDirLocal;
+        public readonly Vector3 FlangeProbeLocalPos;
+
+        public FluidPipePortDescriptor(Vector3 anchorTileLocalPos, Vector3 outwardDirLocal, Vector3 flangeProbeLocalPos)
+        {
+            AnchorTileLocalPos = anchorTileLocalPos;
+            OutwardDirLocal = outwardDirLocal;
+            FlangeProbeLocalPos = flangeProbeLocalPos;
+        }
+    }
+
+    /// <summary>
+    /// 通用工业淡水源/缓冲罐管网接入接口：
+    /// 任何实现本接口并向 VanillaFluidSupplyAdapter 注册的工业设备，均可被管网内所有耗水设备（超算/洗矿机/电解槽/阳离子炮/洒水器/储水罐）自动发现并抽水，
+    /// 同时自动参与相邻原版淡水管的 6 向弯管视觉联动。
+    /// </summary>
+    public interface IFluidPipeFreshWaterSource
+    {
+        Transform SourceTransform { get; }
+        FluidSourceRole SourceRole { get; }
+        float AvailableFreshWater { get; }
+        float FreshWaterCapacity { get; }
+        float TryDrawFreshWaterHost(float maxNeeded);
+        void GetFluidPipePorts(List<FluidPipePortDescriptor> outPorts);
+    }
+
+    internal struct FluidSourceHandle
+    {
+        public Tank VanillaTank;
+        public IFluidPipeFreshWaterSource CustomSource;
+        public Transform OwnerTransform;
+        public FluidSourceRole Role;
+
+        public bool IsValid
+        {
+            get { return VanillaTank != null || (CustomSource != null && OwnerTransform != null); }
+        }
+
+        public float AvailableAmount
+        {
+            get
+            {
+                if (VanillaTank != null)
+                {
+                    return VanillaTank.CurrentTankAmount;
+                }
+                if (CustomSource != null)
+                {
+                    return CustomSource.AvailableFreshWater;
+                }
+                return 0f;
+            }
+        }
+
+        public float Capacity
+        {
+            get
+            {
+                if (VanillaTank != null)
+                {
+                    return VanillaTank.maxCapacity;
+                }
+                if (CustomSource != null)
+                {
+                    return CustomSource.FreshWaterCapacity;
+                }
+                return 0f;
+            }
+        }
+
+        public float TryDrawHost(float maxNeeded)
+        {
+            if (maxNeeded <= 0.01f)
+            {
+                return 0f;
+            }
+            if (VanillaTank != null)
+            {
+                float avail = VanillaTank.CurrentTankAmount;
+                if (avail <= 0.01f)
+                {
+                    return 0f;
+                }
+                float take = Mathf.Min(avail, maxNeeded);
+                if (take > 0.01f)
+                {
+                    VanillaTank.ModifyTankRPC(-take, null);
+                    return take;
+                }
+                return 0f;
+            }
+            if (CustomSource != null)
+            {
+                return CustomSource.TryDrawFreshWaterHost(maxNeeded);
+            }
+            return 0f;
+        }
+    }
+
+    /// <summary>
     /// 单台设备入水口的净室管网拓扑求解快照。
-    /// 包含连管状态、可达淡水源储罐列表、相邻原版水管目标视觉网格，并提供房主权威抽水入口。
+    /// 包含连管状态、可达淡水源列表（优先产水端、后缓冲储罐），并提供房主权威抽水与缓冲均衡入口。
     /// </summary>
     public sealed class WaterInletConnectionStatus
     {
@@ -17,7 +123,7 @@ namespace IndustrialRaft.Systems.Fluids
         public bool HasWaterSource;
         public Vector3 ConnectedPipeWorldPos;
         public int ConnectedPipeCount;
-        internal List<Tank> ReachableSourceTanks;
+        internal List<FluidSourceHandle> ReachableSources;
         internal Block ConnectedPipeBlock;
         internal Mesh TargetPipeMesh;
         internal Vector3 TargetPipeLocalEuler;
@@ -28,7 +134,8 @@ namespace IndustrialRaft.Systems.Fluids
         internal Vector3 QueryFlangeProbeLocalPos;
 
         /// <summary>
-        /// 房主权威：从与本设备入水口通过原版淡水管连通的原版淡水储罐中抽取最多 maxNeeded 单位淡水。
+        /// 房主权威：从与本设备入水口通过原版淡水管连通的所有淡水源（原版净水器/水箱 + 工业反渗透净水机/储水罐）中抽取最多 maxNeeded 单位淡水。
+        /// 优先抽取产水端（Producer），停机或断电时自动无缝由缓冲储水罐（Buffer）兜底供水。
         /// </summary>
         public float TryDrawFreshWater(float maxNeeded)
         {
@@ -36,31 +143,86 @@ namespace IndustrialRaft.Systems.Fluids
             {
                 return 0f;
             }
-            if (ReachableSourceTanks == null || ReachableSourceTanks.Count == 0)
+            if (ReachableSources == null || ReachableSources.Count == 0)
             {
                 return 0f;
             }
 
             float totalDrawn = 0f;
-            for (int i = 0; i < ReachableSourceTanks.Count && totalDrawn < maxNeeded - 0.01f; i++)
+            for (int i = 0; i < ReachableSources.Count && totalDrawn < maxNeeded - 0.01f; i++)
             {
-                Tank srcTank = ReachableSourceTanks[i];
-                if (srcTank == null)
+                FluidSourceHandle src = ReachableSources[i];
+                if (!src.IsValid || src.OwnerTransform == QueryMachineTransform)
                 {
                     continue;
                 }
 
-                float avail = srcTank.CurrentTankAmount;
-                if (avail <= 0.01f)
-                {
-                    continue;
-                }
-
-                float take = Mathf.Min(avail, maxNeeded - totalDrawn);
+                float take = src.TryDrawHost(maxNeeded - totalDrawn);
                 if (take > 0.01f)
                 {
-                    srcTank.ModifyTankRPC(-take, null);
                     totalDrawn += take;
+                }
+            }
+
+            return totalDrawn;
+        }
+
+        /// <summary>
+        /// 房主权威（专供缓冲储水罐调用）：
+        /// 1. 优先从可达的产水端（Producer：工业反渗透净水机、原版电动净水器）直接吸入淡水；
+        /// 2. 剩余额度可从液位显著更高的其他缓冲储水罐按防振荡均衡算法补水。
+        /// </summary>
+        public float TryDrawFreshWaterForBuffer(float maxNeeded, float myCurrentAmount, float myCapacity)
+        {
+            if (maxNeeded <= 0.01f || !RaftGameFacade.IsHost)
+            {
+                return 0f;
+            }
+            if (ReachableSources == null || ReachableSources.Count == 0)
+            {
+                return 0f;
+            }
+
+            float totalDrawn = 0f;
+
+            // Phase 1: 优先从产水端（Producer）直接抽水
+            for (int i = 0; i < ReachableSources.Count && totalDrawn < maxNeeded - 0.01f; i++)
+            {
+                FluidSourceHandle src = ReachableSources[i];
+                if (!src.IsValid || src.OwnerTransform == QueryMachineTransform || src.Role != FluidSourceRole.Producer)
+                {
+                    continue;
+                }
+
+                float take = src.TryDrawHost(maxNeeded - totalDrawn);
+                if (take > 0.01f)
+                {
+                    totalDrawn += take;
+                }
+            }
+
+            // Phase 2: 若仍有空间，按防振荡均衡算法从液位更高的其他缓冲罐补水
+            for (int i = 0; i < ReachableSources.Count && totalDrawn < maxNeeded - 0.01f; i++)
+            {
+                FluidSourceHandle src = ReachableSources[i];
+                if (!src.IsValid || src.OwnerTransform == QueryMachineTransform || src.Role != FluidSourceRole.Buffer)
+                {
+                    continue;
+                }
+
+                float eqAmount = IndustrialWaterTankLogic.ComputeEqualizationTransfer(
+                    src.AvailableAmount,
+                    src.Capacity,
+                    myCurrentAmount + totalDrawn,
+                    myCapacity,
+                    maxNeeded - totalDrawn);
+                if (eqAmount > 0.01f)
+                {
+                    float take = src.TryDrawHost(eqAmount);
+                    if (take > 0.01f)
+                    {
+                        totalDrawn += take;
+                    }
                 }
             }
 
@@ -95,9 +257,9 @@ namespace IndustrialRaft.Systems.Fluids
             public readonly List<WaterPipeNode> PipeNodes = new List<WaterPipeNode>();
             public readonly List<Block> PipeBlocks = new List<Block>();
             public readonly List<WaterSourcePort> SourcePorts = new List<WaterSourcePort>();
-            public readonly List<Block> SourcePortBlocks = new List<Block>();
-            public readonly List<Vector3> SourcePortWorldPositions = new List<Vector3>();
-            public readonly List<Tank> SourceTanksById = new List<Tank>();
+            public readonly List<Transform> SourcePortTransforms = new List<Transform>();
+            public readonly List<Vector3> SourcePortRayTargets = new List<Vector3>();
+            public readonly List<FluidSourceHandle> SourcesById = new List<FluidSourceHandle>();
             public readonly List<WaterSourcePort> VisualPorts = new List<WaterSourcePort>();
             public readonly List<Vector3> VisualPortRayTargets = new List<Vector3>();
             public readonly List<Transform> VisualPortIgnoreTransforms = new List<Transform>();
@@ -105,6 +267,7 @@ namespace IndustrialRaft.Systems.Fluids
 
         private static RaftWaterNetworkSnapshot _cachedSnapshot;
         private static readonly List<RegisteredMachineInlet> _registeredMachineInlets = new List<RegisteredMachineInlet>();
+        private static readonly List<IFluidPipeFreshWaterSource> _registeredFluidSources = new List<IFluidPipeFreshWaterSource>();
 
         static VanillaFluidSupplyAdapter()
         {
@@ -115,6 +278,51 @@ namespace IndustrialRaft.Systems.Fluids
         {
             _cachedSnapshot = null;
             _registeredMachineInlets.Clear();
+            _registeredFluidSources.Clear();
+        }
+
+        /// <summary>
+        /// 注册一台工业淡水源或缓冲储水罐（自动接入管网供水与 6 向弯管视觉）。
+        /// </summary>
+        public static void RegisterFluidSource(IFluidPipeFreshWaterSource source)
+        {
+            if (source == null || source.SourceTransform == null)
+            {
+                return;
+            }
+            for (int i = _registeredFluidSources.Count - 1; i >= 0; i--)
+            {
+                IFluidPipeFreshWaterSource existing = _registeredFluidSources[i];
+                if (existing == null || existing.SourceTransform == null)
+                {
+                    _registeredFluidSources.RemoveAt(i);
+                    continue;
+                }
+                if (existing == source || existing.SourceTransform == source.SourceTransform)
+                {
+                    _registeredFluidSources[i] = source;
+                    _cachedSnapshot = null;
+                    return;
+                }
+            }
+            _registeredFluidSources.Add(source);
+            _cachedSnapshot = null;
+        }
+
+        /// <summary>
+        /// 注销一台工业淡水源或缓冲储水罐并立即失效管网快照缓存。
+        /// </summary>
+        public static void UnregisterFluidSource(IFluidPipeFreshWaterSource source)
+        {
+            for (int i = _registeredFluidSources.Count - 1; i >= 0; i--)
+            {
+                IFluidPipeFreshWaterSource existing = _registeredFluidSources[i];
+                if (existing == null || existing.SourceTransform == null || existing == source)
+                {
+                    _registeredFluidSources.RemoveAt(i);
+                }
+            }
+            _cachedSnapshot = null;
         }
 
         internal static void InvalidateSnapshot()
@@ -249,10 +457,15 @@ namespace IndustrialRaft.Systems.Fluids
                         Tank t = pt != null ? pt.tank : b.GetComponentInChildren<Tank>();
                         if (t != null)
                         {
-                            int sourceId = snap.SourceTanksById.Count;
-                            snap.SourceTanksById.Add(t);
-                            AddSourcePort(snap, pivot, sourceId, b, outputPortWorld, portDirWorld);
-                            AddSourcePort(snap, pivot, sourceId, b, inputPortWorld, portDirWorld);
+                            int sourceId = snap.SourcesById.Count;
+                            FluidSourceHandle handle = new FluidSourceHandle();
+                            handle.VanillaTank = t;
+                            handle.OwnerTransform = b.transform;
+                            handle.Role = FluidSourceRole.Buffer;
+                            snap.SourcesById.Add(handle);
+                            Vector3 upOffset = b.transform.up * PipeCenterlineHeight;
+                            AddSourcePort(snap, pivot, sourceId, FluidSourceRole.Buffer, b.transform, outputPortWorld, portDirWorld, outputPortWorld + upOffset);
+                            AddSourcePort(snap, pivot, sourceId, FluidSourceRole.Buffer, b.transform, inputPortWorld, portDirWorld, inputPortWorld + upOffset);
                         }
                     }
                     else if (WaterPipeNetworkSolver.IsVanillaElectricPurifierItemName(uname))
@@ -271,9 +484,14 @@ namespace IndustrialRaft.Systems.Fluids
                         Tank t = ep != null ? ep.tank : b.GetComponentInChildren<Tank>();
                         if (t != null)
                         {
-                            int sourceId = snap.SourceTanksById.Count;
-                            snap.SourceTanksById.Add(t);
-                            AddSourcePort(snap, pivot, sourceId, b, outputPortWorld, portDirWorld);
+                            int sourceId = snap.SourcesById.Count;
+                            FluidSourceHandle handle = new FluidSourceHandle();
+                            handle.VanillaTank = t;
+                            handle.OwnerTransform = b.transform;
+                            handle.Role = FluidSourceRole.Producer;
+                            snap.SourcesById.Add(handle);
+                            Vector3 upOffset = b.transform.up * PipeCenterlineHeight;
+                            AddSourcePort(snap, pivot, sourceId, FluidSourceRole.Producer, b.transform, outputPortWorld, portDirWorld, outputPortWorld + upOffset);
                         }
                     }
                     else if (buildVisualPorts && WaterPipeNetworkSolver.IsVanillaSprinklerItemName(uname))
@@ -284,6 +502,51 @@ namespace IndustrialRaft.Systems.Fluids
                         Vector3 upOffset = b.transform.up * PipeCenterlineHeight;
 
                         AddVisualPort(snap, pivot, -1, inputPortWorld, portDirWorld, inputPortWorld + upOffset, b.transform);
+                    }
+                }
+            }
+
+            // 将所有已注册的工业淡水源/缓冲储水罐加入 SourcePorts 与 VisualPorts（通用接口，零按机型特判）
+            List<FluidPipePortDescriptor> portScratch = new List<FluidPipePortDescriptor>(4);
+            for (int i = _registeredFluidSources.Count - 1; i >= 0; i--)
+            {
+                IFluidPipeFreshWaterSource src = _registeredFluidSources[i];
+                if (src == null || src.SourceTransform == null)
+                {
+                    _registeredFluidSources.RemoveAt(i);
+                    continue;
+                }
+                Transform srcTf = src.SourceTransform;
+                if (srcTf == excludingMachine || srcTf.gameObject == null || !srcTf.gameObject.activeInHierarchy)
+                {
+                    continue;
+                }
+
+                portScratch.Clear();
+                src.GetFluidPipePorts(portScratch);
+                if (portScratch.Count == 0)
+                {
+                    continue;
+                }
+
+                int sourceId = snap.SourcesById.Count;
+                FluidSourceHandle handle = new FluidSourceHandle();
+                handle.CustomSource = src;
+                handle.OwnerTransform = srcTf;
+                handle.Role = src.SourceRole;
+                snap.SourcesById.Add(handle);
+
+                for (int p = 0; p < portScratch.Count; p++)
+                {
+                    FluidPipePortDescriptor desc = portScratch[p];
+                    Vector3 anchorWorld = srcTf.TransformPoint(desc.AnchorTileLocalPos);
+                    Vector3 outDirWorld = srcTf.TransformDirection(desc.OutwardDirLocal);
+                    Vector3 flangeProbeWorld = srcTf.TransformPoint(desc.FlangeProbeLocalPos);
+
+                    AddSourcePort(snap, pivot, sourceId, src.SourceRole, srcTf, anchorWorld, outDirWorld, flangeProbeWorld);
+                    if (buildVisualPorts)
+                    {
+                        AddVisualPort(snap, pivot, -1, anchorWorld, outDirWorld, flangeProbeWorld, srcTf);
                     }
                 }
             }
@@ -322,9 +585,11 @@ namespace IndustrialRaft.Systems.Fluids
             RaftWaterNetworkSnapshot snap,
             Transform pivot,
             int sourceId,
-            Block sourceBlock,
+            FluidSourceRole role,
+            Transform sourceTransform,
             Vector3 portWorldPos,
-            Vector3 portOutDirWorld)
+            Vector3 portOutDirWorld,
+            Vector3 rayTargetWorld)
         {
             Vector3 localPos = pivot.InverseTransformPoint(portWorldPos);
             Vector3 localDir = pivot.InverseTransformDirection(portOutDirWorld);
@@ -336,9 +601,9 @@ namespace IndustrialRaft.Systems.Fluids
             }
 
             GridVec3 snapped = GridVec3.SnapToRaftPipeGrid(localPos.x, localPos.y, localPos.z);
-            snap.SourcePorts.Add(new WaterSourcePort(sourceId, snapped, outDirX, outDirZ));
-            snap.SourcePortBlocks.Add(sourceBlock);
-            snap.SourcePortWorldPositions.Add(portWorldPos);
+            snap.SourcePorts.Add(new WaterSourcePort(sourceId, snapped, outDirX, outDirZ, role));
+            snap.SourcePortTransforms.Add(sourceTransform);
+            snap.SourcePortRayTargets.Add(rayTargetWorld);
         }
 
         private static void AddVisualPort(
@@ -537,13 +802,12 @@ namespace IndustrialRaft.Systems.Fluids
                 delegate(int pipeIdx, int portIdx)
                 {
                     Block bp = snap.PipeBlocks[pipeIdx];
-                    Block bs = snap.SourcePortBlocks[portIdx];
-                    if (bp == null || bs == null)
+                    Transform srcTf = snap.SourcePortTransforms[portIdx];
+                    if (bp == null || srcTf == null)
                     {
                         return false;
                     }
-                    Vector3 portRayTarget = snap.SourcePortWorldPositions[portIdx] + bs.transform.up * PipeCenterlineHeight;
-                    return HasLineOfSight(bp.transform.position, portRayTarget, bp.transform, bs.transform);
+                    return HasLineOfSight(bp.transform.position, snap.SourcePortRayTargets[portIdx], bp.transform, srcTf);
                 });
 
             if (!topo.IsPipeConnected || topo.EntryPipeIndex < 0 || topo.EntryPipeIndex >= snap.PipeBlocks.Count)
@@ -580,20 +844,20 @@ namespace IndustrialRaft.Systems.Fluids
 
             if (topo.ReachableSourceIds.Count > 0)
             {
-                status.ReachableSourceTanks = new List<Tank>(topo.ReachableSourceIds.Count);
+                status.ReachableSources = new List<FluidSourceHandle>(topo.ReachableSourceIds.Count);
                 for (int i = 0; i < topo.ReachableSourceIds.Count; i++)
                 {
                     int sid = topo.ReachableSourceIds[i];
-                    if (sid >= 0 && sid < snap.SourceTanksById.Count)
+                    if (sid >= 0 && sid < snap.SourcesById.Count)
                     {
-                        Tank t = snap.SourceTanksById[sid];
-                        if (t != null)
+                        FluidSourceHandle handle = snap.SourcesById[sid];
+                        if (handle.IsValid && handle.OwnerTransform != machineTransform)
                         {
-                            status.ReachableSourceTanks.Add(t);
+                            status.ReachableSources.Add(handle);
                         }
                     }
                 }
-                status.HasWaterSource = status.ReachableSourceTanks.Count > 0;
+                status.HasWaterSource = status.ReachableSources.Count > 0;
             }
 
             return status;
@@ -811,6 +1075,128 @@ namespace IndustrialRaft.Systems.Fluids
             }
 
             return units;
+        }
+
+        /// <summary>
+        /// 检测玩家当前手持快捷栏物品是否为空水杯/空水瓶/空水壶或未装满的淡水容器，以及目标储罐是否有足够淡水可供取水。
+        /// </summary>
+        public static bool InspectHeldFillableWaterContainer(
+            Network_Player player,
+            FluidTankLogic tank,
+            out FluidContainerSpec freshSpec,
+            out Slot heldSlot,
+            out bool isEmptyContainer,
+            out int missingUses,
+            out bool canTake)
+        {
+            freshSpec = null;
+            heldSlot = null;
+            isEmptyContainer = false;
+            missingUses = 0;
+            canTake = false;
+
+            if (player == null || player.Inventory == null || tank == null || !tank.IsEnabled)
+            {
+                return false;
+            }
+
+            heldSlot = player.Inventory.GetSelectedHotbarSlot();
+            if (heldSlot == null || heldSlot.IsEmpty || heldSlot.itemInstance == null || !heldSlot.itemInstance.Valid || heldSlot.itemInstance.baseItem == null)
+            {
+                return false;
+            }
+
+            Item_Base baseItem = heldSlot.itemInstance.baseItem;
+            if (!FluidContainerCatalog.TryGetFreshWaterFillSpec(baseItem.UniqueName, out freshSpec, out isEmptyContainer) || freshSpec == null)
+            {
+                return false;
+            }
+
+            Item_Base freshItem = ItemManager.GetItemByName(freshSpec.ItemName);
+            int maxUses = freshItem != null && freshItem.MaxUses > 0 ? freshItem.MaxUses : 1;
+
+            if (isEmptyContainer)
+            {
+                missingUses = maxUses;
+            }
+            else
+            {
+                int curUses = Mathf.Max(0, heldSlot.itemInstance.Uses);
+                missingUses = Mathf.Max(0, maxUses - curUses);
+            }
+
+            if (missingUses <= 0)
+            {
+                return true;
+            }
+
+            canTake = tank.HasEnough(freshSpec.UnitsPerUse);
+            return true;
+        }
+
+        /// <summary>
+        /// 用目标储罐中的淡水为玩家当前手持的空容器或未满淡水容器灌装（按住 Shift 尽量装满，否则装 1 次），
+        /// 返回应从储罐扣除的淡水单位数。
+        /// </summary>
+        public static float FillHeldWaterContainer(
+            Network_Player player,
+            FluidTankLogic tank,
+            bool fillAll)
+        {
+            FluidContainerSpec freshSpec;
+            Slot heldSlot;
+            bool isEmptyContainer;
+            int missingUses;
+            bool canTake;
+            if (!InspectHeldFillableWaterContainer(player, tank, out freshSpec, out heldSlot, out isEmptyContainer, out missingUses, out canTake)
+                || !canTake
+                || freshSpec == null
+                || heldSlot == null)
+            {
+                return 0f;
+            }
+
+            Item_Base freshItem = ItemManager.GetItemByName(freshSpec.ItemName);
+            if (freshItem == null)
+            {
+                return 0f;
+            }
+
+            int maxByTank = Mathf.FloorToInt((tank.CurrentAmount + 0.001f) / freshSpec.UnitsPerUse);
+            if (maxByTank <= 0)
+            {
+                return 0f;
+            }
+
+            int usesToFill = fillAll ? Mathf.Min(missingUses, maxByTank) : 1;
+            if (usesToFill <= 0)
+            {
+                return 0f;
+            }
+
+            ItemInstance inst = heldSlot.itemInstance;
+            if (isEmptyContainer)
+            {
+                if (inst.Amount > 1)
+                {
+                    player.Inventory.RemoveItem(freshSpec.EmptyItemName, 1);
+                    player.Inventory.AddItem(freshItem.UniqueName, 1);
+                }
+                else
+                {
+                    heldSlot.SetItem(new ItemInstance(freshItem, 1, usesToFill));
+                    if (player.Inventory.hotbar != null)
+                    {
+                        player.Inventory.hotbar.ReselectCurrentSlot();
+                    }
+                }
+            }
+            else
+            {
+                heldSlot.IncrementUses(usesToFill);
+            }
+
+            return usesToFill * freshSpec.UnitsPerUse;
         }
     }
 }

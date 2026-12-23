@@ -49,6 +49,11 @@ namespace IndustrialRaft.Core
         public const int ItemIndexGeneDataDisk = 29038;
         public const int ItemIndexSupercomputer = 29039;
         public const int ItemIndexAdvancedChip = 29040;
+        public const int ItemIndexIndustrialDesalinator = 29045;
+        public const int ItemIndexWaterTank = 29046;
+        public const int ItemIndexWindTurbine = 29041;
+        public const int ItemIndexSolarPanel = 29042;
+        public const int ItemIndexBiofuelTurbine = 29043;
 
         public const string ItemNameWrench = "IR_IndustrialWrench";
         public const string ItemNamePrototypeGenerator = "IR_Placeable_PrototypeGenerator";
@@ -90,5 +95,10 @@ namespace IndustrialRaft.Core
         public const string ItemNameGeneDataDisk = "IR_Item_GeneDataDisk";
         public const string ItemNameSupercomputer = "IR_Placeable_Supercomputer";
         public const string ItemNameAdvancedChip = "IR_Item_AdvancedChip";
+        public const string ItemNameIndustrialDesalinator = "IR_Placeable_IndustrialDesalinator";
+        public const string ItemNameWaterTank = "IR_Placeable_WaterTank";
+        public const string ItemNameWindTurbine = "IR_Placeable_WindTurbine";
+        public const string ItemNameSolarPanel = "IR_Placeable_SolarPanel";
+        public const string ItemNameBiofuelTurbine = "IR_Placeable_BiofuelTurbine";
     }
 }

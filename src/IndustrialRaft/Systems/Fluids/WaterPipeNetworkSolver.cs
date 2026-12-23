@@ -116,7 +116,18 @@ namespace IndustrialRaft.Systems.Fluids
     }
 
     /// <summary>
-    /// 淡水源设备（原版储水箱或电动净水器）的一个定向出水/连接端口。
+    /// 管网淡水源角色分类：
+    /// Producer（产水设备：反渗透净水机、原版电动净水器）优先供水；
+    /// Buffer（缓冲储罐：工业储水罐、原版储水箱）在产水设备停机或断电时兜底供水。
+    /// </summary>
+    public enum FluidSourceRole
+    {
+        Producer = 0,
+        Buffer = 1
+    }
+
+    /// <summary>
+    /// 淡水源设备（原版储水箱、原版电动净水器、工业反渗透净水机或工业储水罐）的一个定向出水/连接端口。
     /// </summary>
     public struct WaterSourcePort
     {
@@ -124,13 +135,20 @@ namespace IndustrialRaft.Systems.Fluids
         public readonly GridVec3 AnchorSnappedPos;
         public readonly int OutDirX;
         public readonly int OutDirZ;
+        public readonly FluidSourceRole Role;
 
         public WaterSourcePort(int sourceId, GridVec3 anchorSnappedPos, int outDirX, int outDirZ)
+            : this(sourceId, anchorSnappedPos, outDirX, outDirZ, FluidSourceRole.Producer)
+        {
+        }
+
+        public WaterSourcePort(int sourceId, GridVec3 anchorSnappedPos, int outDirX, int outDirZ, FluidSourceRole role)
         {
             SourceId = sourceId;
             AnchorSnappedPos = anchorSnappedPos;
             OutDirX = outDirX;
             OutDirZ = outDirZ;
+            Role = role;
         }
     }
 
@@ -462,6 +480,8 @@ namespace IndustrialRaft.Systems.Fluids
             bool[] visited = new bool[pipes.Count];
             Queue<int> queue = new Queue<int>();
             HashSet<int> seenSources = new HashSet<int>();
+            List<int> producerIds = new List<int>();
+            List<int> bufferIds = new List<int>();
 
             visited[entryIdx] = true;
             queue.Enqueue(entryIdx);
@@ -490,7 +510,14 @@ namespace IndustrialRaft.Systems.Fluids
                             continue;
                         }
                         seenSources.Add(port.SourceId);
-                        result.ReachableSourceIds.Add(port.SourceId);
+                        if (port.Role == FluidSourceRole.Buffer)
+                        {
+                            bufferIds.Add(port.SourceId);
+                        }
+                        else
+                        {
+                            producerIds.Add(port.SourceId);
+                        }
                     }
                 }
 
@@ -511,6 +538,16 @@ namespace IndustrialRaft.Systems.Fluids
                     visited[next] = true;
                     queue.Enqueue(next);
                 }
+            }
+
+            // 优先产出端（Producer），后缓冲端（Buffer）：产水机运行时优先直供，停机/断电时无缝由储水罐兜底
+            for (int i = 0; i < producerIds.Count; i++)
+            {
+                result.ReachableSourceIds.Add(producerIds[i]);
+            }
+            for (int i = 0; i < bufferIds.Count; i++)
+            {
+                result.ReachableSourceIds.Add(bufferIds[i]);
             }
 
             return result;

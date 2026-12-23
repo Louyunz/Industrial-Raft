@@ -275,6 +275,18 @@ namespace IndustrialRaft.Items
                         bestDist = hits[i].distance;
                         targetEndpoint = sprEp;
                         foundTarget = true;
+                        continue;
+                    }
+                }
+                IndustrialDesalinatorNode desal = col.GetComponentInParent<IndustrialDesalinatorNode>();
+                if (desal != null && desal.IsPlaced)
+                {
+                    PowerEndpoint desalEp = PowerEndpoint.FromIndustrialDesalinator(desal);
+                    if (PowerGridManager.HasAnyWire(desalEp) && hits[i].distance < bestDist)
+                    {
+                        bestDist = hits[i].distance;
+                        targetEndpoint = desalEp;
+                        foundTarget = true;
                     }
                 }
             }

@@ -46,6 +46,11 @@ namespace IndustrialRaft.Items
             ApplyLocalizedItem(_geneDataDiskItem, "gene_data_disk");
             ApplyLocalizedItem(_supercomputerItem, "supercomputer");
             ApplyLocalizedItem(_advancedChipItem, "advanced_chip");
+            ApplyLocalizedItem(_industrialDesalinatorItem, "industrial_desalinator");
+            ApplyLocalizedItem(_waterTankItem, "water_tank");
+            ApplyLocalizedItem(_windTurbineItem, "wind_turbine");
+            ApplyLocalizedItem(_solarPanelItem, "solar_panel");
+            ApplyLocalizedItem(_biofuelTurbineItem, "biofuel_turbine");
         }
 
         private static void ApplyLocalizedItem(Item_Base item, string itemId)
