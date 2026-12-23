@@ -95,6 +95,19 @@ def load_fonts():
 
 def collect_chars():
     chars = set()
+    # 1. Embed complete GB2312 standard (Level 1 + Level 2 Simplified Chinese + full-width symbols, ~7,445 glyphs)
+    for b1 in range(0xA1, 0xF8):
+        for b2 in range(0xA1, 0xFF):
+            try:
+                ch = bytes([b1, b2]).decode("gb2312")
+            except UnicodeDecodeError:
+                continue
+            if len(ch) == 1:
+                cp = ord(ch)
+                if 0x0080 <= cp <= 0xFFFF and not ch.isspace() and cp != 0xFEFF:
+                    chars.add(ch)
+
+    # 2. Union with all characters in zh_CN.txt / scanned files & EXTRA_CHARS
     for path in SCAN_FILES:
         if not os.path.isfile(path):
             print(f"[WARN] Scan file not found: {path}")

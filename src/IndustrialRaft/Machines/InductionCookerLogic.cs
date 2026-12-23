@@ -59,5 +59,18 @@ namespace IndustrialRaft.Machines
             }
             return standbyPowerW > 0f ? standbyPowerW : 0f;
         }
+
+        /// <summary>
+        /// 计算写入原版 RGD_Fuel 存档/联机同步时的真实燃料数量：
+        /// 已安装电磁炉时原版燃料槽由电磁炉占据，强制返回 0，避免把电磁炉提供的虚拟燃料 1 写入原版存档并在读档后变成幽灵木板。
+        /// </summary>
+        public static int ComputePersistedFuelCount(bool isInstalled, int realFuelCount)
+        {
+            if (isInstalled)
+            {
+                return 0;
+            }
+            return realFuelCount > 0 ? realFuelCount : 0;
+        }
     }
 }

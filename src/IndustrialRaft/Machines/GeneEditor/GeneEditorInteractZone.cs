@@ -129,7 +129,7 @@ namespace IndustrialRaft.Machines
                     return ownerNode.CanSpliceNow() ? LocalizationStore.T("hud.gene_editor.splice") : null;
 
                 case GeneEditorZoneKind.BtnSelect:
-                    return ownerNode.SpecimenGeneCandidateCount > 1 ? LocalizationStore.T("hud.gene_editor.select") : null;
+                    return LocalizationStore.T(ownerNode.SwitchOn ? "hud.gene_editor.power_off" : "hud.gene_editor.power_on");
 
                 case GeneEditorZoneKind.BtnErase:
                     return ownerNode.HasDisk && ownerNode.DiskTraitCount > 0

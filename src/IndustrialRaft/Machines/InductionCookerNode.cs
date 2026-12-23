@@ -178,6 +178,10 @@ namespace IndustrialRaft.Machines
             {
                 _fuel = _fuelNetwork.Fuel != null ? _fuelNetwork.Fuel : _fuelNetwork.GetComponent<Fuel>();
             }
+            if (_fuel == null)
+            {
+                _fuel = pot.GetComponentInChildren<Fuel>(true);
+            }
             if (_fuel != null)
             {
                 FuelLookup[_fuel] = this;
@@ -292,6 +296,24 @@ namespace IndustrialRaft.Machines
             }
         }
 
+        public int GetRealFuelCount()
+        {
+            if (_fuel == null)
+            {
+                return 0;
+            }
+            if (GameReflection.FuelCount != null)
+            {
+                object val = GameReflection.FuelCount.GetValue(_fuel);
+                if (val is int)
+                {
+                    int raw = (int)val;
+                    return raw > 0 ? raw : 0;
+                }
+            }
+            return _isInstalled ? 0 : _fuel.GetFuelCount();
+        }
+
         private void SetInstalledInternal(bool installed)
         {
             if (_isInstalled == installed)
@@ -304,6 +326,19 @@ namespace IndustrialRaft.Machines
 
             if (_isInstalled)
             {
+                if (_fuel != null)
+                {
+                    // 电磁炉占据原版燃料槽：清空底层残留木板/旧存档幽灵木板，防止拆下电磁炉后继续用隐藏燃料加热
+                    if (GetRealFuelCount() != 0)
+                    {
+                        _fuel.SetFuelCount(0);
+                    }
+                    _fuel.ForceSetTimer(0f);
+                    if (!IsInfiniteFuelActive && _fuel.IsBurning())
+                    {
+                        _fuel.StopBurning();
+                    }
+                }
                 if (!_registeredInPowerGrid)
                 {
                     _registeredInPowerGrid = true;
@@ -320,9 +355,19 @@ namespace IndustrialRaft.Machines
                 }
                 _isPowered = false;
                 _isGridTripped = false;
-                if (_fuel != null && _fuel.GetFuelCount() <= 0 && _fuel.IsBurning())
+                if (_fuel != null)
                 {
                     _fuel.StopBurning();
+                    if (GetRealFuelCount() <= 0)
+                    {
+                        _fuel.SetFuelCount(0);
+                        _fuel.ForceSetTimer(0f);
+                        SuppressVanillaFuelEffects();
+                    }
+                    else
+                    {
+                        _fuel.ForceSetTimer(_fuel.GetTimer());
+                    }
                 }
             }
 

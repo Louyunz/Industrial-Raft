@@ -47,7 +47,6 @@ namespace IndustrialRaft.Machines
 
         private bool _hasDisk;
         private string _diskGeneEncoded = string.Empty;
-        private int _selectedSpecimenGeneIndex;
         private bool _lastSpliceFailed;
 
         private GeneEditorJobKind _activeJob = GeneEditorJobKind.None;
@@ -88,18 +87,6 @@ namespace IndustrialRaft.Machines
             {
                 GenePayload p = ParseDiskPayload();
                 return p != null ? p.Count : 0;
-            }
-        }
-
-        public int SpecimenGeneCandidateCount
-        {
-            get
-            {
-                if (!HasSpecimen)
-                {
-                    return 0;
-                }
-                return GeneEditorLogic.GetExtractableCandidates(_specimenUniqueName, ParseSpecimenPayload()).Count;
             }
         }
 
@@ -254,13 +241,13 @@ namespace IndustrialRaft.Machines
             {
                 GenePayload spPayload = ParseSpecimenPayload();
                 GenePayload diskPayload = ParseDiskPayload();
-                if (GeneEditorLogic.ExecuteExtract(_specimenUniqueName, spPayload, _selectedSpecimenGeneIndex, ref diskPayload))
+                GeneEntry extracted;
+                if (GeneEditorLogic.ExecuteRandomExtract(_specimenUniqueName, spPayload, UnityEngine.Random.value, ref diskPayload, out extracted))
                 {
                     _diskGeneEncoded = diskPayload.Encode();
                     // 提取消耗 1 份植物标本
                     _specimenUniqueName = string.Empty;
                     _specimenGeneEncoded = string.Empty;
-                    _selectedSpecimenGeneIndex = 0;
                     _lastSpliceFailed = false;
                 }
             }
@@ -279,14 +266,12 @@ namespace IndustrialRaft.Machines
                 {
                     _specimenGeneEncoded = hostPayload.Encode();
                     _lastSpliceFailed = false;
-                    ClampSelectedCandidate();
                 }
                 else
                 {
                     // 写入失败：销毁样本种子，保留磁盘
                     _specimenUniqueName = string.Empty;
                     _specimenGeneEncoded = string.Empty;
-                    _selectedSpecimenGeneIndex = 0;
                     _lastSpliceFailed = true;
                 }
             }
@@ -306,7 +291,6 @@ namespace IndustrialRaft.Machines
             return GeneEditorLogic.CanStartExtract(
                 _specimenUniqueName,
                 ParseSpecimenPayload(),
-                _selectedSpecimenGeneIndex,
                 _hasDisk,
                 ParseDiskPayload());
         }
@@ -357,10 +341,7 @@ namespace IndustrialRaft.Machines
                     break;
 
                 case GeneEditorZoneKind.BtnSelect:
-                    if (SpecimenGeneCandidateCount > 1)
-                    {
-                        IndustrialNetworkSync.RequestMachineCommand(this, "select", null, out unusedFeedback);
-                    }
+                    IndustrialNetworkSync.RequestMachineCommand(this, "toggle_power", null, out unusedFeedback);
                     break;
 
                 case GeneEditorZoneKind.BtnErase:
@@ -488,7 +469,6 @@ namespace IndustrialRaft.Machines
                 }
                 _specimenUniqueName = itemName;
                 _specimenGeneEncoded = GenePayload.IsGeneEncoded(genes) ? genes : string.Empty;
-                _selectedSpecimenGeneIndex = 0;
                 _lastSpliceFailed = false;
                 RefreshSpecimenVisual();
                 RefreshStatusVisuals();
@@ -503,7 +483,6 @@ namespace IndustrialRaft.Machines
                 }
                 _specimenUniqueName = string.Empty;
                 _specimenGeneEncoded = string.Empty;
-                _selectedSpecimenGeneIndex = 0;
                 _lastSpliceFailed = false;
                 RefreshSpecimenVisual();
                 RefreshStatusVisuals();
@@ -565,24 +544,6 @@ namespace IndustrialRaft.Machines
                 _screenDirty = true;
                 return true;
             }
-            if (command == "select")
-            {
-                if (!HasSpecimen || _activeJob != GeneEditorJobKind.None)
-                {
-                    return false;
-                }
-                int count = SpecimenGeneCandidateCount;
-                if (count > 1)
-                {
-                    _selectedSpecimenGeneIndex = (_selectedSpecimenGeneIndex + 1) % count;
-                }
-                else
-                {
-                    _selectedSpecimenGeneIndex = 0;
-                }
-                _screenDirty = true;
-                return true;
-            }
             if (command == "erase")
             {
                 if (!_hasDisk || _activeJob != GeneEditorJobKind.None)
@@ -604,7 +565,6 @@ namespace IndustrialRaft.Machines
             data["spg"] = _specimenGeneEncoded ?? string.Empty;
             data["dk"] = _hasDisk ? "1" : "0";
             data["dkg"] = _diskGeneEncoded ?? string.Empty;
-            data["sel"] = _selectedSpecimenGeneIndex.ToString();
             data["fail"] = _lastSpliceFailed ? "1" : "0";
             data["job"] = ((int)_activeJob).ToString();
             data["prg"] = StateCodec.FormatFloat(_jobProgress);
@@ -624,32 +584,13 @@ namespace IndustrialRaft.Machines
             if (data.TryGetValue("dkg", out raw)) _diskGeneEncoded = raw ?? string.Empty;
             int iv;
             float fv;
-            if (data.TryGetValue("sel", out raw) && int.TryParse(raw, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out iv)) _selectedSpecimenGeneIndex = iv;
             if (data.TryGetValue("fail", out raw)) _lastSpliceFailed = raw == "1";
             if (data.TryGetValue("job", out raw) && int.TryParse(raw, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out iv)) _activeJob = (GeneEditorJobKind)iv;
             if (data.TryGetValue("prg", out raw) && float.TryParse(raw, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out fv)) _jobProgress = Mathf.Clamp01(fv);
 
-            ClampSelectedCandidate();
             RefreshSpecimenVisual();
             RefreshStatusVisuals();
             _screenDirty = true;
-        }
-
-        private void ClampSelectedCandidate()
-        {
-            int count = SpecimenGeneCandidateCount;
-            if (count <= 0)
-            {
-                _selectedSpecimenGeneIndex = 0;
-            }
-            else if (_selectedSpecimenGeneIndex >= count)
-            {
-                _selectedSpecimenGeneIndex = count - 1;
-            }
-            else if (_selectedSpecimenGeneIndex < 0)
-            {
-                _selectedSpecimenGeneIndex = 0;
-            }
         }
 
         private GenePayload ParseDiskPayload()
@@ -733,9 +674,9 @@ namespace IndustrialRaft.Machines
                 MeshRenderer mr = IndustrialItemVisuals.CreateSlotVisual(
                     "SpecimenPreview",
                     specimenStageAnchor,
-                    new Vector3(0f, 0.10f, 0f),
+                    new Vector3(0f, 0.22f, 0f),
                     Quaternion.identity,
-                    0.24f);
+                    1.65f);
                 if (mr != null)
                 {
                     IndustrialItemVisuals.ApplyItemToSlot(mr, spItem.UniqueIndex, 0f);
@@ -755,41 +696,46 @@ namespace IndustrialRaft.Machines
                 diskInsertedTransform.gameObject.SetActive(_hasDisk);
             }
 
+            bool powered = _switchOn && _isGridPowered && !_isGridTripped;
+
             Color ledColor;
-            if (!_switchOn)
+            float ledStrength;
+            if (!powered)
             {
-                ledColor = new Color(0.18f, 0.18f, 0.20f, 1f);
-            }
-            else if (_isGridTripped)
-            {
-                ledColor = new Color(1.0f, 0.20f, 0.15f, 1f);
-            }
-            else if (!_isGridPowered)
-            {
-                ledColor = new Color(0.95f, 0.58f, 0.12f, 1f);
+                ledColor = new Color(0.14f, 0.16f, 0.18f, 1f);
+                ledStrength = 0f;
             }
             else if (_activeJob == GeneEditorJobKind.Splice)
             {
                 ledColor = new Color(0.24f, 0.72f, 1.0f, 1f);
+                ledStrength = 3.2f;
             }
             else
             {
                 ledColor = new Color(0.16f, 0.96f, 0.56f, 1f);
+                ledStrength = 3.2f;
             }
-            ApplyEmissive(statusLedRenderer, ledColor, _switchOn ? 3.2f : 0.2f);
+            ApplyEmissive(statusLedRenderer, ledColor, ledStrength);
 
-            Color diskColor = _hasDisk
+            Color diskColor = powered && _hasDisk
                 ? (DiskTraitCount > 0 ? new Color(0.16f, 0.96f, 0.56f, 1f) : new Color(0.22f, 0.76f, 1.0f, 1f))
                 : new Color(0.12f, 0.14f, 0.16f, 1f);
-            ApplyEmissive(diskLedRenderer, diskColor, _hasDisk && _isGridPowered ? 2.8f : 0.15f);
+            ApplyEmissive(diskLedRenderer, diskColor, (powered && _hasDisk) ? 2.8f : 0f);
 
             if (scanRingRenderer != null)
             {
-                bool activeScan = _activeJob != GeneEditorJobKind.None && _isGridPowered && _switchOn;
-                Color ringCol = _activeJob == GeneEditorJobKind.Splice
-                    ? new Color(0.32f, 0.66f, 1.0f, 1f)
-                    : new Color(0.16f, 0.98f, 0.56f, 1f);
-                ApplyEmissive(scanRingRenderer, ringCol, activeScan ? 4.2f : (_isGridPowered && HasSpecimen ? 1.1f : 0.1f));
+                if (!powered)
+                {
+                    ApplyEmissive(scanRingRenderer, new Color(0.10f, 0.14f, 0.14f, 1f), 0f);
+                }
+                else
+                {
+                    bool activeScan = _activeJob != GeneEditorJobKind.None;
+                    Color ringCol = _activeJob == GeneEditorJobKind.Splice
+                        ? new Color(0.32f, 0.66f, 1.0f, 1f)
+                        : new Color(0.16f, 0.98f, 0.56f, 1f);
+                    ApplyEmissive(scanRingRenderer, ringCol, activeScan ? 4.2f : (HasSpecimen ? 1.1f : 0f));
+                }
             }
         }
 
@@ -832,8 +778,15 @@ namespace IndustrialRaft.Machines
                 return;
             }
             r.material.color = col;
-            r.material.EnableKeyword("_EMISSION");
-            r.material.SetColor("_EmissionColor", col * strength);
+            if (strength <= 0.001f)
+            {
+                r.material.SetColor("_EmissionColor", Color.black);
+            }
+            else
+            {
+                r.material.EnableKeyword("_EMISSION");
+                r.material.SetColor("_EmissionColor", col * strength);
+            }
         }
 
         private void InitScreenSurface()
@@ -881,6 +834,38 @@ namespace IndustrialRaft.Machines
             if (_screenTex == null || _screenPx == null)
             {
                 return;
+            }
+
+            bool powered = _switchOn && _isGridPowered && !_isGridTripped;
+            Material scrMat = screenRenderer != null ? screenRenderer.material : null;
+            if (!powered)
+            {
+                Color32 offPx = new Color32(6, 9, 10, 255);
+                for (int i = 0; i < _screenPx.Length; i++)
+                {
+                    _screenPx[i] = offPx;
+                }
+                if (scrMat != null)
+                {
+                    scrMat.color = new Color(0.10f, 0.12f, 0.14f, 1f);
+                    if (scrMat.HasProperty("_EmissionColor"))
+                    {
+                        scrMat.SetColor("_EmissionColor", Color.black);
+                    }
+                }
+                _screenTex.SetPixels32(_screenPx);
+                _screenTex.Apply(false, false);
+                return;
+            }
+
+            if (scrMat != null)
+            {
+                scrMat.color = Color.white;
+                if (scrMat.HasProperty("_EmissionColor"))
+                {
+                    scrMat.EnableKeyword("_EMISSION");
+                    scrMat.SetColor("_EmissionColor", new Color(0.88f, 1.0f, 0.92f, 1f));
+                }
             }
 
             Color32 bg = new Color32(10, 20, 18, 255);
@@ -951,29 +936,22 @@ namespace IndustrialRaft.Machines
 
                 List<GeneEntry> candidates = GeneEditorLogic.GetExtractableCandidates(_specimenUniqueName, spGenes);
                 int maxRows = 3;
-                int startIdx = 0;
-                if (_selectedSpecimenGeneIndex >= maxRows)
+                for (int r = 0; r < maxRows && r < candidates.Count; r++)
                 {
-                    startIdx = _selectedSpecimenGeneIndex - maxRows + 1;
-                }
-                for (int r = 0; r < maxRows && (startIdx + r) < candidates.Count; r++)
-                {
-                    int idx = startIdx + r;
-                    GeneEntry c = candidates[idx];
+                    GeneEntry c = candidates[r];
                     GeneTraitDefinition def = PlantGeneCatalog.GetTraitDefinition(c.TraitId);
                     int stacks = spGenes.GetTraitStacks(c.TraitId);
+                    string sign = (def != null && def.IsNegative) ? "-" : "+";
                     string deltaStr = def != null
                         ? (def.ComplexityDelta >= 0 ? ("+" + def.ComplexityDelta.ToString()) : def.ComplexityDelta.ToString())
                         : "0";
                     string stackStr = stacks > 0 ? (" x" + stacks.ToString()) : string.Empty;
                     string line = string.Format("{0}{1}({2}){3}",
-                        idx == _selectedSpecimenGeneIndex ? ">" : " ",
+                        sign,
                         def != null ? def.NameZh : c.TraitId.ToString(),
                         deltaStr,
                         stackStr);
-                    Color32 rowCol = idx == _selectedSpecimenGeneIndex
-                        ? (def != null && def.IsNegative ? red : green)
-                        : (def != null && def.IsNegative ? amber : dim);
+                    Color32 rowCol = (def != null && def.IsNegative) ? amber : green;
                     RadarTerminalMfdPresenter.DrawText(_screenPx, ScreenW, ScreenH, 6, 120 - r * 14, line, rowCol, 1);
                 }
             }

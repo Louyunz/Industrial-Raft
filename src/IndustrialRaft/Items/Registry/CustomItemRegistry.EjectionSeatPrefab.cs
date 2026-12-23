@@ -97,15 +97,15 @@ namespace IndustrialRaft.Items
             // 终端中心 Blender (-1.12, -0.92, 0) -> Unity (+1.12, 0, +0.92)
             float tx = 1.12f;
             float tz = 0.92f;
-            AddTerminalButtonZone(rootObj.transform, node, "Power",     new Vector3(tx + 0.23f, 1.035f, tz + 0.145f), new Vector3(0.088f, 0.095f, 0.130f), onOffCols);
-            AddTerminalButtonZone(rootObj.transform, node, "PitchUp",   new Vector3(tx + 0.11f, 1.035f, tz + 0.090f), new Vector3(0.090f, 0.095f, 0.090f), onOffCols);
-            AddTerminalButtonZone(rootObj.transform, node, "PitchDown", new Vector3(tx + 0.11f, 1.035f, tz + 0.200f), new Vector3(0.090f, 0.095f, 0.090f), onOffCols);
-            AddTerminalButtonZone(rootObj.transform, node, "YawRight",  new Vector3(tx + 0.01f, 1.035f, tz + 0.090f), new Vector3(0.090f, 0.095f, 0.090f), onOffCols);
-            AddTerminalButtonZone(rootObj.transform, node, "YawLeft",   new Vector3(tx + 0.01f, 1.035f, tz + 0.200f), new Vector3(0.090f, 0.095f, 0.090f), onOffCols);
-            AddTerminalButtonZone(rootObj.transform, node, "SpeedUp",   new Vector3(tx - 0.09f, 1.035f, tz + 0.090f), new Vector3(0.090f, 0.095f, 0.090f), onOffCols);
-            AddTerminalButtonZone(rootObj.transform, node, "SpeedDown", new Vector3(tx - 0.09f, 1.035f, tz + 0.200f), new Vector3(0.090f, 0.095f, 0.090f), onOffCols);
-            AddTerminalButtonZone(rootObj.transform, node, "TimerUp",   new Vector3(tx - 0.19f, 1.035f, tz + 0.090f), new Vector3(0.090f, 0.095f, 0.090f), onOffCols);
-            AddTerminalButtonZone(rootObj.transform, node, "TimerDown", new Vector3(tx - 0.19f, 1.035f, tz + 0.200f), new Vector3(0.090f, 0.095f, 0.090f), onOffCols);
+            AddTerminalButtonZone(rootObj.transform, node, "Power",     new Vector3(tx + 0.23f, 1.005f, tz + 0.145f), new Vector3(0.084f, 0.055f, 0.125f), onOffCols);
+            AddTerminalButtonZone(rootObj.transform, node, "PitchUp",   new Vector3(tx + 0.11f, 1.005f, tz + 0.090f), new Vector3(0.084f, 0.055f, 0.084f), onOffCols);
+            AddTerminalButtonZone(rootObj.transform, node, "PitchDown", new Vector3(tx + 0.11f, 1.005f, tz + 0.200f), new Vector3(0.084f, 0.055f, 0.084f), onOffCols);
+            AddTerminalButtonZone(rootObj.transform, node, "YawRight",  new Vector3(tx + 0.01f, 1.005f, tz + 0.090f), new Vector3(0.084f, 0.055f, 0.084f), onOffCols);
+            AddTerminalButtonZone(rootObj.transform, node, "YawLeft",   new Vector3(tx + 0.01f, 1.005f, tz + 0.200f), new Vector3(0.084f, 0.055f, 0.084f), onOffCols);
+            AddTerminalButtonZone(rootObj.transform, node, "SpeedUp",   new Vector3(tx - 0.09f, 1.005f, tz + 0.090f), new Vector3(0.084f, 0.055f, 0.084f), onOffCols);
+            AddTerminalButtonZone(rootObj.transform, node, "SpeedDown", new Vector3(tx - 0.09f, 1.005f, tz + 0.200f), new Vector3(0.084f, 0.055f, 0.084f), onOffCols);
+            AddTerminalButtonZone(rootObj.transform, node, "TimerUp",   new Vector3(tx - 0.19f, 1.005f, tz + 0.090f), new Vector3(0.084f, 0.055f, 0.084f), onOffCols);
+            AddTerminalButtonZone(rootObj.transform, node, "TimerDown", new Vector3(tx - 0.19f, 1.005f, tz + 0.200f), new Vector3(0.084f, 0.055f, 0.084f), onOffCols);
 
             // 视觉装配（含 YawPivot / PitchPivot / CarriagePivot + 克隆原版沙发）
             RuntimeServices.VisualDecorator.DecoratePrefab(item.UniqueIndex, rootObj, allItems);

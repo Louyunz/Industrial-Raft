@@ -89,7 +89,6 @@ namespace IndustrialRaft.Systems.Genetics
         public static bool CanStartExtract(
             string specimenUniqueName,
             GenePayload specimenPayload,
-            int selectedCandidateIndex,
             bool hasDisk,
             GenePayload diskPayload)
         {
@@ -103,26 +102,42 @@ namespace IndustrialRaft.Systems.Genetics
                 return false;
             }
             List<GeneEntry> candidates = GetExtractableCandidates(specimenUniqueName, specimenPayload);
-            return candidates.Count > 0 && selectedCandidateIndex >= 0 && selectedCandidateIndex < candidates.Count;
+            return candidates.Count > 0;
         }
 
-        public static bool ExecuteExtract(
+        /// <summary>
+        /// 从样本所携带的全部基因中随机筛选 1 条提取至空磁盘（不可手动指定）。
+        /// </summary>
+        public static bool ExecuteRandomExtract(
             string specimenUniqueName,
             GenePayload specimenPayload,
-            int selectedCandidateIndex,
-            ref GenePayload diskPayload)
+            float randomRoll01,
+            ref GenePayload diskPayload,
+            out GeneEntry extracted)
         {
+            extracted = default(GeneEntry);
             if (diskPayload == null)
             {
                 diskPayload = new GenePayload();
             }
-            if (!CanStartExtract(specimenUniqueName, specimenPayload, selectedCandidateIndex, true, diskPayload))
+            if (!CanStartExtract(specimenUniqueName, specimenPayload, true, diskPayload))
             {
                 return false;
             }
             List<GeneEntry> candidates = GetExtractableCandidates(specimenUniqueName, specimenPayload);
-            GeneEntry chosen = candidates[selectedCandidateIndex];
-            return diskPayload.AddOrStackEntry(chosen.TraitId, chosen.SourcePlantUniqueName, 1, PlantGeneCatalog.MaxTraitsPerDisk);
+            if (candidates.Count <= 0)
+            {
+                return false;
+            }
+            float clamped = randomRoll01;
+            if (clamped < 0f) clamped = 0f;
+            if (clamped >= 1f) clamped = 0.999999f;
+            int idx = (int)Math.Floor(clamped * candidates.Count);
+            if (idx < 0) idx = 0;
+            if (idx >= candidates.Count) idx = candidates.Count - 1;
+
+            extracted = candidates[idx];
+            return diskPayload.AddOrStackEntry(extracted.TraitId, extracted.SourcePlantUniqueName, 1, PlantGeneCatalog.MaxTraitsPerDisk);
         }
 
         public static bool CanStartSplice(string hostPlantUniqueName, bool hasDisk, GenePayload diskPayload)

@@ -155,8 +155,7 @@ namespace IndustrialRaft.UI
                     continue;
                 }
 
-                if (col.GetComponent<InstrumentInteractNode>() != null
-                    || col.GetComponent<RadarTerminalControlNode>() != null)
+                if (IsInstrumentButtonCollider(col))
                 {
                     _entries.Add(new DebugEntry { Collider = col, Kind = EntryKind.InstrumentInteract });
                     _instrumentCount++;
@@ -198,6 +197,30 @@ namespace IndustrialRaft.UI
             }
         }
 
+        private static bool IsInstrumentButtonCollider(Collider col)
+        {
+            if (col == null)
+            {
+                return false;
+            }
+            if (col.GetComponent<InstrumentInteractNode>() != null
+                || col.GetComponent<RadarTerminalControlNode>() != null
+                || col.GetComponent<EjectionTerminalButtonNode>() != null)
+            {
+                return true;
+            }
+            GeneEditorInteractZone geneZone = col.GetComponent<GeneEditorInteractZone>();
+            if (geneZone != null
+                && (geneZone.zoneKind == GeneEditorZoneKind.BtnExtract
+                    || geneZone.zoneKind == GeneEditorZoneKind.BtnSplice
+                    || geneZone.zoneKind == GeneEditorZoneKind.BtnSelect
+                    || geneZone.zoneKind == GeneEditorZoneKind.BtnErase))
+            {
+                return true;
+            }
+            return false;
+        }
+
         private static bool IsIndustrialRaftObject(Collider col)
         {
             if (col == null)
@@ -214,7 +237,11 @@ namespace IndustrialRaft.UI
                 || col.GetComponentInParent<DeckCableNode>() != null
                 || col.GetComponentInParent<ConveyorBeltSpan>() != null
                 || col.GetComponentInParent<ConveyorSplitterNode>() != null
-                || col.GetComponentInParent<SmallSprinklerNode>() != null)
+                || col.GetComponentInParent<SmallSprinklerNode>() != null
+                || col.GetComponentInParent<RadarTerminalNode>() != null
+                || col.GetComponentInParent<PhasedArrayRadarNode>() != null
+                || col.GetComponentInParent<EjectionSeatNode>() != null
+                || col.GetComponentInParent<GeneEditorNode>() != null)
             {
                 return true;
             }
@@ -540,8 +567,7 @@ namespace IndustrialRaft.UI
                     layerName = "L" + col.gameObject.layer;
                 }
                 string tagColor = "#FFFFFF";
-                if (col.GetComponent<InstrumentInteractNode>() != null
-                    || col.GetComponent<RadarTerminalControlNode>() != null)
+                if (IsInstrumentButtonCollider(col))
                 {
                     tagColor = "#FFC71F";
                 }

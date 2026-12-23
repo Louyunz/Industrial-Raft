@@ -1520,6 +1520,12 @@ namespace IndustrialRaft.Tests
             AssertNear(InductionCookerLogic.ComputeDemandPowerW(true, false, 120f, 10f), 10f, 0.001f, "installed standby -> 10W");
             AssertNear(InductionCookerLogic.ComputeDemandPowerW(true, true, 120f, 10f), 120f, 0.001f, "installed cooking -> 120W");
 
+            // Persisted fuel count: installed cooker must never leak virtual fuel 1 into vanilla RGD_Fuel saves
+            AssertTrue(InductionCookerLogic.ComputePersistedFuelCount(true, 1) == 0, "installed -> persisted fuelCount == 0");
+            AssertTrue(InductionCookerLogic.ComputePersistedFuelCount(true, 3) == 0, "installed with stale fuel -> persisted fuelCount == 0");
+            AssertTrue(InductionCookerLogic.ComputePersistedFuelCount(false, 2) == 2, "uninstalled -> preserves real fuelCount");
+            AssertTrue(InductionCookerLogic.ComputePersistedFuelCount(false, -1) == 0, "uninstalled negative -> clamped to 0");
+
             // Config sanity check from real machines.json
             LoadRealConfigForTests();
             InductionCookerConfig cfg = GameConfigStore.GetInductionCookerConfig();
@@ -1586,16 +1592,18 @@ namespace IndustrialRaft.Tests
             AssertTrue(PlantGeneCatalog.MaxTraitsPerDisk == 1, "disk holds strictly 1 gene");
             AssertTrue(GeneEditorLogic.DiskMaxUses == 1, "disk maxUses == 1 (no durability bar)");
             GenePayload disk = new GenePayload();
-            AssertTrue(GeneEditorLogic.CanStartExtract("Seed_Watermelon", null, 0, true, disk), "can extract 1st gene from Seed_Watermelon");
-            AssertTrue(GeneEditorLogic.ExecuteExtract("Seed_Watermelon", null, 0, ref disk), "extract DroughtResist succeeds");
-            AssertTrue(disk.Count == 1 && disk.ContainsTrait(GeneTraitId.DroughtResist), "disk holds DroughtResist");
+            AssertTrue(GeneEditorLogic.CanStartExtract("Seed_Watermelon", null, true, disk), "can randomly extract gene from Seed_Watermelon");
+            GeneEntry extracted0;
+            AssertTrue(GeneEditorLogic.ExecuteRandomExtract("Seed_Watermelon", null, 0.0f, ref disk, out extracted0), "random extract roll 0.0 picks 1st trait (DroughtResist)");
+            AssertTrue(disk.Count == 1 && disk.ContainsTrait(GeneTraitId.DroughtResist) && extracted0.TraitId == GeneTraitId.DroughtResist, "disk holds DroughtResist");
             AssertTrue(GeneEditorLogic.DiskUsesForTraitCount(disk.Count) == 1, "1 gene -> Uses == 1 (no durability bar)");
-            AssertFalse(GeneEditorLogic.CanStartExtract("Seed_Palm", null, 0, true, disk), "loaded disk blocks second extraction");
+            AssertFalse(GeneEditorLogic.CanStartExtract("Seed_Palm", null, true, disk), "loaded disk blocks second extraction");
 
-            // Can select and extract a negative gene from a multi-gene plant (e.g., SlowGrowth at index 2 of Seed_Watermelon)
+            // Random roll in upper third picks negative gene SlowGrowth (index 2 of 3 on Seed_Watermelon)
             GenePayload negDisk = new GenePayload();
-            AssertTrue(GeneEditorLogic.ExecuteExtract("Seed_Watermelon", null, 2, ref negDisk), "extract SlowGrowth negative gene succeeds");
-            AssertTrue(negDisk.ContainsTrait(GeneTraitId.SlowGrowth), "negative disk holds SlowGrowth");
+            GeneEntry extractedNeg;
+            AssertTrue(GeneEditorLogic.ExecuteRandomExtract("Seed_Watermelon", null, 0.9f, ref negDisk, out extractedNeg), "random extract roll 0.9 picks SlowGrowth negative gene");
+            AssertTrue(negDisk.ContainsTrait(GeneTraitId.SlowGrowth) && extractedNeg.TraitId == GeneTraitId.SlowGrowth, "negative disk holds SlowGrowth");
             AssertTrue(PlantGeneCatalog.GetTraitDefinition(GeneTraitId.SlowGrowth).IsNegative, "SlowGrowth is negative");
 
             // 3. Infinite gene stacking + V2 ASCII codec round-trip (with Instability)

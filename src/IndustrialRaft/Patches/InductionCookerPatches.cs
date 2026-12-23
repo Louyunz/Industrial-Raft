@@ -94,6 +94,22 @@ namespace IndustrialRaft.Patches
                 cooker.SuppressVanillaFuelEffects();
             }
         }
+
+        [HarmonyPatch(typeof(RGD_Fuel), MethodType.Constructor, new System.Type[] { typeof(Fuel) })]
+        [HarmonyPostfix]
+        private static void RGD_Fuel_Ctor_Postfix(RGD_Fuel __instance, Fuel fuel)
+        {
+            if (__instance == null || fuel == null)
+            {
+                return;
+            }
+            InductionCookerNode cooker = InductionCookerNode.FindByFuel(fuel);
+            if (cooker != null && cooker.IsInstalled)
+            {
+                __instance.fuelCount = InductionCookerLogic.ComputePersistedFuelCount(true, cooker.GetRealFuelCount());
+                __instance.fuelTimer = 0f;
+            }
+        }
     }
 
     /// <summary>
@@ -172,12 +188,18 @@ namespace IndustrialRaft.Patches
 
                 if (MyInput.GetButtonDown("Interact"))
                 {
+                    int existingFuelCount = cooker.GetRealFuelCount();
+                    Item_Base existingFuelItem = cooker.TargetFuel != null ? cooker.TargetFuel.fuelItem : null;
                     string feedback;
                     if (IndustrialNetworkSync.RequestMachineCommand(cooker, "install", null, out feedback))
                     {
                         if (!Cheat.UseGodMode && localPlayer.Inventory != null)
                         {
                             localPlayer.Inventory.RemoveItem(PluginInfo.ItemNameInductionCooker, 1);
+                            if (existingFuelCount > 0 && existingFuelItem != null && !string.IsNullOrEmpty(existingFuelItem.UniqueName))
+                            {
+                                localPlayer.Inventory.AddItem(existingFuelItem.UniqueName, existingFuelCount);
+                            }
                         }
                     }
                 }

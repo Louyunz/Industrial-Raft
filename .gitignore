@@ -76,3 +76,4 @@ __pycache__/
 assets/textures/icons/.export_cache.json
 
 *.wav
+assets/localization/cjk_font_12px.bin

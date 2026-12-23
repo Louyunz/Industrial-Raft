@@ -534,16 +534,17 @@ mfd.ejection.hint.armed=按C取消弹射
 # 17. 转基因编辑器与基因数据磁盘 (item.gene_* / hud.gene_editor.* / mfd.gene.* / tooltip.*)
 # =========================================================================
 item.gene_editor.name=转基因编辑器
-item.gene_editor.desc=植物基因测序与跨物种转基因工作台。可从多基因植物中挑选单条正/负面基因提取至磁盘，并将基因无限叠加写入目标种子；写入成功率由复杂度与不稳定度共同决定，失败将销毁样本种子，收获新种子后不稳定度清零。
+item.gene_editor.desc=植物基因测序与跨物种转基因工作台。可从多基因植物中随机提取 1 条正/负面基因至磁盘，并将基因无限叠加写入目标种子；写入成功率由复杂度与不稳定度共同决定，失败将销毁样本种子，收获新种子后不稳定度清零。
 item.gene_data_disk.name=基因数据磁盘
 item.gene_data_disk.desc=可重复读写的工业光磁基因存储盘，单盘可存储 1 条植物基因特性。写入目标种子时不消耗盘内数据，可反复复用。
 hud.gene_editor.insert_specimen=放入 {0}
 hud.gene_editor.take_specimen=取出 {0}
 hud.gene_editor.insert_disk=插入 {0}
 hud.gene_editor.eject_disk=取出 {0}
-hud.gene_editor.extract=提取基因
+hud.gene_editor.extract=随机提取基因
 hud.gene_editor.splice=写入基因
-hud.gene_editor.select=切换基因
+hud.gene_editor.power_on=开启电源
+hud.gene_editor.power_off=关闭电源
 hud.gene_editor.erase=清空磁盘
 mfd.gene.title=转基因终端
 mfd.gene.state.off=已关机

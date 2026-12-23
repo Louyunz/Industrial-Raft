@@ -658,14 +658,13 @@ namespace IndustrialRaft.Machines
 
         private void UpdateIndicatorVisuals()
         {
-            bool powered = _switchOn && _isGridPowered;
+            bool powered = _switchOn && _isGridPowered && !_isGridTripped;
 
-            // 状态指示灯
+            // 状态指示灯（无供电/跳闸/关机时彻底熄灭）
             if (statusLedRenderer != null && statusLedRenderer.material != null)
             {
                 Color c;
-                if (!_switchOn) c = new Color(0.16f, 0.16f, 0.18f, 1f);
-                else if (!_isGridPowered) c = new Color(0.85f, 0.16f, 0.12f, 1f);
+                if (!powered) c = new Color(0.14f, 0.16f, 0.18f, 1f);
                 else if (_isLaunching || _isArmedCountdown)
                 {
                     float pulse = 0.5f + 0.5f * Mathf.Sin(Time.time * 18f);
@@ -907,6 +906,38 @@ namespace IndustrialRaft.Machines
             if (_screenTex == null || _screenPx == null)
             {
                 return;
+            }
+
+            bool powered = _switchOn && _isGridPowered && !_isGridTripped;
+            Material scrMat = screenRenderer != null ? screenRenderer.material : null;
+            if (!powered)
+            {
+                Color32 offPx = new Color32(6, 9, 10, 255);
+                for (int i = 0; i < _screenPx.Length; i++)
+                {
+                    _screenPx[i] = offPx;
+                }
+                if (scrMat != null)
+                {
+                    scrMat.color = new Color(0.10f, 0.12f, 0.14f, 1f);
+                    if (scrMat.HasProperty("_EmissionColor"))
+                    {
+                        scrMat.SetColor("_EmissionColor", Color.black);
+                    }
+                }
+                _screenTex.SetPixels32(_screenPx);
+                _screenTex.Apply(false, false);
+                return;
+            }
+
+            if (scrMat != null)
+            {
+                scrMat.color = Color.white;
+                if (scrMat.HasProperty("_EmissionColor"))
+                {
+                    scrMat.EnableKeyword("_EMISSION");
+                    scrMat.SetColor("_EmissionColor", new Color(0.85f, 1.0f, 0.90f, 1f));
+                }
             }
 
             // 复古工业 CRT 荧光绿/琥珀配色

@@ -117,13 +117,13 @@ namespace IndustrialRaft.Items
             onOffCols.Add(baseCol);
             onOffCols.Add(backCol);
 
-            // 6 处独立物理交互区（完全裸露在主碰撞盒之外，准星直接命中）
-            AddGeneEditorZone(rootObj.transform, node, GeneEditorZoneKind.SpecimenChamber, "Zone_SpecimenChamber", new Vector3(-0.58f, 1.24f, 0.02f), new Vector3(0.52f, 0.64f, 0.52f), onOffCols);
-            AddGeneEditorZone(rootObj.transform, node, GeneEditorZoneKind.DiskDrive,       "Zone_DiskDrive",       new Vector3(0.00f,  1.12f, 0.30f), new Vector3(0.32f, 0.24f, 0.22f), onOffCols);
-            AddGeneEditorZone(rootObj.transform, node, GeneEditorZoneKind.BtnExtract,      "Zone_BtnExtract",      new Vector3(0.35f,  1.12f, 0.36f), new Vector3(0.11f, 0.12f, 0.11f), onOffCols);
-            AddGeneEditorZone(rootObj.transform, node, GeneEditorZoneKind.BtnSplice,       "Zone_BtnSplice",       new Vector3(0.49f,  1.12f, 0.36f), new Vector3(0.11f, 0.12f, 0.11f), onOffCols);
-            AddGeneEditorZone(rootObj.transform, node, GeneEditorZoneKind.BtnSelect,       "Zone_BtnSelect",       new Vector3(0.63f,  1.12f, 0.36f), new Vector3(0.11f, 0.12f, 0.11f), onOffCols);
-            AddGeneEditorZone(rootObj.transform, node, GeneEditorZoneKind.BtnErase,        "Zone_BtnErase",        new Vector3(0.77f,  1.12f, 0.36f), new Vector3(0.11f, 0.12f, 0.11f), onOffCols);
+            // 6 处独立物理交互区（完全裸露在主碰撞盒之外，按键判定箱贴合键帽斜台且彼此留隙不串键）
+            AddGeneEditorZone(rootObj.transform, node, GeneEditorZoneKind.SpecimenChamber, "Zone_SpecimenChamber", new Vector3(-0.58f, 1.24f, 0.02f), new Vector3(0.56f, 0.68f, 0.56f), onOffCols);
+            AddGeneEditorZone(rootObj.transform, node, GeneEditorZoneKind.DiskDrive,       "Zone_DiskDrive",       new Vector3(0.00f,  1.12f, 0.30f), new Vector3(0.36f, 0.28f, 0.28f), onOffCols);
+            AddGeneEditorZone(rootObj.transform, node, GeneEditorZoneKind.BtnExtract,      "Zone_BtnExtract",      new Vector3(0.35f,  1.07f, 0.34f), new Vector3(0.125f, 0.085f, 0.16f), onOffCols);
+            AddGeneEditorZone(rootObj.transform, node, GeneEditorZoneKind.BtnSplice,       "Zone_BtnSplice",       new Vector3(0.49f,  1.07f, 0.34f), new Vector3(0.125f, 0.085f, 0.16f), onOffCols);
+            AddGeneEditorZone(rootObj.transform, node, GeneEditorZoneKind.BtnSelect,       "Zone_BtnSelect",       new Vector3(0.63f,  1.07f, 0.34f), new Vector3(0.125f, 0.085f, 0.16f), onOffCols);
+            AddGeneEditorZone(rootObj.transform, node, GeneEditorZoneKind.BtnErase,        "Zone_BtnErase",        new Vector3(0.77f,  1.07f, 0.34f), new Vector3(0.125f, 0.085f, 0.16f), onOffCols);
 
             RuntimeServices.VisualDecorator.DecoratePrefab(item.UniqueIndex, rootObj, allItems);
 

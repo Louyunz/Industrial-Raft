@@ -301,6 +301,8 @@ namespace IndustrialRaft.Items
         {
             GameObject zoneObj = new GameObject(name);
             zoneObj.transform.SetParent(parent, false);
+            zoneObj.transform.localPosition = center;
+            zoneObj.transform.localRotation = Quaternion.identity;
             int interactLayer = RaftGameFacade.InteractLayer;
             if (interactLayer >= 0) zoneObj.layer = interactLayer;
 
@@ -311,7 +313,7 @@ namespace IndustrialRaft.Items
 
             BoxCollider col = zoneObj.AddComponent<BoxCollider>();
             col.isTrigger = true;
-            col.center = center;
+            col.center = Vector3.zero;
             col.size = size;
             return zoneObj;
         }

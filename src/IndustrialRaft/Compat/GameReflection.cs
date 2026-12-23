@@ -116,6 +116,8 @@ namespace IndustrialRaft.Compat
             typeof(Sprinkler).GetField("waterableLayer", InstancePrivate);
 
         // ==================== 烹饪锅燃料槽（电磁炉接入） ====================
+        public static readonly FieldInfo FuelCount =
+            typeof(Fuel).GetField("fuelCount", InstancePrivate);
         public static readonly FieldInfo FuelBurningFuel =
             typeof(Fuel).GetField("burningFuel", InstancePrivate);
         public static readonly FieldInfo FuelModels =
@@ -214,6 +216,7 @@ namespace IndustrialRaft.Compat
             CheckMember(SprinklerCenterPoint, "Sprinkler.findGrassPlotCenterPoint", missing);
             CheckMember(SprinklerWaterableLayer, "Sprinkler.waterableLayer", missing);
 
+            CheckMember(FuelCount, "Fuel.fuelCount", missing);
             CheckMember(FuelBurningFuel, "Fuel.burningFuel", missing);
             CheckMember(FuelModels, "Fuel.fuelModels", missing);
             CheckMember(FuelParticleSystem, "Fuel.particleSystem", missing);
