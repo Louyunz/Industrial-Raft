@@ -290,11 +290,11 @@ namespace IndustrialRaft.Systems.Fluids
         public const float SupercomputerInletFlangeY = 0.14f;
         public const float SupercomputerInletFlangeZ = -1.50f;
 
-        // 1×1 工业反渗透净水机后方淡水出水口（锚点 (0, 0, 0)，朝 -Z 对接 (0, 0.14, -1.50)）
-        public const float DesalinatorOutletAnchorX = 0f;
-        public const float DesalinatorOutletAnchorZ = 0f;
+        // 2×2 工业反渗透净水机后方右侧淡水出水口（锚点 (+0.75, 0, -0.75)，朝 -Z 对接 (+0.75, 0.14, -2.25)）
+        public const float DesalinatorOutletAnchorX = 0.75f;
+        public const float DesalinatorOutletAnchorZ = -0.75f;
         public const float DesalinatorOutletFlangeY = 0.14f;
-        public const float DesalinatorOutletFlangeZ = -0.75f;
+        public const float DesalinatorOutletFlangeZ = -1.50f;
 
         // 1×1 工业储水罐前后双通接口（锚点 (0, 0, 0)，朝 -Z 与 +Z 分别对接 (0, 0.14, ∓1.50)）
         public const float WaterTankPortAnchorX = 0f;

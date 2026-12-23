@@ -69,9 +69,13 @@ namespace IndustrialRaft.Patches
             }
 
             int idx = selected.buildableItem.UniqueIndex;
-            if (idx != PluginInfo.ItemIndexPhasedArrayRadar
-                && idx != PluginInfo.ItemIndexCationCannon
-                && idx != PluginInfo.ItemIndexSupercomputer)
+            bool isEvenByEven = idx == PluginInfo.ItemIndexPhasedArrayRadar
+                || idx == PluginInfo.ItemIndexCationCannon
+                || idx == PluginInfo.ItemIndexSupercomputer
+                || idx == PluginInfo.ItemIndexIndustrialDesalinator;
+            bool isOddByEven3x2 = idx == PluginInfo.ItemIndexSolarPanel
+                || idx == PluginInfo.ItemIndexBiofuelTurbine;
+            if (!isEvenByEven && !isOddByEven3x2)
             {
                 return;
             }
@@ -82,13 +86,29 @@ namespace IndustrialRaft.Patches
                 return;
             }
 
-            // 4x4 与 4x6 均为偶数格宽/深：Raft 地基中心位于 (n + 0.5) * 1.5m，地基缝隙交点位于 n * 1.5m。
-            // 必须严格吸附到 n * 1.5m 地基缝隙交点，四条外边才会严丝合缝对齐整格地基，不侵占相邻半格甲板。
             Vector3 localPos = pivot.InverseTransformPoint(selected.transform.position);
-            Vector3 snappedLocal = new Vector3(
-                WaterInletGeometry.SnapEvenFootprintCoord(localPos.x),
-                localPos.y,
-                WaterInletGeometry.SnapEvenFootprintCoord(localPos.z));
+            Vector3 snappedLocal;
+            if (isOddByEven3x2)
+            {
+                // 3×2 奇数宽×偶数深：3 格轴对齐地基中心 (n + 0.5) * 1.5m，2 格轴对齐地基缝隙 n * 1.5m
+                Vector3 localRight = pivot.InverseTransformDirection(selected.transform.right);
+                bool widthAlongX = Mathf.Abs(localRight.x) >= Mathf.Abs(localRight.z);
+                float snappedX = widthAlongX
+                    ? (Mathf.Round((localPos.x - 0.75f) / 1.5f) * 1.5f + 0.75f)
+                    : WaterInletGeometry.SnapEvenFootprintCoord(localPos.x);
+                float snappedZ = widthAlongX
+                    ? WaterInletGeometry.SnapEvenFootprintCoord(localPos.z)
+                    : (Mathf.Round((localPos.z - 0.75f) / 1.5f) * 1.5f + 0.75f);
+                snappedLocal = new Vector3(snappedX, localPos.y, snappedZ);
+            }
+            else
+            {
+                // 4x4 与 4x6 均为偶数格宽/深：严格吸附到 n * 1.5m 地基缝隙交点
+                snappedLocal = new Vector3(
+                    WaterInletGeometry.SnapEvenFootprintCoord(localPos.x),
+                    localPos.y,
+                    WaterInletGeometry.SnapEvenFootprintCoord(localPos.z));
+            }
             selected.transform.position = pivot.TransformPoint(snappedLocal);
         }
     }

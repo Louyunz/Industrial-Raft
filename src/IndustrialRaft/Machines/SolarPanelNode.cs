@@ -23,6 +23,8 @@ namespace IndustrialRaft.Machines
 
         public Renderer indicatorRenderer;
         public Renderer[] outputBarRenderers;
+        public Transform yawPivotTransform;
+        public Transform tiltPivotTransform;
         public GameObject interactTriggerObject;
 
         private bool _isPlaced;
@@ -38,6 +40,8 @@ namespace IndustrialRaft.Machines
         private Material[] _barMatInstances;
         private bool _isHovered;
         private bool _hasSyncedAudioOnce;
+        private float _currentYawDeg;
+        private float _currentPitchDeg;
 
         public bool IsPlaced { get { return _isPlaced; } }
         public bool IsEnabled { get { return _isEnabled; } }
@@ -62,7 +66,7 @@ namespace IndustrialRaft.Machines
 
         public Vector3 GetCableBaseWorldPosition()
         {
-            return transform.TransformPoint(new Vector3(0f, DeckCableNode.CableCenterHeight, 0.44f));
+            return transform.TransformPoint(new Vector3(0f, DeckCableNode.CableCenterHeight, 1.38f));
         }
 
         public void SetGridLoadTelemetry(bool connectedToGrid, float assignedOutputW, float loadRatio, bool isTripped)
@@ -240,6 +244,7 @@ namespace IndustrialRaft.Machines
             }
 
             RecomputeCurrentOutput();
+            UpdateSunTracking(Time.deltaTime);
             UpdateVisuals(Time.time);
 
             bool generating = _isEnabled && !_gridTripped && _cachedOutputW > 5f;
@@ -257,6 +262,60 @@ namespace IndustrialRaft.Machines
                 null,
                 null);
             _hasSyncedAudioOnce = true;
+        }
+
+        private void UpdateSunTracking(float dt)
+        {
+            if (yawPivotTransform == null && tiltPivotTransform == null)
+            {
+                return;
+            }
+
+            bool trackingActive = _isEnabled && !_gridTripped && _cachedDaylightFactor > 0.005f;
+            float targetYaw = 0f;
+            float targetPitch = 0f;
+
+            if (trackingActive)
+            {
+                Vector3 localSunDir;
+                Light sunLight = RenderSettings.sun;
+                if (sunLight != null && sunLight.isActiveAndEnabled)
+                {
+                    Vector3 worldToSun = -sunLight.transform.forward;
+                    localSunDir = transform.InverseTransformDirection(worldToSun);
+                }
+                else
+                {
+                    SolarPanelConfig cfg = GameConfigStore.GetSolarPanelConfig();
+                    float sunrise = cfg != null ? cfg.SunriseHour : 5.5f;
+                    float sunset = cfg != null ? cfg.SunsetHour : 19.5f;
+                    float sx, sy, sz;
+                    SolarPanelLogic.ComputeFallbackSunDirection(GetVanillaHourOfDay(), sunrise, sunset, out sx, out sy, out sz);
+                    localSunDir = new Vector3(sx, sy, sz);
+                }
+
+                SolarPanelLogic.ComputeSunTrackAngles(
+                    localSunDir.x,
+                    localSunDir.y,
+                    localSunDir.z,
+                    true,
+                    out targetYaw,
+                    out targetPitch);
+            }
+
+            float stepYaw = 28f * Mathf.Max(0f, dt);
+            float stepPitch = 20f * Mathf.Max(0f, dt);
+            _currentYawDeg = Mathf.MoveTowardsAngle(_currentYawDeg, targetYaw, stepYaw);
+            _currentPitchDeg = Mathf.MoveTowards(_currentPitchDeg, targetPitch, stepPitch);
+
+            if (yawPivotTransform != null)
+            {
+                yawPivotTransform.localRotation = Quaternion.Euler(0f, _currentYawDeg, 0f);
+            }
+            if (tiltPivotTransform != null)
+            {
+                tiltPivotTransform.localRotation = Quaternion.Euler(_currentPitchDeg, 0f, 0f);
+            }
         }
 
         private void UpdateVisuals(float time)

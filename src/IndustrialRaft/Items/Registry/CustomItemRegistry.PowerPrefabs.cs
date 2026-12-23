@@ -864,15 +864,15 @@ namespace IndustrialRaft.Items
             BoxCollider mainCollider = AddSolidBoxCollider(
                 rootObj.transform,
                 "SolarPanelBodyCollider",
-                new Vector3(0f, 0.44f, 0f),
-                new Vector3(1.16f, 0.88f, 0.92f));
+                new Vector3(0f, 0.40f, 0f),
+                new Vector3(4.24f, 0.80f, 2.74f));
 
             AddOverlapBox(
                 rootObj.transform,
                 "SolarPanelOverlapBox",
                 ctx.OverlapLayer,
-                new Vector3(0f, 0.44f, 0f),
-                new Vector3(1.16f, 0.88f, 0.92f));
+                new Vector3(0f, 1.15f, 0f),
+                new Vector3(4.28f, 2.30f, 2.78f));
 
             SolarPanelNode spNode = rootObj.AddComponent<SolarPanelNode>();
 
@@ -893,8 +893,8 @@ namespace IndustrialRaft.Items
             }
             BoxCollider interactCol = interactObj.AddComponent<BoxCollider>();
             interactCol.isTrigger = true;
-            interactCol.center = new Vector3(0f, 0.47f, 0f);
-            interactCol.size = new Vector3(1.22f, 0.94f, 0.98f);
+            interactCol.center = new Vector3(0f, 0.55f, 0.15f);
+            interactCol.size = new Vector3(4.30f, 1.20f, 2.86f);
             RaycastInteractable_Redirect redirect = interactObj.AddComponent<RaycastInteractable_Redirect>();
             redirect.SetRaycastInteractableTarget(raycast);
             spNode.interactTriggerObject = interactObj;
@@ -963,15 +963,15 @@ namespace IndustrialRaft.Items
             BoxCollider mainCollider = AddSolidBoxCollider(
                 rootObj.transform,
                 "BiofuelTurbineBodyCollider",
-                new Vector3(0f, 0.66f, 0f),
-                new Vector3(1.18f, 1.32f, 1.38f));
+                new Vector3(0f, 0.86f, 0f),
+                new Vector3(4.24f, 1.72f, 2.74f));
 
             AddOverlapBox(
                 rootObj.transform,
                 "BiofuelTurbineOverlapBox",
                 ctx.OverlapLayer,
-                new Vector3(0f, 0.66f, 0f),
-                new Vector3(1.18f, 1.32f, 1.38f));
+                new Vector3(0f, 1.15f, 0f),
+                new Vector3(4.28f, 2.30f, 2.78f));
 
             BiofuelTurbineNode btNode = rootObj.AddComponent<BiofuelTurbineNode>();
 
@@ -981,7 +981,7 @@ namespace IndustrialRaft.Items
                 "fuel_in",
                 AutomationPortDirection.Input,
                 AutomationTransportMedium.SolidBelt,
-                new Vector3(0f, IndustrialItemVisuals.StandardConveyorSurfaceY, -0.58f),
+                new Vector3(-1.50f, IndustrialItemVisuals.StandardConveyorSurfaceY, -1.36f),
                 Vector3.back);
 
             AutomationPortNode.AttachTo(
@@ -990,7 +990,7 @@ namespace IndustrialRaft.Items
                 "biofuel_pipe_in",
                 AutomationPortDirection.Input,
                 AutomationTransportMedium.FluidPipe,
-                new Vector3(0f, 0.14f, -0.75f),
+                new Vector3(0f, 0.14f, -1.50f),
                 Vector3.back);
 
             RaycastInteractable raycast = rootObj.GetComponent<RaycastInteractable>();
@@ -1010,8 +1010,8 @@ namespace IndustrialRaft.Items
             }
             BoxCollider interactCol = interactObj.AddComponent<BoxCollider>();
             interactCol.isTrigger = true;
-            interactCol.center = new Vector3(0f, 0.68f, 0f);
-            interactCol.size = new Vector3(1.24f, 1.38f, 1.44f);
+            interactCol.center = new Vector3(0f, 0.90f, 0.10f);
+            interactCol.size = new Vector3(4.30f, 1.85f, 2.86f);
             RaycastInteractable_Redirect redirect = interactObj.AddComponent<RaycastInteractable_Redirect>();
             redirect.SetRaycastInteractableTarget(raycast);
             btNode.interactTriggerObject = interactObj;

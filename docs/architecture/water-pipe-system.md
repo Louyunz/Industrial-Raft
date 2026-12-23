@@ -49,7 +49,7 @@
 | **工业化学电解槽** (`ChemicalElectrolyzer`) | `3×3`（`4.20m × 4.20m`） | 奇数格 `SnapFoundationCenterCoord`（`(n+0.5) * 1.5m`） | `(0, 0, -1.50)` | `-Z` (`Vector3.back`) | `(0, 0.14, -2.25)` | `(0, 0.14, -3.00)` |
 | **小型洒水器** (`SmallSprinklerNode`) | `1×1`（`1.50m × 1.50m`） | 奇数格 `SnapFoundationCenterCoord`（`(n+0.5) * 1.5m`） | `(0, 0, 0)` | `-Z` (`Vector3.back`) | `(0, 0.14, -0.75)` | `(0, 0.14, -1.50)` |
 | **超级计算机** (`SupercomputerNode`) | `2×2`（`3.00m × 3.00m`） | 偶数格 `SnapEvenFootprintCoord`（`n * 1.5m`） | `(+0.75, 0, -0.75)` | `-Z` (`Vector3.back`) | `(+0.75, 0.14, -1.50)` | `(+0.75, 0.14, -2.25)` |
-| **工业反渗透净水机** (`IndustrialDesalinatorNode`，`29045`) | `1×1`（`1.50m × 1.50m`） | 奇数格 `SnapFoundationCenterCoord`（`(n+0.5) * 1.5m`） | `(0, 0, 0)` | `-Z`（淡水出水口） | `(0, 0.14, -0.75)` | `(0, 0.14, -1.50)` |
+| **工业反渗透净水机** (`IndustrialDesalinatorNode`，`29045`) | `2×2`（`3.00m × 3.00m`） | 偶数格 `SnapEvenFootprintCoord`（`n * 1.5m`） | `(+0.75, 0, -0.75)` | `-Z`（淡水出水口） | `(+0.75, 0.14, -1.50)` | `(+0.75, 0.14, -2.25)` |
 | **工业储水罐** (`IndustrialWaterTankNode`，`29046`) | `1×1`（`1.50m × 1.50m`） | 奇数格 `SnapFoundationCenterCoord`（`(n+0.5) * 1.5m`） | `(0, 0, 0)` | `-Z` 与 `+Z`（双向直通口） | `(0, 0.14, ±0.75)` | `(0, 0.14, ±1.50)` |
 
 ---

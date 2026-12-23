@@ -156,7 +156,7 @@ namespace IndustrialRaft.Machines
 
         public Vector3 GetCableBaseWorldPosition()
         {
-            return transform.position + transform.up * DeckCableNode.CableCenterHeight;
+            return transform.TransformPoint(new Vector3(0.78f, DeckCableNode.CableCenterHeight, 1.28f));
         }
 
         private void EnsureTanks()
@@ -367,12 +367,21 @@ namespace IndustrialRaft.Machines
             }
 
             Block selfBlock = GetComponent<Block>();
+            // 2×2 偶数格占位（中心对齐 n*1.5m）：检查正下方 4 格（水口镂空）及四周紧邻 8 格（海面边缘）
             Vector3[] probeOffsets = new Vector3[]
             {
-                new Vector3(0f, 0f, -1.5f),
-                new Vector3(0f, 0f, 1.5f),
-                new Vector3(-1.5f, 0f, 0f),
-                new Vector3(1.5f, 0f, 0f)
+                new Vector3(-0.75f, 0f, -0.75f),
+                new Vector3(0.75f, 0f, -0.75f),
+                new Vector3(-0.75f, 0f, 0.75f),
+                new Vector3(0.75f, 0f, 0.75f),
+                new Vector3(-0.75f, 0f, -2.25f),
+                new Vector3(0.75f, 0f, -2.25f),
+                new Vector3(-0.75f, 0f, 2.25f),
+                new Vector3(0.75f, 0f, 2.25f),
+                new Vector3(-2.25f, 0f, -0.75f),
+                new Vector3(-2.25f, 0f, 0.75f),
+                new Vector3(2.25f, 0f, -0.75f),
+                new Vector3(2.25f, 0f, 0.75f)
             };
 
             for (int i = 0; i < probeOffsets.Length; i++)

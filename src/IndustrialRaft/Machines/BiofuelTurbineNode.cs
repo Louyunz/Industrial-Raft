@@ -1,8 +1,10 @@
 using System.Collections.Generic;
+using IndustrialRaft.Client.Presenters;
 using IndustrialRaft.Compat;
 using IndustrialRaft.Core;
 using IndustrialRaft.Systems;
 using IndustrialRaft.Systems.Config;
+using IndustrialRaft.Systems.Fluids;
 using IndustrialRaft.Systems.Logistics;
 using IndustrialRaft.Utils;
 using UnityEngine;
@@ -20,6 +22,13 @@ namespace IndustrialRaft.Machines
     public sealed class BiofuelTurbineNode : MonoBehaviour, IRaycastable, IStatefulMachine, IWrenchInteractable, IMachineDisplayName
     {
         public const string TypeId = "BIOTURB";
+
+        // 3×2 奇数宽×偶数深底座：后方中央地基格中心 (0, 0, -0.75) 朝向 -Z，后置燃油法兰口位于 (0, 0.14, -1.50)
+        private static readonly Vector3 FuelInletAnchorTileLocal = new Vector3(0f, 0f, -0.75f);
+        private static readonly Vector3 FuelInletOutwardDirLocal = Vector3.back;
+        private static readonly Vector3 FuelInletFlangeProbeLocal = new Vector3(0f, 0.14f, -1.50f);
+        private const float FuelPipePollIntervalSeconds = 0.25f;
+        private const float FuelPipeMaxDrawRatePerSec = 25f;
 
         public Transform turbineRotorTransform;
         public Renderer indicatorRenderer;
@@ -41,6 +50,7 @@ namespace IndustrialRaft.Machines
         private bool _hasSyncedAudioOnce;
         private AutomationPortNode _solidFuelPort;
         private AutomationPortNode _fluidFuelPort;
+        private FuelPipeVisualSyncer _fuelPipeVisualSyncer;
 
         public bool IsPlaced { get { return _isPlaced; } }
         public bool HasFuel { get { return _logic.HasFuel; } }
@@ -91,7 +101,7 @@ namespace IndustrialRaft.Machines
 
         public Vector3 GetCableBaseWorldPosition()
         {
-            return transform.TransformPoint(new Vector3(0f, DeckCableNode.CableCenterHeight, 0.56f));
+            return transform.TransformPoint(new Vector3(0f, DeckCableNode.CableCenterHeight, 1.40f));
         }
 
         public void SetGridLoadTelemetry(bool connectedToGrid, float assignedOutputW, float loadRatio, bool isTripped)
@@ -154,12 +164,25 @@ namespace IndustrialRaft.Machines
             PowerGridManager.RegisterBiofuelTurbine(this);
             MachineStateRegistry.Register(this);
             BindAutomationPorts();
+            VanillaFuelSupplyAdapter.RegisterMachineFuelInlet(
+                transform,
+                FuelInletAnchorTileLocal,
+                FuelInletOutwardDirLocal,
+                FuelInletFlangeProbeLocal);
+            _fuelPipeVisualSyncer = FuelPipeVisualSyncer.AttachIfClient(this);
+            PollVanillaFuelPipeNetwork(0f);
             UpdateVisuals(Time.time);
         }
 
         private void OnDestroy()
         {
             RuntimeServices.Audio.ReleaseMachineAudio(this);
+            if (_fuelPipeVisualSyncer != null)
+            {
+                _fuelPipeVisualSyncer.DisconnectAndRestore();
+                _fuelPipeVisualSyncer = null;
+            }
+            VanillaFuelSupplyAdapter.UnregisterMachineFuelInlet(transform);
             UnbindAutomationPorts();
             MachineStateRegistry.Unregister(this);
             PowerGridManager.UnregisterBiofuelTurbine(this);
@@ -365,43 +388,46 @@ namespace IndustrialRaft.Machines
             return true;
         }
 
-        private void TryPollAdjacentVanillaFuelTank()
+        private void PollVanillaFuelPipeNetwork(float pollDt)
         {
-            if (!RaftGameFacade.IsHost)
+            FuelInletConnectionStatus status = VanillaFuelSupplyAdapter.EvaluateFuelInletConnection(
+                transform,
+                FuelInletAnchorTileLocal,
+                FuelInletOutwardDirLocal,
+                FuelInletFlangeProbeLocal);
+
+            if (_fuelPipeVisualSyncer != null)
+            {
+                _fuelPipeVisualSyncer.ApplyStatus(status);
+            }
+
+            if (!RaftGameFacade.IsHost || pollDt <= 0f || status == null || !status.IsPipeConnected || !status.HasFuelSource)
             {
                 return;
             }
+
             BiofuelTurbineConfig cfg = GameConfigStore.GetBiofuelTurbineConfig();
             if (cfg == null)
             {
                 return;
             }
+
             float deficit = cfg.MaxFuelUnits - _logic.FuelUnits;
-            if (deficit < 5f)
+            if (deficit <= 0.5f)
             {
                 return;
             }
 
-            // 扫描紧邻后方生物燃料法兰口（-Z）的原版生物燃料管道储罐
-            Vector3 inletWorld = transform.TransformPoint(new Vector3(0f, 0.14f, -0.85f));
-            Collider[] hits = Physics.OverlapSphere(inletWorld, 0.85f);
-            if (hits == null || hits.Length == 0)
+            float maxRequest = Mathf.Min(deficit, FuelPipeMaxDrawRatePerSec * pollDt);
+            float drawn = status.TryDrawBiofuel(maxRequest);
+            if (drawn > 0.01f)
             {
-                return;
-            }
-            for (int i = 0; i < hits.Length; i++)
-            {
-                if (hits[i] == null) continue;
-                Tank_BiofuelExtractor bioTank = hits[i].GetComponentInParent<Tank_BiofuelExtractor>();
-                if (bioTank != null && bioTank.CurrentTankAmount > 0.05f)
+                float added = _logic.TryAddFuel(drawn, cfg);
+                if (added > 0.01f)
                 {
-                    float take = Mathf.Min(bioTank.CurrentTankAmount, Mathf.Min(deficit * 0.02f, 0.5f));
-                    if (take > 0.01f)
-                    {
-                        bioTank.ModifyTankRPC(-take, null);
-                        TryInjectLiquidBiofuelHost(take * 50f);
-                        return;
-                    }
+                    UpdateVisuals(Time.time);
+                    PowerGridManager.RecalculatePowerGrid();
+                    IndustrialNetworkSync.BroadcastMachineState(this);
                 }
             }
         }
@@ -415,10 +441,11 @@ namespace IndustrialRaft.Machines
 
             BiofuelTurbineConfig cfg = GameConfigStore.GetBiofuelTurbineConfig();
             _pipePollTimer += Time.deltaTime;
-            if (_pipePollTimer >= 1.0f)
+            if (_pipePollTimer >= FuelPipePollIntervalSeconds)
             {
+                float pollDt = _pipePollTimer;
                 _pipePollTimer = 0f;
-                TryPollAdjacentVanillaFuelTank();
+                PollVanillaFuelPipeNetwork(pollDt);
             }
 
             bool active = IsRunning && !_gridTripped;

@@ -199,7 +199,10 @@ namespace IndustrialRaft.Systems.Fluids
         public const string VanillaElectricPurifierItemName = "Placeable_Electric_Purifier";
         public const string VanillaSprinklerItemName = "Placeable_Sprinkler";
 
-        // Raft 原版 6 向水管邻接位掩码（与 SO_TileBitmaskAsset_Pipe_Water 64 项网格表一一对应）
+        public const string VanillaFuelPipeItemName = "Placeable_Pipe_Fuel";
+        public const string VanillaFuelTankItemName = "Placeable_FuelTank";
+
+        // Raft 原版 6 向水管邻接位掩码（与 SO_TileBitmaskAsset_Pipe_Water / Pipe_Fuel 64 项网格表一一对应）
         public const int BitPosZ = 1;  // +Z (1 << 0)
         public const int BitNegX = 2;  // -X (1 << 1)
         public const int BitPosX = 4;  // +X (1 << 2)
@@ -214,6 +217,24 @@ namespace IndustrialRaft.Systems.Fluids
         {
             return !string.IsNullOrEmpty(uniqueName)
                 && string.Equals(uniqueName, VanillaWaterPipeItemName, StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>
+        /// 严格白名单：仅允许原版燃油管道 Placeable_Pipe_Fuel（拒绝淡水管、自制管或任何子串模糊匹配）。
+        /// </summary>
+        public static bool IsVanillaFuelPipeItemName(string uniqueName)
+        {
+            return !string.IsNullOrEmpty(uniqueName)
+                && string.Equals(uniqueName, VanillaFuelPipeItemName, StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>
+        /// 严格白名单：仅匹配原版燃油储罐 Placeable_FuelTank。
+        /// </summary>
+        public static bool IsVanillaFuelTankItemName(string uniqueName)
+        {
+            return !string.IsNullOrEmpty(uniqueName)
+                && string.Equals(uniqueName, VanillaFuelTankItemName, StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>

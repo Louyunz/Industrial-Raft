@@ -507,7 +507,7 @@ namespace IndustrialRaft.Systems
             }
             if (Kind == PowerEndpointKind.IndustrialDesalinator && IndustrialDesalinator != null)
             {
-                return IndustrialDesalinator.transform.TransformPoint(new Vector3(0f, 0.182f, 0.502f));
+                return IndustrialDesalinator.GetCableBaseWorldPosition();
             }
             return Vector3.zero;
         }
@@ -743,9 +743,9 @@ namespace IndustrialRaft.Systems
             if (Kind == PowerEndpointKind.SolarPanel && SolarPanel != null)
             {
                 Transform t = SolarPanel.transform;
-                Vector3 baseOrigin = t.position + t.up * 0.16f + t.forward * 0.44f;
-                posRed = baseOrigin - t.right * 0.08f;
-                posBlue = baseOrigin + t.right * 0.08f;
+                Vector3 baseOrigin = t.position + t.up * 0.28f + t.forward * 1.38f;
+                posRed = baseOrigin - t.right * 0.10f;
+                posBlue = baseOrigin + t.right * 0.10f;
                 posJunction = baseOrigin + t.forward * 0.10f - t.up * 0.03f;
                 exitDir = (t.forward - t.up * 0.20f).normalized;
                 return;
@@ -754,9 +754,9 @@ namespace IndustrialRaft.Systems
             if (Kind == PowerEndpointKind.BiofuelTurbine && BiofuelTurbine != null)
             {
                 Transform t = BiofuelTurbine.transform;
-                Vector3 baseOrigin = t.position + t.up * 0.20f + t.forward * 0.56f;
-                posRed = baseOrigin - t.right * 0.10f;
-                posBlue = baseOrigin + t.right * 0.10f;
+                Vector3 baseOrigin = t.position + t.up * 0.28f + t.forward * 1.40f;
+                posRed = baseOrigin - t.right * 0.12f;
+                posBlue = baseOrigin + t.right * 0.12f;
                 posJunction = baseOrigin + t.forward * 0.12f - t.up * 0.03f;
                 exitDir = (t.forward - t.up * 0.20f).normalized;
                 return;
@@ -765,9 +765,10 @@ namespace IndustrialRaft.Systems
             if (Kind == PowerEndpointKind.IndustrialDesalinator && IndustrialDesalinator != null)
             {
                 Transform t = IndustrialDesalinator.transform;
-                posRed = t.TransformPoint(new Vector3(-0.075f, 0.182f, 0.502f));
-                posBlue = t.TransformPoint(new Vector3(0.075f, 0.182f, 0.502f));
-                posJunction = t.TransformPoint(new Vector3(0f, 0.16f, 0.60f));
+                // 对齐 2×2 工业反渗透净水机右前侧电控柜底部 terminal_power_block（Blender (-0.78, -1.24, 0.24), scale 0.68）
+                posRed = t.TransformPoint(new Vector3(0.678f, 0.267f, 1.291f));
+                posBlue = t.TransformPoint(new Vector3(0.882f, 0.267f, 1.291f));
+                posJunction = t.TransformPoint(new Vector3(0.780f, 0.230f, 1.390f));
                 exitDir = (t.forward - t.up * 0.20f).normalized;
                 return;
             }

@@ -1018,22 +1018,33 @@ namespace IndustrialRaft.Client.Decorators
                     "IR_SP_Copper", new Color(0.82f, 0.45f, 0.20f, 1f), 0.88f, 0.72f,
                     ProceduralAssetFactory.WeatheringStyle.OxidizedCopper, 0.16f, 4229, 1.35f),
                 aoOverlay);
+            Material matHazard = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_SP_Hazard", new Color(0.90f, 0.68f, 0.14f, 1f), 0.14f, 0.46f,
+                    ProceduralAssetFactory.WeatheringStyle.HazardStripes, 0.34f, 4241, 1.50f),
+                aoOverlay);
 
             Material ledMat = ProceduralAssetFactory.CreateSolidMaterial("IR_SP_Led", new Color(0.18f, 0.96f, 0.44f, 1f), 0.08f, 0.86f, new Color(0.18f, 0.96f, 0.44f, 1f));
             Material barOffMat = ProceduralAssetFactory.CreateSolidMaterial("IR_SP_BarOff", new Color(0.14f, 0.16f, 0.20f, 1f), 0.10f, 0.76f, Color.black);
             Material redTermMat = ProceduralAssetFactory.CreateSolidMaterial("IR_SP_RedTerm", new Color(0.86f, 0.18f, 0.15f, 1f), 0.40f, 0.62f, Color.black);
             Material blueTermMat = ProceduralAssetFactory.CreateSolidMaterial("IR_SP_BlueTerm", new Color(0.16f, 0.44f, 0.88f, 1f), 0.40f, 0.62f, Color.black);
+            Material opticMat = ProceduralAssetFactory.CreateSolidMaterial("IR_SP_SunOptic", new Color(0.10f, 0.62f, 0.88f, 1f), 0.20f, 0.92f, new Color(0.06f, 0.34f, 0.52f, 1f));
 
             matMap["Mat_CastIron"] = matIron;
+            matMap["Mat_CastIron_Dyn"] = matIron;
             matMap["Mat_WeatheredSteel"] = matSteel;
+            matMap["Mat_WeatheredSteel_Dyn"] = matSteel;
             matMap["Mat_PvCell"] = matPvCell;
             matMap["Mat_SilverBusbar"] = matBusbar;
             matMap["Mat_DarkPanel"] = matDark;
             matMap["Mat_CopperCoil"] = matCopper;
+            matMap["Mat_CopperCoil_Dyn"] = matCopper;
+            matMap["Mat_HazardYellow"] = matHazard;
             matMap["Mat_StatusLed"] = ledMat;
             matMap["Mat_OutputBar"] = barOffMat;
             matMap["Mat_RedTerminal"] = redTermMat;
             matMap["Mat_BlueTerminal"] = blueTermMat;
+            matMap["Mat_SunOptic"] = opticMat;
 
             Dictionary<string, Renderer> parts = ObjMeshLoader.InstantiateParts(
                 "IndustrialRaft.Assets.solar_panel.obj",
@@ -1041,6 +1052,44 @@ namespace IndustrialRaft.Client.Decorators
                 matMap,
                 matIron,
                 true);
+
+            // 双轴追日层级：YawPivot (0, 1.50, 0) -> TiltPivot (0, 1.96, 0)
+            Vector3 yawCenter = new Vector3(0f, 1.50f, 0f);
+            GameObject yawPivot = new GameObject("SolarYawPivot");
+            yawPivot.transform.SetParent(visualRoot, false);
+            yawPivot.transform.localPosition = yawCenter;
+            yawPivot.transform.localRotation = Quaternion.identity;
+
+            string[] yawParts = new string[] { "SP_YawYoke", "SP_YawDriveHardware", "SP_YawCopperCoil" };
+            for (int i = 0; i < yawParts.Length; i++)
+            {
+                Renderer r;
+                if (parts.TryGetValue(yawParts[i], out r) && r != null)
+                {
+                    r.transform.SetParent(yawPivot.transform, false);
+                    r.transform.localPosition = -yawCenter;
+                }
+            }
+
+            Vector3 tiltCenterWorldLocal = new Vector3(0f, 1.96f, 0f);
+            GameObject tiltPivot = new GameObject("SolarTiltPivot");
+            tiltPivot.transform.SetParent(yawPivot.transform, false);
+            tiltPivot.transform.localPosition = tiltCenterWorldLocal - yawCenter;
+            tiltPivot.transform.localRotation = Quaternion.identity;
+
+            string[] tiltParts = new string[] { "SP_WingTruss", "SP_WingFrame", "SP_WingPvCells", "SP_WingBusbars", "SP_WingSunSensor" };
+            for (int i = 0; i < tiltParts.Length; i++)
+            {
+                Renderer r;
+                if (parts.TryGetValue(tiltParts[i], out r) && r != null)
+                {
+                    r.transform.SetParent(tiltPivot.transform, false);
+                    r.transform.localPosition = -tiltCenterWorldLocal;
+                }
+            }
+
+            spNode.yawPivotTransform = yawPivot.transform;
+            spNode.tiltPivotTransform = tiltPivot.transform;
 
             Renderer ledRend = null;
             parts.TryGetValue("SP_StatusLed", out ledRend);
@@ -1118,6 +1167,16 @@ namespace IndustrialRaft.Client.Decorators
                     "IR_BT_BioPipe", new Color(0.72f, 0.56f, 0.16f, 1f), 0.55f, 0.58f,
                     ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.22f, 4391, 1.25f),
                 aoOverlay);
+            Material matCeramic = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_BT_Ceramic", new Color(0.88f, 0.87f, 0.82f, 1f), 0.04f, 0.76f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredCeramic, 0.12f, 4397, 1.40f),
+                aoOverlay);
+            Material matRotorBrass = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_BT_RotorBrass", new Color(0.84f, 0.66f, 0.26f, 1f), 0.88f, 0.74f,
+                    ProceduralAssetFactory.WeatheringStyle.OxidizedCopper, 0.14f, 4409, 1.38f),
+                aoOverlay);
 
             Material ledMat = ProceduralAssetFactory.CreateSolidMaterial("IR_BT_Led", new Color(0.18f, 0.96f, 0.44f, 1f), 0.08f, 0.86f, new Color(0.18f, 0.96f, 0.44f, 1f));
             Material barOffMat = ProceduralAssetFactory.CreateSolidMaterial("IR_BT_BarOff", new Color(0.14f, 0.16f, 0.18f, 1f), 0.10f, 0.76f, Color.black);
@@ -1133,7 +1192,9 @@ namespace IndustrialRaft.Client.Decorators
             matMap["Mat_DarkPanel"] = matDark;
             matMap["Mat_HazardYellow"] = matHazard;
             matMap["Mat_RotorSteel"] = matRotor;
+            matMap["Mat_RotorBrass"] = matRotorBrass;
             matMap["Mat_BioPipe"] = matBioPipe;
+            matMap["Mat_Ceramic"] = matCeramic;
             matMap["Mat_StatusLed"] = ledMat;
             matMap["Mat_FuelBar"] = barOffMat;
             matMap["Mat_RedTerminal"] = redTermMat;
@@ -1147,7 +1208,7 @@ namespace IndustrialRaft.Client.Decorators
                 matIron,
                 true);
 
-            Vector3 rotorCenter = new Vector3(0f, 0.62f, 0.56f);
+            Vector3 rotorCenter = new Vector3(0f, 1.04f, 0.08f);
             GameObject rotorPivot = new GameObject("TurbineRotorPivot");
             rotorPivot.transform.SetParent(visualRoot, false);
             rotorPivot.transform.localPosition = rotorCenter;

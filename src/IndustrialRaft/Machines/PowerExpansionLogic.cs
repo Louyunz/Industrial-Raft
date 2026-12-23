@@ -124,6 +124,84 @@ namespace IndustrialRaft.Machines
             }
             return cfg.PeakOutputW * factor;
         }
+
+        public const float MaxTrackerPitchDeg = 48.0f;
+
+        /// <summary>
+        /// 根据本地坐标系下指向太阳的单位方向向量计算双轴追日目标角度：
+        /// - targetYawDeg：绕本地 +Y 轴旋转角，使云台 +Z 对准太阳水平投影；
+        /// - targetPitchDeg：绕云台本地 +X 轴前倾角 [0, 48°]，使光伏板法线 (+Y) 对准太阳仰角；
+        /// - 夜间、关机或太阳低于地平线时平滑回正至水平待机姿态 (pitch = 0°)。
+        /// </summary>
+        public static void ComputeSunTrackAngles(
+            float localSunX,
+            float localSunY,
+            float localSunZ,
+            bool isTrackingActive,
+            out float targetYawDeg,
+            out float targetPitchDeg)
+        {
+            if (!isTrackingActive || localSunY <= 0.02f)
+            {
+                targetYawDeg = 0f;
+                targetPitchDeg = 0f;
+                return;
+            }
+
+            double horiz = Math.Sqrt((double)localSunX * (double)localSunX + (double)localSunZ * (double)localSunZ);
+            if (horiz < 1e-4)
+            {
+                targetYawDeg = 0f;
+                targetPitchDeg = 0f;
+                return;
+            }
+
+            targetYawDeg = (float)(Math.Atan2((double)localSunX, (double)localSunZ) * (180.0 / Math.PI));
+            float zenithDeg = (float)(Math.Atan2(horiz, (double)localSunY) * (180.0 / Math.PI));
+            if (zenithDeg < 0f) zenithDeg = 0f;
+            if (zenithDeg > MaxTrackerPitchDeg) zenithDeg = MaxTrackerPitchDeg;
+            targetPitchDeg = zenithDeg;
+        }
+
+        /// <summary>
+        /// 当场景中无法读取 RenderSettings.sun 时的昼夜太阳轨迹兜底方向向量（东升西落弧线）。
+        /// </summary>
+        public static void ComputeFallbackSunDirection(
+            float hourOfDay,
+            float sunriseHour,
+            float sunsetHour,
+            out float sunX,
+            out float sunY,
+            out float sunZ)
+        {
+            if (sunsetHour <= sunriseHour + 0.01f)
+            {
+                sunX = 0f;
+                sunY = -1f;
+                sunZ = 0f;
+                return;
+            }
+
+            float h = NormalizeHour(hourOfDay);
+            if (h <= sunriseHour || h >= sunsetHour)
+            {
+                sunX = 0f;
+                sunY = -1f;
+                sunZ = 0f;
+                return;
+            }
+
+            double u = (double)(h - sunriseHour) / (double)(sunsetHour - sunriseHour);
+            double arc = Math.PI * u;
+            double x = Math.Cos(arc);          // 日出 +X，正午 0，日落 -X
+            double y = Math.Sin(arc) * 0.92;   // 正午仰角高
+            double z = Math.Sin(arc) * 0.39;   // 略偏南 (+Z)
+            double len = Math.Sqrt(x * x + y * y + z * z);
+            if (len < 1e-5) len = 1.0;
+            sunX = (float)(x / len);
+            sunY = (float)(y / len);
+            sunZ = (float)(z / len);
+        }
     }
 
     public sealed class BiofuelTurbineLogic
@@ -276,14 +354,14 @@ namespace IndustrialRaft.Machines
         }
 
         /// <summary>
-        /// 校验外部燃料管网是否对准生物燃料涡轮机后方（-Z）预留法兰口 (0, 0.14, -0.75)。
+        /// 校验外部原版燃油管（Placeable_Pipe_Fuel）是否对准 3×2 生物燃料涡轮机后方中央（-Z）法兰口 (0, 0.14, -1.50) 及相邻管格 (0, 0.14, -2.25)。
         /// </summary>
         public static bool IsPipeAtBiofuelInlet(float localX, float localY, float localZ)
         {
-            return Math.Abs(localX) <= 0.45f
-                && Math.Abs(localY - 0.14f) <= 0.35f
-                && localZ <= -0.45f
-                && localZ >= -1.25f;
+            return Math.Abs(localX) <= 0.50f
+                && Math.Abs(localY - 0.14f) <= 0.40f
+                && localZ <= -1.45f
+                && localZ >= -2.60f;
         }
     }
 }

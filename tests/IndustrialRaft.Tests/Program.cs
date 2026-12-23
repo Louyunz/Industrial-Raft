@@ -1988,6 +1988,30 @@ namespace IndustrialRaft.Tests
 
             // Wrap-around hour normalization (e.g. 36.5h == 12.5h)
             AssertNear(SolarPanelLogic.ComputeOutputW(true, true, false, 36.5f, cfg), 180f, 0.01f, "hour wraps mod 24");
+
+            // Dual-axis sun tracking geometry: overhead -> 0 deg pitch, 45 deg front -> yaw=0 pitch=45, east low -> yaw=90 pitch clamped to 48
+            float yaw, pitch;
+            SolarPanelLogic.ComputeSunTrackAngles(0f, 1f, 0f, true, out yaw, out pitch);
+            AssertNear(pitch, 0f, 0.01f, "overhead sun -> flat 0 deg pitch");
+
+            SolarPanelLogic.ComputeSunTrackAngles(0f, 0.7071f, 0.7071f, true, out yaw, out pitch);
+            AssertNear(yaw, 0f, 0.1f, "front sun -> 0 deg yaw");
+            AssertNear(pitch, 45f, 0.2f, "45 deg front sun -> 45 deg pitch");
+
+            SolarPanelLogic.ComputeSunTrackAngles(0.95f, 0.25f, 0f, true, out yaw, out pitch);
+            AssertNear(yaw, 90f, 0.1f, "east sun -> +90 deg yaw");
+            AssertNear(pitch, SolarPanelLogic.MaxTrackerPitchDeg, 0.01f, "low sun pitch clamps to 48 deg clearance limit");
+
+            // Inactive / night sun -> stow flat (0, 0)
+            SolarPanelLogic.ComputeSunTrackAngles(0.7f, 0.7f, 0f, false, out yaw, out pitch);
+            AssertNear(yaw, 0f, 0.01f, "inactive tracker stows yaw to 0");
+            AssertNear(pitch, 0f, 0.01f, "inactive tracker stows pitch to 0");
+
+            float fx, fy, fz;
+            SolarPanelLogic.ComputeFallbackSunDirection(12.5f, cfg.SunriseHour, cfg.SunsetHour, out fx, out fy, out fz);
+            AssertTrue(fy > 0.85f, "fallback solar noon sun is high");
+            SolarPanelLogic.ComputeFallbackSunDirection(2.0f, cfg.SunriseHour, cfg.SunsetHour, out fx, out fy, out fz);
+            AssertTrue(fy < 0f, "fallback night sun is below horizon");
         }
 
         private static void TestPowerExpansionBiofuelTurbine()
@@ -2040,9 +2064,17 @@ namespace IndustrialRaft.Tests
             AssertNear(logic.FuelUnits, 600f, 0.01f, "tank full at 600 units");
             AssertNear(logic.GetFuelRatio(cfg), 1.0f, 0.001f, "fuel ratio == 1.0 when full");
 
-            // Reserved rear fluid pipe flange geometry check
-            AssertTrue(BiofuelTurbineLogic.IsPipeAtBiofuelInlet(0f, 0.14f, -0.75f), "rear flange (-Z) accepted");
-            AssertFalse(BiofuelTurbineLogic.IsPipeAtBiofuelInlet(0f, 0.14f, 0.75f), "front (+Z) rejected");
+            // 3x2 rear-center fuel pipe flange (0, 0.14, -1.50) & adjacent pipe tile (0, 0.14, -2.25)
+            AssertTrue(BiofuelTurbineLogic.IsPipeAtBiofuelInlet(0f, 0.14f, -1.50f), "3x2 rear flange (-Z=-1.50) accepted");
+            AssertTrue(BiofuelTurbineLogic.IsPipeAtBiofuelInlet(0f, 0.14f, -2.25f), "3x2 adjacent pipe tile (-Z=-2.25) accepted");
+            AssertFalse(BiofuelTurbineLogic.IsPipeAtBiofuelInlet(0f, 0.14f, 1.50f), "front (+Z) rejected");
+            AssertFalse(BiofuelTurbineLogic.IsPipeAtBiofuelInlet(1.50f, 0.14f, -2.25f), "off-center X rejected");
+
+            // Vanilla fuel pipe / fuel tank strict allow-list checks (distinct from water pipes/tanks)
+            AssertTrue(WaterPipeNetworkSolver.IsVanillaFuelPipeItemName("Placeable_Pipe_Fuel"), "Placeable_Pipe_Fuel recognized");
+            AssertFalse(WaterPipeNetworkSolver.IsVanillaFuelPipeItemName("Placeable_Pipe_Water"), "Placeable_Pipe_Water rejected by fuel allow-list");
+            AssertTrue(WaterPipeNetworkSolver.IsVanillaFuelTankItemName("Placeable_FuelTank"), "Placeable_FuelTank recognized");
+            AssertFalse(WaterPipeNetworkSolver.IsVanillaFuelTankItemName("Placeable_WaterTank"), "Placeable_WaterTank rejected by fuel allow-list");
         }
 
         private static void TestWaterLoopIndustrialDesalinator()
@@ -2112,9 +2144,11 @@ namespace IndustrialRaft.Tests
             AssertFalse(producing, "full tank switches to standby");
             AssertNear(fullProd, 0f, 0.001f, "full tank produces 0");
 
-            // Outlet geometry: rear -Z flange at Z=-0.75 -> connects to pipe tile center at (0, 0.14, -1.50)
-            AssertTrue(IndustrialDesalinatorLogic.IsPipeAtDesalinatorOutlet(0f, 0.14f, -1.50f), "pipe at -Z tile connects");
-            AssertFalse(IndustrialDesalinatorLogic.IsPipeAtDesalinatorOutlet(0f, 0.14f, 1.50f), "front +Z power side rejects pipe");
+            // Outlet geometry (2x2 even footprint): rear-right -Z flange at (+0.75, 0.14, -1.50) -> connects to pipe tile (+0.75, 0.14, -2.25)
+            AssertTrue(IndustrialDesalinatorLogic.IsPipeAtDesalinatorOutlet(0.75f, 0.14f, -2.25f), "2x2 pipe at rear-right -Z tile (+0.75, -2.25) connects");
+            AssertFalse(IndustrialDesalinatorLogic.IsPipeAtDesalinatorOutlet(-0.75f, 0.14f, -2.25f), "rear-left -Z tile (-0.75, -2.25) rejects pipe");
+            AssertFalse(IndustrialDesalinatorLogic.IsPipeAtDesalinatorOutlet(0.75f, 0.14f, 2.25f), "front +Z power side rejects pipe");
+            AssertFalse(IndustrialDesalinatorLogic.IsPipeAtDesalinatorOutlet(0f, 0.14f, -1.50f), "legacy 1x1 center tile rejects pipe");
         }
 
         private static void TestWaterLoopIndustrialWaterTankAndPipePriority()

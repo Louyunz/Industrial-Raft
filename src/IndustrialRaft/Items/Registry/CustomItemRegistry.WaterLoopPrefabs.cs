@@ -65,15 +65,15 @@ namespace IndustrialRaft.Items
             BoxCollider mainCollider = AddSolidBoxCollider(
                 ctx.RootObj.transform,
                 "DesalinatorBodyCollider",
-                new Vector3(0f, 0.72f, 0f),
-                new Vector3(1.18f, 1.44f, 1.18f));
+                new Vector3(0f, 1.09f, 0f),
+                new Vector3(2.76f, 2.18f, 2.76f));
 
             AddOverlapBox(
                 ctx.RootObj.transform,
                 "DesalinatorOverlapBox",
                 ctx.OverlapLayer,
-                new Vector3(0f, 0.70f, 0f),
-                new Vector3(1.10f, 1.32f, 1.10f));
+                new Vector3(0f, 1.04f, 0f),
+                new Vector3(2.68f, 2.04f, 2.68f));
 
             IndustrialDesalinatorNode desalNode = ctx.RootObj.AddComponent<IndustrialDesalinatorNode>();
 
@@ -94,8 +94,8 @@ namespace IndustrialRaft.Items
             }
             BoxCollider interactCol = interactObj.AddComponent<BoxCollider>();
             interactCol.isTrigger = true;
-            interactCol.center = new Vector3(0f, 0.74f, 0f);
-            interactCol.size = new Vector3(1.26f, 1.50f, 1.28f);
+            interactCol.center = new Vector3(0f, 1.12f, 0f);
+            interactCol.size = new Vector3(2.86f, 2.24f, 2.86f);
             RaycastInteractable_Redirect redirect = interactObj.AddComponent<RaycastInteractable_Redirect>();
             redirect.SetRaycastInteractableTarget(raycast);
             desalNode.interactTriggerObject = interactObj;
