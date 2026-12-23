@@ -337,6 +337,10 @@ if (!_isPlaced)
             PlantManager plantManager = hostPlayer != null ? hostPlayer.PlantManager : null;
             if (plantManager == null)
             {
+                plantManager = UnityEngine.Object.FindObjectOfType<PlantManager>();
+            }
+            if (plantManager == null)
+            {
                 return;
             }
 

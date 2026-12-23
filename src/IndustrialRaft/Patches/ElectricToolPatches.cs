@@ -164,7 +164,7 @@ namespace IndustrialRaft.Patches
             }
         }
 
-        // 电动斧砍树双倍效率：命中未枯竭的树木时在房主端追加 1 次砍伐收获
+        // 电动斧砍树双倍效率：命中未枯竭的树木时追加 1 次砍伐收获（房主直接收获，客机发送 AxeHit 联机包）
         [HarmonyPatch(typeof(Axe), "OnAxeHit")]
         [HarmonyPostfix]
         private static void Axe_OnAxeHit_Postfix(Axe __instance)
@@ -179,7 +179,7 @@ namespace IndustrialRaft.Patches
                 return;
             }
             Network_Player player = AxePlayerField.GetValue(__instance) as Network_Player;
-            if (player == null || !player.IsLocalPlayer || !Raft_Network.IsHost)
+            if (player == null || !player.IsLocalPlayer)
             {
                 return;
             }
@@ -190,7 +190,18 @@ namespace IndustrialRaft.Patches
                 HarvestableTree tree = hit.transform.GetComponentInParent<HarvestableTree>();
                 if (tree != null && !tree.Depleted)
                 {
-                    tree.Harvest(player.Inventory);
+                    if (Raft_Network.IsHost)
+                    {
+                        tree.Harvest(player.Inventory);
+                    }
+                    else if (tree.PickupNetwork != null)
+                    {
+                        Message_AxeHit extraHit = new Message_AxeHit(Messages.AxeHit, player, player.steamID);
+                        extraHit.treeObjectIndex = (int)tree.PickupNetwork.ObjectIndex;
+                        extraHit.HitPoint = hit.point;
+                        extraHit.HitNormal = hit.normal;
+                        player.SendP2P(extraHit, Steamworks.EP2PSend.k_EP2PSendReliable, NetworkChannel.Channel_Game);
+                    }
                 }
             }
         }

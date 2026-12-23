@@ -1,5 +1,7 @@
 using System.Collections.Generic;
+using IndustrialRaft.Compat;
 using IndustrialRaft.Core;
+using IndustrialRaft.Items;
 using IndustrialRaft.Machines;
 using UnityEngine;
 
@@ -46,6 +48,67 @@ namespace IndustrialRaft.Client
 
         public void AttachHeldToolVisual(UseItemController controller, Transform handBone)
         {
+            if (controller == null || GameReflection.UseItemControllerConnections == null)
+            {
+                return;
+            }
+
+            Dictionary<string, ItemConnection> dict =
+                GameReflection.UseItemControllerConnections.GetValue(controller) as Dictionary<string, ItemConnection>;
+            if (dict == null || controller.allConnections == null)
+            {
+                return;
+            }
+
+            Transform logicParent = handBone != null ? handBone : controller.transform;
+            for (int i = 0; i < controller.allConnections.Count; i++)
+            {
+                ItemConnection existing = controller.allConnections[i];
+                if (existing != null && existing.obj != null)
+                {
+                    if (handBone == null && existing.obj.transform.parent != null)
+                    {
+                        logicParent = existing.obj.transform.parent;
+                    }
+                    break;
+                }
+            }
+
+            // 无头服不加载任何手持 OBJ/材质/客户端行为，但必须注册与客户端一致的 ItemConnection 键，
+            // 防止 PlayerItemManager.Deserialize -> UseItemController.StartUsing 因 KeyNotFoundException 中断手持同步转发。
+            RegisterServerLogicStub(controller, dict, logicParent, CustomItemRegistry.WrenchItem);
+            RegisterServerLogicStub(controller, dict, logicParent, CustomItemRegistry.CableConnectorItem);
+            RegisterServerLogicStub(controller, dict, logicParent, CustomItemRegistry.ConveyorBeltItem);
+            RegisterServerLogicStub(controller, dict, logicParent, CustomItemRegistry.MultimeterItem);
+
+            // 电动工具（特别是带 MonoBehaviour_ID_Network 的电动弓 ThrowableComponent_Bow）必须在无头服以相同层级顺序注册，
+            // 否则客户端与服务端 Network_Player 的子组件 ObjectIndex 会错位，导致手持同步失效且电动弓无法射箭。
+            ElectricToolSystem.RegisterElectricToolsOnController(controller, dict, false);
+        }
+
+        private static void RegisterServerLogicStub(
+            UseItemController controller,
+            Dictionary<string, ItemConnection> dict,
+            Transform logicParent,
+            Item_Base customItem)
+        {
+            if (customItem == null || dict.ContainsKey(customItem.UniqueName))
+            {
+                return;
+            }
+
+            GameObject stub = new GameObject(customItem.UniqueName + "_ServerStub");
+            stub.transform.SetParent(logicParent, false);
+            stub.SetActive(false);
+
+            ItemConnection conn = new ItemConnection();
+            conn.name = customItem.UniqueName;
+            conn.inventoryItem = customItem;
+            conn.obj = stub;
+            conn.objs = new List<GameObject>();
+
+            controller.allConnections.Add(conn);
+            dict[customItem.UniqueName] = conn;
         }
     }
 

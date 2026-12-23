@@ -464,9 +464,14 @@ namespace IndustrialRaft.Items
         }
 
         /// <summary>
-        /// 在 UseItemController.Awake 中克隆原版刀/弓/斧/铲连接，绑定动画事件与高效率参数，并染色作为工业临时模型占位。
+        /// 在 UseItemController.Awake 中克隆原版刀/弓/斧/铲连接，绑定动画事件与高效率参数，并按需挂载客户端 3D 模型。
+        /// 注意：ServerOnly 无头服也必须调用（attachVisuals = false）以保持 Network_Player 子树中
+        /// MonoBehaviour_ID_Network（如 ThrowableComponent_Bow）的数量与顺序与客户端严格一致，避免 ObjectIndex 错位。
         /// </summary>
-        public static void RegisterElectricToolsOnController(UseItemController controller, Dictionary<string, ItemConnection> dict)
+        public static void RegisterElectricToolsOnController(
+            UseItemController controller,
+            Dictionary<string, ItemConnection> dict,
+            bool attachVisuals = true)
         {
             if (controller == null || dict == null || controller.allConnections == null)
             {
@@ -474,13 +479,13 @@ namespace IndustrialRaft.Items
             }
 
             RegisterSingleClonedTool(controller, dict, CustomItemRegistry.ElectricKnifeItem, ElectricToolKind.Knife,
-                new[] { "Machete" }, typeof(Machete));
+                new[] { "Machete" }, typeof(Machete), attachVisuals);
             RegisterSingleClonedTool(controller, dict, CustomItemRegistry.ElectricBowItem, ElectricToolKind.Bow,
-                new[] { "Bow" }, typeof(ThrowableComponent_Bow));
+                new[] { "Bow" }, typeof(ThrowableComponent_Bow), attachVisuals);
             RegisterSingleClonedTool(controller, dict, CustomItemRegistry.ElectricAxeItem, ElectricToolKind.Axe,
-                new[] { "Axe", "Axe_Stone" }, typeof(Axe));
+                new[] { "Axe", "Axe_Stone" }, typeof(Axe), attachVisuals);
             RegisterSingleClonedTool(controller, dict, CustomItemRegistry.ElectricShovelItem, ElectricToolKind.Shovel,
-                new[] { "Shovel" }, typeof(Shovel));
+                new[] { "Shovel" }, typeof(Shovel), attachVisuals);
         }
 
         private static void RegisterSingleClonedTool(
@@ -489,7 +494,8 @@ namespace IndustrialRaft.Items
             Item_Base customItem,
             ElectricToolKind kind,
             string[] templateNames,
-            Type requiredComponentType)
+            Type requiredComponentType,
+            bool attachVisuals = true)
         {
             if (customItem == null || dict.ContainsKey(customItem.UniqueName))
             {
@@ -518,61 +524,64 @@ namespace IndustrialRaft.Items
 
             templateConn.obj.SetActive(wasTemplateActive);
 
-            // 克隆手部骨骼挂点上的所有可视模型并替换为嵌入式 Blender 原型 OBJ
-            ItemObjectEnabler origArrowEnabler = null;
-            if (kind == ElectricToolKind.Bow && ThrowableModelEnablerField != null)
-            {
-                ThrowableComponent origTc = templateConn.obj.GetComponent<ThrowableComponent>();
-                if (origTc != null)
-                {
-                    origArrowEnabler = ThrowableModelEnablerField.GetValue(origTc) as ItemObjectEnabler;
-                }
-            }
-
             List<GameObject> clonedVisuals = new List<GameObject>();
-            Dictionary<GameObject, GameObject> visualMap = new Dictionary<GameObject, GameObject>();
-            bool replacedAnyVisual = false;
-            if (templateConn.objs != null)
+            if (attachVisuals)
             {
-                for (int i = 0; i < templateConn.objs.Count; i++)
+                // 克隆手部骨骼挂点上的所有可视模型并替换为嵌入式 Blender 原型 OBJ
+                ItemObjectEnabler origArrowEnabler = null;
+                if (kind == ElectricToolKind.Bow && ThrowableModelEnablerField != null)
                 {
-                    GameObject srcVis = templateConn.objs[i];
-                    if (srcVis == null)
+                    ThrowableComponent origTc = templateConn.obj.GetComponent<ThrowableComponent>();
+                    if (origTc != null)
                     {
-                        continue;
+                        origArrowEnabler = ThrowableModelEnablerField.GetValue(origTc) as ItemObjectEnabler;
                     }
-                    bool srcActive = srcVis.activeSelf;
-                    srcVis.SetActive(false);
-
-                    GameObject cloneVis = UnityEngine.Object.Instantiate(srcVis, srcVis.transform.parent);
-                    cloneVis.name = customItem.UniqueName + "_Visual_" + i;
-                    cloneVis.transform.localPosition = srcVis.transform.localPosition;
-                    cloneVis.transform.localRotation = srcVis.transform.localRotation;
-                    cloneVis.transform.localScale = srcVis.transform.localScale;
-
-                    // 弓的 arrow 挂点（ItemObjectEnabler）保留原版箭矢渲染，仅替换弓身可视节点
-                    bool isArrowHolder = (kind == ElectricToolKind.Bow) &&
-                        ((origArrowEnabler != null && (origArrowEnabler.gameObject == srcVis || origArrowEnabler.transform.IsChildOf(srcVis.transform)))
-                         || srcVis.GetComponentInChildren<ItemObjectEnabler>(true) != null);
-                    if (!isArrowHolder)
-                    {
-                        ReplaceWithEmbeddedObjModel(cloneVis, kind);
-                        replacedAnyVisual = true;
-                    }
-                    cloneVis.SetActive(false);
-
-                    srcVis.SetActive(srcActive);
-                    clonedVisuals.Add(cloneVis);
-                    visualMap[srcVis] = cloneVis;
                 }
-            }
-            if (!replacedAnyVisual)
-            {
-                ReplaceWithEmbeddedObjModel(clonedObj, kind);
-            }
 
-            // 重定向引用了手部可视节点内部子物体的组件字段（如 Bow 的 bowAnimator、Shovel 的 shovelHead）
-            RemapClonedReferences(clonedObj, templateConn, visualMap, kind);
+                Dictionary<GameObject, GameObject> visualMap = new Dictionary<GameObject, GameObject>();
+                bool replacedAnyVisual = false;
+                if (templateConn.objs != null)
+                {
+                    for (int i = 0; i < templateConn.objs.Count; i++)
+                    {
+                        GameObject srcVis = templateConn.objs[i];
+                        if (srcVis == null)
+                        {
+                            continue;
+                        }
+                        bool srcActive = srcVis.activeSelf;
+                        srcVis.SetActive(false);
+
+                        GameObject cloneVis = UnityEngine.Object.Instantiate(srcVis, srcVis.transform.parent);
+                        cloneVis.name = customItem.UniqueName + "_Visual_" + i;
+                        cloneVis.transform.localPosition = srcVis.transform.localPosition;
+                        cloneVis.transform.localRotation = srcVis.transform.localRotation;
+                        cloneVis.transform.localScale = srcVis.transform.localScale;
+
+                        // 弓的 arrow 挂点（ItemObjectEnabler）保留原版箭矢渲染，仅替换弓身可视节点
+                        bool isArrowHolder = (kind == ElectricToolKind.Bow) &&
+                            ((origArrowEnabler != null && (origArrowEnabler.gameObject == srcVis || origArrowEnabler.transform.IsChildOf(srcVis.transform)))
+                             || srcVis.GetComponentInChildren<ItemObjectEnabler>(true) != null);
+                        if (!isArrowHolder)
+                        {
+                            ReplaceWithEmbeddedObjModel(cloneVis, kind);
+                            replacedAnyVisual = true;
+                        }
+                        cloneVis.SetActive(false);
+
+                        srcVis.SetActive(srcActive);
+                        clonedVisuals.Add(cloneVis);
+                        visualMap[srcVis] = cloneVis;
+                    }
+                }
+                if (!replacedAnyVisual)
+                {
+                    ReplaceWithEmbeddedObjModel(clonedObj, kind);
+                }
+
+                // 重定向引用了手部可视节点内部子物体的组件字段（如 Bow 的 bowAnimator、Shovel 的 shovelHead）
+                RemapClonedReferences(clonedObj, templateConn, visualMap, kind);
+            }
 
             // 挂载电动工具标记与高效率参数
             ElectricToolTag tag = clonedObj.AddComponent<ElectricToolTag>();
@@ -593,7 +602,7 @@ namespace IndustrialRaft.Items
 
             if (IndustrialRaftPlugin.Log != null)
             {
-                IndustrialRaftPlugin.Log.LogInfo("[IndustrialRaft] Registered electric tool hand connection: " + customItem.UniqueName);
+                IndustrialRaftPlugin.Log.LogInfo("[IndustrialRaft] Registered electric tool hand connection: " + customItem.UniqueName + (attachVisuals ? "" : " (ServerOnly logic stub)"));
             }
         }
 
