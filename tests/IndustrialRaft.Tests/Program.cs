@@ -1760,6 +1760,9 @@ namespace IndustrialRaft.Tests
             AssertFalse(state.CanStartResearch("tech_cation_cannon"), "T4 cation cannon locked initially");
             AssertTrue(state.Unlock("tech_grid_basics"), "manual unlock tech_grid_basics");
             AssertTrue(state.IsUnlocked("tech_grid_basics"), "tech_grid_basics unlocked");
+            AssertFalse(state.LoadUnlocked(new[] { "tech_grid_basics" }), "identical snapshot LoadUnlocked returns false");
+            AssertTrue(state.LoadUnlocked(new[] { "tech_grid_basics", "tech_energy_storage" }), "changed snapshot LoadUnlocked returns true");
+            AssertTrue(state.Lock("tech_energy_storage"), "manual lock tech_energy_storage");
             AssertTrue(state.Lock("tech_grid_basics"), "manual lock tech_grid_basics");
             AssertFalse(state.IsUnlocked("tech_grid_basics"), "tech_grid_basics locked again");
 

@@ -117,9 +117,12 @@ namespace IndustrialRaft.Systems.TechTree
         public static void ApplyUnlockedFromSnapshot(IEnumerable<string> techIds)
         {
             EnsureInitialized();
-            StateInstance.LoadUnlocked(techIds);
+            bool stateChanged = StateInstance.LoadUnlocked(techIds);
             SyncRecipesToGame();
-            SupercomputerNode.NotifyTechTreeChanged();
+            if (stateChanged)
+            {
+                SupercomputerNode.NotifyTechTreeChanged();
+            }
         }
 
         public static List<string> GetUnlockedSnapshot()
@@ -132,6 +135,7 @@ namespace IndustrialRaft.Systems.TechTree
         {
             EnsureInitialized();
 
+            bool anyRecipeChanged = false;
             TechNodeDefinition[] nodes = TechTreeCatalog.GetAllNodes();
             for (int i = 0; i < nodes.Length; i++)
             {
@@ -141,11 +145,17 @@ namespace IndustrialRaft.Systems.TechTree
                 for (int j = 0; j < items.Length; j++)
                 {
                     Item_Base item = ItemManager.GetItemByName(items[j]);
-                    if (item != null && item.settings_recipe != null)
+                    if (item != null && item.settings_recipe != null && item.settings_recipe.Learned != unlocked)
                     {
                         item.settings_recipe.Learned = unlocked;
+                        anyRecipeChanged = true;
                     }
                 }
+            }
+
+            if (!anyRecipeChanged)
+            {
+                return;
             }
 
             CraftingMenu menu = ComponentManager<CraftingMenu>.Value;
@@ -153,7 +163,13 @@ namespace IndustrialRaft.Systems.TechTree
             {
                 try
                 {
+                    bool hasScroll = menu.scrollRect != null && menu.scrollRect.verticalScrollbar != null;
+                    float savedScroll = hasScroll ? menu.scrollRect.verticalScrollbar.value : 1f;
                     menu.ReselectCategory();
+                    if (hasScroll && menu.scrollRect.vertical)
+                    {
+                        menu.scrollRect.verticalScrollbar.value = UnityEngine.Mathf.Clamp01(savedScroll);
+                    }
                 }
                 catch
                 {

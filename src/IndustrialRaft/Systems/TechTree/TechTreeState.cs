@@ -116,17 +116,32 @@ namespace IndustrialRaft.Systems.TechTree
             _unlocked.Clear();
         }
 
-        public void LoadUnlocked(IEnumerable<string> techIds)
+        public bool LoadUnlocked(IEnumerable<string> techIds)
         {
+            HashSet<string> next = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (techIds != null)
+            {
+                foreach (string id in techIds)
+                {
+                    TechNodeDefinition node;
+                    if (TechTreeCatalog.TryGetNode(id, out node))
+                    {
+                        next.Add(node.Id);
+                    }
+                }
+            }
+
+            if (_unlocked.SetEquals(next))
+            {
+                return false;
+            }
+
             _unlocked.Clear();
-            if (techIds == null)
+            foreach (string id in next)
             {
-                return;
+                _unlocked.Add(id);
             }
-            foreach (string id in techIds)
-            {
-                Unlock(id);
-            }
+            return true;
         }
 
         public List<string> GetUnlockedSnapshot()
