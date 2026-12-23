@@ -132,6 +132,7 @@ function Collect-RuntimeAssets {
         'terminal_guard_close.wav' = 'terminal_guard_close.wav'
         'terminal_arm_alarm.wav'   = 'terminal_arm_alarm.wav'
         'terminal_arm_loop.wav'    = 'terminal_arm_loop.wav'
+        'supercomputer_tech_unlock.wav' = 'supercomputer_tech_unlock.wav'
         # Batch 1: 共享面板/高压断路器 + 原型电机 + 四大矿石加工机
         'batch1\shared_breaker_close.wav'    = 'shared_breaker_close.wav'
         'batch1\shared_breaker_open.wav'     = 'shared_breaker_open.wav'

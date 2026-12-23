@@ -31,7 +31,9 @@ namespace IndustrialRaft.Systems.TechTree
     /// </summary>
     public sealed class SupercomputerLogic
     {
+        public const float DefaultActivePowerW = 320f;
         public const float DefaultStandbyPowerW = 40f;
+        public const float DefaultHashBlocksPerSecond = 10f;
         public const float DefaultWaterCapacity = 240f;
         public const int DefaultMaxBoardBuffer = 64;
 
@@ -52,7 +54,7 @@ namespace IndustrialRaft.Systems.TechTree
 
         private string _selectedTechId = "tech_grid_basics";
         private string _activeTechId = string.Empty;
-        private float _elapsedSeconds;
+        private float _computedHashBlocks;
         private int _boardsConsumed;
         private SupercomputerStallReason _lastStallReason = SupercomputerStallReason.None;
 
@@ -93,9 +95,9 @@ namespace IndustrialRaft.Systems.TechTree
             get { return !string.IsNullOrEmpty(_activeTechId); }
         }
 
-        public float ElapsedSeconds
+        public float ComputedHashBlocks
         {
-            get { return _elapsedSeconds; }
+            get { return _computedHashBlocks; }
         }
 
         public int BoardsConsumed
@@ -113,11 +115,11 @@ namespace IndustrialRaft.Systems.TechTree
             get
             {
                 TechNodeDefinition node;
-                if (!TechTreeCatalog.TryGetNode(_activeTechId, out node) || node.ComputeDurationSec <= 0.001f)
+                if (!TechTreeCatalog.TryGetNode(_activeTechId, out node) || node.HashBlocksRequired <= 0)
                 {
                     return 0f;
                 }
-                float p = _elapsedSeconds / node.ComputeDurationSec;
+                float p = _computedHashBlocks / (float)node.HashBlocksRequired;
                 if (p < 0f) return 0f;
                 if (p > 1f) return 1f;
                 return p;
@@ -209,7 +211,7 @@ namespace IndustrialRaft.Systems.TechTree
             }
             _selectedTechId = node.Id;
             _activeTechId = node.Id;
-            _elapsedSeconds = 0f;
+            _computedHashBlocks = 0f;
             _boardsConsumed = 0;
             _lastStallReason = SupercomputerStallReason.None;
             return true;
@@ -222,18 +224,20 @@ namespace IndustrialRaft.Systems.TechTree
                 return false;
             }
             _activeTechId = string.Empty;
-            _elapsedSeconds = 0f;
+            _computedHashBlocks = 0f;
             _boardsConsumed = 0;
             _lastStallReason = SupercomputerStallReason.None;
             return true;
         }
 
-        public float ComputeDemandPowerW(bool isPlaced, bool switchOn, float standbyPowerW)
+        public float ComputeDemandPowerW(bool isPlaced, bool switchOn, float activePowerW, float standbyPowerW)
         {
             if (!isPlaced || !switchOn)
             {
                 return 0f;
             }
+            float standbyW = standbyPowerW > 0f ? standbyPowerW : DefaultStandbyPowerW;
+            float activeW = activePowerW > 0f ? activePowerW : DefaultActivePowerW;
             TechNodeDefinition activeNode;
             if (TechTreeCatalog.TryGetNode(_activeTechId, out activeNode))
             {
@@ -241,15 +245,16 @@ namespace IndustrialRaft.Systems.TechTree
                 if (_lastStallReason == SupercomputerStallReason.NoBoards
                     || _lastStallReason == SupercomputerStallReason.NoWater)
                 {
-                    return standbyPowerW > 0f ? standbyPowerW : DefaultStandbyPowerW;
+                    return standbyW;
                 }
-                return activeNode.PowerW;
+                return activeW;
             }
-            return standbyPowerW > 0f ? standbyPowerW : DefaultStandbyPowerW;
+            return standbyW;
         }
 
         public SupercomputerTickResult TickCompute(
             float dt,
+            float hashBlocksPerSecond,
             bool switchOn,
             bool isGridPowered,
             bool isGridTripped,
@@ -300,8 +305,11 @@ namespace IndustrialRaft.Systems.TechTree
                 return res;
             }
 
-            // 1. 渐进消耗电路板：确保已消耗电路板数量覆盖当前进度门槛（第 1 块在启动计算时即消耗）
-            int targetBoards = ComputeRequiredConsumedBoards(node, _elapsedSeconds);
+            float hashRate = hashBlocksPerSecond > 0f ? hashBlocksPerSecond : DefaultHashBlocksPerSecond;
+            float requiredHash = node.HashBlocksRequired > 0 ? (float)node.HashBlocksRequired : 1f;
+
+            // 1. 渐进消耗电路板：确保已消耗电路板数量覆盖当前哈希进度门槛（第 1 块在启动计算时即消耗）
+            int targetBoards = ComputeRequiredConsumedBoards(node, _computedHashBlocks);
             while (_boardsConsumed < targetBoards)
             {
                 if (_bufferedBoards <= 0)
@@ -316,27 +324,28 @@ namespace IndustrialRaft.Systems.TechTree
                 res.ConsumedBoard = true;
             }
 
-            // 2. 先计算本次实际可推进的时间上限（同时受剩余研究时长与当前可用电路板上限约束，避免缺板或越过完成点时过量扣水）
+            // 2. 先计算本次实际可推进的哈希块上限（同时受剩余哈希需求与当前可用电路板上限约束，避免缺板或越过完成点时过量扣水）
             int totalAvailableBoards = _boardsConsumed + _bufferedBoards;
             if (totalAvailableBoards > node.CircuitBoardsRequired)
             {
                 totalAvailableBoards = node.CircuitBoardsRequired;
             }
-            float maxElapsedAllowed = totalAvailableBoards < node.CircuitBoardsRequired
-                ? ((float)totalAvailableBoards / (float)node.CircuitBoardsRequired) * node.ComputeDurationSec
-                : node.ComputeDurationSec;
-            float remainingAllowed = maxElapsedAllowed - _elapsedSeconds;
+            float maxHashAllowed = totalAvailableBoards < node.CircuitBoardsRequired
+                ? ((float)totalAvailableBoards / (float)node.CircuitBoardsRequired) * requiredHash
+                : requiredHash;
+            float remainingAllowed = maxHashAllowed - _computedHashBlocks;
             if (remainingAllowed < 0f)
             {
                 remainingAllowed = 0f;
             }
-            float effectiveDt = dt < remainingAllowed ? dt : remainingAllowed;
+            float deltaHash = hashRate * dt;
+            float effectiveHash = deltaHash < remainingAllowed ? deltaHash : remainingAllowed;
 
-            // 3. 后期科技（T3/T4）按实际可推进时间扣除冷却水
-            if (node.RequiresWaterCooling && effectiveDt > 0f)
+            // 3. 后期科技（T3/T4）按实际可推进的哈希块比例扣除冷却水
+            if (node.RequiresWaterCooling && effectiveHash > 0f)
             {
-                float waterRatePerSec = node.WaterRequired / node.ComputeDurationSec;
-                float waterNeeded = waterRatePerSec * effectiveDt;
+                float waterPerHash = node.WaterRequired / requiredHash;
+                float waterNeeded = waterPerHash * effectiveHash;
                 if (!_waterTank.TryConsume(waterNeeded))
                 {
                     _lastStallReason = SupercomputerStallReason.NoWater;
@@ -346,22 +355,22 @@ namespace IndustrialRaft.Systems.TechTree
                 }
             }
 
-            // 4. 推进计算时间
-            _elapsedSeconds += effectiveDt;
+            // 4. 推进哈希块进度
+            _computedHashBlocks += effectiveHash;
             _lastStallReason = SupercomputerStallReason.None;
             res.IsComputing = true;
 
             // 5. 补齐本次推进后的电路板门槛
-            int postTargetBoards = ComputeRequiredConsumedBoards(node, _elapsedSeconds);
+            int postTargetBoards = ComputeRequiredConsumedBoards(node, _computedHashBlocks);
             while (_boardsConsumed < postTargetBoards && _boardsConsumed < node.CircuitBoardsRequired)
             {
                 if (_bufferedBoards <= 0)
                 {
                     // 进度已推进到下块电路板的边界，立即切为 NoBoards 暂停状态
-                    float capElapsed = ((float)_boardsConsumed / (float)node.CircuitBoardsRequired) * node.ComputeDurationSec;
-                    if (_elapsedSeconds > capElapsed)
+                    float capHash = ((float)_boardsConsumed / (float)node.CircuitBoardsRequired) * requiredHash;
+                    if (_computedHashBlocks > capHash)
                     {
-                        _elapsedSeconds = capElapsed;
+                        _computedHashBlocks = capHash;
                     }
                     _lastStallReason = SupercomputerStallReason.NoBoards;
                     res.StallReason = _lastStallReason;
@@ -374,13 +383,13 @@ namespace IndustrialRaft.Systems.TechTree
             }
 
             // 6. 完成判定
-            if (_elapsedSeconds >= node.ComputeDurationSec - 0.0001f
+            if (_computedHashBlocks >= requiredHash - 0.0001f
                 && _boardsConsumed >= node.CircuitBoardsRequired)
             {
                 string finishedId = node.Id;
                 treeState.Unlock(finishedId);
                 _activeTechId = string.Empty;
-                _elapsedSeconds = 0f;
+                _computedHashBlocks = 0f;
                 _boardsConsumed = 0;
                 _lastStallReason = SupercomputerStallReason.None;
                 res.CompletedTech = true;
@@ -391,17 +400,17 @@ namespace IndustrialRaft.Systems.TechTree
             return res;
         }
 
-        private static int ComputeRequiredConsumedBoards(TechNodeDefinition node, float elapsedSec)
+        private static int ComputeRequiredConsumedBoards(TechNodeDefinition node, float computedHashBlocks)
         {
             if (node == null || node.CircuitBoardsRequired <= 0)
             {
                 return 0;
             }
-            if (node.ComputeDurationSec <= 0.001f)
+            if (node.HashBlocksRequired <= 0)
             {
                 return node.CircuitBoardsRequired;
             }
-            float progress = elapsedSec / node.ComputeDurationSec;
+            float progress = computedHashBlocks / (float)node.HashBlocksRequired;
             if (progress < 0f) progress = 0f;
             if (progress >= 0.9999f)
             {
@@ -450,7 +459,7 @@ namespace IndustrialRaft.Systems.TechTree
         public void LoadPersistedState(
             string selectedTechId,
             string activeTechId,
-            float elapsedSeconds,
+            float computedHashBlocks,
             int boardsConsumed,
             int bufferedBoards,
             float waterAmount,
@@ -464,13 +473,13 @@ namespace IndustrialRaft.Systems.TechTree
             if (TechTreeCatalog.TryGetNode(activeTechId, out dummy))
             {
                 _activeTechId = dummy.Id;
-                _elapsedSeconds = elapsedSeconds > 0f ? elapsedSeconds : 0f;
+                _computedHashBlocks = computedHashBlocks > 0f ? computedHashBlocks : 0f;
                 _boardsConsumed = boardsConsumed > 0 ? boardsConsumed : 0;
             }
             else
             {
                 _activeTechId = string.Empty;
-                _elapsedSeconds = 0f;
+                _computedHashBlocks = 0f;
                 _boardsConsumed = 0;
             }
 

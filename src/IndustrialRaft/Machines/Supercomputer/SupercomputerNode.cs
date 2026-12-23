@@ -52,7 +52,9 @@ namespace IndustrialRaft.Machines
         public Transform waterLevelTransform;
 
         // 配置参数
+        private float _activePowerW = SupercomputerLogic.DefaultActivePowerW;
         private float _standbyPowerW = SupercomputerLogic.DefaultStandbyPowerW;
+        private float _hashBlocksPerSecond = SupercomputerLogic.DefaultHashBlocksPerSecond;
         private float _waterCapacity = SupercomputerLogic.DefaultWaterCapacity;
         private int _maxBoardBuffer = SupercomputerLogic.DefaultMaxBoardBuffer;
 
@@ -118,11 +120,15 @@ namespace IndustrialRaft.Machines
             return Logic.WaterTank.Accepts(kind) && !Logic.WaterTank.IsFull;
         }
 
+        public float ActivePowerW { get { EnsureLogic(); return _activePowerW; } }
+        public float HashBlocksPerSecond { get { EnsureLogic(); return _hashBlocksPerSecond; } }
+        public float ComputedHashBlocks { get { return Logic.ComputedHashBlocks; } }
+
         public float EffectiveDemandPowerW
         {
             get
             {
-                return Logic.ComputeDemandPowerW(_isPlaced, _switchOn, _standbyPowerW);
+                return Logic.ComputeDemandPowerW(_isPlaced, _switchOn, _activePowerW, _standbyPowerW);
             }
         }
 
@@ -159,7 +165,9 @@ namespace IndustrialRaft.Machines
             SupercomputerConfig cfg = GameConfigStore.GetSupercomputerConfig();
             if (cfg != null)
             {
+                if (cfg.ActivePowerW > 0f) _activePowerW = cfg.ActivePowerW;
                 if (cfg.StandbyPowerW > 0f) _standbyPowerW = cfg.StandbyPowerW;
+                if (cfg.HashBlocksPerSecond > 0f) _hashBlocksPerSecond = cfg.HashBlocksPerSecond;
                 if (cfg.WaterCapacity > 0f) _waterCapacity = cfg.WaterCapacity;
                 if (cfg.MaxBoardBuffer > 0) _maxBoardBuffer = cfg.MaxBoardBuffer;
             }
@@ -338,6 +346,7 @@ namespace IndustrialRaft.Machines
                 SupercomputerStallReason prevStall = _logic.LastStallReason;
                 SupercomputerTickResult tickRes = _logic.TickCompute(
                     dt,
+                    _hashBlocksPerSecond,
                     _switchOn,
                     _isGridPowered,
                     _isGridTripped,
@@ -350,7 +359,7 @@ namespace IndustrialRaft.Machines
                     PowerGridManager.RecalculatePowerGrid(0f);
                     IndustrialNetworkSync.BroadcastMachineState(this);
                     RuntimeServices.Audio.PlayOneShot3D(
-                        "shared_breaker_close.wav", transform.position, 0.80f, 2.0f, 18.0f, 0.02f);
+                        "supercomputer_tech_unlock.wav", transform.position, 0.85f, 2.0f, 18.0f, 0.01f);
                     MarkScreensDirty();
                 }
                 else
@@ -674,7 +683,7 @@ namespace IndustrialRaft.Machines
             data["on"] = StateCodec.FormatBool(_switchOn);
             data["sel"] = _logic.SelectedTechId ?? string.Empty;
             data["act"] = _logic.ActiveTechId ?? string.Empty;
-            data["elap"] = StateCodec.FormatFloat(_logic.ElapsedSeconds);
+            data["hash"] = StateCodec.FormatFloat(_logic.ComputedHashBlocks);
             data["bc"] = StateCodec.FormatInt(_logic.BoardsConsumed);
             data["buf"] = StateCodec.FormatInt(_logic.BufferedBoards);
             data["wat"] = StateCodec.FormatFloat(_logic.WaterTank.CurrentAmount);
@@ -687,7 +696,9 @@ namespace IndustrialRaft.Machines
             bool on = StateCodec.GetBool(data, "on", _switchOn);
             string sel = StateCodec.GetString(data, "sel", _logic.SelectedTechId);
             string act = StateCodec.GetString(data, "act", _logic.ActiveTechId);
-            float elap = StateCodec.GetFloat(data, "elap", _logic.ElapsedSeconds);
+            float hash = data.ContainsKey("hash")
+                ? StateCodec.GetFloat(data, "hash", _logic.ComputedHashBlocks)
+                : StateCodec.GetFloat(data, "elap", 0f) * _hashBlocksPerSecond;
             int bc = StateCodec.GetInt(data, "bc", _logic.BoardsConsumed);
             int buf = StateCodec.GetInt(data, "buf", _logic.BufferedBoards);
             float wat = StateCodec.GetFloat(data, "wat", _logic.WaterTank.CurrentAmount);
@@ -695,7 +706,7 @@ namespace IndustrialRaft.Machines
 
             bool switchChanged = (_switchOn != on);
             _switchOn = on;
-            _logic.LoadPersistedState(sel, act, elap, bc, buf, wat, stl);
+            _logic.LoadPersistedState(sel, act, hash, bc, buf, wat, stl);
 
             if (switchChanged)
             {

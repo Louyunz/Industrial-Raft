@@ -4,6 +4,8 @@ using IndustrialRaft.Compat;
 using IndustrialRaft.Core;
 using IndustrialRaft.Items;
 using IndustrialRaft.Machines;
+using IndustrialRaft.Systems.TechTree;
+using IndustrialRaft.Utils;
 using UnityEngine;
 
 namespace IndustrialRaft.UI
@@ -19,8 +21,9 @@ namespace IndustrialRaft.UI
         private enum DebugTab
         {
             Items = 0,
-            Colliders = 1,
-            ImpactFrame = 2
+            TechTree = 1,
+            Colliders = 2,
+            ImpactFrame = 3
         }
 
         private enum ItemCategory
@@ -57,6 +60,7 @@ namespace IndustrialRaft.UI
         private string _searchText = string.Empty;
         private string _statusMessage = "就绪：按 F7 或 Esc 关闭面板，拖动标题栏可移动窗口。";
         private Vector2 _itemScroll;
+        private Vector2 _techScroll;
 
         private Rect _windowRect = new Rect(24f, 40f, 540f, 640f);
         private bool _windowInitialized;
@@ -360,6 +364,10 @@ namespace IndustrialRaft.UI
             {
                 _activeTab = DebugTab.Items;
             }
+            if (GUILayout.Button("科技树", _activeTab == DebugTab.TechTree ? _activeButtonStyle : _buttonStyle, GUILayout.Height(28f)))
+            {
+                _activeTab = DebugTab.TechTree;
+            }
             if (GUILayout.Button("碰撞箱调试", _activeTab == DebugTab.Colliders ? _activeButtonStyle : _buttonStyle, GUILayout.Height(28f)))
             {
                 _activeTab = DebugTab.Colliders;
@@ -376,6 +384,10 @@ namespace IndustrialRaft.UI
             {
                 DrawItemsTab();
             }
+            else if (_activeTab == DebugTab.TechTree)
+            {
+                DrawTechTreeTab();
+            }
             else if (_activeTab == DebugTab.Colliders)
             {
                 DrawCollidersTab();
@@ -390,6 +402,69 @@ namespace IndustrialRaft.UI
             GUILayout.Label(_statusMessage, _smallStyle);
 
             GUI.DragWindow(new Rect(0f, 0f, _windowRect.width - 96f, 34f));
+        }
+
+        private void DrawTechTreeTab()
+        {
+            TechNodeDefinition[] nodes = TechTreeCatalog.GetAllNodes();
+            int unlockedCount = TechTreeRuntime.State.UnlockedCount;
+            GUILayout.Label(string.Format("工业科技树状态：已解锁 {0} / {1}", unlockedCount, nodes.Length), _sectionStyle);
+
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("全部解锁", _activeButtonStyle, GUILayout.Height(28f)))
+            {
+                TechTreeRuntime.UnlockAllTech(true);
+                _statusMessage = string.Format("已全部解锁科技（{0}/{0}）。", nodes.Length);
+            }
+            if (GUILayout.Button("全部锁定", _dangerButtonStyle, GUILayout.Height(28f)))
+            {
+                TechTreeRuntime.LockAllTech(true);
+                _statusMessage = "已全部锁定科技（仅保留电缆、连接器与超级计算机）。";
+            }
+            GUILayout.EndHorizontal();
+
+            GUILayout.Space(8f);
+
+            _techScroll = GUILayout.BeginScrollView(_techScroll, GUILayout.ExpandHeight(true));
+            for (int i = 0; i < nodes.Length; i++)
+            {
+                TechNodeDefinition node = nodes[i];
+                bool isUnlocked = TechTreeRuntime.State.IsUnlocked(node.Id);
+                string title = LocalizationStore.T(node.LocKey + ".name");
+                string statusTag = isUnlocked
+                    ? "<color=#5CE68A>[已解锁]</color>"
+                    : "<color=#FF9966>[未解锁]</color>";
+
+                GUILayout.BeginHorizontal();
+                GUILayout.Label(
+                    string.Format("T{0}  {1}  {2}\n<size=11><color=#9BB0C2>{3}</color></size>", node.Tier, title, statusTag, node.Id),
+                    _labelStyle,
+                    GUILayout.ExpandWidth(true));
+
+                if (isUnlocked)
+                {
+                    if (GUILayout.Button("锁定", _dangerButtonStyle, GUILayout.Width(72f), GUILayout.Height(30f)))
+                    {
+                        if (TechTreeRuntime.LockTech(node.Id, true))
+                        {
+                            _statusMessage = "已锁定科技：" + title;
+                        }
+                    }
+                }
+                else
+                {
+                    if (GUILayout.Button("解锁", _activeButtonStyle, GUILayout.Width(72f), GUILayout.Height(30f)))
+                    {
+                        if (TechTreeRuntime.UnlockTech(node.Id, true))
+                        {
+                            _statusMessage = "已解锁科技：" + title;
+                        }
+                    }
+                }
+                GUILayout.EndHorizontal();
+                GUILayout.Space(4f);
+            }
+            GUILayout.EndScrollView();
         }
 
         private void DrawItemsTab()

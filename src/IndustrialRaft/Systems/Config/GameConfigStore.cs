@@ -932,7 +932,9 @@ namespace IndustrialRaft.Systems.Config
             if (TryGetRequiredObject(obj, "supercomputer", "machines.json", out sec))
             {
                 SupercomputerConfig c = new SupercomputerConfig();
+                TryGetRequiredFloat(sec, "activePowerW", "machines.json -> supercomputer", out c.ActivePowerW);
                 TryGetRequiredFloat(sec, "standbyPowerW", "machines.json -> supercomputer", out c.StandbyPowerW);
+                TryGetRequiredFloat(sec, "hashBlocksPerSecond", "machines.json -> supercomputer", out c.HashBlocksPerSecond);
                 TryGetRequiredFloat(sec, "waterCapacity", "machines.json -> supercomputer", out c.WaterCapacity);
                 TryGetRequiredInt(sec, "maxBoardBuffer", "machines.json -> supercomputer", out c.MaxBoardBuffer);
                 root.Supercomputer = c;
@@ -1076,8 +1078,7 @@ namespace IndustrialRaft.Systems.Config
                     bool okCol = TryGetRequiredInt(nd, "column", nCtx, out node.Column);
                     bool okRow = TryGetRequiredInt(nd, "row", nCtx, out node.Row);
                     bool okBoards = TryGetRequiredInt(nd, "circuitBoardsRequired", nCtx, out node.CircuitBoardsRequired);
-                    bool okDur = TryGetRequiredFloat(nd, "computeDurationSec", nCtx, out node.ComputeDurationSec);
-                    bool okPower = TryGetRequiredFloat(nd, "powerW", nCtx, out node.PowerW);
+                    bool okHash = TryGetRequiredInt(nd, "hashBlocksRequired", nCtx, out node.HashBlocksRequired);
                     bool okWater = TryGetRequiredFloat(nd, "waterRequired", nCtx, out node.WaterRequired);
 
                     List<object> prereqRaw;
@@ -1085,7 +1086,7 @@ namespace IndustrialRaft.Systems.Config
                     List<object> unlockedRaw;
                     bool okUnlocked = TryGetRequiredArray(nd, "unlockedItems", nCtx, out unlockedRaw);
 
-                    if (!okId || !okLoc || !okTier || !okCol || !okRow || !okBoards || !okDur || !okPower || !okWater || !okPrereq || !okUnlocked)
+                    if (!okId || !okLoc || !okTier || !okCol || !okRow || !okBoards || !okHash || !okWater || !okPrereq || !okUnlocked)
                     {
                         continue;
                     }
@@ -1104,9 +1105,9 @@ namespace IndustrialRaft.Systems.Config
                         ReportError(nCtx + " column/row 不能为负数，已忽略节点 '" + node.Id + "'。");
                         continue;
                     }
-                    if (node.CircuitBoardsRequired <= 0 || node.ComputeDurationSec <= 0f || node.PowerW <= 0f || node.WaterRequired < 0f)
+                    if (node.CircuitBoardsRequired <= 0 || node.HashBlocksRequired <= 0 || node.WaterRequired < 0f)
                     {
-                        ReportError(nCtx + " 数值非法（circuitBoardsRequired/computeDurationSec/powerW 须 >0，waterRequired 须 >=0），已忽略节点 '" + node.Id + "'。");
+                        ReportError(nCtx + " 数值非法（circuitBoardsRequired/hashBlocksRequired 须 >0，waterRequired 须 >=0），已忽略节点 '" + node.Id + "'。");
                         continue;
                     }
 

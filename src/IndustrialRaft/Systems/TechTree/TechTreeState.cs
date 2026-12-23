@@ -92,6 +92,16 @@ namespace IndustrialRaft.Systems.TechTree
             return _unlocked.Add(node.Id);
         }
 
+        public bool Lock(string techId)
+        {
+            TechNodeDefinition node;
+            if (!TechTreeCatalog.TryGetNode(techId, out node))
+            {
+                return false;
+            }
+            return _unlocked.Remove(node.Id);
+        }
+
         public void UnlockAll()
         {
             TechNodeDefinition[] all = TechTreeCatalog.GetAllNodes();

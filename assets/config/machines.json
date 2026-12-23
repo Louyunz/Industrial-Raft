@@ -136,7 +136,9 @@
     "spliceDurationSeconds": 4.0
   },
   "supercomputer": {
+    "activePowerW": 320.0,
     "standbyPowerW": 40.0,
+    "hashBlocksPerSecond": 10.0,
     "waterCapacity": 240.0,
     "maxBoardBuffer": 64
   },

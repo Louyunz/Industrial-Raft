@@ -4,9 +4,9 @@ using IndustrialRaft.Systems.TechTree;
 namespace IndustrialRaft.Patches
 {
     /// <summary>
-    /// 科技树与原版合成菜单 / 创造模式联动补丁：
+    /// 科技树与原版合成菜单联动补丁：
     /// 1. CraftingMenu.InitializeRecipes 会重置全部配方的 Learned=false，补丁在之后立刻回填已解锁科技；
-    /// 2. 创造模式入局（Inventory_ResearchTable.OnWorldRecievedLate）时同步全解锁科技树，使超级计算机屏幕状态一致。
+    /// 2. 入局（Inventory_ResearchTable.OnWorldRecievedLate）后强制按科技树状态同步，确保创造模式也不会默认全解锁工业科技。
     /// </summary>
     [HarmonyPatch]
     internal static class TechTreePatches
@@ -22,7 +22,7 @@ namespace IndustrialRaft.Patches
         [HarmonyPostfix]
         private static void Inventory_ResearchTable_OnWorldRecievedLate_Postfix()
         {
-            TechTreeRuntime.UnlockAllForCreativeMode();
+            TechTreeRuntime.SyncRecipesToGame();
         }
     }
 }

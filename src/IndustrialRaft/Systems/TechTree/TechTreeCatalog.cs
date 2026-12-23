@@ -15,8 +15,7 @@ namespace IndustrialRaft.Systems.TechTree
         public readonly int Column; // 0..3（对应屏幕左到右 4 列）
         public readonly int Row; // 0..3（对应屏幕从上到下行位）
         public readonly int CircuitBoardsRequired;
-        public readonly float ComputeDurationSec;
-        public readonly float PowerW;
+        public readonly int HashBlocksRequired;
         public readonly float WaterRequired; // 0 = 无需水冷，>0 = 后期液冷计算所需总水量
         public readonly string[] Prerequisites;
         public readonly string[] UnlockedItemNames;
@@ -33,8 +32,7 @@ namespace IndustrialRaft.Systems.TechTree
             int column,
             int row,
             int circuitBoardsRequired,
-            float computeDurationSec,
-            float powerW,
+            int hashBlocksRequired,
             float waterRequired,
             string[] prerequisites,
             string[] unlockedItemNames)
@@ -45,8 +43,7 @@ namespace IndustrialRaft.Systems.TechTree
             Column = column;
             Row = row;
             CircuitBoardsRequired = circuitBoardsRequired;
-            ComputeDurationSec = computeDurationSec;
-            PowerW = powerW;
+            HashBlocksRequired = hashBlocksRequired;
             WaterRequired = waterRequired;
             Prerequisites = prerequisites ?? new string[0];
             UnlockedItemNames = unlockedItemNames ?? new string[0];
@@ -124,8 +121,7 @@ namespace IndustrialRaft.Systems.TechTree
                         c.Column,
                         c.Row,
                         c.CircuitBoardsRequired,
-                        c.ComputeDurationSec,
-                        c.PowerW,
+                        c.HashBlocksRequired,
                         c.WaterRequired,
                         c.Prerequisites,
                         c.UnlockedItems);

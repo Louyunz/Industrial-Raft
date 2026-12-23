@@ -384,6 +384,22 @@ namespace IndustrialRaft.Systems
             BroadcastToClients("TECH_UNLOCK|" + StateCodec.EscapeToken(techId));
         }
 
+        public static void BroadcastTechSnapshot(List<string> unlockedIds)
+        {
+            if (!HasRemotePlayers()) return;
+            if (unlockedIds == null || unlockedIds.Count == 0)
+            {
+                BroadcastToClients("TECH_SYNC|");
+                return;
+            }
+            string[] escaped = new string[unlockedIds.Count];
+            for (int i = 0; i < unlockedIds.Count; i++)
+            {
+                escaped[i] = StateCodec.EscapeToken(unlockedIds[i]);
+            }
+            BroadcastToClients("TECH_SYNC|" + string.Join(",", escaped));
+        }
+
         public static void BroadcastMachineState(IStatefulMachine machine)
         {
             if (!HasRemotePlayers() || machine == null || !machine.IsPlaced || machine.MachineTransform == null)
@@ -653,6 +669,28 @@ namespace IndustrialRaft.Systems
                         {
                             IndustrialRaft.Systems.TechTree.TechTreeRuntime.UnlockTech(tid, false);
                         }
+                    }
+                    return true;
+                }
+
+                if (op == "TECH_SYNC" && parts.Length >= 2)
+                {
+                    if (!IsHostAuthority)
+                    {
+                        List<string> ids = new List<string>();
+                        if (!string.IsNullOrEmpty(parts[1]))
+                        {
+                            string[] rawIds = parts[1].Split(',');
+                            for (int i = 0; i < rawIds.Length; i++)
+                            {
+                                string tid = StateCodec.UnescapeToken(rawIds[i]);
+                                if (!string.IsNullOrEmpty(tid))
+                                {
+                                    ids.Add(tid);
+                                }
+                            }
+                        }
+                        IndustrialRaft.Systems.TechTree.TechTreeRuntime.ApplyUnlockedFromSnapshot(ids);
                     }
                     return true;
                 }

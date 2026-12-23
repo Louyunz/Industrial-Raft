@@ -231,7 +231,9 @@ namespace IndustrialRaft.Systems.Config
 
     public sealed class SupercomputerConfig
     {
+        public float ActivePowerW;
         public float StandbyPowerW;
+        public float HashBlocksPerSecond;
         public float WaterCapacity;
         public int MaxBoardBuffer;
     }
@@ -310,8 +312,7 @@ namespace IndustrialRaft.Systems.Config
         public int Column;
         public int Row;
         public int CircuitBoardsRequired;
-        public float ComputeDurationSec;
-        public float PowerW;
+        public int HashBlocksRequired;
         public float WaterRequired;
         public string[] Prerequisites = new string[0];
         public string[] UnlockedItems = new string[0];

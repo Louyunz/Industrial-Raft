@@ -1,3 +1,7 @@
+using System;
+using System.IO;
+using System.Reflection;
+using BepInEx;
 using BepInEx.Configuration;
 using HarmonyLib;
 using IndustrialRaft.Client;
@@ -12,13 +16,14 @@ namespace IndustrialRaft.Core
 {
     /// <summary>
     /// 客户端表现与交互模块：
-    /// 统一管理调试面板（默认 F7，避免与 RaftDirectClient F8 冲突）、碰撞箱线框、客户端 Harmony 补丁、
+    /// 统一管理调试面板、碰撞箱线框、客户端 Harmony 补丁、
     /// 传送带共享材质 UV 滚动及联机客机插值/快照请求。ServerOnly 角色下整个模块零初始化。
     /// </summary>
     public sealed class ClientModule : IClientModule
     {
         private ConfigEntry<bool> _enableDebugHotkey;
         private ConfigEntry<KeyCode> _debugPanelKey;
+        private bool _cheatModeEnabled;
         private ColliderDebugOverlay _colliderDebugOverlay;
         private DebugPanelUI _debugPanelUI;
         private WireConnectionController _wireConnectionController;
@@ -28,6 +33,11 @@ namespace IndustrialRaft.Core
             get { return "ClientModule"; }
         }
 
+        public bool IsCheatModeEnabled
+        {
+            get { return _cheatModeEnabled; }
+        }
+
         public KeyCode DebugPanelKey
         {
             get { return _debugPanelKey != null ? _debugPanelKey.Value : KeyCode.F7; }
@@ -35,23 +45,29 @@ namespace IndustrialRaft.Core
 
         public void Initialize(IndustrialRaftPlugin plugin, Harmony harmony)
         {
+            _cheatModeEnabled = DetectCheatFlagFile();
+
             if (plugin != null)
             {
                 _enableDebugHotkey = plugin.Config.Bind(
                     "Debug",
                     "EnableDebugHotkey",
                     true,
-                    "是否启用调试面板快捷键（默认 F7 打开调试面板：给予物品、碰撞箱调试、冲击帧黑/白分开预览）");
+                    "是否启用调试面板快捷键");
 
                 _debugPanelKey = plugin.Config.Bind(
                     "Debug",
                     "DebugPanelKey",
                     KeyCode.F7,
-                    "打开/关闭 木筏重工 (Industrial Raft) 调试面板的快捷键（默认 F7，避免与 RaftDirectClient F8 冲突）");
+                    "打开/关闭 木筏重工 (Industrial Raft) 调试面板的快捷键");
 
-                _colliderDebugOverlay = plugin.gameObject.AddComponent<ColliderDebugOverlay>();
-                _debugPanelUI = plugin.gameObject.AddComponent<DebugPanelUI>();
-                _debugPanelUI.Initialize(_colliderDebugOverlay, _debugPanelKey.Value);
+                if (_cheatModeEnabled)
+                {
+                    _colliderDebugOverlay = plugin.gameObject.AddComponent<ColliderDebugOverlay>();
+                    _debugPanelUI = plugin.gameObject.AddComponent<DebugPanelUI>();
+                    _debugPanelUI.Initialize(_colliderDebugOverlay, _debugPanelKey.Value);
+                }
+
                 _wireConnectionController = plugin.gameObject.AddComponent<WireConnectionController>();
             }
 
@@ -63,6 +79,46 @@ namespace IndustrialRaft.Core
                 harmony.PatchAll(typeof(InductionCookerClientPatches));
                 harmony.PatchAll(typeof(GeneEditorClientPatches));
             }
+        }
+
+        private static bool DetectCheatFlagFile()
+        {
+            try
+            {
+                string asmLocation = Assembly.GetExecutingAssembly().Location;
+                string pluginDir = !string.IsNullOrEmpty(asmLocation) ? Path.GetDirectoryName(asmLocation) : null;
+                if (!string.IsNullOrEmpty(pluginDir) && File.Exists(Path.Combine(pluginDir, "cheat.txt")))
+                {
+                    return true;
+                }
+            }
+            catch
+            {
+            }
+
+            try
+            {
+                if (!string.IsNullOrEmpty(Paths.ConfigPath) && File.Exists(Path.Combine(Paths.ConfigPath, "cheat.txt")))
+                {
+                    return true;
+                }
+            }
+            catch
+            {
+            }
+
+            try
+            {
+                if (!string.IsNullOrEmpty(Paths.GameRootPath) && File.Exists(Path.Combine(Paths.GameRootPath, "cheat.txt")))
+                {
+                    return true;
+                }
+            }
+            catch
+            {
+            }
+
+            return false;
         }
 
         public void Tick(float dt)
@@ -80,7 +136,7 @@ namespace IndustrialRaft.Core
                 }
             }
 
-            if (_enableDebugHotkey == null || !_enableDebugHotkey.Value || _debugPanelKey == null)
+            if (!_cheatModeEnabled || _enableDebugHotkey == null || !_enableDebugHotkey.Value || _debugPanelKey == null)
             {
                 return;
             }

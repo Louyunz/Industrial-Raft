@@ -9,9 +9,8 @@ namespace IndustrialRaft.Systems.TechTree
     /// <summary>
     /// 科技树运行时总控：
     /// 1. 维护当前存档的 TechTreeState（在离局时通过 OnSessionCleanup 清空）；
-    /// 2. 将解锁状态同步到 Raft 原版 ItemInstance_Recipe.Learned 并实时刷新 CraftingMenu；
-    /// 3. 兼容创造模式（learnAllRecipiesAtStart = true 自动全解锁）；
-    /// 4. 与 PowerGridPersistence（存档快照）和 IndustrialNetworkSync（联机即时解锁广播）联动。
+    /// 2. 将解锁状态同步到 Raft 原版 ItemInstance_Recipe.Learned 并实时刷新 CraftingMenu（创造模式亦不自动全解锁）；
+    /// 3. 与 PowerGridPersistence（存档快照）和 IndustrialNetworkSync（联机即时解锁/同步广播）联动。
     /// </summary>
     public static class TechTreeRuntime
     {
@@ -43,34 +42,6 @@ namespace IndustrialRaft.Systems.TechTree
             SyncRecipesToGame();
         }
 
-        public static bool IsCreativeUnlockAll()
-        {
-            try
-            {
-                var gmv = GameModeValueManager.GetCurrentGameModeValue();
-                if (gmv != null && gmv.playerSpecificVariables != null && gmv.playerSpecificVariables.learnAllRecipiesAtStart)
-                {
-                    return true;
-                }
-            }
-            catch
-            {
-            }
-            return Cheat.UnlockAllCrafting;
-        }
-
-        public static void UnlockAllForCreativeMode()
-        {
-            EnsureInitialized();
-            if (!IsCreativeUnlockAll())
-            {
-                return;
-            }
-            StateInstance.UnlockAll();
-            SyncRecipesToGame();
-            SupercomputerNode.NotifyTechTreeChanged();
-        }
-
         public static bool UnlockTech(string techId, bool broadcastIfHost)
         {
             EnsureInitialized();
@@ -94,14 +65,59 @@ namespace IndustrialRaft.Systems.TechTree
             return true;
         }
 
+        public static bool LockTech(string techId, bool broadcastIfHost)
+        {
+            EnsureInitialized();
+            if (!StateInstance.Lock(techId))
+            {
+                return false;
+            }
+
+            SyncRecipesToGame();
+            SupercomputerNode.NotifyTechTreeChanged();
+
+            if (broadcastIfHost && IndustrialNetworkSync.IsHostAuthority)
+            {
+                IndustrialNetworkSync.BroadcastTechSnapshot(StateInstance.GetUnlockedSnapshot());
+            }
+
+            if (IndustrialRaftPlugin.Log != null)
+            {
+                IndustrialRaftPlugin.Log.LogInfo("[IndustrialRaft] Tech locked: " + techId);
+            }
+            return true;
+        }
+
+        public static void UnlockAllTech(bool broadcastIfHost)
+        {
+            EnsureInitialized();
+            StateInstance.UnlockAll();
+            SyncRecipesToGame();
+            SupercomputerNode.NotifyTechTreeChanged();
+
+            if (broadcastIfHost && IndustrialNetworkSync.IsHostAuthority)
+            {
+                IndustrialNetworkSync.BroadcastTechSnapshot(StateInstance.GetUnlockedSnapshot());
+            }
+        }
+
+        public static void LockAllTech(bool broadcastIfHost)
+        {
+            EnsureInitialized();
+            StateInstance.Reset();
+            SyncRecipesToGame();
+            SupercomputerNode.NotifyTechTreeChanged();
+
+            if (broadcastIfHost && IndustrialNetworkSync.IsHostAuthority)
+            {
+                IndustrialNetworkSync.BroadcastTechSnapshot(StateInstance.GetUnlockedSnapshot());
+            }
+        }
+
         public static void ApplyUnlockedFromSnapshot(IEnumerable<string> techIds)
         {
             EnsureInitialized();
             StateInstance.LoadUnlocked(techIds);
-            if (IsCreativeUnlockAll())
-            {
-                StateInstance.UnlockAll();
-            }
             SyncRecipesToGame();
             SupercomputerNode.NotifyTechTreeChanged();
         }
@@ -115,13 +131,12 @@ namespace IndustrialRaft.Systems.TechTree
         public static void SyncRecipesToGame()
         {
             EnsureInitialized();
-            bool creativeAll = IsCreativeUnlockAll();
 
             TechNodeDefinition[] nodes = TechTreeCatalog.GetAllNodes();
             for (int i = 0; i < nodes.Length; i++)
             {
                 TechNodeDefinition node = nodes[i];
-                bool unlocked = creativeAll || StateInstance.IsUnlocked(node.Id);
+                bool unlocked = StateInstance.IsUnlocked(node.Id);
                 string[] items = node.UnlockedItemNames;
                 for (int j = 0; j < items.Length; j++)
                 {

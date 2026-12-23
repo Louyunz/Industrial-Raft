@@ -1716,8 +1716,7 @@ namespace IndustrialRaft.Tests
             {
                 TechNodeDefinition n = nodes[i];
                 AssertTrue(n.CircuitBoardsRequired > 0, n.Id + " requires >0 circuit boards");
-                AssertTrue(n.ComputeDurationSec > 0f, n.Id + " has >0 compute duration");
-                AssertTrue(n.PowerW > 0f, n.Id + " has >0 power");
+                AssertTrue(n.HashBlocksRequired > 0, n.Id + " requires >0 hash blocks");
                 if (n.Tier <= 2)
                 {
                     AssertFalse(n.RequiresWaterCooling, n.Id + " T1/T2 does not require water cooling");
@@ -1741,20 +1740,29 @@ namespace IndustrialRaft.Tests
             AssertFalse(allUnlockedItems.Contains("IR_CableConnector"), "CableConnector is initially unlocked");
             AssertFalse(allUnlockedItems.Contains("IR_Placeable_Supercomputer"), "Supercomputer is initially unlocked");
 
-            // 2. Prerequisite gating & state progression
+            // 2. Prerequisite gating & state progression (including lock/unlock toggle)
             TechTreeState state = new TechTreeState();
             AssertTrue(state.CanStartResearch("tech_grid_basics"), "T1 root tech_grid_basics is immediately available");
             AssertFalse(state.CanStartResearch("tech_energy_storage"), "tech_energy_storage requires tech_grid_basics");
             AssertFalse(state.CanStartResearch("tech_cation_cannon"), "T4 cation cannon locked initially");
+            AssertTrue(state.Unlock("tech_grid_basics"), "manual unlock tech_grid_basics");
+            AssertTrue(state.IsUnlocked("tech_grid_basics"), "tech_grid_basics unlocked");
+            AssertTrue(state.Lock("tech_grid_basics"), "manual lock tech_grid_basics");
+            AssertFalse(state.IsUnlocked("tech_grid_basics"), "tech_grid_basics locked again");
 
-            // 3. Supercomputer T1 research: consumes circuit boards + power without water
-            SupercomputerLogic comp = new SupercomputerLogic(240f, 64);
+            // 3. Supercomputer T1 research: consumes circuit boards + constant hash rate without water
+            SupercomputerConfig scCfg = GameConfigStore.GetSupercomputerConfig();
+            AssertTrue(scCfg != null, "machines.json -> supercomputer config loaded");
+            AssertNear(scCfg.ActivePowerW, 320f, 0.01f, "supercomputer constant activePowerW == 320");
+            AssertNear(scCfg.HashBlocksPerSecond, 10f, 0.01f, "supercomputer constant hashBlocksPerSecond == 10");
+
+            SupercomputerLogic comp = new SupercomputerLogic(scCfg.WaterCapacity, scCfg.MaxBoardBuffer);
             AssertTrue(comp.SelectNode("tech_grid_basics"), "select tech_grid_basics");
             AssertTrue(comp.TryStartResearch("tech_grid_basics", state), "start tech_grid_basics");
             AssertTrue(comp.HasActiveResearch, "has active research");
 
             // Without boards, stalls on NoBoards
-            SupercomputerTickResult tickRes = comp.TickCompute(5f, true, true, false, state);
+            SupercomputerTickResult tickRes = comp.TickCompute(5f, scCfg.HashBlocksPerSecond, true, true, false, state);
             AssertFalse(tickRes.CompletedTech, "stalls without boards");
             AssertTrue(comp.LastStallReason == SupercomputerStallReason.NoBoards, "stall reason is NoBoards");
 
@@ -1763,16 +1771,17 @@ namespace IndustrialRaft.Tests
             AssertTrue(comp.TryPushBoards("CircuitBoard", 2), "inserts 2 CircuitBoards");
 
             // Unpowered stalls on NoPower
-            tickRes = comp.TickCompute(5f, true, false, false, state);
+            tickRes = comp.TickCompute(5f, scCfg.HashBlocksPerSecond, true, false, false, state);
             AssertFalse(tickRes.CompletedTech, "stalls without power");
             AssertTrue(comp.LastStallReason == SupercomputerStallReason.NoPower, "stall reason is NoPower");
 
-            // Powered completes in 18s (2 steps of 9s) without any water
-            tickRes = comp.TickCompute(9f, true, true, false, state);
-            AssertFalse(tickRes.CompletedTech, "halfway at 9s");
+            // Powered completes 180 hash blocks at 10 H/s in 18s (2 steps of 9s) without any water
+            tickRes = comp.TickCompute(9f, scCfg.HashBlocksPerSecond, true, true, false, state);
+            AssertFalse(tickRes.CompletedTech, "halfway at 90/180 hash blocks");
+            AssertNear(comp.ComputedHashBlocks, 90f, 0.1f, "computed 90 hash blocks in 9s at 10 H/s");
             AssertTrue(comp.BoardsConsumed >= 1, "consumes boards progressively");
-            tickRes = comp.TickCompute(9.5f, true, true, false, state);
-            AssertTrue(tickRes.CompletedTech, "completes at 18s");
+            tickRes = comp.TickCompute(9.5f, scCfg.HashBlocksPerSecond, true, true, false, state);
+            AssertTrue(tickRes.CompletedTech, "completes at 180 hash blocks");
             AssertTrue(tickRes.CompletedTechId == "tech_grid_basics", "completed tech_grid_basics");
             AssertTrue(state.IsUnlocked("tech_grid_basics"), "tech_grid_basics unlocked in state");
             AssertTrue(comp.BufferedBoards == 0, "all 2 circuit boards consumed");
@@ -1786,35 +1795,40 @@ namespace IndustrialRaft.Tests
             AssertTrue(comp.TryPushBoards("CircuitBoard", 1), "insert only 1 board for T3 stall check");
 
             // No water -> stalls on NoWater with IsComputing == false
-            tickRes = comp.TickCompute(10f, true, true, false, state);
+            tickRes = comp.TickCompute(10f, scCfg.HashBlocksPerSecond, true, true, false, state);
             AssertFalse(tickRes.CompletedTech, "T3 stalls without water");
             AssertFalse(tickRes.IsComputing, "NoWater stall sets IsComputing == false");
             AssertTrue(comp.LastStallReason == SupercomputerStallReason.NoWater, "stall reason is NoWater");
 
-            // Add 100 water (tech_ore_4x requires 60 water & 10 boards over 60s):
-            // With only 1 board and large dt=60s, must advance only 6s, consume only ~6 water, and stall with IsComputing == false
+            // Add 100 water (tech_ore_4x requires 60 water, 600 hash blocks & 10 boards):
+            // With only 1 board and large dt=60s, must advance only 60 hash blocks (6s), consume only ~6 water, and stall with IsComputing == false
             AssertTrue(comp.WaterTank.TryAdd(FluidKind.SaltWater, 100f) > 99f, "accepts AnyWater (SaltWater)");
             float waterBeforePartial = comp.WaterTank.CurrentAmount;
-            tickRes = comp.TickCompute(60f, true, true, false, state);
+            tickRes = comp.TickCompute(60f, scCfg.HashBlocksPerSecond, true, true, false, state);
             AssertFalse(tickRes.CompletedTech, "1 board cannot complete 10-board T3 tech");
             AssertTrue(tickRes.StallReason == SupercomputerStallReason.NoBoards, "large dt with 1 board stalls on NoBoards");
             AssertFalse(tickRes.IsComputing, "NoBoards stall after partial advance sets IsComputing == false");
-            AssertNear(waterBeforePartial - comp.WaterTank.CurrentAmount, 6f, 0.25f, "consumes only ~6 water for 6s actual progress");
+            AssertNear(comp.ComputedHashBlocks, 60f, 0.2f, "1/10 board caps progress at 60/600 hash blocks");
+            AssertNear(waterBeforePartial - comp.WaterTank.CurrentAmount, 6f, 0.25f, "consumes only ~6 water for 60/600 hash blocks");
 
             // Supply remaining 9 boards and finish with large dt=61s -> total water consumed across full research is ~60
             AssertTrue(comp.TryPushBoards("CircuitBoard", 9), "insert remaining 9 boards for T3");
-            tickRes = comp.TickCompute(61f, true, true, false, state);
+            tickRes = comp.TickCompute(61f, scCfg.HashBlocksPerSecond, true, true, false, state);
             AssertTrue(tickRes.CompletedTech, "T3 completes with cooling water");
             AssertFalse(tickRes.IsComputing, "completed tech sets IsComputing == false");
             AssertTrue(tickRes.CompletedTechId == "tech_ore_4x", "completed tech_ore_4x");
             AssertNear(waterBeforePartial - comp.WaterTank.CurrentAmount, 60f, 0.25f, "total water consumed matches 60 without overshoot");
 
-            // 5. Power demand: 0W when off/unplaced, standby when idle, node.PowerW when researching
-            AssertNear(comp.ComputeDemandPowerW(false, true, 40f), 0f, 0.001f, "unplaced -> 0W");
-            AssertNear(comp.ComputeDemandPowerW(true, false, 40f), 0f, 0.001f, "switch off -> 0W");
-            AssertNear(comp.ComputeDemandPowerW(true, true, 40f), 40f, 0.001f, "idle -> standby 40W");
-            AssertTrue(comp.TryStartResearch("tech_high_power", state), "start tech_high_power (400W)");
-            AssertNear(comp.ComputeDemandPowerW(true, true, 40f), 400f, 0.001f, "researching tech_high_power -> 400W");
+            // 5. Constant power demand: 0W when off/unplaced, standby when idle, constant activePowerW when researching any tier
+            AssertNear(comp.ComputeDemandPowerW(false, true, scCfg.ActivePowerW, scCfg.StandbyPowerW), 0f, 0.001f, "unplaced -> 0W");
+            AssertNear(comp.ComputeDemandPowerW(true, false, scCfg.ActivePowerW, scCfg.StandbyPowerW), 0f, 0.001f, "switch off -> 0W");
+            AssertNear(comp.ComputeDemandPowerW(true, true, scCfg.ActivePowerW, scCfg.StandbyPowerW), 40f, 0.001f, "idle -> standby 40W");
+            AssertTrue(comp.TryStartResearch("tech_high_power", state), "start T3 tech_high_power");
+            AssertNear(comp.ComputeDemandPowerW(true, true, scCfg.ActivePowerW, scCfg.StandbyPowerW), 320f, 0.001f, "T3 research -> constant 320W");
+            comp.CancelResearch();
+            state.Unlock("tech_high_power");
+            AssertTrue(comp.TryStartResearch("tech_radar", state), "start T4 tech_radar");
+            AssertNear(comp.ComputeDemandPowerW(true, true, scCfg.ActivePowerW, scCfg.StandbyPowerW), 320f, 0.001f, "T4 research -> same constant 320W");
 
             // 6. Screen hit-test round-trip for every node
             for (int i = 0; i < nodes.Length; i++)
@@ -1828,15 +1842,11 @@ namespace IndustrialRaft.Tests
                     "screen hit-test hits " + nodes[i].Id);
             }
 
-            // 7. Supercomputer water pipe inlet geometry & config
+            // 7. Supercomputer water pipe inlet geometry
             AssertTrue(WaterInletGeometry.IsPipeAtSupercomputerInlet(0.75f, 0.14f, -2.25f),
                 "pipe at supercomputer rear inlet (+0.75, 0.14, -2.25) accepted");
             AssertFalse(WaterInletGeometry.IsPipeAtSupercomputerInlet(-0.75f, 0.14f, 1.50f),
                 "pipe at front rejected");
-
-            LoadRealConfigForTests();
-            SupercomputerConfig scCfg = GameConfigStore.GetSupercomputerConfig();
-            AssertTrue(scCfg != null, "machines.json -> supercomputer config loaded");
             AssertNear(scCfg.StandbyPowerW, 40f, 0.001f, "supercomputer.standbyPowerW == 40");
             AssertNear(scCfg.WaterCapacity, 240f, 0.001f, "supercomputer.waterCapacity == 240");
             AssertTrue(scCfg.MaxBoardBuffer == 64, "supercomputer.maxBoardBuffer == 64");

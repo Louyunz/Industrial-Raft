@@ -8,8 +8,7 @@
       "column": 0,
       "row": 0,
       "circuitBoardsRequired": 2,
-      "computeDurationSec": 18,
-      "powerW": 160,
+      "hashBlocksRequired": 180,
       "waterRequired": 0,
       "prerequisites": [],
       "unlockedItems": [
@@ -26,8 +25,7 @@
       "column": 0,
       "row": 1,
       "circuitBoardsRequired": 3,
-      "computeDurationSec": 25,
-      "powerW": 180,
+      "hashBlocksRequired": 250,
       "waterRequired": 0,
       "prerequisites": ["tech_grid_basics"],
       "unlockedItems": [
@@ -42,8 +40,7 @@
       "column": 0,
       "row": 2,
       "circuitBoardsRequired": 3,
-      "computeDurationSec": 25,
-      "powerW": 180,
+      "hashBlocksRequired": 250,
       "waterRequired": 0,
       "prerequisites": ["tech_grid_basics"],
       "unlockedItems": [
@@ -58,8 +55,7 @@
       "column": 1,
       "row": 0,
       "circuitBoardsRequired": 5,
-      "computeDurationSec": 35,
-      "powerW": 240,
+      "hashBlocksRequired": 350,
       "waterRequired": 0,
       "prerequisites": ["tech_grid_basics"],
       "unlockedItems": [
@@ -75,8 +71,7 @@
       "column": 1,
       "row": 1,
       "circuitBoardsRequired": 5,
-      "computeDurationSec": 35,
-      "powerW": 240,
+      "hashBlocksRequired": 350,
       "waterRequired": 0,
       "prerequisites": ["tech_energy_storage"],
       "unlockedItems": [
@@ -91,8 +86,7 @@
       "column": 1,
       "row": 2,
       "circuitBoardsRequired": 6,
-      "computeDurationSec": 40,
-      "powerW": 260,
+      "hashBlocksRequired": 400,
       "waterRequired": 0,
       "prerequisites": ["tech_energy_storage"],
       "unlockedItems": [
@@ -107,8 +101,7 @@
       "column": 1,
       "row": 3,
       "circuitBoardsRequired": 6,
-      "computeDurationSec": 45,
-      "powerW": 280,
+      "hashBlocksRequired": 450,
       "waterRequired": 0,
       "prerequisites": ["tech_energy_storage"],
       "unlockedItems": [
@@ -122,8 +115,7 @@
       "column": 2,
       "row": 0,
       "circuitBoardsRequired": 10,
-      "computeDurationSec": 60,
-      "powerW": 380,
+      "hashBlocksRequired": 600,
       "waterRequired": 60,
       "prerequisites": ["tech_ore_2x"],
       "unlockedItems": [
@@ -138,8 +130,7 @@
       "column": 2,
       "row": 1,
       "circuitBoardsRequired": 10,
-      "computeDurationSec": 60,
-      "powerW": 400,
+      "hashBlocksRequired": 600,
       "waterRequired": 60,
       "prerequisites": ["tech_energy_storage", "tech_ore_2x"],
       "unlockedItems": [
@@ -153,8 +144,7 @@
       "column": 2,
       "row": 2,
       "circuitBoardsRequired": 12,
-      "computeDurationSec": 65,
-      "powerW": 420,
+      "hashBlocksRequired": 650,
       "waterRequired": 70,
       "prerequisites": ["tech_electric_tools"],
       "unlockedItems": [
@@ -169,8 +159,7 @@
       "column": 2,
       "row": 3,
       "circuitBoardsRequired": 14,
-      "computeDurationSec": 75,
-      "powerW": 450,
+      "hashBlocksRequired": 750,
       "waterRequired": 90,
       "prerequisites": ["tech_living_elec", "tech_ore_4x"],
       "unlockedItems": [
@@ -185,8 +174,7 @@
       "column": 3,
       "row": 0,
       "circuitBoardsRequired": 18,
-      "computeDurationSec": 100,
-      "powerW": 560,
+      "hashBlocksRequired": 1000,
       "waterRequired": 140,
       "prerequisites": ["tech_high_power"],
       "unlockedItems": [
@@ -201,8 +189,7 @@
       "column": 3,
       "row": 1,
       "circuitBoardsRequired": 24,
-      "computeDurationSec": 120,
-      "powerW": 680,
+      "hashBlocksRequired": 1200,
       "waterRequired": 180,
       "prerequisites": ["tech_radar", "tech_electric_weapons"],
       "unlockedItems": [
@@ -216,8 +203,7 @@
       "column": 3,
       "row": 2,
       "circuitBoardsRequired": 16,
-      "computeDurationSec": 90,
-      "powerW": 520,
+      "hashBlocksRequired": 900,
       "waterRequired": 120,
       "prerequisites": ["tech_propulsion", "tech_high_power"],
       "unlockedItems": [

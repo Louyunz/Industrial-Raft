@@ -508,8 +508,8 @@ namespace IndustrialRaft.Client.Presenters
                 else
                 {
                     string meta = node.RequiresWaterCooling
-                        ? string.Format("{0}P {1:0}W*", node.CircuitBoardsRequired, node.PowerW)
-                        : string.Format("{0}P {1:0}W", node.CircuitBoardsRequired, node.PowerW);
+                        ? string.Format("{0}P {1}H*", node.CircuitBoardsRequired, node.HashBlocksRequired)
+                        : string.Format("{0}P {1}H", node.CircuitBoardsRequired, node.HashBlocksRequired);
                     RadarTerminalMfdPresenter.DrawText(_mainPx, MainW, MainH, rx + 4, ry + 5, meta,
                         node.RequiresWaterCooling ? ColTextCyan : ColTextDim, 1);
                 }
@@ -585,9 +585,15 @@ namespace IndustrialRaft.Client.Presenters
             RadarTerminalMfdPresenter.DrawText(_detailPx, DetailW, DetailH, 8, y - 10, boardsLine, ColTextAmber, 1);
             y -= 28;
 
-            string powerTimeLine = LocalizationStore.T("mfd.supercomputer.req.power_time", node.PowerW, node.ComputeDurationSec);
-            RadarTerminalMfdPresenter.DrawText(_detailPx, DetailW, DetailH, 8, y, powerTimeLine, ColTextMain, 1);
-            y -= 18;
+            string hashLine = status == TechNodeStatus.Researching
+                ? LocalizationStore.T("mfd.supercomputer.req.hash_prog", _computer.ComputedHashBlocks, node.HashBlocksRequired, _computer.HashBlocksPerSecond)
+                : LocalizationStore.T("mfd.supercomputer.req.hash", node.HashBlocksRequired, _computer.HashBlocksPerSecond);
+            RadarTerminalMfdPresenter.DrawText(_detailPx, DetailW, DetailH, 8, y, hashLine, ColTextMain, 1);
+            y -= 16;
+
+            string powerLine = LocalizationStore.T("mfd.supercomputer.req.power_const", _computer.ActivePowerW);
+            RadarTerminalMfdPresenter.DrawText(_detailPx, DetailW, DetailH, 8, y, powerLine, ColTextDim, 1);
+            y -= 16;
 
             string waterReqLine = node.RequiresWaterCooling
                 ? LocalizationStore.T("mfd.supercomputer.req.water_need", node.WaterRequired)
