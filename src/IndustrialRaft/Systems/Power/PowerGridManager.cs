@@ -42,6 +42,7 @@ namespace IndustrialRaft.Systems
         private static readonly List<InductionCookerNode> InductionCookers = new List<InductionCookerNode>();
         private static readonly List<EjectionSeatNode> EjectionSeats = new List<EjectionSeatNode>();
         private static readonly List<GeneEditorNode> GeneEditors = new List<GeneEditorNode>();
+        private static readonly List<SupercomputerNode> Supercomputers = new List<SupercomputerNode>();
         private static readonly List<Battery> ConnectedBatteries = new List<Battery>();
         private static readonly List<PowerWireLink> Links = new List<PowerWireLink>();
 
@@ -157,6 +158,11 @@ namespace IndustrialRaft.Systems
         internal static List<GeneEditorNode> GetGeneEditorsSnapshot()
         {
             return new List<GeneEditorNode>(GeneEditors);
+        }
+
+        internal static List<SupercomputerNode> GetSupercomputersSnapshot()
+        {
+            return new List<SupercomputerNode>(Supercomputers);
         }
 
         internal static List<PowerWireLink> GetLinksSnapshot()
@@ -663,6 +669,31 @@ namespace IndustrialRaft.Systems
             RecalculatePowerGrid(0f);
         }
 
+        public static void RegisterSupercomputer(SupercomputerNode comp)
+        {
+            if (comp == null || Supercomputers.Contains(comp))
+            {
+                return;
+            }
+            Supercomputers.Add(comp);
+            RefreshAllCableVisuals();
+            RecalculatePowerGrid(0f);
+        }
+
+        public static void UnregisterSupercomputer(SupercomputerNode comp)
+        {
+            if (comp == null)
+            {
+                return;
+            }
+            Supercomputers.Remove(comp);
+            PowerEndpoint ep = PowerEndpoint.FromSupercomputer(comp);
+            TrippedEndpoints.Remove(ep);
+            DisconnectAllFrom(ep);
+            RefreshAllCableVisuals();
+            RecalculatePowerGrid(0f);
+        }
+
         public static void RegisterConnectedBattery(Battery battery)
         {
             if (battery == null || ConnectedBatteries.Contains(battery))
@@ -906,6 +937,7 @@ namespace IndustrialRaft.Systems
             InductionCookers.Clear();
             EjectionSeats.Clear();
             GeneEditors.Clear();
+            Supercomputers.Clear();
             ConnectedBatteries.Clear();
             PoweredBatteries.Clear();
             TrippedBatteries.Clear();
@@ -1080,6 +1112,14 @@ namespace IndustrialRaft.Systems
                 if (GeneEditors[i] == null)
                 {
                     GeneEditors.RemoveAt(i);
+                    pruned = true;
+                }
+            }
+            for (int i = Supercomputers.Count - 1; i >= 0; i--)
+            {
+                if (Supercomputers[i] == null)
+                {
+                    Supercomputers.RemoveAt(i);
                     pruned = true;
                 }
             }

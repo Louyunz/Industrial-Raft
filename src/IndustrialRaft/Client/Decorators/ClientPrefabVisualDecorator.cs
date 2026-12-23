@@ -89,6 +89,9 @@ namespace IndustrialRaft.Client.Decorators
                 case PluginInfo.ItemIndexGeneEditor:
                     DecorateGeneEditor(prefabRoot);
                     break;
+                case PluginInfo.ItemIndexSupercomputer:
+                    DecorateSupercomputer(prefabRoot);
+                    break;
             }
         }
 

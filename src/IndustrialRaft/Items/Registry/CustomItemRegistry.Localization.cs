@@ -44,6 +44,7 @@ namespace IndustrialRaft.Items
             ApplyLocalizedItem(_ejectionSeatItem, "ejection_seat");
             ApplyLocalizedItem(_geneEditorItem, "gene_editor");
             ApplyLocalizedItem(_geneDataDiskItem, "gene_data_disk");
+            ApplyLocalizedItem(_supercomputerItem, "supercomputer");
         }
 
         private static void ApplyLocalizedItem(Item_Base item, string itemId)

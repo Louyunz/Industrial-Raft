@@ -49,9 +49,9 @@
     "machines": {
       "OreCrusher": {
         "ratedPowerW": 150.0,
-        "maxInputQueue": 20,
-        "maxOutputBuffer": 40,
-        "maxByproductBuffer": 20,
+        "maxInputQueue": 1,
+        "maxOutputBuffer": 5,
+        "maxByproductBuffer": 5,
         "feedDurationSeconds": 1.65
       },
       "ElectricArcFurnace": {
@@ -62,9 +62,9 @@
       },
       "OreWasher": {
         "ratedPowerW": 220.0,
-        "maxInputQueue": 20,
-        "maxOutputBuffer": 40,
-        "maxByproductBuffer": 20,
+        "maxInputQueue": 5,
+        "maxOutputBuffer": 5,
+        "maxByproductBuffer": 5,
         "fluidRequirement": "AnyWater",
         "fluidCapacity": 160.0,
         "fluidPerBatch": 20.0
@@ -134,6 +134,11 @@
     "standbyPowerW": 20.0,
     "extractDurationSeconds": 4.0,
     "spliceDurationSeconds": 4.0
+  },
+  "supercomputer": {
+    "standbyPowerW": 40.0,
+    "waterCapacity": 240.0,
+    "maxBoardBuffer": 64
   },
   "logistics": {
     "conveyorBelt": {

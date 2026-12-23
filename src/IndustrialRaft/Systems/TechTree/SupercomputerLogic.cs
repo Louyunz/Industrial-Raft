@@ -1,0 +1,484 @@
+using System;
+using IndustrialRaft.Systems.Fluids;
+
+namespace IndustrialRaft.Systems.TechTree
+{
+    public enum SupercomputerStallReason
+    {
+        None = 0,
+        SwitchOff = 1,
+        GridTripped = 2,
+        NoPower = 3,
+        NoBoards = 4,
+        NoWater = 5
+    }
+
+    public struct SupercomputerTickResult
+    {
+        public bool IsComputing;
+        public bool ConsumedBoard;
+        public bool CompletedTech;
+        public string CompletedTechId;
+        public SupercomputerStallReason StallReason;
+    }
+
+    /// <summary>
+    /// 超级计算机纯逻辑核心（零 Unity 依赖，纳入 tests/ 单元测试）：
+    /// 1. 维护电路板输入缓冲仓（支持手动投入与自动化传送带连续供料）与冷却水箱（T3/T4 强制液冷）；
+    /// 2. 在电力、电路板与冷却水均满足时按计算时间推进科研进度，逐步消耗电路板并连续消耗冷却水；
+    /// 3. 缺电、跳闸、缺电路板或后期缺水时安全暂停保留进度，补足后自动续算；
+    /// 4. 提供 512×320 科技树主屏坐标布局与点击命中测试（前后端共用同一套几何映射）。
+    /// </summary>
+    public sealed class SupercomputerLogic
+    {
+        public const float DefaultStandbyPowerW = 40f;
+        public const float DefaultWaterCapacity = 240f;
+        public const int DefaultMaxBoardBuffer = 64;
+
+        // 512×320 科技树主屏布局常量（供 MFD 渲染与射线点击命中测试共用）
+        public const int MainScreenW = 512;
+        public const int MainScreenH = 320;
+        public const int NodeBoxW = 104;
+        public const int NodeBoxH = 44;
+        public const int MarginLeft = 18;
+        public const int ColStepX = 122;
+        public const int TopHeaderH = 38;
+        public const int RowStepY = 66;
+        public const int MarginTop = 52;
+
+        private readonly int _maxBoardBuffer;
+        private int _bufferedBoards;
+        private readonly FluidTankLogic _waterTank;
+
+        private string _selectedTechId = "tech_grid_basics";
+        private string _activeTechId = string.Empty;
+        private float _elapsedSeconds;
+        private int _boardsConsumed;
+        private SupercomputerStallReason _lastStallReason = SupercomputerStallReason.None;
+
+        public SupercomputerLogic(float waterCapacity, int maxBoardBuffer)
+        {
+            _maxBoardBuffer = maxBoardBuffer > 0 ? maxBoardBuffer : DefaultMaxBoardBuffer;
+            float capWater = waterCapacity > 0f ? waterCapacity : DefaultWaterCapacity;
+            _waterTank = new FluidTankLogic(FluidRequirementKind.AnyWater, capWater);
+        }
+
+        public int MaxBoardBuffer
+        {
+            get { return _maxBoardBuffer; }
+        }
+
+        public FluidTankLogic WaterTank
+        {
+            get { return _waterTank; }
+        }
+
+        public int BufferedBoards
+        {
+            get { return _bufferedBoards; }
+        }
+
+        public string SelectedTechId
+        {
+            get { return _selectedTechId; }
+        }
+
+        public string ActiveTechId
+        {
+            get { return _activeTechId; }
+        }
+
+        public bool HasActiveResearch
+        {
+            get { return !string.IsNullOrEmpty(_activeTechId); }
+        }
+
+        public float ElapsedSeconds
+        {
+            get { return _elapsedSeconds; }
+        }
+
+        public int BoardsConsumed
+        {
+            get { return _boardsConsumed; }
+        }
+
+        public SupercomputerStallReason LastStallReason
+        {
+            get { return _lastStallReason; }
+        }
+
+        public float ActiveProgress01
+        {
+            get
+            {
+                TechNodeDefinition node;
+                if (!TechTreeCatalog.TryGetNode(_activeTechId, out node) || node.ComputeDurationSec <= 0.001f)
+                {
+                    return 0f;
+                }
+                float p = _elapsedSeconds / node.ComputeDurationSec;
+                if (p < 0f) return 0f;
+                if (p > 1f) return 1f;
+                return p;
+            }
+        }
+
+        public bool CanAcceptBoardItem(string itemUniqueName, int count)
+        {
+            if (count <= 0)
+            {
+                return false;
+            }
+            if (!string.Equals(itemUniqueName, TechTreeCatalog.CircuitBoardItemName, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+            return _bufferedBoards + count <= _maxBoardBuffer;
+        }
+
+        public bool TryPushBoards(string itemUniqueName, int count)
+        {
+            if (!CanAcceptBoardItem(itemUniqueName, count))
+            {
+                return false;
+            }
+            _bufferedBoards += count;
+            return true;
+        }
+
+        public int TryPopBoards(int maxCount)
+        {
+            if (maxCount <= 0 || _bufferedBoards <= 0)
+            {
+                return 0;
+            }
+            int popped = maxCount < _bufferedBoards ? maxCount : _bufferedBoards;
+            _bufferedBoards -= popped;
+            return popped;
+        }
+
+        public bool SelectNode(string techId)
+        {
+            TechNodeDefinition node;
+            if (!TechTreeCatalog.TryGetNode(techId, out node))
+            {
+                return false;
+            }
+            _selectedTechId = node.Id;
+            return true;
+        }
+
+        public string StepSelection(int delta)
+        {
+            int count = TechTreeCatalog.Count;
+            if (count <= 0)
+            {
+                return _selectedTechId;
+            }
+            int cur = TechTreeCatalog.IndexOf(_selectedTechId);
+            if (cur < 0) cur = 0;
+            int next = (cur + delta) % count;
+            if (next < 0) next += count;
+            TechNodeDefinition node = TechTreeCatalog.GetAt(next);
+            if (node != null)
+            {
+                _selectedTechId = node.Id;
+            }
+            return _selectedTechId;
+        }
+
+        public bool TryStartResearch(string techId, TechTreeState treeState)
+        {
+            if (treeState == null)
+            {
+                return false;
+            }
+            TechNodeDefinition node;
+            if (!TechTreeCatalog.TryGetNode(techId, out node))
+            {
+                return false;
+            }
+            if (!treeState.CanStartResearch(node.Id))
+            {
+                return false;
+            }
+            if (string.Equals(_activeTechId, node.Id, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+            _selectedTechId = node.Id;
+            _activeTechId = node.Id;
+            _elapsedSeconds = 0f;
+            _boardsConsumed = 0;
+            _lastStallReason = SupercomputerStallReason.None;
+            return true;
+        }
+
+        public bool CancelResearch()
+        {
+            if (string.IsNullOrEmpty(_activeTechId))
+            {
+                return false;
+            }
+            _activeTechId = string.Empty;
+            _elapsedSeconds = 0f;
+            _boardsConsumed = 0;
+            _lastStallReason = SupercomputerStallReason.None;
+            return true;
+        }
+
+        public float ComputeDemandPowerW(bool isPlaced, bool switchOn, float standbyPowerW)
+        {
+            if (!isPlaced || !switchOn)
+            {
+                return 0f;
+            }
+            TechNodeDefinition activeNode;
+            if (TechTreeCatalog.TryGetNode(_activeTechId, out activeNode))
+            {
+                // 若因缺电路板或缺水暂停计算，退回待机功耗，避免白耗满载电力
+                if (_lastStallReason == SupercomputerStallReason.NoBoards
+                    || _lastStallReason == SupercomputerStallReason.NoWater)
+                {
+                    return standbyPowerW > 0f ? standbyPowerW : DefaultStandbyPowerW;
+                }
+                return activeNode.PowerW;
+            }
+            return standbyPowerW > 0f ? standbyPowerW : DefaultStandbyPowerW;
+        }
+
+        public SupercomputerTickResult TickCompute(
+            float dt,
+            bool switchOn,
+            bool isGridPowered,
+            bool isGridTripped,
+            TechTreeState treeState)
+        {
+            SupercomputerTickResult res = new SupercomputerTickResult();
+            if (treeState == null || string.IsNullOrEmpty(_activeTechId))
+            {
+                _lastStallReason = switchOn
+                    ? (isGridTripped ? SupercomputerStallReason.GridTripped
+                        : (isGridPowered ? SupercomputerStallReason.None : SupercomputerStallReason.NoPower))
+                    : SupercomputerStallReason.SwitchOff;
+                res.StallReason = _lastStallReason;
+                return res;
+            }
+
+            TechNodeDefinition node;
+            if (!TechTreeCatalog.TryGetNode(_activeTechId, out node) || treeState.IsUnlocked(node.Id))
+            {
+                CancelResearch();
+                res.StallReason = SupercomputerStallReason.None;
+                return res;
+            }
+
+            if (!switchOn)
+            {
+                _lastStallReason = SupercomputerStallReason.SwitchOff;
+                res.StallReason = _lastStallReason;
+                return res;
+            }
+            if (isGridTripped)
+            {
+                _lastStallReason = SupercomputerStallReason.GridTripped;
+                res.StallReason = _lastStallReason;
+                return res;
+            }
+            if (!isGridPowered)
+            {
+                _lastStallReason = SupercomputerStallReason.NoPower;
+                res.StallReason = _lastStallReason;
+                return res;
+            }
+
+            if (dt <= 0f)
+            {
+                res.IsComputing = true;
+                res.StallReason = SupercomputerStallReason.None;
+                return res;
+            }
+
+            // 1. 渐进消耗电路板：确保已消耗电路板数量覆盖当前进度门槛（第 1 块在启动计算时即消耗）
+            int targetBoards = ComputeRequiredConsumedBoards(node, _elapsedSeconds);
+            while (_boardsConsumed < targetBoards)
+            {
+                if (_bufferedBoards <= 0)
+                {
+                    _lastStallReason = SupercomputerStallReason.NoBoards;
+                    res.StallReason = _lastStallReason;
+                    res.IsComputing = false;
+                    return res;
+                }
+                _bufferedBoards--;
+                _boardsConsumed++;
+                res.ConsumedBoard = true;
+            }
+
+            // 2. 先计算本次实际可推进的时间上限（同时受剩余研究时长与当前可用电路板上限约束，避免缺板或越过完成点时过量扣水）
+            int totalAvailableBoards = _boardsConsumed + _bufferedBoards;
+            if (totalAvailableBoards > node.CircuitBoardsRequired)
+            {
+                totalAvailableBoards = node.CircuitBoardsRequired;
+            }
+            float maxElapsedAllowed = totalAvailableBoards < node.CircuitBoardsRequired
+                ? ((float)totalAvailableBoards / (float)node.CircuitBoardsRequired) * node.ComputeDurationSec
+                : node.ComputeDurationSec;
+            float remainingAllowed = maxElapsedAllowed - _elapsedSeconds;
+            if (remainingAllowed < 0f)
+            {
+                remainingAllowed = 0f;
+            }
+            float effectiveDt = dt < remainingAllowed ? dt : remainingAllowed;
+
+            // 3. 后期科技（T3/T4）按实际可推进时间扣除冷却水
+            if (node.RequiresWaterCooling && effectiveDt > 0f)
+            {
+                float waterRatePerSec = node.WaterRequired / node.ComputeDurationSec;
+                float waterNeeded = waterRatePerSec * effectiveDt;
+                if (!_waterTank.TryConsume(waterNeeded))
+                {
+                    _lastStallReason = SupercomputerStallReason.NoWater;
+                    res.StallReason = _lastStallReason;
+                    res.IsComputing = false;
+                    return res;
+                }
+            }
+
+            // 4. 推进计算时间
+            _elapsedSeconds += effectiveDt;
+            _lastStallReason = SupercomputerStallReason.None;
+            res.IsComputing = true;
+
+            // 5. 补齐本次推进后的电路板门槛
+            int postTargetBoards = ComputeRequiredConsumedBoards(node, _elapsedSeconds);
+            while (_boardsConsumed < postTargetBoards && _boardsConsumed < node.CircuitBoardsRequired)
+            {
+                if (_bufferedBoards <= 0)
+                {
+                    // 进度已推进到下块电路板的边界，立即切为 NoBoards 暂停状态
+                    float capElapsed = ((float)_boardsConsumed / (float)node.CircuitBoardsRequired) * node.ComputeDurationSec;
+                    if (_elapsedSeconds > capElapsed)
+                    {
+                        _elapsedSeconds = capElapsed;
+                    }
+                    _lastStallReason = SupercomputerStallReason.NoBoards;
+                    res.StallReason = _lastStallReason;
+                    res.IsComputing = false;
+                    return res;
+                }
+                _bufferedBoards--;
+                _boardsConsumed++;
+                res.ConsumedBoard = true;
+            }
+
+            // 6. 完成判定
+            if (_elapsedSeconds >= node.ComputeDurationSec - 0.0001f
+                && _boardsConsumed >= node.CircuitBoardsRequired)
+            {
+                string finishedId = node.Id;
+                treeState.Unlock(finishedId);
+                _activeTechId = string.Empty;
+                _elapsedSeconds = 0f;
+                _boardsConsumed = 0;
+                _lastStallReason = SupercomputerStallReason.None;
+                res.CompletedTech = true;
+                res.CompletedTechId = finishedId;
+                res.IsComputing = false;
+            }
+
+            return res;
+        }
+
+        private static int ComputeRequiredConsumedBoards(TechNodeDefinition node, float elapsedSec)
+        {
+            if (node == null || node.CircuitBoardsRequired <= 0)
+            {
+                return 0;
+            }
+            if (node.ComputeDurationSec <= 0.001f)
+            {
+                return node.CircuitBoardsRequired;
+            }
+            float progress = elapsedSec / node.ComputeDurationSec;
+            if (progress < 0f) progress = 0f;
+            if (progress >= 0.9999f)
+            {
+                return node.CircuitBoardsRequired;
+            }
+            int req = (int)Math.Floor(progress * node.CircuitBoardsRequired) + 1;
+            if (req > node.CircuitBoardsRequired) req = node.CircuitBoardsRequired;
+            return req;
+        }
+
+        /// <summary>
+        /// 计算节点在 512×320 主屏上的像素矩形（原点在左下角，与 Texture2D.SetPixels32 坐标系一致）。
+        /// </summary>
+        public static void GetNodeScreenRect(TechNodeDefinition node, out int x, out int y, out int w, out int h)
+        {
+            w = NodeBoxW;
+            h = NodeBoxH;
+            x = MarginLeft + node.Column * ColStepX;
+            // Row 0 位于屏幕上方，Row 3 位于屏幕下方
+            int topY = MainScreenH - MarginTop - node.Row * RowStepY;
+            y = topY - h;
+        }
+
+        /// <summary>
+        /// 将主屏归一化点击坐标 (normX in [0..1] 左→右, normY in [0..1] 下→上) 映射到命中的科技节点。
+        /// </summary>
+        public static bool TryHitTestNode(float normX, float normY, out TechNodeDefinition hitNode)
+        {
+            int px = (int)Math.Round(normX * (MainScreenW - 1));
+            int py = (int)Math.Round(normY * (MainScreenH - 1));
+            TechNodeDefinition[] all = TechTreeCatalog.GetAllNodes();
+            for (int i = 0; i < all.Length; i++)
+            {
+                int rx, ry, rw, rh;
+                GetNodeScreenRect(all[i], out rx, out ry, out rw, out rh);
+                if (px >= rx - 4 && px <= rx + rw + 4 && py >= ry - 4 && py <= ry + rh + 4)
+                {
+                    hitNode = all[i];
+                    return true;
+                }
+            }
+            hitNode = null;
+            return false;
+        }
+
+        public void LoadPersistedState(
+            string selectedTechId,
+            string activeTechId,
+            float elapsedSeconds,
+            int boardsConsumed,
+            int bufferedBoards,
+            float waterAmount,
+            SupercomputerStallReason stallReason)
+        {
+            TechNodeDefinition dummy;
+            if (TechTreeCatalog.TryGetNode(selectedTechId, out dummy))
+            {
+                _selectedTechId = dummy.Id;
+            }
+            if (TechTreeCatalog.TryGetNode(activeTechId, out dummy))
+            {
+                _activeTechId = dummy.Id;
+                _elapsedSeconds = elapsedSeconds > 0f ? elapsedSeconds : 0f;
+                _boardsConsumed = boardsConsumed > 0 ? boardsConsumed : 0;
+            }
+            else
+            {
+                _activeTechId = string.Empty;
+                _elapsedSeconds = 0f;
+                _boardsConsumed = 0;
+            }
+
+            if (bufferedBoards < 0) bufferedBoards = 0;
+            if (bufferedBoards > _maxBoardBuffer) bufferedBoards = _maxBoardBuffer;
+            _bufferedBoards = bufferedBoards;
+            _waterTank.SetAmount(waterAmount);
+            _lastStallReason = stallReason;
+        }
+    }
+}

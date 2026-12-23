@@ -205,6 +205,7 @@ namespace IndustrialRaft.UI
             }
             if (col.GetComponent<InstrumentInteractNode>() != null
                 || col.GetComponent<RadarTerminalControlNode>() != null
+                || col.GetComponent<SupercomputerControlNode>() != null
                 || col.GetComponent<EjectionTerminalButtonNode>() != null)
             {
                 return true;
@@ -241,7 +242,8 @@ namespace IndustrialRaft.UI
                 || col.GetComponentInParent<RadarTerminalNode>() != null
                 || col.GetComponentInParent<PhasedArrayRadarNode>() != null
                 || col.GetComponentInParent<EjectionSeatNode>() != null
-                || col.GetComponentInParent<GeneEditorNode>() != null)
+                || col.GetComponentInParent<GeneEditorNode>() != null
+                || col.GetComponentInParent<SupercomputerNode>() != null)
             {
                 return true;
             }

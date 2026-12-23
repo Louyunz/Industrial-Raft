@@ -1,0 +1,706 @@
+using System;
+using IndustrialRaft.Compat;
+using IndustrialRaft.Machines;
+using IndustrialRaft.Systems.TechTree;
+using IndustrialRaft.Utils;
+using UnityEngine;
+
+namespace IndustrialRaft.Client.Presenters
+{
+    /// <summary>
+    /// 超级计算机客户端专属 MFD 双屏光栅渲染器（ServerOnly 下零挂载、零纹理、零字库开销）：
+    /// - 主屏（512×320）：完整 T1–T4 工业科技树有向图、状态着色、活跃进度条与点击选中高亮框；
+    /// - 副屏（256×320）：选中科技详情、电路板缓冲/消耗、功耗、耗时、水冷需求/液位条与解锁物品清单；
+    /// - 同步驱动状态指示灯与液冷视窗液位缩放。
+    /// </summary>
+    public sealed class SupercomputerScreenPresenter : MonoBehaviour, IClientPresenter
+    {
+        private const int MainW = SupercomputerLogic.MainScreenW; // 512
+        private const int MainH = SupercomputerLogic.MainScreenH; // 320
+        private const int DetailW = 256;
+        private const int DetailH = 320;
+        private const float ActiveRefreshInterval = 0.25f;
+
+        private SupercomputerNode _computer;
+        private bool _initialized;
+        private bool _dirty = true;
+        private float _refreshTimer;
+
+        private Texture2D _mainTex;
+        private Color32[] _mainPx;
+        private Texture2D _detailTex;
+        private Color32[] _detailPx;
+
+        private Material _mainMat;
+        private Material _detailMat;
+        private Material _statusLedMat;
+        private Material _computeLedMat;
+
+        private Vector3 _waterBaseScale;
+        private bool _waterBaseCaptured;
+
+        // 军工科技屏色板
+        private static readonly Color32 ColBg = new Color32(8, 16, 22, 255);
+        private static readonly Color32 ColOffBg = new Color32(5, 8, 10, 255);
+        private static readonly Color32 ColHeaderBg = new Color32(14, 30, 42, 255);
+        private static readonly Color32 ColGrid = new Color32(16, 30, 40, 255);
+        private static readonly Color32 ColBorder = new Color32(38, 76, 98, 255);
+
+        private static readonly Color32 ColUnlockedFill = new Color32(14, 52, 34, 255);
+        private static readonly Color32 ColUnlockedEdge = new Color32(48, 214, 128, 255);
+        private static readonly Color32 ColResearchFill = new Color32(12, 48, 66, 255);
+        private static readonly Color32 ColResearchEdge = new Color32(56, 218, 255, 255);
+        private static readonly Color32 ColAvailFill = new Color32(52, 38, 12, 255);
+        private static readonly Color32 ColAvailEdge = new Color32(236, 178, 52, 255);
+        private static readonly Color32 ColLockedFill = new Color32(20, 26, 32, 255);
+        private static readonly Color32 ColLockedEdge = new Color32(66, 78, 90, 255);
+
+        private static readonly Color32 ColTextMain = new Color32(226, 242, 248, 255);
+        private static readonly Color32 ColTextDim = new Color32(132, 162, 178, 255);
+        private static readonly Color32 ColTextGreen = new Color32(86, 236, 148, 255);
+        private static readonly Color32 ColTextCyan = new Color32(82, 228, 255, 255);
+        private static readonly Color32 ColTextAmber = new Color32(248, 196, 72, 255);
+        private static readonly Color32 ColTextRed = new Color32(246, 86, 76, 255);
+        private static readonly Color32 ColSelectWhite = new Color32(248, 252, 255, 255);
+
+        public void Bind(SupercomputerNode computer)
+        {
+            if (computer == null)
+            {
+                return;
+            }
+            if (_initialized && _computer == computer)
+            {
+                MarkDirty();
+                return;
+            }
+
+            _computer = computer;
+            _initialized = true;
+
+            AllocateTextures();
+
+            if (_computer.mainScreenRenderer != null)
+            {
+                _mainMat = _computer.mainScreenRenderer.material;
+                BindScreenMaterial(_mainMat, _mainTex);
+            }
+            if (_computer.detailScreenRenderer != null)
+            {
+                _detailMat = _computer.detailScreenRenderer.material;
+                BindScreenMaterial(_detailMat, _detailTex);
+            }
+            if (_computer.statusLedRenderer != null)
+            {
+                _statusLedMat = _computer.statusLedRenderer.material;
+            }
+            if (_computer.computeLedRenderer != null)
+            {
+                _computeLedMat = _computer.computeLedRenderer.material;
+            }
+            if (_computer.waterLevelTransform != null && !_waterBaseCaptured)
+            {
+                _waterBaseScale = _computer.waterLevelTransform.localScale;
+                _waterBaseCaptured = true;
+            }
+
+            _dirty = true;
+            RedrawNow();
+            UpdateHardwareIndicators(0f);
+        }
+
+        public void MarkDirty()
+        {
+            _dirty = true;
+        }
+
+        public void RefreshImmediate()
+        {
+            _dirty = false;
+            RedrawNow();
+            UpdateHardwareIndicators(Time.time);
+        }
+
+        private void AllocateTextures()
+        {
+            if (_mainTex == null)
+            {
+                _mainTex = new Texture2D(MainW, MainH, TextureFormat.RGBA32, false);
+                _mainTex.filterMode = FilterMode.Point;
+                _mainTex.wrapMode = TextureWrapMode.Clamp;
+                _mainPx = new Color32[MainW * MainH];
+            }
+            if (_detailTex == null)
+            {
+                _detailTex = new Texture2D(DetailW, DetailH, TextureFormat.RGBA32, false);
+                _detailTex.filterMode = FilterMode.Point;
+                _detailTex.wrapMode = TextureWrapMode.Clamp;
+                _detailPx = new Color32[DetailW * DetailH];
+            }
+        }
+
+        private static void BindScreenMaterial(Material mat, Texture2D tex)
+        {
+            if (mat == null || tex == null)
+            {
+                return;
+            }
+            mat.mainTexture = tex;
+            mat.color = Color.white;
+            if (mat.HasProperty("_EmissionMap"))
+            {
+                mat.SetTexture("_EmissionMap", tex);
+            }
+            if (mat.HasProperty("_EmissionColor"))
+            {
+                mat.EnableKeyword("_EMISSION");
+                mat.SetColor("_EmissionColor", Color.white * 0.92f);
+            }
+        }
+
+        private void Update()
+        {
+            if (!_initialized || _computer == null || !_computer.IsPlaced)
+            {
+                return;
+            }
+
+            float dt = Time.deltaTime;
+            UpdateHardwareIndicators(Time.time);
+
+            if (_computer.HasActiveResearch && _computer.IsScreenInteractive)
+            {
+                _refreshTimer += dt;
+                if (_refreshTimer >= ActiveRefreshInterval)
+                {
+                    _refreshTimer = 0f;
+                    _dirty = true;
+                }
+            }
+            else
+            {
+                _refreshTimer = 0f;
+            }
+
+            if (_dirty)
+            {
+                _dirty = false;
+                RedrawNow();
+            }
+        }
+
+        private void OnDestroy()
+        {
+            if (_mainTex != null)
+            {
+                UnityEngine.Object.Destroy(_mainTex);
+                _mainTex = null;
+            }
+            if (_detailTex != null)
+            {
+                UnityEngine.Object.Destroy(_detailTex);
+                _detailTex = null;
+            }
+        }
+
+        private void UpdateHardwareIndicators(float timeNow)
+        {
+            if (_computer == null)
+            {
+                return;
+            }
+
+            bool on = _computer.IsSwitchOn;
+            bool powered = _computer.IsGridPowered;
+            bool tripped = _computer.IsGridTripped;
+            bool active = _computer.IsScreenInteractive && _computer.HasActiveResearch
+                && _computer.Logic.LastStallReason == SupercomputerStallReason.None;
+
+            if (_statusLedMat != null)
+            {
+                Color c;
+                float em;
+                if (!on)
+                {
+                    c = new Color(0.14f, 0.16f, 0.18f, 1f);
+                    em = 0f;
+                }
+                else if (tripped)
+                {
+                    bool blink = Mathf.Sin(timeNow * 12f) > 0f;
+                    c = blink ? new Color(1f, 0.22f, 0.16f, 1f) : new Color(0.30f, 0.06f, 0.05f, 1f);
+                    em = blink ? 1.6f : 0.2f;
+                }
+                else if (!powered)
+                {
+                    c = new Color(0.92f, 0.56f, 0.12f, 1f);
+                    em = 0.75f;
+                }
+                else
+                {
+                    c = new Color(0.18f, 0.94f, 0.56f, 1f);
+                    em = 1.35f;
+                }
+                ApplyLedColor(_statusLedMat, c, em);
+            }
+
+            if (_computeLedMat != null)
+            {
+                Color c;
+                float em;
+                if (active)
+                {
+                    float pulse = 0.7f + 0.3f * Mathf.Sin(timeNow * 7f);
+                    c = new Color(0.18f, 0.86f, 1f, 1f);
+                    em = 1.6f * pulse;
+                }
+                else if (_computer.HasActiveResearch && _computer.IsScreenInteractive)
+                {
+                    c = new Color(0.96f, 0.68f, 0.18f, 1f);
+                    em = 0.85f;
+                }
+                else
+                {
+                    c = new Color(0.12f, 0.16f, 0.20f, 1f);
+                    em = 0f;
+                }
+                ApplyLedColor(_computeLedMat, c, em);
+            }
+
+            if (_computer.waterLevelTransform != null && _waterBaseCaptured)
+            {
+                float ratio = Mathf.Clamp(_computer.WaterFillRatio, 0.02f, 1f);
+                _computer.waterLevelTransform.localScale = new Vector3(
+                    _waterBaseScale.x,
+                    _waterBaseScale.y * ratio,
+                    _waterBaseScale.z);
+            }
+        }
+
+        private static void ApplyLedColor(Material mat, Color col, float emission)
+        {
+            mat.color = col;
+            if (mat.HasProperty("_EmissionColor"))
+            {
+                if (emission > 0.01f)
+                {
+                    mat.EnableKeyword("_EMISSION");
+                    mat.SetColor("_EmissionColor", col * emission);
+                }
+                else
+                {
+                    mat.SetColor("_EmissionColor", Color.black);
+                }
+            }
+        }
+
+        private void RedrawNow()
+        {
+            if (_mainTex == null || _detailTex == null || _computer == null)
+            {
+                return;
+            }
+
+            bool screenOn = _computer.IsScreenInteractive;
+            DrawMainScreen(screenOn);
+            DrawDetailScreen(screenOn);
+
+            _mainTex.SetPixels32(_mainPx);
+            _mainTex.Apply(false, false);
+
+            _detailTex.SetPixels32(_detailPx);
+            _detailTex.Apply(false, false);
+
+            float emScale = screenOn ? 0.92f : 0.18f;
+            if (_mainMat != null && _mainMat.HasProperty("_EmissionColor"))
+            {
+                _mainMat.SetColor("_EmissionColor", Color.white * emScale);
+            }
+            if (_detailMat != null && _detailMat.HasProperty("_EmissionColor"))
+            {
+                _detailMat.SetColor("_EmissionColor", Color.white * emScale);
+            }
+        }
+
+        private void DrawMainScreen(bool screenOn)
+        {
+            if (!screenOn)
+            {
+                ClearBuf(_mainPx, ColOffBg);
+                string offText = !_computer.IsSwitchOn
+                    ? LocalizationStore.T("mfd.supercomputer.state.off")
+                    : (_computer.IsGridTripped
+                        ? LocalizationStore.T("mfd.supercomputer.state.tripped")
+                        : LocalizationStore.T("mfd.supercomputer.state.nopower"));
+                Color32 offCol = _computer.IsGridTripped ? ColTextRed : ColTextAmber;
+                int tw = RadarTerminalMfdPresenter.MeasureTextWidth(offText, 2);
+                RadarTerminalMfdPresenter.DrawText(_mainPx, MainW, MainH, (MainW - tw) / 2, MainH / 2 - 12, offText, offCol, 2);
+                return;
+            }
+
+            ClearBuf(_mainPx, ColBg);
+
+            // 背景细网格
+            for (int gx = 16; gx < MainW; gx += 32)
+            {
+                RadarTerminalMfdPresenter.FillRect(_mainPx, MainW, MainH, gx, 0, 1, MainH - SupercomputerLogic.TopHeaderH, ColGrid);
+            }
+            for (int gy = 16; gy < MainH - SupercomputerLogic.TopHeaderH; gy += 32)
+            {
+                RadarTerminalMfdPresenter.FillRect(_mainPx, MainW, MainH, 0, gy, MainW, 1, ColGrid);
+            }
+
+            // 顶栏
+            int hdrY = MainH - SupercomputerLogic.TopHeaderH;
+            RadarTerminalMfdPresenter.FillRect(_mainPx, MainW, MainH, 0, hdrY, MainW, SupercomputerLogic.TopHeaderH, ColHeaderBg);
+            RadarTerminalMfdPresenter.FillRect(_mainPx, MainW, MainH, 0, hdrY, MainW, 2, ColBorder);
+
+            TechTreeState treeState = TechTreeRuntime.State;
+            string title = LocalizationStore.T("mfd.supercomputer.title");
+            RadarTerminalMfdPresenter.DrawText(_mainPx, MainW, MainH, 10, hdrY + 13, title, ColTextCyan, 1);
+
+            string progText = LocalizationStore.T(
+                "mfd.supercomputer.unlocked_count",
+                treeState.UnlockedCount,
+                TechTreeCatalog.Count);
+            RadarTerminalMfdPresenter.DrawText(_mainPx, MainW, MainH, 136, hdrY + 13, progText, ColTextGreen, 1);
+
+            string boardText = LocalizationStore.T("mfd.supercomputer.boards_short", _computer.BufferedBoards);
+            RadarTerminalMfdPresenter.DrawText(_mainPx, MainW, MainH, 246, hdrY + 13, boardText, ColTextAmber, 1);
+
+            int waterPct = Mathf.RoundToInt(_computer.WaterFillRatio * 100f);
+            string waterText = LocalizationStore.T("mfd.supercomputer.water_short", waterPct);
+            Color32 waterCol = _computer.IsWaterPipeConnected ? ColTextCyan : ColTextDim;
+            RadarTerminalMfdPresenter.DrawText(_mainPx, MainW, MainH, 344, hdrY + 13, waterText, waterCol, 1);
+
+            string powerText = string.Format("{0:0}W", _computer.EffectiveDemandPowerW);
+            RadarTerminalMfdPresenter.DrawText(_mainPx, MainW, MainH, 448, hdrY + 13, powerText, ColTextMain, 1);
+
+            // 列阶梯标签（T1..T4）
+            string[] tierKeys = new string[]
+            {
+                "mfd.supercomputer.tier1",
+                "mfd.supercomputer.tier2",
+                "mfd.supercomputer.tier3",
+                "mfd.supercomputer.tier4"
+            };
+            for (int col = 0; col < 4; col++)
+            {
+                int cx = SupercomputerLogic.MarginLeft + col * SupercomputerLogic.ColStepX;
+                string label = LocalizationStore.T(tierKeys[col]);
+                Color32 tcol = col >= 2 ? ColTextCyan : ColTextDim;
+                RadarTerminalMfdPresenter.DrawText(_mainPx, MainW, MainH, cx + 2, hdrY - 14, label, tcol, 1);
+            }
+
+            // 先绘制前置依赖连线
+            TechNodeDefinition[] nodes = TechTreeCatalog.GetAllNodes();
+            for (int i = 0; i < nodes.Length; i++)
+            {
+                TechNodeDefinition target = nodes[i];
+                int tx, ty, tw, th;
+                SupercomputerLogic.GetNodeScreenRect(target, out tx, out ty, out tw, out th);
+                int tMidY = ty + th / 2;
+
+                for (int p = 0; p < target.Prerequisites.Length; p++)
+                {
+                    TechNodeDefinition prereq;
+                    if (!TechTreeCatalog.TryGetNode(target.Prerequisites[p], out prereq))
+                    {
+                        continue;
+                    }
+                    int px, py, pw, ph;
+                    SupercomputerLogic.GetNodeScreenRect(prereq, out px, out py, out pw, out ph);
+                    bool prereqUnlocked = treeState.IsUnlocked(prereq.Id);
+                    Color32 lineCol = prereqUnlocked ? ColUnlockedEdge : ColBorder;
+
+                    if (prereq.Column == target.Column)
+                    {
+                        // 同列纵向连线（父节点底边 -> 子节点顶边）
+                        int cx = px + pw / 2;
+                        DrawVLine(_mainPx, MainW, MainH, cx, ty + th, py, lineCol);
+                    }
+                    else
+                    {
+                        // 跨列折线（父节点右边中点 -> 中间拐点 -> 子节点左边中点）
+                        int x0 = px + pw;
+                        int y0 = py + ph / 2;
+                        int x1 = tx;
+                        int y1 = tMidY;
+                        int midX = x0 + (x1 - x0) / 2;
+                        DrawHLine(_mainPx, MainW, MainH, x0, midX, y0, lineCol);
+                        DrawVLine(_mainPx, MainW, MainH, midX, y0, y1, lineCol);
+                        DrawHLine(_mainPx, MainW, MainH, midX, x1, y1, lineCol);
+                    }
+                }
+            }
+
+            // 再绘制 14 枚科技节点卡片
+            string selectedId = _computer.SelectedTechId;
+            string activeId = _computer.ActiveTechId;
+            float activeProg = _computer.ActiveProgress01;
+
+            for (int i = 0; i < nodes.Length; i++)
+            {
+                TechNodeDefinition node = nodes[i];
+                int rx, ry, rw, rh;
+                SupercomputerLogic.GetNodeScreenRect(node, out rx, out ry, out rw, out rh);
+
+                TechNodeStatus status = treeState.GetNodeStatus(node.Id, activeId);
+                bool isSelected = string.Equals(node.Id, selectedId, StringComparison.OrdinalIgnoreCase);
+
+                Color32 fillCol;
+                Color32 edgeCol;
+                Color32 textCol;
+                if (status == TechNodeStatus.Unlocked)
+                {
+                    fillCol = ColUnlockedFill;
+                    edgeCol = ColUnlockedEdge;
+                    textCol = ColTextGreen;
+                }
+                else if (status == TechNodeStatus.Researching)
+                {
+                    fillCol = ColResearchFill;
+                    edgeCol = ColResearchEdge;
+                    textCol = ColTextCyan;
+                }
+                else if (status == TechNodeStatus.Available)
+                {
+                    fillCol = ColAvailFill;
+                    edgeCol = ColAvailEdge;
+                    textCol = ColTextMain;
+                }
+                else
+                {
+                    fillCol = ColLockedFill;
+                    edgeCol = ColLockedEdge;
+                    textCol = ColTextDim;
+                }
+
+                RadarTerminalMfdPresenter.FillRect(_mainPx, MainW, MainH, rx, ry, rw, rh, fillCol);
+                DrawRectOutline(_mainPx, MainW, MainH, rx, ry, rw, rh, 1, edgeCol);
+
+                if (isSelected)
+                {
+                    DrawRectOutline(_mainPx, MainW, MainH, rx - 2, ry - 2, rw + 4, rh + 4, 2, ColSelectWhite);
+                }
+
+                // 节点名称（顶部）
+                string name = LocalizationStore.T(node.LocKey + ".short");
+                string clipped = RadarTerminalMfdPresenter.TruncateTextToWidth(name, rw - 8, 1);
+                RadarTerminalMfdPresenter.DrawText(_mainPx, MainW, MainH, rx + 4, ry + rh - 16, clipped, textCol, 1);
+
+                // 底部信息条（状态 / 芯片数 / 水冷标识）
+                if (status == TechNodeStatus.Researching)
+                {
+                    int barW = rw - 8;
+                    int filledW = Mathf.Clamp(Mathf.RoundToInt(barW * activeProg), 0, barW);
+                    RadarTerminalMfdPresenter.FillRect(_mainPx, MainW, MainH, rx + 4, ry + 5, barW, 8, ColBg);
+                    if (filledW > 0)
+                    {
+                        RadarTerminalMfdPresenter.FillRect(_mainPx, MainW, MainH, rx + 4, ry + 5, filledW, 8, ColTextCyan);
+                    }
+                }
+                else if (status == TechNodeStatus.Unlocked)
+                {
+                    string ok = LocalizationStore.T("mfd.supercomputer.badge.done");
+                    RadarTerminalMfdPresenter.DrawText(_mainPx, MainW, MainH, rx + 4, ry + 5, ok, ColTextGreen, 1);
+                }
+                else
+                {
+                    string meta = node.RequiresWaterCooling
+                        ? string.Format("{0}P {1:0}W*", node.CircuitBoardsRequired, node.PowerW)
+                        : string.Format("{0}P {1:0}W", node.CircuitBoardsRequired, node.PowerW);
+                    RadarTerminalMfdPresenter.DrawText(_mainPx, MainW, MainH, rx + 4, ry + 5, meta,
+                        node.RequiresWaterCooling ? ColTextCyan : ColTextDim, 1);
+                }
+            }
+        }
+
+        private void DrawDetailScreen(bool screenOn)
+        {
+            if (!screenOn)
+            {
+                ClearBuf(_detailPx, ColOffBg);
+                return;
+            }
+
+            ClearBuf(_detailPx, ColBg);
+
+            // 顶栏
+            int hdrY = DetailH - 32;
+            RadarTerminalMfdPresenter.FillRect(_detailPx, DetailW, DetailH, 0, hdrY, DetailW, 32, ColHeaderBg);
+            RadarTerminalMfdPresenter.FillRect(_detailPx, DetailW, DetailH, 0, hdrY, DetailW, 2, ColBorder);
+            RadarTerminalMfdPresenter.DrawText(_detailPx, DetailW, DetailH, 8, hdrY + 10,
+                LocalizationStore.T("mfd.supercomputer.detail_title"), ColTextCyan, 1);
+
+            TechNodeDefinition node;
+            if (!TechTreeCatalog.TryGetNode(_computer.SelectedTechId, out node))
+            {
+                return;
+            }
+
+            TechTreeState treeState = TechTreeRuntime.State;
+            TechNodeStatus status = treeState.GetNodeStatus(node.Id, _computer.ActiveTechId);
+
+            int y = hdrY - 20;
+            // 科技名 + 阶梯
+            string fullName = LocalizationStore.T(node.LocKey + ".name");
+            RadarTerminalMfdPresenter.DrawText(_detailPx, DetailW, DetailH, 8, y,
+                RadarTerminalMfdPresenter.TruncateTextToWidth(fullName, DetailW - 16, 1), ColTextMain, 1);
+            y -= 18;
+
+            string statusKey;
+            Color32 statusCol;
+            if (status == TechNodeStatus.Unlocked)
+            {
+                statusKey = "mfd.supercomputer.status.unlocked";
+                statusCol = ColTextGreen;
+            }
+            else if (status == TechNodeStatus.Researching)
+            {
+                statusKey = "mfd.supercomputer.status.researching";
+                statusCol = ColTextCyan;
+            }
+            else if (status == TechNodeStatus.Available)
+            {
+                statusKey = "mfd.supercomputer.status.available";
+                statusCol = ColTextAmber;
+            }
+            else
+            {
+                statusKey = "mfd.supercomputer.status.locked";
+                statusCol = ColTextRed;
+            }
+            string tierAndStatus = string.Format("T{0}  {1}", node.Tier, LocalizationStore.T(statusKey));
+            RadarTerminalMfdPresenter.DrawText(_detailPx, DetailW, DetailH, 8, y, tierAndStatus, statusCol, 1);
+            y -= 18;
+
+            // 分割线
+            RadarTerminalMfdPresenter.FillRect(_detailPx, DetailW, DetailH, 8, y + 6, DetailW - 16, 1, ColBorder);
+
+            // 消耗参数
+            string boardsLine = status == TechNodeStatus.Researching
+                ? LocalizationStore.T("mfd.supercomputer.req.boards_prog", _computer.Logic.BoardsConsumed, node.CircuitBoardsRequired, _computer.BufferedBoards)
+                : LocalizationStore.T("mfd.supercomputer.req.boards", node.CircuitBoardsRequired, _computer.BufferedBoards);
+            RadarTerminalMfdPresenter.DrawText(_detailPx, DetailW, DetailH, 8, y - 10, boardsLine, ColTextAmber, 1);
+            y -= 28;
+
+            string powerTimeLine = LocalizationStore.T("mfd.supercomputer.req.power_time", node.PowerW, node.ComputeDurationSec);
+            RadarTerminalMfdPresenter.DrawText(_detailPx, DetailW, DetailH, 8, y, powerTimeLine, ColTextMain, 1);
+            y -= 18;
+
+            string waterReqLine = node.RequiresWaterCooling
+                ? LocalizationStore.T("mfd.supercomputer.req.water_need", node.WaterRequired)
+                : LocalizationStore.T("mfd.supercomputer.req.water_none");
+            RadarTerminalMfdPresenter.DrawText(_detailPx, DetailW, DetailH, 8, y, waterReqLine,
+                node.RequiresWaterCooling ? ColTextCyan : ColTextDim, 1);
+            y -= 22;
+
+            // 冷却水箱液位条
+            string pipeLabel = _computer.IsWaterPipeConnected
+                ? (_computer.HasWaterPipeSource
+                    ? LocalizationStore.T("mfd.supercomputer.pipe.ok")
+                    : LocalizationStore.T("mfd.supercomputer.pipe.dry"))
+                : LocalizationStore.T("mfd.supercomputer.pipe.none");
+            string tankLine = LocalizationStore.T("mfd.supercomputer.tank", _computer.WaterAmount, _computer.WaterCapacity, pipeLabel);
+            RadarTerminalMfdPresenter.DrawText(_detailPx, DetailW, DetailH, 8, y,
+                RadarTerminalMfdPresenter.TruncateTextToWidth(tankLine, DetailW - 16, 1), ColTextCyan, 1);
+            y -= 12;
+
+            int barW = DetailW - 16;
+            RadarTerminalMfdPresenter.FillRect(_detailPx, DetailW, DetailH, 8, y, barW, 8, ColLockedFill);
+            int wFill = Mathf.Clamp(Mathf.RoundToInt(barW * _computer.WaterFillRatio), 0, barW);
+            if (wFill > 0)
+            {
+                RadarTerminalMfdPresenter.FillRect(_detailPx, DetailW, DetailH, 8, y, wFill, 8, ColTextCyan);
+            }
+            DrawRectOutline(_detailPx, DetailW, DetailH, 8, y, barW, 8, 1, ColBorder);
+            y -= 20;
+
+            // 当前计算进度条或阻塞提示
+            if (_computer.HasActiveResearch)
+            {
+                int pct = Mathf.RoundToInt(_computer.ActiveProgress01 * 100f);
+                SupercomputerStallReason stall = _computer.Logic.LastStallReason;
+                string progLabel;
+                Color32 progCol;
+                if (stall == SupercomputerStallReason.NoBoards)
+                {
+                    progLabel = LocalizationStore.T("mfd.supercomputer.stall.boards", pct);
+                    progCol = ColTextAmber;
+                }
+                else if (stall == SupercomputerStallReason.NoWater)
+                {
+                    progLabel = LocalizationStore.T("mfd.supercomputer.stall.water", pct);
+                    progCol = ColTextRed;
+                }
+                else
+                {
+                    progLabel = LocalizationStore.T("mfd.supercomputer.computing", pct);
+                    progCol = ColTextGreen;
+                }
+                RadarTerminalMfdPresenter.DrawText(_detailPx, DetailW, DetailH, 8, y, progLabel, progCol, 1);
+                y -= 12;
+
+                RadarTerminalMfdPresenter.FillRect(_detailPx, DetailW, DetailH, 8, y, barW, 10, ColLockedFill);
+                int pFill = Mathf.Clamp(Mathf.RoundToInt(barW * _computer.ActiveProgress01), 0, barW);
+                if (pFill > 0)
+                {
+                    RadarTerminalMfdPresenter.FillRect(_detailPx, DetailW, DetailH, 8, y, pFill, 10, progCol);
+                }
+                DrawRectOutline(_detailPx, DetailW, DetailH, 8, y, barW, 10, 1, ColBorder);
+                y -= 20;
+            }
+
+            // 解锁物品列表
+            RadarTerminalMfdPresenter.FillRect(_detailPx, DetailW, DetailH, 8, y + 6, DetailW - 16, 1, ColBorder);
+            RadarTerminalMfdPresenter.DrawText(_detailPx, DetailW, DetailH, 8, y - 10,
+                LocalizationStore.T("mfd.supercomputer.unlocks_header"), ColTextDim, 1);
+            y -= 26;
+
+            for (int i = 0; i < node.UnlockedItemNames.Length && y >= 10; i++)
+            {
+                Item_Base itemBase = ItemManager.GetItemByName(node.UnlockedItemNames[i]);
+                string disp = itemBase != null ? RaftGameFacade.GetItemDisplayName(itemBase) : null;
+                if (string.IsNullOrEmpty(disp))
+                {
+                    disp = node.UnlockedItemNames[i];
+                }
+                string line = "- " + disp;
+                RadarTerminalMfdPresenter.DrawText(_detailPx, DetailW, DetailH, 10, y,
+                    RadarTerminalMfdPresenter.TruncateTextToWidth(line, DetailW - 18, 1), ColTextMain, 1);
+                y -= 16;
+            }
+        }
+
+        private static void ClearBuf(Color32[] buf, Color32 col)
+        {
+            for (int i = 0; i < buf.Length; i++)
+            {
+                buf[i] = col;
+            }
+        }
+
+        private static void DrawRectOutline(Color32[] buf, int w, int h, int x, int y, int rw, int rh, int thickness, Color32 col)
+        {
+            RadarTerminalMfdPresenter.FillRect(buf, w, h, x, y, rw, thickness, col);
+            RadarTerminalMfdPresenter.FillRect(buf, w, h, x, y + rh - thickness, rw, thickness, col);
+            RadarTerminalMfdPresenter.FillRect(buf, w, h, x, y, thickness, rh, col);
+            RadarTerminalMfdPresenter.FillRect(buf, w, h, x + rw - thickness, y, thickness, rh, col);
+        }
+
+        private static void DrawHLine(Color32[] buf, int w, int h, int x0, int x1, int y, Color32 col)
+        {
+            int minX = Mathf.Min(x0, x1);
+            int len = Mathf.Abs(x1 - x0) + 1;
+            RadarTerminalMfdPresenter.FillRect(buf, w, h, minX, y, len, 2, col);
+        }
+
+        private static void DrawVLine(Color32[] buf, int w, int h, int x, int y0, int y1, Color32 col)
+        {
+            int minY = Mathf.Min(y0, y1);
+            int len = Mathf.Abs(y1 - y0) + 1;
+            RadarTerminalMfdPresenter.FillRect(buf, w, h, x, minY, 2, len, col);
+        }
+    }
+}

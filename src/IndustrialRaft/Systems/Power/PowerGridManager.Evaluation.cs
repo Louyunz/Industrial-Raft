@@ -47,6 +47,7 @@ namespace IndustrialRaft.Systems
             HashSet<InductionCookerNode> handledCookers = new HashSet<InductionCookerNode>();
             HashSet<EjectionSeatNode> handledEjectionSeats = new HashSet<EjectionSeatNode>();
             HashSet<GeneEditorNode> handledGeneEditors = new HashSet<GeneEditorNode>();
+            HashSet<SupercomputerNode> handledSupercomputers = new HashSet<SupercomputerNode>();
 
             foreach (PowerEndpoint root in adj.Keys)
             {
@@ -77,7 +78,7 @@ namespace IndustrialRaft.Systems
                     }
                 }
 
-                EvaluateSubnetwork(comp, dt, handledGenerators, handledBanks, handledCapacitors, handledLamps, handledEngines, handledStations, handledProcessors, handledRadars, handledCannons, handledTerminals, handledSprinklers, handledCookers, handledEjectionSeats, handledGeneEditors);
+                EvaluateSubnetwork(comp, dt, handledGenerators, handledBanks, handledCapacitors, handledLamps, handledEngines, handledStations, handledProcessors, handledRadars, handledCannons, handledTerminals, handledSprinklers, handledCookers, handledEjectionSeats, handledGeneEditors, handledSupercomputers);
             }
 
             // 未连接任何电网的独立发电机，恢复单机遥测
@@ -220,6 +221,16 @@ namespace IndustrialRaft.Systems
                 }
             }
 
+            // 未连接任何电网的独立超级计算机，保持无电状态
+            for (int i = 0; i < Supercomputers.Count; i++)
+            {
+                SupercomputerNode comp = Supercomputers[i];
+                if (comp != null && !handledSupercomputers.Contains(comp))
+                {
+                    comp.SetGridState(false, false);
+                }
+            }
+
             // 若某个之前由电网供电的电池槽现在失去供电（断电或跳闸），立即强制关停其开关状态
             foreach (Battery bat in prevPowered)
             {
@@ -248,7 +259,8 @@ namespace IndustrialRaft.Systems
             HashSet<SmallSprinklerNode> handledSprinklers,
             HashSet<InductionCookerNode> handledCookers,
             HashSet<EjectionSeatNode> handledEjectionSeats,
-            HashSet<GeneEditorNode> handledGeneEditors)
+            HashSet<GeneEditorNode> handledGeneEditors,
+            HashSet<SupercomputerNode> handledSupercomputers)
         {
             PowerGridNetworkState state = new PowerGridNetworkState();
             List<PowerEndpoint> generatorEndpoints = new List<PowerEndpoint>();
@@ -268,6 +280,7 @@ namespace IndustrialRaft.Systems
             List<InductionCookerNode> inductionCookers = new List<InductionCookerNode>();
             List<EjectionSeatNode> ejectionSeats = new List<EjectionSeatNode>();
             List<GeneEditorNode> geneEditors = new List<GeneEditorNode>();
+            List<SupercomputerNode> supercomputers = new List<SupercomputerNode>();
 
             float totalMaxDischargeW = 0f;
             float totalMaxChargeW = 0f;
@@ -454,6 +467,20 @@ namespace IndustrialRaft.Systems
                     continue;
                 }
 
+                if (ep.Kind == PowerEndpointKind.Supercomputer && ep.Supercomputer != null && ep.Supercomputer.IsPlaced)
+                {
+                    SupercomputerNode compNode = ep.Supercomputer;
+                    supercomputers.Add(compNode);
+                    state.TotalConsumerCount++;
+                    float demandW = compNode.EffectiveDemandPowerW;
+                    if (demandW > 0.01f)
+                    {
+                        state.DemandW += demandW;
+                        state.ActiveConsumerCount++;
+                    }
+                    continue;
+                }
+
                 if (PowerRatings.IsGeneratorEndpoint(ep))
                 {
                     state.HasAnyGenerator = true;
@@ -566,7 +593,8 @@ namespace IndustrialRaft.Systems
                     smallSprinklers, handledSprinklers,
                     inductionCookers, handledCookers,
                     ejectionSeats, handledEjectionSeats,
-                    geneEditors, handledGeneEditors);
+                    geneEditors, handledGeneEditors,
+                    supercomputers, handledSupercomputers);
 
                 if (balance.NewlyTripped)
                 {
@@ -677,7 +705,8 @@ namespace IndustrialRaft.Systems
                     smallSprinklers, handledSprinklers,
                     inductionCookers, handledCookers,
                     ejectionSeats, handledEjectionSeats,
-                    geneEditors, handledGeneEditors);
+                    geneEditors, handledGeneEditors,
+                    supercomputers, handledSupercomputers);
             }
             else
             {
@@ -724,7 +753,8 @@ namespace IndustrialRaft.Systems
                     smallSprinklers, handledSprinklers,
                     inductionCookers, handledCookers,
                     ejectionSeats, handledEjectionSeats,
-                    geneEditors, handledGeneEditors);
+                    geneEditors, handledGeneEditors,
+                    supercomputers, handledSupercomputers);
             }
         }
 
@@ -752,7 +782,9 @@ namespace IndustrialRaft.Systems
             List<EjectionSeatNode> ejectionSeats,
             HashSet<EjectionSeatNode> handledEjectionSeats,
             List<GeneEditorNode> geneEditors,
-            HashSet<GeneEditorNode> handledGeneEditors)
+            HashSet<GeneEditorNode> handledGeneEditors,
+            List<SupercomputerNode> supercomputers,
+            HashSet<SupercomputerNode> handledSupercomputers)
         {
             for (int i = 0; i < industrialLamps.Count; i++)
             {
@@ -829,6 +861,13 @@ namespace IndustrialRaft.Systems
                 GeneEditorNode editor = geneEditors[i];
                 handledGeneEditors.Add(editor);
                 editor.SetGridPowerState(powered, tripped);
+            }
+
+            for (int i = 0; i < supercomputers.Count; i++)
+            {
+                SupercomputerNode comp = supercomputers[i];
+                handledSupercomputers.Add(comp);
+                comp.SetGridState(powered, tripped);
             }
         }
 

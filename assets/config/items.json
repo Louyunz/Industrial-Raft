@@ -12,8 +12,8 @@
         "category": "Tools",
         "subCategory": "IR_IndustrialTools",
         "subCategoryOrder": 1,
-        "learned": true,
-        "learnedFromBeginning": true,
+        "learned": false,
+        "learnedFromBeginning": false,
         "amountToCraft": 1,
         "costs": [
           { "item": "Plank", "amount": 1 },
@@ -28,8 +28,8 @@
         "category": "Other",
         "subCategory": "IR_PowerGrid",
         "subCategoryOrder": 1,
-        "learned": true,
-        "learnedFromBeginning": true,
+        "learned": false,
+        "learnedFromBeginning": false,
         "amountToCraft": 1,
         "costs": [
           { "item": "Plank", "amount": 6 },
@@ -80,8 +80,8 @@
         "category": "Other",
         "subCategory": "IR_PowerStorage",
         "subCategoryOrder": 1,
-        "learned": true,
-        "learnedFromBeginning": true,
+        "learned": false,
+        "learnedFromBeginning": false,
         "amountToCraft": 1,
         "costs": [
           { "item": "Plastic", "amount": 8 },
@@ -99,8 +99,8 @@
         "category": "Other",
         "subCategory": "IR_PowerStorage",
         "subCategoryOrder": 2,
-        "learned": true,
-        "learnedFromBeginning": true,
+        "learned": false,
+        "learnedFromBeginning": false,
         "amountToCraft": 1,
         "costs": [
           { "item": "CopperIngot", "amount": 12 },
@@ -117,8 +117,8 @@
       "crafting": {
         "craftable": true,
         "category": "Decorations",
-        "learned": true,
-        "learnedFromBeginning": true,
+        "learned": false,
+        "learnedFromBeginning": false,
         "amountToCraft": 1,
         "costs": [
           { "item": "Plank", "amount": 4 },
@@ -133,8 +133,8 @@
       "crafting": {
         "craftable": true,
         "category": "Navigation",
-        "learned": true,
-        "learnedFromBeginning": true,
+        "learned": false,
+        "learnedFromBeginning": false,
         "amountToCraft": 1,
         "costs": [
           { "item": "Plank", "amount": 20 },
@@ -153,8 +153,8 @@
         "category": "Weapons",
         "subCategory": "IR_ElectricWeapons",
         "subCategoryOrder": 1,
-        "learned": true,
-        "learnedFromBeginning": true,
+        "learned": false,
+        "learnedFromBeginning": false,
         "amountToCraft": 1,
         "costs": [
           { "item": "MetalIngot", "amount": 6 },
@@ -179,8 +179,8 @@
         "category": "Weapons",
         "subCategory": "IR_ElectricWeapons",
         "subCategoryOrder": 2,
-        "learned": true,
-        "learnedFromBeginning": true,
+        "learned": false,
+        "learnedFromBeginning": false,
         "amountToCraft": 1,
         "costs": [
           { "item": "MetalIngot", "amount": 6 },
@@ -204,8 +204,8 @@
         "category": "Tools",
         "subCategory": "IR_ElectricTools",
         "subCategoryOrder": 1,
-        "learned": true,
-        "learnedFromBeginning": true,
+        "learned": false,
+        "learnedFromBeginning": false,
         "amountToCraft": 1,
         "costs": [
           { "item": "MetalIngot", "amount": 9 },
@@ -228,8 +228,8 @@
         "category": "Tools",
         "subCategory": "IR_ElectricTools",
         "subCategoryOrder": 2,
-        "learned": true,
-        "learnedFromBeginning": true,
+        "learned": false,
+        "learnedFromBeginning": false,
         "amountToCraft": 1,
         "costs": [
           { "item": "MetalIngot", "amount": 6 },
@@ -253,8 +253,8 @@
         "category": "Other",
         "subCategory": "IR_PowerStorage",
         "subCategoryOrder": 3,
-        "learned": true,
-        "learnedFromBeginning": true,
+        "learned": false,
+        "learnedFromBeginning": false,
         "amountToCraft": 1,
         "costs": [
           { "item": "MetalIngot", "amount": 6 },
@@ -297,8 +297,8 @@
         "category": "Other",
         "subCategory": "IR_OreProcessing",
         "subCategoryOrder": 1,
-        "learned": true,
-        "learnedFromBeginning": true,
+        "learned": false,
+        "learnedFromBeginning": false,
         "amountToCraft": 1,
         "costs": [
           { "item": "MetalIngot", "amount": 8 },
@@ -316,8 +316,8 @@
         "category": "Other",
         "subCategory": "IR_OreProcessing",
         "subCategoryOrder": 2,
-        "learned": true,
-        "learnedFromBeginning": true,
+        "learned": false,
+        "learnedFromBeginning": false,
         "amountToCraft": 1,
         "costs": [
           { "item": "MetalIngot", "amount": 12 },
@@ -359,8 +359,8 @@
         "category": "Other",
         "subCategory": "IR_OreProcessing",
         "subCategoryOrder": 3,
-        "learned": true,
-        "learnedFromBeginning": true,
+        "learned": false,
+        "learnedFromBeginning": false,
         "amountToCraft": 1,
         "costs": [
           { "item": "MetalIngot", "amount": 8 },
@@ -403,8 +403,8 @@
         "category": "Other",
         "subCategory": "IR_OreProcessing",
         "subCategoryOrder": 4,
-        "learned": true,
-        "learnedFromBeginning": true,
+        "learned": false,
+        "learnedFromBeginning": false,
         "amountToCraft": 1,
         "costs": [
           { "item": "MetalIngot", "amount": 12 },
@@ -423,8 +423,8 @@
         "category": "Navigation",
         "subCategory": "IR_RadarSystem",
         "subCategoryOrder": 1,
-        "learned": true,
-        "learnedFromBeginning": true,
+        "learned": false,
+        "learnedFromBeginning": false,
         "amountToCraft": 1,
         "costs": [
           { "item": "MetalIngot", "amount": 28 },
@@ -441,8 +441,8 @@
       "crafting": {
         "craftable": true,
         "category": "Weapons",
-        "learned": true,
-        "learnedFromBeginning": true,
+        "learned": false,
+        "learnedFromBeginning": false,
         "amountToCraft": 1,
         "costs": [
           { "item": "MetalIngot", "amount": 40 },
@@ -461,8 +461,8 @@
         "category": "Navigation",
         "subCategory": "IR_RadarSystem",
         "subCategoryOrder": 2,
-        "learned": true,
-        "learnedFromBeginning": true,
+        "learned": false,
+        "learnedFromBeginning": false,
         "amountToCraft": 1,
         "costs": [
           { "item": "MetalIngot", "amount": 16 },
@@ -481,8 +481,8 @@
         "category": "Other",
         "subCategory": "IR_Logistics",
         "subCategoryOrder": 1,
-        "learned": true,
-        "learnedFromBeginning": true,
+        "learned": false,
+        "learnedFromBeginning": false,
         "amountToCraft": 1,
         "costs": [
           { "item": "Scrap", "amount": 4 },
@@ -499,8 +499,8 @@
         "category": "Other",
         "subCategory": "IR_Logistics",
         "subCategoryOrder": 2,
-        "learned": true,
-        "learnedFromBeginning": true,
+        "learned": false,
+        "learnedFromBeginning": false,
         "amountToCraft": 1,
         "costs": [
           { "item": "MetalIngot", "amount": 6 },
@@ -519,8 +519,8 @@
         "category": "Other",
         "subCategory": "IR_Logistics",
         "subCategoryOrder": 3,
-        "learned": true,
-        "learnedFromBeginning": true,
+        "learned": false,
+        "learnedFromBeginning": false,
         "amountToCraft": 1,
         "costs": [
           { "item": "MetalIngot", "amount": 4 },
@@ -536,8 +536,8 @@
       "crafting": {
         "craftable": true,
         "category": "FoodWater",
-        "learned": true,
-        "learnedFromBeginning": true,
+        "learned": false,
+        "learnedFromBeginning": false,
         "amountToCraft": 1,
         "costs": [
           { "item": "MetalIngot", "amount": 4 },
@@ -554,8 +554,8 @@
       "crafting": {
         "craftable": true,
         "category": "FoodWater",
-        "learned": true,
-        "learnedFromBeginning": true,
+        "learned": false,
+        "learnedFromBeginning": false,
         "amountToCraft": 1,
         "costs": [
           { "item": "MetalIngot", "amount": 4 },
@@ -573,8 +573,8 @@
         "category": "Tools",
         "subCategory": "IR_IndustrialTools",
         "subCategoryOrder": 2,
-        "learned": true,
-        "learnedFromBeginning": true,
+        "learned": false,
+        "learnedFromBeginning": false,
         "amountToCraft": 1,
         "costs": [
           { "item": "Plastic", "amount": 4 },
@@ -589,8 +589,8 @@
       "crafting": {
         "craftable": true,
         "category": "Navigation",
-        "learned": true,
-        "learnedFromBeginning": true,
+        "learned": false,
+        "learnedFromBeginning": false,
         "amountToCraft": 1,
         "costs": [
           { "item": "MetalIngot", "amount": 16 },
@@ -609,8 +609,8 @@
         "category": "FoodWater",
         "subCategory": "IR_GeneLab",
         "subCategoryOrder": 1,
-        "learned": true,
-        "learnedFromBeginning": true,
+        "learned": false,
+        "learnedFromBeginning": false,
         "amountToCraft": 1,
         "costs": [
           { "item": "MetalIngot", "amount": 10 },
@@ -629,13 +629,33 @@
         "category": "FoodWater",
         "subCategory": "IR_GeneLab",
         "subCategoryOrder": 2,
-        "learned": true,
-        "learnedFromBeginning": true,
+        "learned": false,
+        "learnedFromBeginning": false,
         "amountToCraft": 1,
         "costs": [
           { "item": "Plastic", "amount": 4 },
           { "item": "CopperIngot", "amount": 2 },
           { "item": "CircuitBoard", "amount": 1 }
+        ]
+      }
+    },
+    "IR_Placeable_Supercomputer": {
+      "stackSize": 1,
+      "crafting": {
+        "craftable": true,
+        "category": "Other",
+        "subCategory": "IR_TechLab",
+        "subCategoryOrder": 1,
+        "learned": true,
+        "learnedFromBeginning": true,
+        "amountToCraft": 1,
+        "costs": [
+          { "item": "MetalIngot", "amount": 8 },
+          { "item": "CopperIngot", "amount": 6 },
+          { "item": "CircuitBoard", "amount": 4 },
+          { "item": "Glass", "amount": 4 },
+          { "item": "Plastic", "amount": 8 },
+          { "item": "Battery", "amount": 2 }
         ]
       }
     }

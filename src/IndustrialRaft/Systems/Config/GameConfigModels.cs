@@ -229,6 +229,13 @@ namespace IndustrialRaft.Systems.Config
         public float SpliceDurationSeconds;
     }
 
+    public sealed class SupercomputerConfig
+    {
+        public float StandbyPowerW;
+        public float WaterCapacity;
+        public int MaxBoardBuffer;
+    }
+
     public sealed class ConveyorBeltConfig
     {
         public float Speed1xMetersPerSec;
@@ -270,6 +277,7 @@ namespace IndustrialRaft.Systems.Config
         public InductionCookerConfig InductionCooker;
         public EjectionSeatConfig EjectionSeat;
         public GeneEditorConfig GeneEditor;
+        public SupercomputerConfig Supercomputer;
         public LogisticsConfig Logistics;
     }
 
@@ -292,5 +300,27 @@ namespace IndustrialRaft.Systems.Config
     {
         public bool IsLoaded;
         public List<ProcessingRecipeConfig> Recipes = new List<ProcessingRecipeConfig>();
+    }
+
+    public sealed class TechTreeNodeConfig
+    {
+        public string Id;
+        public string LocKey;
+        public int Tier;
+        public int Column;
+        public int Row;
+        public int CircuitBoardsRequired;
+        public float ComputeDurationSec;
+        public float PowerW;
+        public float WaterRequired;
+        public string[] Prerequisites = new string[0];
+        public string[] UnlockedItems = new string[0];
+    }
+
+    public sealed class TechTreeConfigRoot
+    {
+        public bool IsLoaded;
+        public string CircuitBoardItem = string.Empty;
+        public List<TechTreeNodeConfig> Nodes = new List<TechTreeNodeConfig>();
     }
 }

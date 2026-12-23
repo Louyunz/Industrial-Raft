@@ -65,6 +65,8 @@ namespace IndustrialRaft.Systems
             public List<SavedLinkState> Links = new List<SavedLinkState>();
             public List<SavedConveyorState> Conveyors = new List<SavedConveyorState>();
             public List<SavedPlantGeneState> PlantGenes = new List<SavedPlantGeneState>();
+            public List<string> UnlockedTechs = new List<string>();
+            public bool HasTechSection;
 
             public bool IsEmpty
             {
@@ -142,6 +144,7 @@ namespace IndustrialRaft.Systems
                 string statePath = ResolveStateFileForLoad();
                 if (string.IsNullOrEmpty(statePath) || !File.Exists(statePath))
                 {
+                    IndustrialRaft.Systems.TechTree.TechTreeRuntime.ApplyUnlockedFromSnapshot(null);
                     PowerGridManager.ClearAllTrips();
                     PowerGridManager.RefreshAllCableVisuals();
                     PowerGridManager.RecalculatePowerGrid(0f);
@@ -241,6 +244,18 @@ namespace IndustrialRaft.Systems
                     "PLANTGENE|{0}|{1}\n",
                     plantGenes[i].Key,
                     StateCodec.EscapeToken(plantGenes[i].Value));
+            }
+
+            sb.AppendLine("TECH_INIT|1");
+            List<string> unlockedTechs = IndustrialRaft.Systems.TechTree.TechTreeRuntime.GetUnlockedSnapshot();
+            for (int i = 0; i < unlockedTechs.Count; i++)
+            {
+                if (!string.IsNullOrEmpty(unlockedTechs[i]))
+                {
+                    sb.Append("TECH|");
+                    sb.Append(StateCodec.EscapeToken(unlockedTechs[i]));
+                    sb.Append('\n');
+                }
             }
 
             return sb.ToString();
@@ -380,9 +395,10 @@ namespace IndustrialRaft.Systems
             List<InductionCookerNode> cookers = PowerGridManager.GetInductionCookersSnapshot();
             List<EjectionSeatNode> ejectionSeats = PowerGridManager.GetEjectionSeatsSnapshot();
             List<GeneEditorNode> geneEditors = PowerGridManager.GetGeneEditorsSnapshot();
+            List<SupercomputerNode> supercomputers = PowerGridManager.GetSupercomputersSnapshot();
             Battery[] allBatteries = r.Kind == PowerEndpointKind.Battery ? UnityEngine.Object.FindObjectsOfType<Battery>() : null;
 
-            return TryResolveEndpoint(r, cables, gens, banks, caps, lamps, engines, stations, processors, radars, cannons, terminals, sprinklers, cookers, ejectionSeats, geneEditors, allBatteries, out endpoint);
+            return TryResolveEndpoint(r, cables, gens, banks, caps, lamps, engines, stations, processors, radars, cannons, terminals, sprinklers, cookers, ejectionSeats, geneEditors, supercomputers, allBatteries, out endpoint);
         }
 
         private static string GetCurrentWorldDirectory()
@@ -559,6 +575,11 @@ namespace IndustrialRaft.Systems
                     epRef.SubIndex = 0;
                     epRef.LocalPos = PowerGridManager.GetRaftLocalPosition(ep.GeneEditor.transform.position);
                     return true;
+                case PowerEndpointKind.Supercomputer:
+                    epRef.BlockObjectIndex = MachineStateRegistry.GetBlockObjectIndex(ep.Supercomputer.transform);
+                    epRef.SubIndex = 0;
+                    epRef.LocalPos = PowerGridManager.GetRaftLocalPosition(ep.Supercomputer.transform.position);
+                    return true;
                 default:
                     return false;
             }
@@ -684,6 +705,19 @@ namespace IndustrialRaft.Systems
                         snapshot.PlantGenes.Add(pg);
                     }
                 }
+                else if (tag == "TECH_INIT")
+                {
+                    snapshot.HasTechSection = true;
+                }
+                else if (tag == "TECH" && parts.Length >= 2)
+                {
+                    snapshot.HasTechSection = true;
+                    string tid = StateCodec.UnescapeToken(parts[1]);
+                    if (!string.IsNullOrEmpty(tid))
+                    {
+                        snapshot.UnlockedTechs.Add(tid);
+                    }
+                }
             }
 
             return snapshot;
@@ -727,6 +761,7 @@ namespace IndustrialRaft.Systems
             List<InductionCookerNode> cookers = PowerGridManager.GetInductionCookersSnapshot();
             List<EjectionSeatNode> ejectionSeats = PowerGridManager.GetEjectionSeatsSnapshot();
             List<GeneEditorNode> geneEditors = PowerGridManager.GetGeneEditorsSnapshot();
+            List<SupercomputerNode> supercomputers = PowerGridManager.GetSupercomputersSnapshot();
             Battery[] allBatteries = snapshot.Links.Count > 0 ? UnityEngine.Object.FindObjectsOfType<Battery>() : null;
 
             List<KeyValuePair<PowerEndpoint, PowerEndpoint>> resolvedPairs = syncLinksExact
@@ -737,8 +772,8 @@ namespace IndustrialRaft.Systems
             {
                 SavedLinkState s = snapshot.Links[i];
                 PowerEndpoint epA, epB;
-                if (TryResolveEndpoint(s.EndpointA, cables, gens, banks, caps, lamps, engines, stations, processors, radars, cannons, terminals, sprinklers, cookers, ejectionSeats, geneEditors, allBatteries, out epA)
-                    && TryResolveEndpoint(s.EndpointB, cables, gens, banks, caps, lamps, engines, stations, processors, radars, cannons, terminals, sprinklers, cookers, ejectionSeats, geneEditors, allBatteries, out epB))
+                if (TryResolveEndpoint(s.EndpointA, cables, gens, banks, caps, lamps, engines, stations, processors, radars, cannons, terminals, sprinklers, cookers, ejectionSeats, geneEditors, supercomputers, allBatteries, out epA)
+                    && TryResolveEndpoint(s.EndpointB, cables, gens, banks, caps, lamps, engines, stations, processors, radars, cannons, terminals, sprinklers, cookers, ejectionSeats, geneEditors, supercomputers, allBatteries, out epB))
                 {
                     if (resolvedPairs != null)
                     {
@@ -796,6 +831,13 @@ namespace IndustrialRaft.Systems
                 }
                 snapshot.PlantGenes.Clear();
                 IndustrialRaft.Systems.Genetics.TransgenicPlantRegistry.RebindLoadedPlants();
+            }
+
+            if (snapshot.HasTechSection || snapshot.UnlockedTechs.Count > 0)
+            {
+                IndustrialRaft.Systems.TechTree.TechTreeRuntime.ApplyUnlockedFromSnapshot(snapshot.UnlockedTechs);
+                snapshot.UnlockedTechs.Clear();
+                snapshot.HasTechSection = false;
             }
         }
 
@@ -897,6 +939,7 @@ namespace IndustrialRaft.Systems
             List<InductionCookerNode> cookers,
             List<EjectionSeatNode> ejectionSeats,
             List<GeneEditorNode> geneEditors,
+            List<SupercomputerNode> supercomputers,
             Battery[] allBatteries,
             out PowerEndpoint endpoint)
         {
@@ -1034,6 +1077,15 @@ namespace IndustrialRaft.Systems
                     if (editor != null)
                     {
                         endpoint = PowerEndpoint.FromGeneEditor(editor);
+                        return true;
+                    }
+                    return false;
+
+                case PowerEndpointKind.Supercomputer:
+                    SupercomputerNode comp = MatchComponent(supercomputers, epRef.BlockObjectIndex, epRef.LocalPos);
+                    if (comp != null)
+                    {
+                        endpoint = PowerEndpoint.FromSupercomputer(comp);
                         return true;
                     }
                     return false;

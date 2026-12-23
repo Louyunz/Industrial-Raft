@@ -250,6 +250,12 @@ namespace IndustrialRaft.Systems.Fluids
         public const float SmallSprinklerInletFlangeY = 0.14f;
         public const float SmallSprinklerInletFlangeZ = -0.75f;
 
+        // 2×2 超级计算机后方右侧入水口（锚点 (+0.75, 0, -0.75)，朝 -Z 对接 (+0.75, 0.14, -2.25)）
+        public const float SupercomputerInletAnchorX = 0.75f;
+        public const float SupercomputerInletAnchorZ = -0.75f;
+        public const float SupercomputerInletFlangeY = 0.14f;
+        public const float SupercomputerInletFlangeZ = -1.50f;
+
         /// <summary>
         /// Raft 地基中心位于 (n + 0.5) * 1.5m，地基边缘缝隙交点位于 n * 1.5m。
         /// 4×4 / 4×6 等偶数格宽/深建筑必须吸附到 n * 1.5m 缝隙交点，四边才会严丝合缝对齐整格地基。
@@ -297,6 +303,17 @@ namespace IndustrialRaft.Systems.Fluids
         public static bool IsPipeAtSmallSprinklerInlet(float localX, float localY, float localZ)
         {
             GridVec3 anchor = GridVec3.SnapToRaftPipeGrid(SmallSprinklerInletAnchorX, 0f, SmallSprinklerInletAnchorZ);
+            GridVec3 pipePos = GridVec3.SnapToRaftPipeGrid(localX, localY, localZ);
+            return WaterPipeNetworkSolver.IsPortConnectedToPipe(anchor, 0, -1, pipePos);
+        }
+
+        /// <summary>
+        /// 判断一个原版水管节点（已转换到 2×2 超级计算机本地坐标系）是否位于后方精确单口直连格 (+0.75, 0.14, -2.25)。
+        /// 严格对齐原版网格步进：仅接受锚点 (+0.75, 0, -0.75) 沿 -Z 步进 1.5m 的同层水管。
+        /// </summary>
+        public static bool IsPipeAtSupercomputerInlet(float localX, float localY, float localZ)
+        {
+            GridVec3 anchor = GridVec3.SnapToRaftPipeGrid(SupercomputerInletAnchorX, 0f, SupercomputerInletAnchorZ);
             GridVec3 pipePos = GridVec3.SnapToRaftPipeGrid(localX, localY, localZ);
             return WaterPipeNetworkSolver.IsPortConnectedToPipe(anchor, 0, -1, pipePos);
         }

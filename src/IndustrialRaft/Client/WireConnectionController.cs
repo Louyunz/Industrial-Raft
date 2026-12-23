@@ -413,6 +413,15 @@ namespace IndustrialRaft.Client
                     continue;
                 }
 
+                SupercomputerNode supercomp = col.GetComponentInParent<SupercomputerNode>();
+                if (supercomp != null && supercomp.IsPlaced && hits[i].distance < bestDist)
+                {
+                    bestDist = hits[i].distance;
+                    best = PowerEndpoint.FromSupercomputer(supercomp);
+                    found = true;
+                    continue;
+                }
+
                 InductionCookerNode cooker = col.GetComponentInParent<InductionCookerNode>();
                 if (cooker != null && cooker.IsPlaced && cooker.IsInstalled && hits[i].distance < bestDist)
                 {

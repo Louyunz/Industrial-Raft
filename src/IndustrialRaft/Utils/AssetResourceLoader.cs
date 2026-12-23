@@ -143,6 +143,14 @@ namespace IndustrialRaft.Utils
             }
         }
 
+        public static bool Exists(string resourceName)
+        {
+            using (Stream stream = OpenStream(resourceName))
+            {
+                return stream != null;
+            }
+        }
+
         public static Stream OpenStream(string resourceName)
         {
             if (string.IsNullOrEmpty(resourceName))

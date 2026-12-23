@@ -378,6 +378,12 @@ namespace IndustrialRaft.Systems
             BroadcastToClients("CONV_STATE|" + span.SerializeStateLine());
         }
 
+        public static void BroadcastTechUnlocked(string techId)
+        {
+            if (!HasRemotePlayers() || string.IsNullOrEmpty(techId)) return;
+            BroadcastToClients("TECH_UNLOCK|" + StateCodec.EscapeToken(techId));
+        }
+
         public static void BroadcastMachineState(IStatefulMachine machine)
         {
             if (!HasRemotePlayers() || machine == null || !machine.IsPlaced || machine.MachineTransform == null)
@@ -633,6 +639,19 @@ namespace IndustrialRaft.Systems
                             {
                                 BroadcastConveyorSpanState(span);
                             }
+                        }
+                    }
+                    return true;
+                }
+
+                if (op == "TECH_UNLOCK" && parts.Length >= 2)
+                {
+                    if (!IsHostAuthority)
+                    {
+                        string tid = StateCodec.UnescapeToken(parts[1]);
+                        if (!string.IsNullOrEmpty(tid))
+                        {
+                            IndustrialRaft.Systems.TechTree.TechTreeRuntime.UnlockTech(tid, false);
                         }
                     }
                     return true;

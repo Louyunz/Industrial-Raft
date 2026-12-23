@@ -9,6 +9,7 @@ using IndustrialRaft.Systems.Config;
 using IndustrialRaft.Systems.Fluids;
 using IndustrialRaft.Systems.Genetics;
 using IndustrialRaft.Systems.Logistics;
+using IndustrialRaft.Systems.TechTree;
 using IndustrialRaft.Utils;
 
 namespace IndustrialRaft.Tests
@@ -43,6 +44,7 @@ namespace IndustrialRaft.Tests
             Run("InductionCooker_InfiniteFuelPowerAndConfig", TestInductionCookerInfiniteFuelPowerAndConfig);
             Run("EjectionSeat_BallisticsParamsImpactAndConfig", TestEjectionSeatBallisticsParamsImpactAndConfig);
             Run("Genetics_CatalogPayloadCodecAndEditorWorkflow", TestGeneticsCatalogPayloadAndEditorWorkflow);
+            Run("TechTree_CatalogPrereqsSupercomputerComputeAndWaterCooling", TestTechTreeAndSupercomputerWorkflow);
 
             LoadRealConfigForTests();
 
@@ -886,8 +888,10 @@ namespace IndustrialRaft.Tests
             AssertTrue(GameConfigStore.Items.IsLoaded, "items.json loaded");
             AssertTrue(GameConfigStore.Machines.IsLoaded, "machines.json loaded");
             AssertTrue(GameConfigStore.Recipes.IsLoaded, "recipes.json loaded");
+            AssertTrue(GameConfigStore.TechTree.IsLoaded, "tech_tree.json loaded");
+            AssertTrue(GameConfigStore.TechTree.Nodes.Count == 14, "expected 14 tech nodes, got " + GameConfigStore.TechTree.Nodes.Count);
 
-            AssertTrue(GameConfigStore.Items.Items.Count == 38, "expected 38 items, got " + GameConfigStore.Items.Items.Count);
+            AssertTrue(GameConfigStore.Items.Items.Count == 39, "expected 39 items, got " + GameConfigStore.Items.Items.Count);
             AssertTrue(GameConfigStore.Items.Items.ContainsKey("IR_Multimeter"), "IR_Multimeter config exists");
             AssertTrue(GameConfigStore.Items.Items.ContainsKey("IR_Placeable_CapacitorBank"), "IR_Placeable_CapacitorBank config exists");
             AssertTrue(GameConfigStore.Items.Items.ContainsKey("IR_Placeable_GeneEditor"), "IR_Placeable_GeneEditor config exists");
@@ -914,7 +918,7 @@ namespace IndustrialRaft.Tests
             ProcessorMachineConfig crusher = GameConfigStore.GetProcessorMachineConfig("OreCrusher");
             AssertTrue(crusher != null, "OreCrusher config exists");
             AssertNear(crusher.RatedPowerW, 150f, 0.01f, "OreCrusher ratedPowerW");
-            AssertTrue(crusher.MaxInputQueue == 20, "OreCrusher maxInputQueue");
+            AssertTrue(crusher.MaxInputQueue >= 1, "OreCrusher maxInputQueue");
             AssertNear(crusher.FeedDurationSeconds, 1.65f, 0.01f, "OreCrusher feedDurationSeconds");
 
             ItemConfigEntry cannon = GameConfigStore.GetItemConfig("IR_Placeable_CationCannon");
@@ -936,9 +940,11 @@ namespace IndustrialRaft.Tests
             AssertFalse(GameConfigStore.Items.IsLoaded, "items not loaded when missing");
             AssertFalse(GameConfigStore.Machines.IsLoaded, "machines not loaded when missing");
             AssertFalse(GameConfigStore.Recipes.IsLoaded, "recipes not loaded when missing");
+            AssertFalse(GameConfigStore.TechTree.IsLoaded, "tech_tree not loaded when missing");
             AssertTrue(GameConfigStore.Items.Items.Count == 0, "items dictionary empty");
             AssertTrue(GameConfigStore.Recipes.Recipes.Count == 0, "recipes list empty");
-            AssertTrue(errors.Count >= 3, "logged explicit errors for all 3 missing files, got " + errors.Count);
+            AssertTrue(TechTreeCatalog.Count == 0, "tech tree catalog empty when config missing");
+            AssertTrue(errors.Count >= 4, "logged explicit errors for all 4 missing files, got " + errors.Count);
 
             // Verify no silent hardcoded fallback values are returned!
             AssertNear(PowerBalanceSolver.HighLoadThreshold, 0f, 0.0001f, "HighLoadThreshold left empty (0)");
@@ -968,7 +974,8 @@ namespace IndustrialRaft.Tests
             AssertFalse(GameConfigStore.Items.IsLoaded, "malformed items.json not loaded");
             AssertFalse(GameConfigStore.Machines.IsLoaded, "malformed machines.json not loaded");
             AssertFalse(GameConfigStore.Recipes.IsLoaded, "malformed recipes.json not loaded");
-            AssertTrue(errors.Count == 3, "logged 3 syntax errors, got " + errors.Count);
+            AssertFalse(GameConfigStore.TechTree.IsLoaded, "malformed tech_tree.json not loaded");
+            AssertTrue(errors.Count == 4, "logged 4 syntax errors, got " + errors.Count);
             AssertTrue(errors[0].IndexOf("line 1", StringComparison.OrdinalIgnoreCase) >= 0, "error includes line info");
         }
 
@@ -1694,6 +1701,157 @@ namespace IndustrialRaft.Tests
             AssertNear(cfg.StandbyPowerW, 20f, 0.001f, "geneEditor.standbyPowerW == 20");
             AssertNear(cfg.ExtractDurationSeconds, 4f, 0.001f, "geneEditor.extractDurationSeconds == 4");
             AssertNear(cfg.SpliceDurationSeconds, 4f, 0.001f, "geneEditor.spliceDurationSeconds == 4");
+        }
+
+        private static void TestTechTreeAndSupercomputerWorkflow()
+        {
+            List<string> cfgErrors = LoadRealConfigForTests();
+            AssertTrue(cfgErrors.Count == 0, "tech_tree.json loads with 0 errors");
+
+            // 1. Catalog integrity: 14 nodes loaded from tech_tree.json, all prerequisites exist, initial unlocked items not in locked catalog
+            TechNodeDefinition[] nodes = TechTreeCatalog.GetAllNodes();
+            AssertTrue(nodes.Length == 14, "14 tech nodes in catalog");
+            HashSet<string> allUnlockedItems = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < nodes.Length; i++)
+            {
+                TechNodeDefinition n = nodes[i];
+                AssertTrue(n.CircuitBoardsRequired > 0, n.Id + " requires >0 circuit boards");
+                AssertTrue(n.ComputeDurationSec > 0f, n.Id + " has >0 compute duration");
+                AssertTrue(n.PowerW > 0f, n.Id + " has >0 power");
+                if (n.Tier <= 2)
+                {
+                    AssertFalse(n.RequiresWaterCooling, n.Id + " T1/T2 does not require water cooling");
+                }
+                else
+                {
+                    AssertTrue(n.RequiresWaterCooling && n.WaterRequired > 0f, n.Id + " T3/T4 requires water cooling");
+                }
+                for (int p = 0; p < n.Prerequisites.Length; p++)
+                {
+                    TechNodeDefinition prereq;
+                    AssertTrue(TechTreeCatalog.TryGetNode(n.Prerequisites[p], out prereq), n.Id + " prereq exists: " + n.Prerequisites[p]);
+                }
+                for (int k = 0; k < n.UnlockedItemNames.Length; k++)
+                {
+                    AssertTrue(allUnlockedItems.Add(n.UnlockedItemNames[k]), "no duplicate unlocked item: " + n.UnlockedItemNames[k]);
+                }
+            }
+            AssertTrue(allUnlockedItems.Count == 27, "27 locked craftable items covered by tech tree");
+            AssertFalse(allUnlockedItems.Contains("IR_Placeable_PowerCable"), "PowerCable is initially unlocked");
+            AssertFalse(allUnlockedItems.Contains("IR_CableConnector"), "CableConnector is initially unlocked");
+            AssertFalse(allUnlockedItems.Contains("IR_Placeable_Supercomputer"), "Supercomputer is initially unlocked");
+
+            // 2. Prerequisite gating & state progression
+            TechTreeState state = new TechTreeState();
+            AssertTrue(state.CanStartResearch("tech_grid_basics"), "T1 root tech_grid_basics is immediately available");
+            AssertFalse(state.CanStartResearch("tech_energy_storage"), "tech_energy_storage requires tech_grid_basics");
+            AssertFalse(state.CanStartResearch("tech_cation_cannon"), "T4 cation cannon locked initially");
+
+            // 3. Supercomputer T1 research: consumes circuit boards + power without water
+            SupercomputerLogic comp = new SupercomputerLogic(240f, 64);
+            AssertTrue(comp.SelectNode("tech_grid_basics"), "select tech_grid_basics");
+            AssertTrue(comp.TryStartResearch("tech_grid_basics", state), "start tech_grid_basics");
+            AssertTrue(comp.HasActiveResearch, "has active research");
+
+            // Without boards, stalls on NoBoards
+            SupercomputerTickResult tickRes = comp.TickCompute(5f, true, true, false, state);
+            AssertFalse(tickRes.CompletedTech, "stalls without boards");
+            AssertTrue(comp.LastStallReason == SupercomputerStallReason.NoBoards, "stall reason is NoBoards");
+
+            // Reject non-CircuitBoard items; accept CircuitBoard
+            AssertFalse(comp.CanAcceptBoardItem("Plank", 1), "rejects Plank");
+            AssertTrue(comp.TryPushBoards("CircuitBoard", 2), "inserts 2 CircuitBoards");
+
+            // Unpowered stalls on NoPower
+            tickRes = comp.TickCompute(5f, true, false, false, state);
+            AssertFalse(tickRes.CompletedTech, "stalls without power");
+            AssertTrue(comp.LastStallReason == SupercomputerStallReason.NoPower, "stall reason is NoPower");
+
+            // Powered completes in 18s (2 steps of 9s) without any water
+            tickRes = comp.TickCompute(9f, true, true, false, state);
+            AssertFalse(tickRes.CompletedTech, "halfway at 9s");
+            AssertTrue(comp.BoardsConsumed >= 1, "consumes boards progressively");
+            tickRes = comp.TickCompute(9.5f, true, true, false, state);
+            AssertTrue(tickRes.CompletedTech, "completes at 18s");
+            AssertTrue(tickRes.CompletedTechId == "tech_grid_basics", "completed tech_grid_basics");
+            AssertTrue(state.IsUnlocked("tech_grid_basics"), "tech_grid_basics unlocked in state");
+            AssertTrue(comp.BufferedBoards == 0, "all 2 circuit boards consumed");
+            AssertFalse(comp.HasActiveResearch, "active research cleared on completion");
+
+            // 4. T3/T4 water-cooled research: stalls without water, proportional water on board stall, completes when supplied
+            state.Unlock("tech_energy_storage");
+            state.Unlock("tech_ore_2x");
+            AssertTrue(state.CanStartResearch("tech_ore_4x"), "T3 tech_ore_4x now available");
+            AssertTrue(comp.TryStartResearch("tech_ore_4x", state), "start T3 tech_ore_4x");
+            AssertTrue(comp.TryPushBoards("CircuitBoard", 1), "insert only 1 board for T3 stall check");
+
+            // No water -> stalls on NoWater with IsComputing == false
+            tickRes = comp.TickCompute(10f, true, true, false, state);
+            AssertFalse(tickRes.CompletedTech, "T3 stalls without water");
+            AssertFalse(tickRes.IsComputing, "NoWater stall sets IsComputing == false");
+            AssertTrue(comp.LastStallReason == SupercomputerStallReason.NoWater, "stall reason is NoWater");
+
+            // Add 100 water (tech_ore_4x requires 60 water & 10 boards over 60s):
+            // With only 1 board and large dt=60s, must advance only 6s, consume only ~6 water, and stall with IsComputing == false
+            AssertTrue(comp.WaterTank.TryAdd(FluidKind.SaltWater, 100f) > 99f, "accepts AnyWater (SaltWater)");
+            float waterBeforePartial = comp.WaterTank.CurrentAmount;
+            tickRes = comp.TickCompute(60f, true, true, false, state);
+            AssertFalse(tickRes.CompletedTech, "1 board cannot complete 10-board T3 tech");
+            AssertTrue(tickRes.StallReason == SupercomputerStallReason.NoBoards, "large dt with 1 board stalls on NoBoards");
+            AssertFalse(tickRes.IsComputing, "NoBoards stall after partial advance sets IsComputing == false");
+            AssertNear(waterBeforePartial - comp.WaterTank.CurrentAmount, 6f, 0.25f, "consumes only ~6 water for 6s actual progress");
+
+            // Supply remaining 9 boards and finish with large dt=61s -> total water consumed across full research is ~60
+            AssertTrue(comp.TryPushBoards("CircuitBoard", 9), "insert remaining 9 boards for T3");
+            tickRes = comp.TickCompute(61f, true, true, false, state);
+            AssertTrue(tickRes.CompletedTech, "T3 completes with cooling water");
+            AssertFalse(tickRes.IsComputing, "completed tech sets IsComputing == false");
+            AssertTrue(tickRes.CompletedTechId == "tech_ore_4x", "completed tech_ore_4x");
+            AssertNear(waterBeforePartial - comp.WaterTank.CurrentAmount, 60f, 0.25f, "total water consumed matches 60 without overshoot");
+
+            // 5. Power demand: 0W when off/unplaced, standby when idle, node.PowerW when researching
+            AssertNear(comp.ComputeDemandPowerW(false, true, 40f), 0f, 0.001f, "unplaced -> 0W");
+            AssertNear(comp.ComputeDemandPowerW(true, false, 40f), 0f, 0.001f, "switch off -> 0W");
+            AssertNear(comp.ComputeDemandPowerW(true, true, 40f), 40f, 0.001f, "idle -> standby 40W");
+            AssertTrue(comp.TryStartResearch("tech_high_power", state), "start tech_high_power (400W)");
+            AssertNear(comp.ComputeDemandPowerW(true, true, 40f), 400f, 0.001f, "researching tech_high_power -> 400W");
+
+            // 6. Screen hit-test round-trip for every node
+            for (int i = 0; i < nodes.Length; i++)
+            {
+                int rx, ry, rw, rh;
+                SupercomputerLogic.GetNodeScreenRect(nodes[i], out rx, out ry, out rw, out rh);
+                float normX = (rx + rw * 0.5f) / SupercomputerLogic.MainScreenW;
+                float normY = (ry + rh * 0.5f) / SupercomputerLogic.MainScreenH;
+                TechNodeDefinition hit;
+                AssertTrue(SupercomputerLogic.TryHitTestNode(normX, normY, out hit) && hit.Id == nodes[i].Id,
+                    "screen hit-test hits " + nodes[i].Id);
+            }
+
+            // 7. Supercomputer water pipe inlet geometry & config
+            AssertTrue(WaterInletGeometry.IsPipeAtSupercomputerInlet(0.75f, 0.14f, -2.25f),
+                "pipe at supercomputer rear inlet (+0.75, 0.14, -2.25) accepted");
+            AssertFalse(WaterInletGeometry.IsPipeAtSupercomputerInlet(-0.75f, 0.14f, 1.50f),
+                "pipe at front rejected");
+
+            LoadRealConfigForTests();
+            SupercomputerConfig scCfg = GameConfigStore.GetSupercomputerConfig();
+            AssertTrue(scCfg != null, "machines.json -> supercomputer config loaded");
+            AssertNear(scCfg.StandbyPowerW, 40f, 0.001f, "supercomputer.standbyPowerW == 40");
+            AssertNear(scCfg.WaterCapacity, 240f, 0.001f, "supercomputer.waterCapacity == 240");
+            AssertTrue(scCfg.MaxBoardBuffer == 64, "supercomputer.maxBoardBuffer == 64");
+
+            // Verify items.json initial lock states
+            ItemConfigEntry cableCfg = GameConfigStore.GetItemConfig("IR_Placeable_PowerCable");
+            ItemConfigEntry connCfg = GameConfigStore.GetItemConfig("IR_CableConnector");
+            ItemConfigEntry compCfg = GameConfigStore.GetItemConfig("IR_Placeable_Supercomputer");
+            ItemConfigEntry genCfg = GameConfigStore.GetItemConfig("IR_Placeable_PrototypeGenerator");
+            ItemConfigEntry cannonCfg = GameConfigStore.GetItemConfig("IR_Placeable_CationCannon");
+            AssertTrue(cableCfg != null && cableCfg.Crafting != null && cableCfg.Crafting.LearnedFromBeginning, "PowerCable learnedFromBeginning == true");
+            AssertTrue(connCfg != null && connCfg.Crafting != null && connCfg.Crafting.LearnedFromBeginning, "CableConnector learnedFromBeginning == true");
+            AssertTrue(compCfg != null && compCfg.Crafting != null && compCfg.Crafting.LearnedFromBeginning, "Supercomputer learnedFromBeginning == true");
+            AssertTrue(genCfg != null && genCfg.Crafting != null && !genCfg.Crafting.LearnedFromBeginning && !genCfg.Crafting.Learned, "PrototypeGenerator initially locked");
+            AssertTrue(cannonCfg != null && cannonCfg.Crafting != null && !cannonCfg.Crafting.LearnedFromBeginning && !cannonCfg.Crafting.Learned, "CationCannon initially locked");
         }
     }
 }

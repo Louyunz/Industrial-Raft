@@ -55,6 +55,7 @@ namespace IndustrialRaft.Items
         private static Item_Base _ejectionSeatItem;
         private static Item_Base _geneEditorItem;
         private static Item_Base _geneDataDiskItem;
+        private static Item_Base _supercomputerItem;
         private static bool _initialized;
 
         private static void RegisterPlacementTemplate(int uniqueIndex, Item_Base templateItem)
@@ -257,6 +258,11 @@ namespace IndustrialRaft.Items
             get { return _geneDataDiskItem; }
         }
 
+        public static Item_Base SupercomputerItem
+        {
+            get { return _supercomputerItem; }
+        }
+
         public static void EnsureRegistered()
         {
             GameConfigRuntime.EnsureInitialized();
@@ -323,7 +329,8 @@ namespace IndustrialRaft.Items
                 _capacitorBankItem,
                 _ejectionSeatItem,
                 _geneEditorItem,
-                _geneDataDiskItem
+                _geneDataDiskItem,
+                _supercomputerItem
             };
         }
 
@@ -487,6 +494,7 @@ namespace IndustrialRaft.Items
             _ejectionSeatItem = BuildEjectionSeatItem(allItems);
             _geneEditorItem = BuildGeneEditorItem(allItems);
             _geneDataDiskItem = BuildGeneDataDiskItem(allItems);
+            _supercomputerItem = BuildSupercomputerItem(allItems);
             Systems.Logistics.StorageHopperMountHelper.GetOrCreateHopperQuadType();
             totalSw.Stop();
 
@@ -631,6 +639,11 @@ namespace IndustrialRaft.Items
             if (craft.AmountToCraft > 0 && GameReflection.RecipeAmountToCraft != null)
             {
                 GameReflection.RecipeAmountToCraft.SetValue(recipe, craft.AmountToCraft);
+            }
+            if (!craft.LearnedFromBeginning && GameReflection.RecipeHiddenInResearchTable != null)
+            {
+                // 所有初始锁定的工业科技均通过超级计算机解锁，禁止出现在原版研究台列表
+                GameReflection.RecipeHiddenInResearchTable.SetValue(recipe, true);
             }
             return recipe;
         }

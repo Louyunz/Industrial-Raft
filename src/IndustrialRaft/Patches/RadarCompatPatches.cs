@@ -69,7 +69,9 @@ namespace IndustrialRaft.Patches
             }
 
             int idx = selected.buildableItem.UniqueIndex;
-            if (idx != PluginInfo.ItemIndexPhasedArrayRadar && idx != PluginInfo.ItemIndexCationCannon)
+            if (idx != PluginInfo.ItemIndexPhasedArrayRadar
+                && idx != PluginInfo.ItemIndexCationCannon
+                && idx != PluginInfo.ItemIndexSupercomputer)
             {
                 return;
             }

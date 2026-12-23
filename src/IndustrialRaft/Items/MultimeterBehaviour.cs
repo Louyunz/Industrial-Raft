@@ -1761,6 +1761,53 @@ namespace IndustrialRaft.Items
                 return true;
             }
 
+            if (ep.Kind == PowerEndpointKind.Supercomputer && ep.Supercomputer != null)
+            {
+                SupercomputerNode comp = ep.Supercomputer;
+                bool tripped = comp.IsGridTripped || gridTripped;
+                bool powered = comp.IsGridPowered && !tripped;
+                float drawW = (powered && comp.IsSwitchOn) ? comp.EffectiveDemandPowerW : 0f;
+
+                snap.Title = LocalizationStore.T("item.supercomputer.name");
+                snap.ModeLine = LocalizationStore.T(
+                    "meter.switch_prefix",
+                    LocalizationStore.T(comp.IsSwitchOn ? "meter.mode.on" : "meter.mode.off"));
+                snap.PowerText = LocalizationStore.T("meter.power_w", drawW);
+                snap.PowerColor = drawW > 0.5f ? cyan : dim;
+                snap.HasProgressBar = comp.HasActiveResearch;
+                snap.ProgressRatio = Mathf.Clamp01(comp.ActiveProgress01);
+                snap.ProgressColor = green;
+
+                if (tripped)
+                {
+                    snap.StateText = LocalizationStore.T("meter.status.trip");
+                    snap.StateColor = red;
+                }
+                else if (!comp.IsSwitchOn)
+                {
+                    snap.StateText = LocalizationStore.T("meter.dev.state.off");
+                    snap.StateColor = dim;
+                }
+                else if (!comp.IsGridPowered)
+                {
+                    snap.StateText = LocalizationStore.T("meter.dev.state.no_power");
+                    snap.StateColor = dim;
+                }
+                else if (comp.HasActiveResearch)
+                {
+                    snap.StateText = LocalizationStore.T("meter.dev.state.running");
+                    snap.StateColor = green;
+                }
+                else
+                {
+                    snap.StateText = LocalizationStore.T("meter.dev.state.standby");
+                    snap.StateColor = cyan;
+                }
+
+                SetLedForState(tripped, powered && comp.IsSwitchOn, false, out snap.LedBaseColor, out snap.LedEmissionColor);
+                return true;
+            }
+
             return false;
         }
 
@@ -1959,6 +2006,16 @@ namespace IndustrialRaft.Items
                     best = PowerEndpoint.FromGeneEditor(geneEditor);
                     bestLabel = GetEndpointTargetLabel(best);
                     found = true;
+                    continue;
+                }
+
+                SupercomputerNode supercomp = col.GetComponentInParent<SupercomputerNode>();
+                if (supercomp != null && supercomp.IsPlaced)
+                {
+                    bestDist = hits[i].distance;
+                    best = PowerEndpoint.FromSupercomputer(supercomp);
+                    bestLabel = GetEndpointTargetLabel(best);
+                    found = true;
                 }
             }
 
@@ -2062,6 +2119,8 @@ namespace IndustrialRaft.Items
                     return LocalizationStore.T("item.ejection_seat.name");
                 case PowerEndpointKind.GeneEditor:
                     return LocalizationStore.T("item.gene_editor.name");
+                case PowerEndpointKind.Supercomputer:
+                    return LocalizationStore.T("item.supercomputer.name");
                 case PowerEndpointKind.Battery:
                 {
                     if (ep.Battery != null)

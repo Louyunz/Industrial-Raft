@@ -23,6 +23,8 @@ namespace IndustrialRaft.Compat
             typeof(ItemManager).GetField("allAvailableItems", StaticPrivate);
         public static readonly FieldInfo RecipeAmountToCraft =
             typeof(ItemInstance_Recipe).GetField("amountToCraft", InstancePrivate);
+        public static readonly FieldInfo RecipeHiddenInResearchTable =
+            typeof(ItemInstance_Recipe).GetField("_hiddenInResearchTable", InstancePrivate);
         public static readonly FieldInfo BuildableBlockPrefabs =
             typeof(ItemInstance_Buildable).GetField("blockPrefabs", InstancePrivate);
         public static readonly FieldInfo ItemBaseBarGradient =

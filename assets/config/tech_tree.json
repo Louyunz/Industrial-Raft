@@ -1,0 +1,228 @@
+{
+  "circuitBoardItem": "CircuitBoard",
+  "nodes": [
+    {
+      "id": "tech_grid_basics",
+      "locKey": "tech.grid_basics",
+      "tier": 1,
+      "column": 0,
+      "row": 0,
+      "circuitBoardsRequired": 2,
+      "computeDurationSec": 18,
+      "powerW": 160,
+      "waterRequired": 0,
+      "prerequisites": [],
+      "unlockedItems": [
+        "IR_IndustrialWrench",
+        "IR_Multimeter",
+        "IR_Placeable_PrototypeGenerator",
+        "IR_Placeable_IndustrialLamp"
+      ]
+    },
+    {
+      "id": "tech_energy_storage",
+      "locKey": "tech.energy_storage",
+      "tier": 1,
+      "column": 0,
+      "row": 1,
+      "circuitBoardsRequired": 3,
+      "computeDurationSec": 25,
+      "powerW": 180,
+      "waterRequired": 0,
+      "prerequisites": ["tech_grid_basics"],
+      "unlockedItems": [
+        "IR_Placeable_BatteryBank",
+        "IR_Placeable_ToolChargingStation"
+      ]
+    },
+    {
+      "id": "tech_living_elec",
+      "locKey": "tech.living_elec",
+      "tier": 1,
+      "column": 0,
+      "row": 2,
+      "circuitBoardsRequired": 3,
+      "computeDurationSec": 25,
+      "powerW": 180,
+      "waterRequired": 0,
+      "prerequisites": ["tech_grid_basics"],
+      "unlockedItems": [
+        "IR_InductionCooker",
+        "IR_Placeable_SmallSprinkler"
+      ]
+    },
+    {
+      "id": "tech_logistics",
+      "locKey": "tech.logistics",
+      "tier": 2,
+      "column": 1,
+      "row": 0,
+      "circuitBoardsRequired": 5,
+      "computeDurationSec": 35,
+      "powerW": 240,
+      "waterRequired": 0,
+      "prerequisites": ["tech_grid_basics"],
+      "unlockedItems": [
+        "IR_Placeable_ConveyorBelt",
+        "IR_Placeable_ConveyorSplitter",
+        "IR_Placeable_StorageHopper"
+      ]
+    },
+    {
+      "id": "tech_ore_2x",
+      "locKey": "tech.ore_2x",
+      "tier": 2,
+      "column": 1,
+      "row": 1,
+      "circuitBoardsRequired": 5,
+      "computeDurationSec": 35,
+      "powerW": 240,
+      "waterRequired": 0,
+      "prerequisites": ["tech_energy_storage"],
+      "unlockedItems": [
+        "IR_Placeable_OreCrusher",
+        "IR_Placeable_ElectricArcFurnace"
+      ]
+    },
+    {
+      "id": "tech_electric_tools",
+      "locKey": "tech.electric_tools",
+      "tier": 2,
+      "column": 1,
+      "row": 2,
+      "circuitBoardsRequired": 6,
+      "computeDurationSec": 40,
+      "powerW": 260,
+      "waterRequired": 0,
+      "prerequisites": ["tech_energy_storage"],
+      "unlockedItems": [
+        "IR_Tool_ElectricAxe",
+        "IR_Tool_ElectricShovel"
+      ]
+    },
+    {
+      "id": "tech_propulsion",
+      "locKey": "tech.propulsion",
+      "tier": 2,
+      "column": 1,
+      "row": 3,
+      "circuitBoardsRequired": 6,
+      "computeDurationSec": 45,
+      "powerW": 280,
+      "waterRequired": 0,
+      "prerequisites": ["tech_energy_storage"],
+      "unlockedItems": [
+        "IR_Placeable_ElectricEngine"
+      ]
+    },
+    {
+      "id": "tech_ore_4x",
+      "locKey": "tech.ore_4x",
+      "tier": 3,
+      "column": 2,
+      "row": 0,
+      "circuitBoardsRequired": 10,
+      "computeDurationSec": 60,
+      "powerW": 380,
+      "waterRequired": 60,
+      "prerequisites": ["tech_ore_2x"],
+      "unlockedItems": [
+        "IR_Placeable_OreWasher",
+        "IR_Placeable_ChemicalElectrolyzer"
+      ]
+    },
+    {
+      "id": "tech_high_power",
+      "locKey": "tech.high_power",
+      "tier": 3,
+      "column": 2,
+      "row": 1,
+      "circuitBoardsRequired": 10,
+      "computeDurationSec": 60,
+      "powerW": 400,
+      "waterRequired": 60,
+      "prerequisites": ["tech_energy_storage", "tech_ore_2x"],
+      "unlockedItems": [
+        "IR_Placeable_CapacitorBank"
+      ]
+    },
+    {
+      "id": "tech_electric_weapons",
+      "locKey": "tech.electric_weapons",
+      "tier": 3,
+      "column": 2,
+      "row": 2,
+      "circuitBoardsRequired": 12,
+      "computeDurationSec": 65,
+      "powerW": 420,
+      "waterRequired": 70,
+      "prerequisites": ["tech_electric_tools"],
+      "unlockedItems": [
+        "IR_Tool_ElectricKnife",
+        "IR_Tool_ElectricBow"
+      ]
+    },
+    {
+      "id": "tech_gene_lab",
+      "locKey": "tech.gene_lab",
+      "tier": 3,
+      "column": 2,
+      "row": 3,
+      "circuitBoardsRequired": 14,
+      "computeDurationSec": 75,
+      "powerW": 450,
+      "waterRequired": 90,
+      "prerequisites": ["tech_living_elec", "tech_ore_4x"],
+      "unlockedItems": [
+        "IR_Placeable_GeneEditor",
+        "IR_Item_GeneDataDisk"
+      ]
+    },
+    {
+      "id": "tech_radar",
+      "locKey": "tech.radar",
+      "tier": 4,
+      "column": 3,
+      "row": 0,
+      "circuitBoardsRequired": 18,
+      "computeDurationSec": 100,
+      "powerW": 560,
+      "waterRequired": 140,
+      "prerequisites": ["tech_high_power"],
+      "unlockedItems": [
+        "IR_Placeable_PhasedArrayRadar",
+        "IR_Placeable_RadarTerminal"
+      ]
+    },
+    {
+      "id": "tech_cation_cannon",
+      "locKey": "tech.cation_cannon",
+      "tier": 4,
+      "column": 3,
+      "row": 1,
+      "circuitBoardsRequired": 24,
+      "computeDurationSec": 120,
+      "powerW": 680,
+      "waterRequired": 180,
+      "prerequisites": ["tech_radar", "tech_electric_weapons"],
+      "unlockedItems": [
+        "IR_Placeable_CationCannon"
+      ]
+    },
+    {
+      "id": "tech_ejection",
+      "locKey": "tech.ejection",
+      "tier": 4,
+      "column": 3,
+      "row": 2,
+      "circuitBoardsRequired": 16,
+      "computeDurationSec": 90,
+      "powerW": 520,
+      "waterRequired": 120,
+      "prerequisites": ["tech_propulsion", "tech_high_power"],
+      "unlockedItems": [
+        "IR_Placeable_EjectionSeat"
+      ]
+    }
+  ]
+}

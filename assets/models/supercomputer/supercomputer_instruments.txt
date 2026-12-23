@@ -1,0 +1,7 @@
+# Supercomputer Scientific Research Terminal Controls Manifest (Unity local space)
+# format: ctrlId|partName|px,py,pz|ax,ay,az|sx,sy,sz
+PowerToggle|Btn_PowerToggle|0.9200,0.9900,0.9600|-0.0000,-1.0000,-0.0000|0.2000,0.1400,0.2200
+NodePrev|Btn_NodePrev|0.5600,0.9960,0.9600|-0.0000,-1.0000,-0.0000|0.2000,0.1400,0.2200
+NodeNext|Btn_NodeNext|0.3000,0.9960,0.9600|-0.0000,-1.0000,-0.0000|0.2000,0.1400,0.2200
+StartCancel|Btn_StartCancel|-0.0200,0.9960,0.9600|-0.0000,-1.0000,-0.0000|0.3000,0.1600,0.2400
+ChipBay|Desk_ChipBay|-0.6800,1.0000,0.8800|-0.0000,-1.0000,-0.0000|0.5600,0.3400,0.3800

@@ -15,6 +15,7 @@ namespace IndustrialRaft.Systems.Config
         public const string ItemsConfigResource = "IndustrialRaft.Assets.items.json";
         public const string MachinesConfigResource = "IndustrialRaft.Assets.machines.json";
         public const string RecipesConfigResource = "IndustrialRaft.Assets.recipes.json";
+        public const string TechTreeConfigResource = "IndustrialRaft.Assets.tech_tree.json";
 
         private static readonly object SyncLock = new object();
         private static readonly HashSet<string> ReportedRuntimeErrors = new HashSet<string>(StringComparer.Ordinal);
@@ -24,9 +25,11 @@ namespace IndustrialRaft.Systems.Config
         private static Action<string> _infoLogger;
 
         private static bool _loaded;
+        private static int _loadVersion;
         private static ItemsConfigRoot _items = new ItemsConfigRoot();
         private static MachinesConfigRoot _machines = new MachinesConfigRoot();
         private static RecipesConfigRoot _recipes = new RecipesConfigRoot();
+        private static TechTreeConfigRoot _techTree = new TechTreeConfigRoot();
 
         public static void ConfigureProviders(
             Func<string, string> textProvider,
@@ -68,6 +71,24 @@ namespace IndustrialRaft.Systems.Config
             }
         }
 
+        public static TechTreeConfigRoot TechTree
+        {
+            get
+            {
+                EnsureLoaded();
+                return _techTree;
+            }
+        }
+
+        public static int LoadVersion
+        {
+            get
+            {
+                EnsureLoaded();
+                return _loadVersion;
+            }
+        }
+
         public static void ReloadAll()
         {
             lock (SyncLock)
@@ -76,16 +97,22 @@ namespace IndustrialRaft.Systems.Config
                 string itemsJson = ReadConfigText(ItemsConfigResource);
                 string machinesJson = ReadConfigText(MachinesConfigResource);
                 string recipesJson = ReadConfigText(RecipesConfigResource);
-                LoadFromRawJsonInternal(itemsJson, machinesJson, recipesJson);
+                string techTreeJson = ReadConfigText(TechTreeConfigResource);
+                LoadFromRawJsonInternal(itemsJson, machinesJson, recipesJson, techTreeJson);
             }
         }
 
         public static void LoadFromRawJson(string itemsJson, string machinesJson, string recipesJson)
         {
+            LoadFromRawJson(itemsJson, machinesJson, recipesJson, null);
+        }
+
+        public static void LoadFromRawJson(string itemsJson, string machinesJson, string recipesJson, string techTreeJson)
+        {
             lock (SyncLock)
             {
                 ReportedRuntimeErrors.Clear();
-                LoadFromRawJsonInternal(itemsJson, machinesJson, recipesJson);
+                LoadFromRawJsonInternal(itemsJson, machinesJson, recipesJson, techTreeJson);
             }
         }
 
@@ -95,9 +122,11 @@ namespace IndustrialRaft.Systems.Config
             {
                 ReportedRuntimeErrors.Clear();
                 _loaded = false;
+                _loadVersion++;
                 _items = new ItemsConfigRoot();
                 _machines = new MachinesConfigRoot();
                 _recipes = new RecipesConfigRoot();
+                _techTree = new TechTreeConfigRoot();
             }
         }
 
@@ -378,6 +407,18 @@ namespace IndustrialRaft.Systems.Config
             return _machines.GeneEditor;
         }
 
+        public static SupercomputerConfig GetSupercomputerConfig()
+        {
+            EnsureLoaded();
+            if (_machines.Supercomputer == null)
+            {
+                ReportErrorOnce(
+                    "missing_section:machines.supercomputer",
+                    "machines.json 中缺少 'supercomputer' 配置，超级计算机参数将留空。");
+            }
+            return _machines.Supercomputer;
+        }
+
         public static ConveyorBeltConfig GetConveyorBeltConfig()
         {
             EnsureLoaded();
@@ -437,22 +478,26 @@ namespace IndustrialRaft.Systems.Config
             }
         }
 
-        private static void LoadFromRawJsonInternal(string itemsJson, string machinesJson, string recipesJson)
+        private static void LoadFromRawJsonInternal(string itemsJson, string machinesJson, string recipesJson, string techTreeJson)
         {
             _items = ParseItemsConfig(itemsJson);
             _machines = ParseMachinesConfig(machinesJson);
             _recipes = ParseRecipesConfig(recipesJson);
+            _techTree = ParseTechTreeConfig(techTreeJson);
             _loaded = true;
+            _loadVersion++;
 
             if (_infoLogger != null)
             {
                 _infoLogger(string.Format(
-                    "[IndustrialRaft][Config] Config load finished: items={0} (ok={1}), machinesOk={2}, recipes={3} (ok={4})",
+                    "[IndustrialRaft][Config] Config load finished: items={0} (ok={1}), machinesOk={2}, recipes={3} (ok={4}), techNodes={5} (ok={6})",
                     _items.Items.Count,
                     _items.IsLoaded,
                     _machines.IsLoaded,
                     _recipes.Recipes.Count,
-                    _recipes.IsLoaded));
+                    _recipes.IsLoaded,
+                    _techTree.Nodes.Count,
+                    _techTree.IsLoaded));
             }
         }
 
@@ -884,6 +929,15 @@ namespace IndustrialRaft.Systems.Config
                 root.GeneEditor = c;
             }
 
+            if (TryGetRequiredObject(obj, "supercomputer", "machines.json", out sec))
+            {
+                SupercomputerConfig c = new SupercomputerConfig();
+                TryGetRequiredFloat(sec, "standbyPowerW", "machines.json -> supercomputer", out c.StandbyPowerW);
+                TryGetRequiredFloat(sec, "waterCapacity", "machines.json -> supercomputer", out c.WaterCapacity);
+                TryGetRequiredInt(sec, "maxBoardBuffer", "machines.json -> supercomputer", out c.MaxBoardBuffer);
+                root.Supercomputer = c;
+            }
+
             if (TryGetRequiredObject(obj, "logistics", "machines.json", out sec))
             {
                 LogisticsConfig lc = new LogisticsConfig();
@@ -974,6 +1028,143 @@ namespace IndustrialRaft.Systems.Config
                     }
 
                     root.Recipes.Add(rec);
+                }
+            }
+
+            root.IsLoaded = true;
+            return root;
+        }
+
+        // =========================================================================
+        // 4. tech_tree.json 解析与交叉校验
+        // =========================================================================
+        private static TechTreeConfigRoot ParseTechTreeConfig(string rawJson)
+        {
+            TechTreeConfigRoot root = new TechTreeConfigRoot();
+            Dictionary<string, object> obj = ParseRootObject(rawJson, "tech_tree.json");
+            if (obj == null)
+            {
+                return root;
+            }
+
+            string boardItem;
+            if (TryGetRequiredString(obj, "circuitBoardItem", "tech_tree.json", out boardItem))
+            {
+                root.CircuitBoardItem = boardItem;
+            }
+
+            List<object> nodesList;
+            if (TryGetRequiredArray(obj, "nodes", "tech_tree.json", out nodesList))
+            {
+                HashSet<string> seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                HashSet<string> seenItems = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+                for (int i = 0; i < nodesList.Count; i++)
+                {
+                    string nCtx = "tech_tree.json -> nodes[" + i + "]";
+                    Dictionary<string, object> nd = nodesList[i] as Dictionary<string, object>;
+                    if (nd == null)
+                    {
+                        ReportError(nCtx + " 必须是 JSON 对象，已忽略该科技节点。");
+                        continue;
+                    }
+
+                    TechTreeNodeConfig node = new TechTreeNodeConfig();
+                    bool okId = TryGetRequiredString(nd, "id", nCtx, out node.Id);
+                    bool okLoc = TryGetRequiredString(nd, "locKey", nCtx, out node.LocKey);
+                    bool okTier = TryGetRequiredInt(nd, "tier", nCtx, out node.Tier);
+                    bool okCol = TryGetRequiredInt(nd, "column", nCtx, out node.Column);
+                    bool okRow = TryGetRequiredInt(nd, "row", nCtx, out node.Row);
+                    bool okBoards = TryGetRequiredInt(nd, "circuitBoardsRequired", nCtx, out node.CircuitBoardsRequired);
+                    bool okDur = TryGetRequiredFloat(nd, "computeDurationSec", nCtx, out node.ComputeDurationSec);
+                    bool okPower = TryGetRequiredFloat(nd, "powerW", nCtx, out node.PowerW);
+                    bool okWater = TryGetRequiredFloat(nd, "waterRequired", nCtx, out node.WaterRequired);
+
+                    List<object> prereqRaw;
+                    bool okPrereq = TryGetRequiredArray(nd, "prerequisites", nCtx, out prereqRaw);
+                    List<object> unlockedRaw;
+                    bool okUnlocked = TryGetRequiredArray(nd, "unlockedItems", nCtx, out unlockedRaw);
+
+                    if (!okId || !okLoc || !okTier || !okCol || !okRow || !okBoards || !okDur || !okPower || !okWater || !okPrereq || !okUnlocked)
+                    {
+                        continue;
+                    }
+                    if (seenIds.Contains(node.Id))
+                    {
+                        ReportError(nCtx + ".id '" + node.Id + "' 重复定义，已忽略重复节点。");
+                        continue;
+                    }
+                    if (node.Tier < 1 || node.Tier > 4)
+                    {
+                        ReportError(nCtx + ".tier 必须在 1..4 之间，已忽略节点 '" + node.Id + "'。");
+                        continue;
+                    }
+                    if (node.Column < 0 || node.Row < 0)
+                    {
+                        ReportError(nCtx + " column/row 不能为负数，已忽略节点 '" + node.Id + "'。");
+                        continue;
+                    }
+                    if (node.CircuitBoardsRequired <= 0 || node.ComputeDurationSec <= 0f || node.PowerW <= 0f || node.WaterRequired < 0f)
+                    {
+                        ReportError(nCtx + " 数值非法（circuitBoardsRequired/computeDurationSec/powerW 须 >0，waterRequired 须 >=0），已忽略节点 '" + node.Id + "'。");
+                        continue;
+                    }
+
+                    List<string> prereqs = new List<string>(prereqRaw.Count);
+                    for (int p = 0; p < prereqRaw.Count; p++)
+                    {
+                        string pid = prereqRaw[p] as string;
+                        if (string.IsNullOrEmpty(pid) || pid.Trim().Length == 0)
+                        {
+                            ReportError(nCtx + ".prerequisites[" + p + "] 必须为非空字符串，已忽略该前置项。");
+                            continue;
+                        }
+                        if (string.Equals(pid, node.Id, StringComparison.OrdinalIgnoreCase))
+                        {
+                            ReportError(nCtx + " 不能将自身 '" + node.Id + "' 设为前置科技，已忽略该前置项。");
+                            continue;
+                        }
+                        prereqs.Add(pid);
+                    }
+                    node.Prerequisites = prereqs.ToArray();
+
+                    List<string> unlocked = new List<string>(unlockedRaw.Count);
+                    for (int u = 0; u < unlockedRaw.Count; u++)
+                    {
+                        string itemName = unlockedRaw[u] as string;
+                        if (string.IsNullOrEmpty(itemName) || itemName.Trim().Length == 0)
+                        {
+                            ReportError(nCtx + ".unlockedItems[" + u + "] 必须为非空字符串，已忽略该解锁项。");
+                            continue;
+                        }
+                        if (!seenItems.Add(itemName))
+                        {
+                            ReportError(nCtx + ".unlockedItems '" + itemName + "' 在多个科技节点中重复出现，已忽略重复项。");
+                            continue;
+                        }
+                        unlocked.Add(itemName);
+                    }
+                    if (unlocked.Count == 0)
+                    {
+                        ReportError(nCtx + ".unlockedItems 不能为空，已忽略节点 '" + node.Id + "'。");
+                        continue;
+                    }
+                    node.UnlockedItems = unlocked.ToArray();
+                    seenIds.Add(node.Id);
+                    root.Nodes.Add(node);
+                }
+
+                // 交叉校验：确保所有前置科技 ID 均存在于已加载节点集合中
+                for (int i = 0; i < root.Nodes.Count; i++)
+                {
+                    TechTreeNodeConfig n = root.Nodes[i];
+                    for (int p = 0; p < n.Prerequisites.Length; p++)
+                    {
+                        if (!seenIds.Contains(n.Prerequisites[p]))
+                        {
+                            ReportError("tech_tree.json -> 节点 '" + n.Id + "' 引用了不存在的前置科技 '" + n.Prerequisites[p] + "'。");
+                        }
+                    }
                 }
             }
 

@@ -25,7 +25,8 @@ namespace IndustrialRaft.Systems
         InductionCooker = 13,
         CapacitorBank = 14,
         EjectionSeat = 15,
-        GeneEditor = 16
+        GeneEditor = 16,
+        Supercomputer = 17
     }
 
     public class PowerGridNetworkState
@@ -64,6 +65,7 @@ namespace IndustrialRaft.Systems
         public CapacitorBankNode CapacitorBank;
         public EjectionSeatNode EjectionSeat;
         public GeneEditorNode GeneEditor;
+        public SupercomputerNode Supercomputer;
 
         public bool IsValid
         {
@@ -133,6 +135,10 @@ namespace IndustrialRaft.Systems
                 {
                     return GeneEditor != null;
                 }
+                if (Kind == PowerEndpointKind.Supercomputer)
+                {
+                    return Supercomputer != null;
+                }
                 return false;
             }
         }
@@ -170,7 +176,8 @@ namespace IndustrialRaft.Systems
                     || Kind == PowerEndpointKind.SmallSprinkler
                     || Kind == PowerEndpointKind.InductionCooker
                     || Kind == PowerEndpointKind.EjectionSeat
-                    || Kind == PowerEndpointKind.GeneEditor;
+                    || Kind == PowerEndpointKind.GeneEditor
+                    || Kind == PowerEndpointKind.Supercomputer;
             }
         }
 
@@ -302,6 +309,14 @@ namespace IndustrialRaft.Systems
             return ep;
         }
 
+        public static PowerEndpoint FromSupercomputer(SupercomputerNode comp)
+        {
+            PowerEndpoint ep = new PowerEndpoint();
+            ep.Kind = PowerEndpointKind.Supercomputer;
+            ep.Supercomputer = comp;
+            return ep;
+        }
+
         public bool IsWindTurbineSlot()
         {
             return Kind == PowerEndpointKind.Battery
@@ -398,6 +413,10 @@ namespace IndustrialRaft.Systems
             if (Kind == PowerEndpointKind.GeneEditor && GeneEditor != null)
             {
                 return GeneEditor.GetCableBaseWorldPosition();
+            }
+            if (Kind == PowerEndpointKind.Supercomputer && Supercomputer != null)
+            {
+                return Supercomputer.GetCableBaseWorldPosition();
             }
             return Vector3.zero;
         }
@@ -609,6 +628,16 @@ namespace IndustrialRaft.Systems
                 return;
             }
 
+            if (Kind == PowerEndpointKind.Supercomputer && Supercomputer != null)
+            {
+                Transform t = Supercomputer.transform;
+                posRed = t.TransformPoint(new Vector3(0.897f, 0.333f, 1.141f));
+                posBlue = t.TransformPoint(new Vector3(1.143f, 0.333f, 1.141f));
+                posJunction = t.TransformPoint(new Vector3(1.020f, 0.25f, 1.24f));
+                exitDir = (t.forward - t.up * 0.20f).normalized;
+                return;
+            }
+
             posRed = Vector3.zero;
             posBlue = Vector3.zero;
             posJunction = Vector3.zero;
@@ -684,6 +713,10 @@ namespace IndustrialRaft.Systems
             if (Kind == PowerEndpointKind.GeneEditor)
             {
                 return GeneEditor == other.GeneEditor;
+            }
+            if (Kind == PowerEndpointKind.Supercomputer)
+            {
+                return Supercomputer == other.Supercomputer;
             }
             return true;
         }
@@ -762,6 +795,10 @@ namespace IndustrialRaft.Systems
             if (Kind == PowerEndpointKind.GeneEditor && GeneEditor != null)
             {
                 return GeneEditor.GetInstanceID();
+            }
+            if (Kind == PowerEndpointKind.Supercomputer && Supercomputer != null)
+            {
+                return Supercomputer.GetInstanceID();
             }
             return 0;
         }
