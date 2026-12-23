@@ -17,7 +17,7 @@ def make_material(name, base_color, metallic=0.0, roughness=0.5, emission_color=
     mat.use_nodes = True
     nodes = mat.node_tree.nodes
     links = mat.node_tree.links
-    bsdf = nodes.get("Principled BSDF")
+    bsdf = next((n for n in nodes if n.type == "BSDF_PRINCIPLED"), None)
     if bsdf is None:
         bsdf = nodes.new("ShaderNodeBsdfPrincipled")
     bsdf.inputs["Base Color"].default_value = (*base_color, 1.0)

@@ -387,6 +387,35 @@
       "material_overrides": {
         "Mat_BioGlow": { "base_color": [0.16, 0.96, 0.54], "emission": [0.16, 0.96, 0.54], "emission_strength": 3.8 }
       }
+    },
+    "IR_Placeable_EjectionSeat": {
+      "mode": "3d",
+      "source": "assets/models/ejection_seat/ejection_seat.blend",
+      "azimuth": -38,
+      "elevation": 24,
+      "lens": 50,
+      "padding": 0.05,
+      "srgb_to_linear_materials": true,
+      "material_overrides": {
+        "Mat_StatusLed": { "emission": [0.18, 0.96, 0.50], "emission_strength": 3.8 },
+        "Mat_ChargeBar": { "base_color": [0.16, 0.88, 1.0], "emission": [0.16, 0.88, 1.0], "emission_strength": 3.0 },
+        "Mat_RailGlow": { "base_color": [0.18, 0.84, 1.0], "emission": [0.18, 0.84, 1.0], "emission_strength": 3.2 }
+      }
+    },
+    "IR_Placeable_Supercomputer": {
+      "mode": "3d",
+      "source": "assets/models/supercomputer/supercomputer.blend",
+      "azimuth": -30,
+      "elevation": 20,
+      "lens": 52,
+      "padding": 0.06,
+      "material_overrides": {
+        "Mat_MainScreen": { "base_color": [0.10, 0.72, 0.88], "emission": [0.12, 0.78, 0.94], "emission_strength": 2.4 },
+        "Mat_DetailScreen": { "base_color": [0.14, 0.56, 0.92], "emission": [0.16, 0.62, 0.96], "emission_strength": 2.2 },
+        "Mat_StatusLed": { "emission": [0.16, 0.96, 0.56], "emission_strength": 4.0 },
+        "Mat_ComputeLed": { "emission": [0.14, 0.86, 1.0], "emission_strength": 3.8 },
+        "Mat_CoolantLiquid": { "base_color": [0.14, 0.74, 0.98], "emission": [0.10, 0.58, 0.88], "emission_strength": 1.6 }
+      }
     }
   }
 }

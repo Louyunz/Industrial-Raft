@@ -101,7 +101,7 @@ def add_angled_strut(bm, p0, p1, width=0.055, thick=0.055):
 def make_mat(name, base_color, metallic=0.2, roughness=0.65, emission=None, emission_strength=1.0):
     mat = bpy.data.materials.new(name=name)
     mat.use_nodes = True
-    bsdf = mat.node_tree.nodes.get("Principled BSDF")
+    bsdf = next((n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
     if bsdf:
         bsdf.inputs["Base Color"].default_value = (*base_color, 1.0)
         bsdf.inputs["Metallic"].default_value = metallic

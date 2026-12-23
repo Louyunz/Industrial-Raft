@@ -17,7 +17,7 @@ def make_mat(name, base_color, metallic=0.1, roughness=0.45, emission=None, emis
         return bpy.data.materials[name]
     mat = bpy.data.materials.new(name=name)
     mat.use_nodes = True
-    bsdf = mat.node_tree.nodes.get("Principled BSDF")
+    bsdf = next((n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
     if bsdf:
         bsdf.inputs["Base Color"].default_value = (*base_color, 1.0)
         bsdf.inputs["Metallic"].default_value = metallic
