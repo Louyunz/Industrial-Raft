@@ -205,5 +205,27 @@ namespace IndustrialRaft.Systems.Genetics
             }
             return false;
         }
+
+        /// <summary>
+        /// 判定两份同种物品是否允许在背包/箱子中堆叠合并：
+        /// - 普通作物之间允许堆叠；
+        /// - 普通作物与转基因作物（无论方向）严禁堆叠；
+        /// - 携带不同基因序列或不同不稳定度的转基因作物严禁堆叠；
+        /// - 仅当两者的基因载荷字符串完全一致时允许堆叠。
+        /// </summary>
+        public static bool CanStackItems(string exclusiveA, string exclusiveB)
+        {
+            bool aGene = GenePayload.IsGeneEncoded(exclusiveA);
+            bool bGene = GenePayload.IsGeneEncoded(exclusiveB);
+            if (!aGene && !bGene)
+            {
+                return true;
+            }
+            if (aGene != bGene)
+            {
+                return false;
+            }
+            return string.Equals(exclusiveA, exclusiveB, System.StringComparison.Ordinal);
+        }
     }
 }

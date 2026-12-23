@@ -25,6 +25,7 @@ namespace IndustrialRaft.Patches
         private static string _pendingPlantedItemName;
         private static string _activeHarvestHostName;
         private static string _activeHarvestOffspringEncoded;
+        private static string _activeAddExclusiveString;
         private static readonly FieldInfo FiSeagullTargetCropplot = AccessTools.Field(typeof(Seagull), "targetCropplot");
 
         // 0. 收获转基因作物期间，拦截原版按名称发放的同种新种子/块茎，使其完整继承亲本基因且清空不稳定度
@@ -50,79 +51,181 @@ namespace IndustrialRaft.Patches
             return false;
         }
 
-        // 1. 防止带基因载荷的 ItemInstance 被合并进无基因或不同基因的堆叠槽
-        [HarmonyPatch(typeof(Inventory), "AddItem", new Type[] { typeof(ItemInstance), typeof(bool) })]
-        [HarmonyPrefix]
-        private static bool Inventory_AddItemInstance_Prefix(Inventory __instance, ItemInstance itemInstance, bool dropIfFull)
+        private static bool InventoryContainsGeneItem(Inventory inv, int uniqueItemIndex)
         {
-            if (__instance == null || itemInstance == null || !itemInstance.Valid)
+            if (inv == null || inv.allSlots == null)
             {
-                return true;
+                return false;
             }
-            if (!GenePayload.IsGeneEncoded(itemInstance.exclusiveString))
+            for (int i = 0; i < inv.allSlots.Count; i++)
             {
-                return true;
-            }
-
-            List<Slot> slots = __instance.allSlots;
-            if (slots == null)
-            {
-                return true;
-            }
-
-            // 若可堆叠，仅允许并入拥有完全一致 exclusiveString 的同种槽位
-            int remaining = itemInstance.Amount;
-            int stackLimit = itemInstance.settings_Inventory != null ? itemInstance.settings_Inventory.StackSize : 1;
-            if (stackLimit > 1)
-            {
-                for (int i = 0; i < slots.Count && remaining > 0; i++)
+                Slot s = inv.allSlots[i];
+                if (s != null && !s.IsEmpty && s.itemInstance != null
+                    && s.itemInstance.UniqueIndex == uniqueItemIndex
+                    && GenePayload.IsGeneEncoded(s.itemInstance.exclusiveString))
                 {
-                    Slot s = slots[i];
-                    if (s == null || s.IsEmpty || !s.active || s.slotType != SlotType.Normal)
-                    {
-                        continue;
-                    }
-                    if (s.itemInstance.UniqueIndex == itemInstance.UniqueIndex
-                        && string.Equals(s.itemInstance.exclusiveString, itemInstance.exclusiveString, StringComparison.Ordinal)
-                        && s.itemInstance.Amount < stackLimit)
-                    {
-                        int space = stackLimit - s.itemInstance.Amount;
-                        int toMove = remaining < space ? remaining : space;
-                        s.itemInstance.Amount += toMove;
-                        remaining -= toMove;
-                        s.RefreshComponents();
-                    }
+                    return true;
                 }
             }
+            return false;
+        }
 
-            // 剩余数量放入空槽（克隆保留 exclusiveString）
-            for (int i = 0; i < slots.Count && remaining > 0; i++)
+        // 1a. 拦截 FindFirstStackableSlot：严禁按物品 ID 查堆叠槽时返回携带基因载荷的槽位（阻断“普通作物并入转基因作物变成转基因”）
+        [HarmonyPatch(typeof(Inventory), "FindFirstStackableSlot", new Type[] { typeof(int) })]
+        [HarmonyPostfix]
+        private static void Inventory_FindFirstStackableSlot_Postfix(Inventory __instance, int uniqueItemIndex, ref Slot __result)
+        {
+            if (__instance == null || __result == null || __result.IsEmpty || __result.itemInstance == null)
             {
-                Slot s = slots[i];
-                if (s == null || !s.IsEmpty || !s.active || s.slotType != SlotType.Normal)
+                return;
+            }
+            if (!GenePayload.IsGeneEncoded(__result.itemInstance.exclusiveString))
+            {
+                return;
+            }
+
+            __result = null;
+            if (__instance.allSlots == null)
+            {
+                return;
+            }
+            for (int i = 0; i < __instance.allSlots.Count; i++)
+            {
+                Slot s = __instance.allSlots[i];
+                if (s == null || s.IsEmpty || !s.active || s.itemInstance == null)
                 {
                     continue;
                 }
-                int toPlace = remaining < stackLimit ? remaining : stackLimit;
-                ItemInstance clone = itemInstance.Clone();
-                clone.Amount = toPlace;
-                s.SetItem(clone);
-                remaining -= toPlace;
-                PlayerInventory playerInv = __instance as PlayerInventory;
-                if (playerInv != null && playerInv.hotbar != null && playerInv.hotbar.IsSelectedHotSlot(s))
+                if (s.itemInstance.UniqueIndex == uniqueItemIndex
+                    && !s.StackIsFull()
+                    && !GenePayload.IsGeneEncoded(s.itemInstance.exclusiveString))
                 {
-                    playerInv.hotbar.ReselectCurrentSlot();
+                    __result = s;
+                    return;
+                }
+            }
+        }
+
+        // 1b. 在原生 Inventory.AddItem(ItemInstance, bool) 执行期间记录入包物品的 exclusiveString，
+        //     由 FindSuitableSlot 统一过滤兼容槽位（完全保留原版快捷栏/背包/箱子/耐久/音效逻辑，不重写 AddItem）
+        [HarmonyPatch(typeof(Inventory), "AddItem", new Type[] { typeof(ItemInstance), typeof(bool) })]
+        [HarmonyPrefix]
+        private static void Inventory_AddItemInstance_Prefix(ItemInstance itemInstance, out string __state)
+        {
+            __state = _activeAddExclusiveString;
+            _activeAddExclusiveString = (itemInstance != null && itemInstance.Valid)
+                ? (itemInstance.exclusiveString ?? string.Empty)
+                : string.Empty;
+        }
+
+        [HarmonyPatch(typeof(Inventory), "AddItem", new Type[] { typeof(ItemInstance), typeof(bool) })]
+        [HarmonyFinalizer]
+        private static void Inventory_AddItemInstance_Finalizer(string __state)
+        {
+            _activeAddExclusiveString = __state;
+        }
+
+        // 1c. 拦截 FindSuitableSlot：当入包物品带基因或容器内已有同种转基因物品时，
+        //     仅匹配基因串完全一致的堆叠槽，否则回落到第一个可用空槽（包含 Hotbar / Normal / Backpack）
+        [HarmonyPatch(typeof(Inventory), "FindSuitableSlot", new Type[] { typeof(Item_Base) })]
+        [HarmonyPrefix]
+        private static bool Inventory_FindSuitableSlot_Prefix(Inventory __instance, Item_Base stackableItem, ref Slot __result)
+        {
+            if (__instance == null || __instance.allSlots == null)
+            {
+                return true;
+            }
+            string incomingExclusive = _activeAddExclusiveString ?? string.Empty;
+            bool incomingHasGene = GenePayload.IsGeneEncoded(incomingExclusive);
+            if (!incomingHasGene && (stackableItem == null || !InventoryContainsGeneItem(__instance, stackableItem.UniqueIndex)))
+            {
+                return true;
+            }
+
+            Slot firstEmpty = null;
+            bool canStack = stackableItem != null
+                && stackableItem.settings_Inventory != null
+                && stackableItem.settings_Inventory.Stackable;
+
+            for (int i = 0; i < __instance.allSlots.Count; i++)
+            {
+                Slot s = __instance.allSlots[i];
+                if (s == null || !s.active)
+                {
+                    continue;
+                }
+                if (s.IsEmpty)
+                {
+                    if (firstEmpty == null)
+                    {
+                        firstEmpty = s;
+                    }
+                    continue;
+                }
+                if (canStack
+                    && !s.StackIsFull()
+                    && s.itemInstance != null
+                    && s.itemInstance.UniqueIndex == stackableItem.UniqueIndex
+                    && GeneEditorLogic.CanStackItems(s.itemInstance.exclusiveString, incomingExclusive))
+                {
+                    __result = s;
+                    return false;
                 }
             }
 
-            itemInstance.Amount = remaining;
-            if (remaining > 0 && dropIfFull)
+            __result = firstEmpty;
+            return false;
+        }
+
+        // 1d. 拦截手动拖拽堆叠（StackSlots）：普通作物与转基因作物、或不同转基因作物拖拽到一起时禁止合并（整组拖拽改为互换槽位）
+        [HarmonyPatch(typeof(Inventory), "StackSlots", new Type[] { typeof(Slot), typeof(Slot), typeof(int) })]
+        [HarmonyPrefix]
+        private static bool Inventory_StackSlots_Prefix(Inventory __instance, Slot fromSlot, Slot toSlot, int dragAmount)
+        {
+            if (fromSlot == null || toSlot == null || fromSlot.IsEmpty || toSlot.IsEmpty
+                || fromSlot.itemInstance == null || toSlot.itemInstance == null)
             {
-                PlayerInventory playerInv = __instance as PlayerInventory;
-                if (playerInv != null)
-                {
-                    playerInv.DropItem(itemInstance);
-                }
+                return true;
+            }
+            if (GeneEditorLogic.CanStackItems(fromSlot.itemInstance.exclusiveString, toSlot.itemInstance.exclusiveString))
+            {
+                return true;
+            }
+
+            // 基因不匹配：若为整组拖拽，则安全互换两格物品；若为右键拆分部分拖拽，则直接取消合并
+            if (dragAmount >= fromSlot.itemInstance.Amount)
+            {
+                ItemInstance fromCopy = fromSlot.itemInstance.Clone();
+                ItemInstance toCopy = toSlot.itemInstance.Clone();
+                fromSlot.SetItem(toCopy);
+                toSlot.SetItem(fromCopy);
+            }
+            return false;
+        }
+
+        // 1e. 拦截 Shift 快速转移（背包 <-> 箱子）：涉及转基因物品时走受保护的 AddItem(ItemInstance) 避免跨基因合并
+        [HarmonyPatch(typeof(Inventory), "ShiftMoveItem", new Type[] { typeof(Slot) })]
+        [HarmonyPrefix]
+        private static bool Inventory_ShiftMoveItem_Prefix(Inventory __instance, Slot slot)
+        {
+            if (__instance == null || __instance.secondInventory == null
+                || slot == null || slot.IsEmpty || slot.itemInstance == null)
+            {
+                return true;
+            }
+            bool slotHasGene = GenePayload.IsGeneEncoded(slot.itemInstance.exclusiveString);
+            if (!slotHasGene && !InventoryContainsGeneItem(__instance.secondInventory, slot.itemInstance.UniqueIndex))
+            {
+                return true;
+            }
+
+            ItemInstance toTransfer = slot.itemInstance.Clone();
+            int originalAmount = toTransfer.Amount;
+            __instance.secondInventory.AddItem(toTransfer, false);
+            int moved = originalAmount - toTransfer.Amount;
+            if (moved > 0)
+            {
+                slot.RemoveItem(moved);
             }
             return false;
         }
@@ -397,9 +500,17 @@ namespace IndustrialRaft.Patches
 
         [HarmonyPatch(typeof(Inventory), "HoverEnter")]
         [HarmonyPostfix]
-        private static void Inventory_HoverEnter_Postfix(Slot slot)
+        private static void Inventory_HoverEnter_Postfix(Inventory __instance, Slot slot)
         {
-            PlayerInventory playerInv = ComponentManager<PlayerInventory>.Value;
+            PlayerInventory playerInv = __instance as PlayerInventory;
+            if (playerInv == null)
+            {
+                playerInv = ComponentManager<PlayerInventory>.Value;
+            }
+            if (playerInv == null && RaftGameFacade.LocalPlayer != null)
+            {
+                playerInv = RaftGameFacade.LocalPlayer.Inventory;
+            }
             ApplyGeneTooltip(playerInv, slot);
         }
 
@@ -454,17 +565,28 @@ namespace IndustrialRaft.Patches
                     string polarity = def != null && def.IsNegative ? "-" : "+";
                     int delta = def != null ? def.ComplexityDelta : 0;
                     string deltaStr = delta >= 0 ? ("+" + delta.ToString()) : delta.ToString();
+                    string traitName = def != null ? def.NameZh : payload.FormatCompactSummaryZh();
+
+                    if (playerInv.itemNameText != null)
+                    {
+                        playerInv.itemNameText.text = LocalizationStore.T("tooltip.gene_disk.name_loaded", traitName);
+                    }
+                    // 基因信息置顶第 1 行，防止被原版背包 3 行描述框截断
                     playerInv.itemDescriptionText.text = string.Format(
                         "{0}\n{1}",
-                        LocalizationStore.T("item.gene_data_disk.desc"),
-                        LocalizationStore.T("tooltip.gene_disk.stored", payload.FormatCompactSummaryZh(), polarity, deltaStr));
+                        LocalizationStore.T("tooltip.gene_disk.stored", traitName, polarity, deltaStr),
+                        LocalizationStore.T("item.gene_data_disk.desc"));
                 }
                 else
                 {
+                    if (playerInv.itemNameText != null)
+                    {
+                        playerInv.itemNameText.text = LocalizationStore.T("tooltip.gene_disk.name_empty");
+                    }
                     playerInv.itemDescriptionText.text = string.Format(
                         "{0}\n{1}",
-                        LocalizationStore.T("item.gene_data_disk.desc"),
-                        LocalizationStore.T("tooltip.gene_disk.empty"));
+                        LocalizationStore.T("tooltip.gene_disk.empty"),
+                        LocalizationStore.T("item.gene_data_disk.desc"));
                 }
                 return;
             }
@@ -478,17 +600,14 @@ namespace IndustrialRaft.Patches
                     string baseName = baseItem != null && baseItem.settings_Inventory != null
                         ? baseItem.settings_Inventory.DisplayName
                         : (playerInv.itemNameText != null ? playerInv.itemNameText.text : string.Empty);
-                    string baseDesc = baseItem != null && baseItem.settings_Inventory != null
-                        ? baseItem.settings_Inventory.Description
-                        : playerInv.itemDescriptionText.text;
 
                     if (playerInv.itemNameText != null)
                     {
                         playerInv.itemNameText.text = LocalizationStore.T("tooltip.transgenic.name", baseName);
                     }
+                    // 转基因信息直接展示在前两行，避免被原版 3 行文本框裁切
                     playerInv.itemDescriptionText.text = string.Format(
-                        "{0}\n{1}\n{2}",
-                        baseDesc,
+                        "{0}\n{1}",
                         LocalizationStore.T("tooltip.transgenic.traits", payload.FormatCompactSummaryZh()),
                         LocalizationStore.T("tooltip.transgenic.stats", payload.ComputeNetComplexity(), payload.Instability));
                 }

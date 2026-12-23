@@ -1674,6 +1674,13 @@ namespace IndustrialRaft.Tests
             AssertTrue(hasPotato2, "YieldBoost x2 grants primary Raw_Potato x2");
             AssertTrue(hasSeed2, "SeedReturn x4 (140%) with roll 0.2 grants 2 inherited seeds");
 
+            // 5b. Stacking isolation rules (transgenic crops never stack with normal or differently-engineered crops)
+            AssertTrue(GeneEditorLogic.CanStackItems("", ""), "normal + normal can stack");
+            AssertFalse(GeneEditorLogic.CanStackItems(encoded, ""), "transgenic + normal cannot stack");
+            AssertFalse(GeneEditorLogic.CanStackItems("", encoded), "normal + transgenic cannot stack");
+            AssertTrue(GeneEditorLogic.CanStackItems(encoded, encoded), "identical transgenic payload can stack");
+            AssertFalse(GeneEditorLogic.CanStackItems(encoded, offspring.Encode()), "different transgenic payload/instability cannot stack");
+
             // 6. Power demand & machines.json config check
             AssertNear(GeneEditorLogic.ComputePowerDemandW(false, true, true, 240f, 20f), 0f, 0.001f, "unplaced -> 0W");
             AssertNear(GeneEditorLogic.ComputePowerDemandW(true, false, true, 240f, 20f), 0f, 0.001f, "switch off -> 0W");
