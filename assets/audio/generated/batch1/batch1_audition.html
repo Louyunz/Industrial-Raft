@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>Industrial Raft — Batch 1 工业核心建筑程序化音频试听与集群验收</title>
+<style>
+  body { font-family: system-ui, -apple-system, sans-serif; background:#12151a; color:#e6ecf4; margin:24px; }
+  h1 { font-size:20px; margin-bottom:6px; }
+  .sub { color:#95a3b8; font-size:13px; margin-bottom:18px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(360px, 1fr)); gap:14px; }
+  .card { background:#1b2029; border:1px solid #2c3545; border-radius:8px; padding:14px; }
+  .title { font-weight:600; font-size:15px; margin-bottom:4px; }
+  .meta { font-size:12px; color:#9fb0c7; margin-bottom:10px; font-family:Consolas, monospace; }
+  .tag { font-size:10px; padding:2px 6px; border-radius:4px; background:#1f4e3d; color:#8ef0c8; margin-left:6px; }
+  .tag.oneshot { background:#4a3520; color:#ffd08a; }
+  audio { width:100%; height:34px; }
+  .actions { margin-top:8px; display:flex; gap:8px; }
+  button { background:#283344; color:#e6ecf4; border:1px solid #3c4d66; border-radius:5px; padding:5px 10px; cursor:pointer; font-size:12px; }
+  button:hover { background:#34445c; }
+  .spec { margin-top:24px; }
+  .spec img { max-width:100%; border:1px solid #2c3545; border-radius:6px; }
+</style>
+</head>
+<body>
+  <h1>Industrial Raft — Batch 1 工业核心建筑程序化音频试听与集群验收</h1>
+  <div class="sub">支持原生单机试听，以及基于 Web Audio API 的多实例随机相位偏移 + ±2.5% 微音高集群试听（排查梳状滤波与听觉疲劳）。</div>
+  <div class="grid">
+        <div class="card">
+          <div class="title">共享·高压断路器合闸 (铛) <span class="tag oneshot">ONE-SHOT</span></div>
+          <div class="meta">0.65s | Mono | LUFS -15.5 | TP -3.67dBTP | Crest 10.6dB | Centroid 2221Hz</div>
+          <audio controls  src="shared_breaker_close.wav"></audio>
+          <div class="actions">
+            
+            <button onclick="stopAll()">停止集群</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="title">共享·高压断路器跳闸 (砰) <span class="tag oneshot">ONE-SHOT</span></div>
+          <div class="meta">0.55s | Mono | LUFS -15.0 | TP -5.33dBTP | Crest 7.0dB | Centroid 2267Hz</div>
+          <audio controls  src="shared_breaker_open.wav"></audio>
+          <div class="actions">
+            
+            <button onclick="stopAll()">停止集群</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="title">共享·旋钮切档 <span class="tag oneshot">ONE-SHOT</span></div>
+          <div class="meta">0.12s | Mono | LUFS -20.0 | TP -7.58dBTP | Crest 23.3dB | Centroid 4632Hz</div>
+          <audio controls  src="shared_rotary_click.wav"></audio>
+          <div class="actions">
+            
+            <button onclick="stopAll()">停止集群</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="title">共享·急停拍下 <span class="tag oneshot">ONE-SHOT</span></div>
+          <div class="meta">0.22s | Mono | LUFS -17.0 | TP -4.94dBTP | Crest 18.9dB | Centroid 2347Hz</div>
+          <audio controls  src="shared_estop_press.wav"></audio>
+          <div class="actions">
+            
+            <button onclick="stopAll()">停止集群</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="title">共享·急停复位 <span class="tag oneshot">ONE-SHOT</span></div>
+          <div class="meta">0.18s | Mono | LUFS -18.5 | TP -2.54dBTP | Crest 26.5dB | Centroid 4550Hz</div>
+          <audio controls  src="shared_estop_reset.wav"></audio>
+          <div class="actions">
+            
+            <button onclick="stopAll()">停止集群</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="title">原型电机·稳态发电 Loop <span class="tag">LOOP</span></div>
+          <div class="meta">6.00s | Mono | LUFS -20.0 | TP -5.79dBTP | Crest 12.7dB | Centroid 2273Hz | Seam -36.6dB</div>
+          <audio controls loop src="gen_loop.wav"></audio>
+          <div class="actions">
+            <button onclick="playCluster('gen_loop.wav', 2)">2x 集群去同步</button><button onclick="playCluster('gen_loop.wav', 4)">4x 集群去同步</button>
+            <button onclick="stopAll()">停止集群</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="title">原型电机·启动着车 <span class="tag oneshot">ONE-SHOT</span></div>
+          <div class="meta">1.80s | Mono | LUFS -18.5 | TP -3.97dBTP | Crest 12.9dB | Centroid 1964Hz</div>
+          <audio controls  src="gen_start.wav"></audio>
+          <div class="actions">
+            
+            <button onclick="stopAll()">停止集群</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="title">原型电机·熄火停机 <span class="tag oneshot">ONE-SHOT</span></div>
+          <div class="meta">1.60s | Mono | LUFS -20.7 | TP -1.00dBTP | Crest 16.1dB | Centroid 1583Hz</div>
+          <audio controls  src="gen_stop.wav"></audio>
+          <div class="actions">
+            
+            <button onclick="stopAll()">停止集群</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="title">原型电机·加注燃料 <span class="tag oneshot">ONE-SHOT</span></div>
+          <div class="meta">0.55s | Mono | LUFS -19.0 | TP -4.36dBTP | Crest 16.8dB | Centroid 2730Hz</div>
+          <audio controls  src="gen_refuel.wav"></audio>
+          <div class="actions">
+            
+            <button onclick="stopAll()">停止集群</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="title">粉碎机·双辊研磨 Loop <span class="tag">LOOP</span></div>
+          <div class="meta">6.00s | Mono | LUFS -20.3 | TP -1.00dBTP | Crest 19.8dB | Centroid 3527Hz | Seam -46.7dB</div>
+          <audio controls loop src="crusher_loop_bed.wav"></audio>
+          <div class="actions">
+            <button onclick="playCluster('crusher_loop_bed.wav', 2)">2x 集群去同步</button><button onclick="playCluster('crusher_loop_bed.wav', 4)">4x 集群去同步</button>
+            <button onclick="stopAll()">停止集群</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="title">粉碎机·矿石裂解变体 #1 <span class="tag oneshot">ONE-SHOT</span></div>
+          <div class="meta">0.35s | Mono | LUFS -16.5 | TP -2.08dBTP | Crest 26.9dB | Centroid 5807Hz</div>
+          <audio controls  src="crusher_crack_01.wav"></audio>
+          <div class="actions">
+            
+            <button onclick="stopAll()">停止集群</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="title">粉碎机·矿石裂解变体 #2 <span class="tag oneshot">ONE-SHOT</span></div>
+          <div class="meta">0.35s | Mono | LUFS -16.7 | TP -1.00dBTP | Crest 28.3dB | Centroid 5355Hz</div>
+          <audio controls  src="crusher_crack_02.wav"></audio>
+          <div class="actions">
+            
+            <button onclick="stopAll()">停止集群</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="title">粉碎机·矿石裂解变体 #3 <span class="tag oneshot">ONE-SHOT</span></div>
+          <div class="meta">0.35s | Mono | LUFS -16.5 | TP -1.04dBTP | Crest 26.4dB | Centroid 5299Hz</div>
+          <audio controls  src="crusher_crack_03.wav"></audio>
+          <div class="actions">
+            
+            <button onclick="stopAll()">停止集群</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="title">电弧炉·三相熔炼 Loop <span class="tag">LOOP</span></div>
+          <div class="meta">6.00s | Mono | LUFS -19.5 | TP -6.78dBTP | Crest 12.3dB | Centroid 4989Hz | Seam -29.3dB</div>
+          <audio controls loop src="eaf_loop_bed.wav"></audio>
+          <div class="actions">
+            <button onclick="playCluster('eaf_loop_bed.wav', 2)">2x 集群去同步</button><button onclick="playCluster('eaf_loop_bed.wav', 4)">4x 集群去同步</button>
+            <button onclick="stopAll()">停止集群</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="title">电弧炉·电弧重燃变体 #1 <span class="tag oneshot">ONE-SHOT</span></div>
+          <div class="meta">0.40s | Mono | LUFS -18.6 | TP -1.00dBTP | Crest 17.6dB | Centroid 8207Hz</div>
+          <audio controls  src="eaf_arc_snap_01.wav"></audio>
+          <div class="actions">
+            
+            <button onclick="stopAll()">停止集群</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="title">电弧炉·电弧重燃变体 #2 <span class="tag oneshot">ONE-SHOT</span></div>
+          <div class="meta">0.40s | Mono | LUFS -16.8 | TP -1.00dBTP | Crest 15.6dB | Centroid 8550Hz</div>
+          <audio controls  src="eaf_arc_snap_02.wav"></audio>
+          <div class="actions">
+            
+            <button onclick="stopAll()">停止集群</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="title">电弧炉·电弧重燃变体 #3 <span class="tag oneshot">ONE-SHOT</span></div>
+          <div class="meta">0.40s | Mono | LUFS -19.2 | TP -1.00dBTP | Crest 19.5dB | Centroid 8080Hz</div>
+          <audio controls  src="eaf_arc_snap_03.wav"></audio>
+          <div class="actions">
+            
+            <button onclick="stopAll()">停止集群</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="title">电弧炉·过载炸炉爆炸 <span class="tag oneshot">ONE-SHOT</span></div>
+          <div class="meta">2.40s | Mono | LUFS -13.0 | TP -4.03dBTP | Crest 10.5dB | Centroid 4044Hz</div>
+          <audio controls  src="eaf_overload_explosion.wav"></audio>
+          <div class="actions">
+            
+            <button onclick="stopAll()">停止集群</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="title">洗矿机·湿法矿浆滚筒 Loop <span class="tag">LOOP</span></div>
+          <div class="meta">6.00s | Mono | LUFS -20.5 | TP -4.11dBTP | Crest 16.1dB | Centroid 1442Hz | Seam -40.6dB</div>
+          <audio controls loop src="washer_loop_bed.wav"></audio>
+          <div class="actions">
+            <button onclick="playCluster('washer_loop_bed.wav', 2)">2x 集群去同步</button><button onclick="playCluster('washer_loop_bed.wav', 4)">4x 集群去同步</button>
+            <button onclick="stopAll()">停止集群</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="title">洗矿机·矿浆涌浪/加水 <span class="tag oneshot">ONE-SHOT</span></div>
+          <div class="meta">0.45s | Mono | LUFS -18.5 | TP -3.12dBTP | Crest 17.2dB | Centroid 3361Hz</div>
+          <audio controls  src="washer_splash_01.wav"></audio>
+          <div class="actions">
+            
+            <button onclick="stopAll()">停止集群</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="title">电解槽·直流微气泡 Loop <span class="tag">LOOP</span></div>
+          <div class="meta">6.00s | Mono | LUFS -20.5 | TP -2.77dBTP | Crest 18.2dB | Centroid 6841Hz | Seam -29.9dB</div>
+          <audio controls loop src="electrolyzer_loop_bed.wav"></audio>
+          <div class="actions">
+            <button onclick="playCluster('electrolyzer_loop_bed.wav', 2)">2x 集群去同步</button><button onclick="playCluster('electrolyzer_loop_bed.wav', 4)">4x 集群去同步</button>
+            <button onclick="stopAll()">停止集群</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="title">电解槽·直流上电起泡 <span class="tag oneshot">ONE-SHOT</span></div>
+          <div class="meta">0.85s | Mono | LUFS -19.0 | TP -2.76dBTP | Crest 17.9dB | Centroid 7659Hz</div>
+          <audio controls  src="electrolyzer_start.wav"></audio>
+          <div class="actions">
+            
+            <button onclick="stopAll()">停止集群</button>
+          </div>
+        </div></div>
+  <div class="spec"><h2>Spectrogram Inspection</h2><img src="batch1_spectral_analysis.png" /></div>
+<script>
+  let actx = null;
+  let activeNodes = [];
+  function stopAll() {
+    activeNodes.forEach(n => { try { n.stop(); } catch(e) {} });
+    activeNodes = [];
+  }
+  async function playCluster(url, count) {
+    stopAll();
+    if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+    const resp = await fetch(url);
+    const buf = await actx.decodeAudioData(await resp.arrayBuffer());
+    const master = actx.createGain();
+    master.gain.value = 1.0 / Math.sqrt(count);
+    master.connect(actx.destination);
+    for (let i = 0; i < count; i++) {
+      const src = actx.createBufferSource();
+      src.buffer = buf;
+      src.loop = true;
+      src.playbackRate.value = 1.0 + (Math.random() * 0.05 - 0.025);
+      const offset = Math.random() * buf.duration;
+      src.connect(master);
+      src.start(0, offset);
+      activeNodes.push(src);
+    }
+  }
+</script>
+</body>
+</html>

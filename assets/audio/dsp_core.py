@@ -21,7 +21,7 @@ import os
 import wave
 import numpy as np
 from numpy.lib.stride_tricks import sliding_window_view
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 
 SR = 48000
 
@@ -390,6 +390,191 @@ def synth_contactor_transient(t, t0, rng, is_release=False, scale=1.0, sr=SR):
     return out * scale
 
 
+def synth_hvcb_close(t, t0, rng, scale=1.0, sr=SR):
+    """
+    高压弹簧操动断路器合闸瞬态（沉重金属冲击“铛”）：
+    依据高压断路器声学文献：
+    - PMC11603140 (2024): 72.5 kV CT126 弹簧机构空气声主频段集中在 0–3 kHz（结构振动 3–5 kHz）
+    - MDPI Energies 18(1):24 (2024) & PolyU (2024): 弹簧储能合闸动作时间约 45–60 ms
+    - MDPI Energies 19(17):4108: 三相操动机构存在 3.5–8 ms 级微时差
+    - Extrica 22728: 12 kV 真空断路器有效声学瞬态与柜体余振持续 0.06–0.36 s
+
+    物理分阶段：
+    1) t0+4 ms: 合闸电磁铁/掣子解锁清脆预击
+    2) t0+18~30 ms: 三相主弹簧驱动连杆高速推进与动触头预撞（3.5–6 ms 三相微时差）
+    3) t0+44 ms: 重型钢制操动机构砸落开关柜限位块（核心“铛”）：
+       - 低中频重锤体量（145->58 Hz 冲击下扫 + 70–480 Hz 钢体宽带重击）
+       - 0–2.4 kHz 厚钢板/母排非谐模态群（9 模态，Q=12–26，高频衰减快于低频，金属厚重余振而不像细薄陶瓷碗）
+       - 预击穿微电弧/触头咬合尖峰（2.0–6.5 kHz, 3 ms）
+    4) t0+52 ms: 合闸受电后短暂 100/200 Hz 铁芯励磁涌流微嗡
+    """
+    n = len(t)
+    out = np.zeros(n, dtype=np.float64)
+
+    # 预生成因果带通噪声源（零 Pre-ringing）
+    n_low = causal_bandpass(rng.standard_normal(n), 70.0, 480.0, order=2, sr=sr)
+    n_low /= (np.std(n_low) + 1e-12)
+    n_mid = causal_bandpass(rng.standard_normal(n), 450.0, 1750.0, order=2, sr=sr)
+    n_mid /= (np.std(n_mid) + 1e-12)
+    n_hi = causal_bandpass(rng.standard_normal(n), 1800.0, 5800.0, order=2, sr=sr)
+    n_hi /= (np.std(n_hi) + 1e-12)
+
+    # Stage 1: 掣子解锁轻响 (t0 + 4 ms)
+    t_latch = t0 + 0.004
+    dt_l = np.maximum(t - t_latch, 0.0)
+    m_l = (t >= t_latch).astype(np.float64)
+    out += m_l * (1.0 - np.exp(-dt_l / 0.00025)) * (
+        0.22 * n_hi * np.exp(-dt_l / 0.0038)
+        + 0.16 * n_mid * np.exp(-dt_l / 0.0065)
+    ) + damped_thock(t, t_latch, 210.0, 5.5, 0.14)
+
+    # Stage 2: 三相弹簧连杆高速推进预撞 (t0 + 18, 23, 29 ms, 3.5-6 ms stagger)
+    for idx, (dt_off, amp_s) in enumerate([(0.018, 0.24), (0.0235, 0.30), (0.0295, 0.38)]):
+        ts = t0 + dt_off
+        dts = np.maximum(t - ts, 0.0)
+        ms = (t >= ts).astype(np.float64)
+        out += ms * (1.0 - np.exp(-dts / 0.0003)) * amp_s * (
+            0.55 * n_mid * np.exp(-dts / 0.0085)
+            + 0.35 * n_low * np.exp(-dts / 0.012)
+            + 0.25 * n_hi * np.exp(-dts / 0.0035)
+        )
+
+    # Stage 3: 主触头闭合 & 重型操动机构砸落限位块 ("铛" 核心, t0 + 44 ms)
+    t_slam = t0 + 0.044
+    dt_s = np.maximum(t - t_slam, 0.0)
+    m_s = (t >= t_slam).astype(np.float64)
+    atk_s = 1.0 - np.exp(-dt_s / 0.00035)
+
+    # 3A. 重冲击低频下扫体量 (145 Hz -> 52 Hz)
+    f_sub = 52.0 + 93.0 * np.exp(-dt_s / 0.016)
+    ph_sub = 2.0 * math.pi * np.cumsum(f_sub * m_s) / float(sr)
+    sub_punch = m_s * atk_s * np.sin(ph_sub) * np.exp(-dt_s / 0.058)
+
+    # 3B. 厚钢宽带冲击主体（0–1.8 kHz 为主，轻微非对称饱和增加铁质冲击感）
+    impact_body = m_s * atk_s * (
+        1.45 * n_low * np.exp(-dt_s / 0.036)
+        + 0.90 * n_mid * np.exp(-dt_s / 0.018)
+        + 0.25 * n_hi * np.exp(-dt_s / 0.0040)
+    )
+    out += soft_saturate(1.45 * sub_punch + impact_body, drive=1.55, bias=0.05)
+
+    # 3C. 预击穿/铜触头咬合锐利前缘 (t_slam - 1.5 ms)
+    t_arc = t_slam - 0.0015
+    dt_a = np.maximum(t - t_arc, 0.0)
+    out += (t >= t_arc) * (1.0 - np.exp(-dt_a / 0.00015)) * 0.30 * n_hi * np.exp(-dt_a / 0.0024)
+
+    # 3D. 开关柜厚钢板与重型触头架非谐模态群 ("铛" 的核心金属共鸣，主能 240–2400 Hz)
+    # 频率越低 Q 越稳、衰减 160–240 ms；高频阻尼更大、衰减 45–95 ms，避免细薄风铃感
+    steel_freqs = [248.0, 392.0, 568.0, 755.0, 1020.0, 1345.0, 1690.0, 2040.0, 2390.0]
+    steel_qs    = [24.0,  28.0,  27.0,  24.0,  21.0,   18.0,   15.0,   13.0,   11.0]
+    steel_amps  = [1.10,  1.20,  1.05,  0.82,  0.60,   0.42,   0.26,   0.16,   0.10]
+    # 主撞击 + 5 ms 三相机架耦合二次微激振
+    modal_ring = (
+        1.25 * synth_modal_impact(t, t_slam, steel_freqs, steel_qs, steel_amps, rng)
+        + 0.50 * synth_modal_impact(t, t_slam + 0.0052, [f * 1.018 for f in steel_freqs], steel_qs, steel_amps, rng)
+    )
+    # 轻微饱和让大撞击初期产生薄壳非线性谐波耦合 (Harmonic Shells, SIGGRAPH 2009)
+    out += 0.95 * soft_saturate(modal_ring, drive=1.40, bias=0.02)
+
+    # Stage 4: 合闸受电瞬间短暂 100/200 Hz 铁芯励磁涌流微嗡
+    t_hum = t_slam + 0.008
+    dt_h = np.maximum(t - t_hum, 0.0)
+    env_h = (t >= t_hum) * (1.0 - np.exp(-dt_h / 0.010)) * np.exp(-dt_h / 0.165)
+    out += 0.16 * env_h * (np.sin(2.0 * math.pi * 100.0 * dt_h) + 0.45 * np.sin(2.0 * math.pi * 200.0 * dt_h))
+
+    # 总线瞬态软饱和压控波峰因数，确保厚重体量与冲击感兼具
+    out = soft_saturate(out, drive=1.45, bias=0.0)
+    return out * scale
+
+
+def synth_hvcb_open(t, t0, rng, scale=1.0, sr=SR):
+    """
+    高压弹簧操动断路器跳闸/分闸瞬态（爆发式脱扣“砰”）：
+    依据高压断路器声学文献：
+    - MDPI Energies 18(1):24 (2024): 分闸动作显著快于合闸（平均 29.4 ms vs 45.2 ms）
+    - MDPI Energies 19(17):4108: 预储能分闸弹簧瞬间释放，动触头高速撞入液压油缓冲器（Oil Dashpot），
+      油压阻尼吸收金属长余振，辐射出强低频气压-机柜闷爆声
+    - MDPI Energies 16(18):6551 (2023): 带载分断瞬间伴随 4–8 ms 电弧开断与气体热膨胀爆裂冲击
+    - PMC11603140 (2024): 空气声主能集中在 0–3 kHz
+
+    物理分阶段：
+    1) t0+3 ms: 脱扣掣子极快解锁清脆一弹
+    2) t0+15 ms: 灭弧室电弧开断爆裂前锋（1.2–7.0 kHz, 5–8 ms）
+    3) t0+18 ms: 跳闸主爆发（核心“砰”）：
+       - 爆发式低频冲击气压波（195->42 Hz 急促下扫 + 软削波产生厚实中低频体量）
+       - 高能量宽带气压/闷爆噪声（60–550 Hz 重体量 + 420–1600 Hz 爆发拍击，极快起音 0.3 ms）
+       - 高阻尼油压缓冲机柜闷震（低 Q=4.5–8.5，30–60 ms 快速衰减，彻底区分于合闸的“铛”）
+    4) t0+34 ms: 分闸连杆落位止动短闷响
+    """
+    n = len(t)
+    out = np.zeros(n, dtype=np.float64)
+
+    n_sub = causal_bandpass(rng.standard_normal(n), 45.0, 420.0, order=2, sr=sr)
+    n_sub /= (np.std(n_sub) + 1e-12)
+    n_mid = causal_bandpass(rng.standard_normal(n), 350.0, 1350.0, order=2, sr=sr)
+    n_mid /= (np.std(n_mid) + 1e-12)
+    n_arc = causal_bandpass(rng.standard_normal(n), 1400.0, 6200.0, order=2, sr=sr)
+    n_arc /= (np.std(n_arc) + 1e-12)
+
+    # Stage 1: 脱扣掣子瞬间解锁 (t0 + 3 ms)
+    t_trip = t0 + 0.003
+    dt_t = np.maximum(t - t_trip, 0.0)
+    out += (t >= t_trip) * (1.0 - np.exp(-dt_t / 0.0002)) * (
+        0.18 * n_arc * np.exp(-dt_t / 0.0024)
+        + 0.22 * n_mid * np.exp(-dt_t / 0.0045)
+    )
+
+    # Stage 2: 电弧开断与灭弧室气压爆裂前锋 (t0 + 15 ms, MDPI 16(18):6551 4-8 ms arc duration)
+    t_arc = t0 + 0.015
+    dt_a = np.maximum(t - t_arc, 0.0)
+    m_a = (t >= t_arc).astype(np.float64)
+    out += m_a * (1.0 - np.exp(-dt_a / 0.0002)) * (
+        0.42 * n_arc * np.exp(-dt_a / 0.0038)
+        + 0.45 * n_mid * np.exp(-dt_a / 0.0075)
+    )
+
+    # Stage 3: 跳闸主爆发 — 气压波 + 油压缓冲器重击机柜 ("砰" 核心, t0 + 18 ms)
+    t_bang = t0 + 0.018
+    dt_b = np.maximum(t - t_bang, 0.0)
+    m_b = (t >= t_bang).astype(np.float64)
+    atk_b = 1.0 - np.exp(-dt_b / 0.0003)
+
+    # 3A. 爆发式低频冲击波 (175 Hz -> 38 Hz 急促下扫 + 78 Hz 柜体闷震)
+    f_blast = 38.0 + 137.0 * np.exp(-dt_b / 0.011)
+    ph_blast = 2.0 * math.pi * np.cumsum(f_blast * m_b) / float(sr)
+    blast_wave = m_b * atk_b * (
+        1.25 * np.sin(ph_blast) * np.exp(-dt_b / 0.075)
+        + 0.55 * np.sin(2.0 * math.pi * 78.0 * dt_b) * np.exp(-dt_b / 0.095)
+    )
+
+    # 3B. 高能量宽带闷爆噪声 (45-1350 Hz 爆发冲击，赋予 "砰" 的厚实空气爆破感)
+    blast_noise = m_b * atk_b * (
+        1.95 * n_sub * np.exp(-dt_b / 0.062)
+        + 1.15 * n_mid * np.exp(-dt_b / 0.025)
+        + 0.22 * n_arc * np.exp(-dt_b / 0.005)
+    )
+    # 较强软饱和模拟近场冲击波非线性压缩
+    out += soft_saturate(1.65 * blast_wave + blast_noise, drive=2.0, bias=0.06)
+
+    # 3C. 油压缓冲高阻尼机柜闷震（低 Q=4.5–7.5，短衰减，绝不产生“铛”的金属长鸣）
+    thud_freqs = [118.0, 205.0, 318.0, 485.0, 720.0]
+    thud_qs    = [5.0,   6.0,   6.5,   5.5,   4.5]
+    thud_amps  = [1.15,  0.90,  0.65,  0.38,  0.18]
+    out += 0.65 * synth_modal_impact(t, t_bang, thud_freqs, thud_qs, thud_amps, rng)
+
+    # Stage 4: 油压缓冲器与分闸弹簧止动回落 (t0 + 34 ms)
+    t_settle = t0 + 0.034
+    dt_st = np.maximum(t - t_settle, 0.0)
+    out += (t >= t_settle) * (1.0 - np.exp(-dt_st / 0.0005)) * (
+        0.45 * n_sub * np.exp(-dt_st / 0.030)
+        + 0.25 * n_mid * np.exp(-dt_st / 0.015)
+    ) + damped_thock(t, t_settle, 145.0, 7.5, 0.35)
+
+    # 总线瞬态软饱和，让爆发体量饱满充沛
+    out = soft_saturate(out, drive=1.65, bias=0.0)
+    return out * scale
+
+
 # ============================================================================
 # 4. ITU-R BS.1770-4 K-加权响度 (LUFS)、True Peak、限幅与导出
 # ============================================================================
@@ -634,6 +819,20 @@ def render_spectrogram_grid(items, out_png_path, sr=SR, f_max=16000.0, db_floor=
     canvas = Image.new("RGB", (cols * cell_w, rows * cell_h), (18, 20, 24))
     draw = ImageDraw.Draw(canvas)
 
+    font_title = None
+    font_axis = None
+    for fpath in (r"C:\Windows\Fonts\msyh.ttc", r"C:\Windows\Fonts\simhei.ttf", r"C:\Windows\Fonts\arial.ttf"):
+        if os.path.exists(fpath):
+            try:
+                font_title = ImageFont.truetype(fpath, 12)
+                font_axis = ImageFont.truetype(fpath, 11)
+                break
+            except Exception:
+                pass
+    if font_title is None:
+        font_title = ImageFont.load_default()
+        font_axis = font_title
+
     n_fft = 1024
     win = np.hanning(n_fft)
     freqs = np.fft.rfftfreq(n_fft, 1.0 / sr)
@@ -670,7 +869,7 @@ def render_spectrogram_grid(items, out_png_path, sr=SR, f_max=16000.0, db_floor=
         m = item.get("metrics") or {}
         title = item.get("label", f"Item {idx}")
         info = f"LUFS:{m.get('lufs', 0):.1f}  TP:{m.get('true_peak_dbtp', 0):.1f}dB  Ct:{m.get('centroid_hz', 0):.0f}Hz"
-        draw.text((ox + pad_l, oy + 6), f"{title}  [{info}]", fill=(230, 236, 244))
+        draw.text((ox + pad_l, oy + 5), f"{title}  [{info}]", fill=(230, 236, 244), font=font_title)
         draw.rectangle([ox + pad_l, oy + pad_t, ox + pad_l + plot_w - 1, oy + pad_t + plot_h - 1], outline=(70, 80, 95))
 
         for fk in (0.0, 4000.0, 8000.0, 12000.0, 16000.0):
@@ -678,7 +877,7 @@ def render_spectrogram_grid(items, out_png_path, sr=SR, f_max=16000.0, db_floor=
                 continue
             y_pos = oy + pad_t + int(round((1.0 - fk / f_max) * (plot_h - 1)))
             lbl = f"{int(fk // 1000)}k" if fk > 0 else "0"
-            draw.text((ox + 10, y_pos - 6), lbl, fill=(155, 165, 180))
+            draw.text((ox + 10, y_pos - 6), lbl, fill=(155, 165, 180), font=font_axis)
 
     os.makedirs(os.path.dirname(os.path.abspath(out_png_path)), exist_ok=True)
     canvas.save(out_png_path)

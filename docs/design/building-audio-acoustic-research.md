@@ -54,6 +54,10 @@
 | **[R20]** | *Analysis, Modelling, and Synthesis of Everyday Impact Sounds* (Minimum-Phase Reconstruction) | Univ. of Surrey, 2011 | 证明瞬态冲击音效必须保持因果最小相位特性，避免零相位频域滤波引入非因果前置振铃（Pre-ringing）导致起音发软。 |
 | **[R21]** | ITU-R BS.1770 / EBU R128 & M. Fritsch, T. Summers, *Creating and Programming Game Music* | ITU / EBU / Cambridge Univ. Press, 2021 | 确立 K-加权感知响度（LUFS）与 True Peak（≤ -1.0 dBTP）游戏混音标准（主机/PC 约 -23/-24 LUFS），以及循环音频通过持续微变与分层避免听觉疲劳的原则。 |
 | **[R22]** | *3D Sound Spatialization with Game Engines* & R. O. Duda, *A Structural Model for Binaural Sound Synthesis* | *Virtual Reality*, 2022 / IEEE | 3D 空间化（HRTF / 中间件点声源衰减）要求输入干声为单声道（Mono），立体声资产用于 3D 点声源既浪费内存又破坏精确声像定位。 |
+| **[R23]** | *Fault diagnosis of HVCB via the subtraction average based...* (72.5 kV CT126 弹簧操动机构) | PMC11603140, 2024 | 实测高压断路器结构振动主频段为 3–5 kHz，而**空气辐射声学信号主频段集中在 0–3 kHz**，厚重中低频与开关柜钢体辐射是高压断路器区别于小型继电器的关键。 |
+| **[R24]** | *Online Measurement Method for Circuit Breaker Mechanical–Time...* (10 kV 弹簧储能真空断路器) & Yuan et al. | MDPI *Energies* 18(1):24, 2024 / PolyU 2024 | 实测弹簧机构**合闸时间平均 45.21 ms**（大型机构约 60 ms），**分闸/跳闸时间平均 29.43 ms**（预储能分闸弹簧释放显著更快、更猛烈）。 |
+| **[R25]** | *High Voltage Circuit Breaker Fault Detection Using Vibration and Acoustic Signals* (230 kV AREVA GL315) & *Time-Frequency Multi-Characteristics of Acoustic Signal* (12 kV ZN65-12) | MDPI *Energies* 19(17):4108 / Extrica 22728 | 合闸由合闸弹簧驱动三相连杆（相间微时差 3.5–8 ms）重击限位并同时给分闸弹簧储能；分闸由分闸弹簧高速释放撞入**液压油缓冲器（Oil Dashpot）**，有效声学瞬态与柜体余振持续 0.06–0.36 s。 |
+| **[R26]** | *A Non-Invasive Circuit Breaker Arc Duration Measurement Method...* (7.2 kV VCB) | MDPI *Energies* 16(18):6551, 2023 | 带载分断瞬间触头分离起弧至熄弧约 4–8 ms，产生短促高压电弧爆裂前锋与灭弧室气体膨胀冲击波。 |
 
 ---
 
@@ -61,7 +65,9 @@
 
 ### 3.1 共享基础交互音效库（跨多建筑复用）
 在为各建筑生成专属运转 Loop 之前，建议先抽取 1 套共享物理交互瞬态，供所有加工机面板（`InstrumentInteractNode`）与电力开关复用，保持工业质感统一：
-- **断路器合闸/断开**（参考 [R3][R4]）：3 阶段多冲击序列（0 ms 触头轻响 + 7–9 ms 铁芯撞击 150–700 Hz + 16–18 ms 机箱沉降），断开比合闸更快、更干脆（弹簧脱扣）。
+- **高压断路器合闸（“铛”）vs. 跳闸/分闸（“砰”）**（参考 [R4][R18][R19][R23]–[R26]；注意小型 EV 接触器 [R3] 仅用于储能/电磁炉内部小继电器“嗒”，不适用于主断路器）：
+  - **合闸（“铛”，总长 ~0.65 s）**：45 ms 级多阶段弹簧操动机构（掣子解锁 → 三相 3.5–6 ms 连杆推进 → 44 ms 主触头闭合与重型钢架撞击限位块），主能量集中在 **0–3 kHz** [R23]，由低中频重锤下扫（145→58 Hz）+ 厚钢非谐模态群（240–2400 Hz，$Q \in [12, 26]$，低频余振 140–210 ms、高频快速衰减）构成厚重金属冲击“铛”感，尾随极短暂 100/200 Hz 铁芯受电涌流微嗡。
+  - **跳闸/分闸（“砰”，总长 ~0.55 s）**：更快的 ~18–29 ms 预储能分闸弹簧脱扣 [R24] + 4–8 ms 灭弧室电弧开断爆裂前锋 [R26] + 高能量低频气压冲击波（195→42 Hz 急促下扫 + 60–1650 Hz 宽带闷爆）撞入**液压油缓冲器** [R25]，油压高阻尼（低 $Q \in [4.5, 8.5]$，短衰减 30–60 ms）吸收金属长鸣，形成干脆震撼的爆发式“砰”。
 - **旋钮切档 / 急停拍下与复位**（参考 [R3][R4]）：旋钮为 3–5 ms 短促棘轮宽带噪声（1.2–3.8 kHz）+ 180 Hz 面板闷响；急停拍下为重弹簧锁止声（低频 120–450 Hz 占比高），复位为干脆弹簧回弹声。
 - **加水 / 投料 / 拾取成品**：加水采用低密度 Minnaert 气泡簇 + 500–2500 Hz 倾倒水流噪声 [R11]；投料/拾取采用极短金属/矿石颗粒 PhISEM 碰撞 [R2]。
 
