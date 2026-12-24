@@ -68,6 +68,9 @@ namespace IndustrialRaft.Items
         private static Item_Base _netExtractorItem;
         private static Item_Base _farmBotStationItem;
         private static Item_Base _farmFenceBeaconItem;
+        private static Item_Base _shallowMiningPlatformItem;
+        private static Item_Base _deepMiningPlatformItem;
+        private static Item_Base _miningDrillBitItem;
         private static bool _initialized;
 
         private static void RegisterPlacementTemplate(int uniqueIndex, Item_Base templateItem)
@@ -414,7 +417,10 @@ namespace IndustrialRaft.Items
                 _autoAssemblerItem,
                 _netExtractorItem,
                 _farmBotStationItem,
-                _farmFenceBeaconItem
+                _farmFenceBeaconItem,
+                _shallowMiningPlatformItem,
+                _deepMiningPlatformItem,
+                _miningDrillBitItem
             };
         }
 
@@ -591,6 +597,9 @@ namespace IndustrialRaft.Items
             _netExtractorItem = BuildNetExtractorItem(allItems);
             _farmBotStationItem = BuildFarmBotStationItem(allItems);
             _farmFenceBeaconItem = BuildFarmFenceBeaconItem(allItems);
+            _miningDrillBitItem = BuildMiningDrillBitItem(allItems);
+            _shallowMiningPlatformItem = BuildShallowMiningPlatformItem(allItems);
+            _deepMiningPlatformItem = BuildDeepMiningPlatformItem(allItems);
             Systems.Logistics.StorageHopperMountHelper.GetOrCreateHopperQuadType();
             totalSw.Stop();
 

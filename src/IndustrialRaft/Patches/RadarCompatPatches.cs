@@ -73,7 +73,8 @@ namespace IndustrialRaft.Patches
                 || idx == PluginInfo.ItemIndexCationCannon
                 || idx == PluginInfo.ItemIndexSupercomputer
                 || idx == PluginInfo.ItemIndexIndustrialDesalinator
-                || idx == PluginInfo.ItemIndexDroneTradingStation;
+                || idx == PluginInfo.ItemIndexDroneTradingStation
+                || idx == PluginInfo.ItemIndexShallowMiningPlatform;
             bool isOddByEven3x2 = idx == PluginInfo.ItemIndexSolarPanel
                 || idx == PluginInfo.ItemIndexAutoAssembler;
             bool isEvenByOdd2x3 = idx == PluginInfo.ItemIndexTrashCompactor;

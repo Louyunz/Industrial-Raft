@@ -60,6 +60,9 @@ namespace IndustrialRaft.Core
         public const int ItemIndexNetExtractor = 29050;
         public const int ItemIndexFarmBotStation = 29051;
         public const int ItemIndexFarmFenceBeacon = 29052;
+        public const int ItemIndexShallowMiningPlatform = 29053;
+        public const int ItemIndexDeepMiningPlatform = 29054;
+        public const int ItemIndexMiningDrillBit = 29055;
 
         public const string ItemNameWrench = "IR_IndustrialWrench";
         public const string ItemNamePrototypeGenerator = "IR_Placeable_PrototypeGenerator";
@@ -112,5 +115,8 @@ namespace IndustrialRaft.Core
         public const string ItemNameNetExtractor = "IR_Placeable_NetExtractor";
         public const string ItemNameFarmBotStation = "IR_Placeable_FarmBotStation";
         public const string ItemNameFarmFenceBeacon = "IR_Placeable_FarmFenceBeacon";
+        public const string ItemNameShallowMiningPlatform = "IR_Placeable_ShallowMiningPlatform";
+        public const string ItemNameDeepMiningPlatform = "IR_Placeable_DeepMiningPlatform";
+        public const string ItemNameMiningDrillBit = "IR_Item_MiningDrillBit";
     }
 }

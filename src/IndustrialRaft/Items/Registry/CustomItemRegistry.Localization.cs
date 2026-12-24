@@ -57,6 +57,9 @@ namespace IndustrialRaft.Items
             ApplyLocalizedItem(_netExtractorItem, "net_extractor");
             ApplyLocalizedItem(_farmBotStationItem, "farm_bot_station");
             ApplyLocalizedItem(_farmFenceBeaconItem, "farm_fence_beacon");
+            ApplyLocalizedItem(_shallowMiningPlatformItem, "shallow_mining_platform");
+            ApplyLocalizedItem(_deepMiningPlatformItem, "deep_mining_platform");
+            ApplyLocalizedItem(_miningDrillBitItem, "mining_drill_bit");
         }
 
         private static void ApplyLocalizedItem(Item_Base item, string itemId)

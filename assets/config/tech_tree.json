@@ -257,6 +257,32 @@
       "unlockedItems": [
         "IR_Placeable_CationCannon"
       ]
+    },
+    {
+      "id": "tech_shallow_mining",
+      "locKey": "tech.shallow_mining",
+      "tier": 2,
+      "circuitBoardsRequired": 6,
+      "hashBlocksRequired": 480,
+      "waterRequired": 0,
+      "prerequisites": ["tech_logistics", "tech_ore_2x"],
+      "unlockedItems": [
+        "IR_Placeable_ShallowMiningPlatform"
+      ]
+    },
+    {
+      "id": "tech_deep_mining",
+      "locKey": "tech.deep_mining",
+      "tier": 3,
+      "chipItem": "IR_Item_AdvancedChip",
+      "circuitBoardsRequired": 8,
+      "hashBlocksRequired": 750,
+      "waterRequired": 80,
+      "prerequisites": ["tech_shallow_mining", "tech_high_power", "tech_ore_4x"],
+      "unlockedItems": [
+        "IR_Placeable_DeepMiningPlatform",
+        "IR_Item_MiningDrillBit"
+      ]
     }
   ]
 }

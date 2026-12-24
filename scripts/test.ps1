@@ -43,6 +43,8 @@ $sources = @(
     (Join-Path $repoRoot 'src\IndustrialRaft\Machines\Farming\FarmFenceGeometry.cs'),
     (Join-Path $repoRoot 'src\IndustrialRaft\Machines\Farming\FarmBotPathfinder.cs'),
     (Join-Path $repoRoot 'src\IndustrialRaft\Machines\Farming\FarmBotStationLogic.cs'),
+    (Join-Path $repoRoot 'src\IndustrialRaft\Machines\Mining\ShallowMiningLogic.cs'),
+    (Join-Path $repoRoot 'src\IndustrialRaft\Machines\Mining\DeepMiningLogic.cs'),
     (Join-Path $repoRoot 'tests\IndustrialRaft.Tests\Program.cs')
 )
 

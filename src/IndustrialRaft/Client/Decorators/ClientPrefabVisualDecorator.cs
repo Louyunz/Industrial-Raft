@@ -125,6 +125,12 @@ namespace IndustrialRaft.Client.Decorators
                 case PluginInfo.ItemIndexFarmFenceBeacon:
                     DecorateFarmFenceBeacon(prefabRoot);
                     break;
+                case PluginInfo.ItemIndexShallowMiningPlatform:
+                    DecorateShallowMiningPlatform(prefabRoot);
+                    break;
+                case PluginInfo.ItemIndexDeepMiningPlatform:
+                    DecorateDeepMiningPlatform(prefabRoot);
+                    break;
             }
         }
 

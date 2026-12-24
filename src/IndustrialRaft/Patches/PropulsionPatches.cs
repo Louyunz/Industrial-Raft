@@ -202,7 +202,8 @@ namespace IndustrialRaft.Patches
                 || idx == PluginInfo.ItemIndexOreWasher
                 || idx == PluginInfo.ItemIndexChemicalElectrolyzer
                 || idx == PluginInfo.ItemIndexSmallSprinkler
-                || idx == PluginInfo.ItemIndexWaterTank);
+                || idx == PluginInfo.ItemIndexWaterTank
+                || idx == PluginInfo.ItemIndexDeepMiningPlatform);
             if (!snapOddFoundationCenter)
             {
                 return;
@@ -228,8 +229,16 @@ namespace IndustrialRaft.Patches
         [HarmonyPostfix]
         private static void BlockCreator_CanBuildBlock_Postfix(Block block, ref BuildError __result)
         {
-            if (__result != BuildError.None || block == null || block.buildableItem == null
-                || block.buildableItem.UniqueIndex != PluginInfo.ItemIndexElectricEngine)
+            if (__result != BuildError.None || block == null || block.buildableItem == null)
+            {
+                return;
+            }
+
+            int idx = block.buildableItem.UniqueIndex;
+            bool isEngine = idx == PluginInfo.ItemIndexElectricEngine;
+            bool isDeepMine = idx == PluginInfo.ItemIndexDeepMiningPlatform;
+            bool isShallowMine = idx == PluginInfo.ItemIndexShallowMiningPlatform;
+            if (!isEngine && !isDeepMine && !isShallowMine)
             {
                 return;
             }
@@ -248,11 +257,23 @@ namespace IndustrialRaft.Patches
                 return;
             }
 
-            // 中央明轮位置（相对一侧放置锚点偏移 +1.5m）必须镂空见水，禁止压在实心甲板/地基上
-            Vector3 wheelCenter = block.transform.TransformPoint(ElectricEngineNode.CenterLocalOffset);
-            if (HasDeckAtWorldPos(wheelCenter, block))
+            if (isEngine)
             {
-                __result = BuildError.PositionOccupied;
+                // 中央明轮位置（相对一侧放置锚点偏移 +1.5m）必须镂空见水，禁止压在实心甲板/地基上
+                Vector3 wheelCenter = block.transform.TransformPoint(ElectricEngineNode.CenterLocalOffset);
+                if (HasDeckAtWorldPos(wheelCenter, block))
+                {
+                    __result = BuildError.PositionOccupied;
+                }
+            }
+            else if (isDeepMine)
+            {
+                // 3×3 深海钻井平台中央钻井月池（相对后方支撑甲板锚点偏移 +1.5m）必须镂空见水，禁止压在实心地基上
+                Vector3 wellCenter = block.transform.TransformPoint(DeepMiningPlatformNode.CenterLocalOffset);
+                if (HasDeckAtWorldPos(wellCenter, block))
+                {
+                    __result = BuildError.PositionOccupied;
+                }
             }
         }
 

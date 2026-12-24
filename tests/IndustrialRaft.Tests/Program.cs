@@ -8,6 +8,7 @@ using IndustrialRaft.Machines.Assembler;
 using IndustrialRaft.Machines.DroneTrading;
 using IndustrialRaft.Machines.Farming;
 using IndustrialRaft.Machines.Logistics;
+using IndustrialRaft.Machines.Mining;
 using IndustrialRaft.Systems;
 using IndustrialRaft.Systems.Config;
 using IndustrialRaft.Systems.Fluids;
@@ -63,6 +64,8 @@ namespace IndustrialRaft.Tests
             Run("Farming_FenceGeometryAabbConvexHullAndMargin", TestFarmFenceGeometry);
             Run("Farming_BotPathfinderAStarAvoidsObstaclesAndFindsApproach", TestFarmBotPathfinder);
             Run("Farming_StationLogicNoFenceStandbyTransgenicSelfLoopAndPersist", TestFarmBotStationLogicAndConfig);
+            Run("Mining_ShallowFilterMaskTerminalHitTestHarvestAndPersist", TestShallowMiningLogic);
+            Run("Mining_DeepVeinLedgerCoolantDrillBitTitaniumAndPersist", TestDeepMiningLogicAndVeins);
 
             LoadRealConfigForTests();
 
@@ -934,7 +937,7 @@ namespace IndustrialRaft.Tests
             AssertTrue(GameConfigStore.Machines.IsLoaded, "machines.json loaded");
             AssertTrue(GameConfigStore.Recipes.IsLoaded, "recipes.json loaded");
             AssertTrue(GameConfigStore.TechTree.IsLoaded, "tech_tree.json loaded");
-            AssertTrue(GameConfigStore.TechTree.Nodes.Count == 19, "expected 19 tech nodes, got " + GameConfigStore.TechTree.Nodes.Count);
+            AssertTrue(GameConfigStore.TechTree.Nodes.Count == 21, "expected 21 tech nodes, got " + GameConfigStore.TechTree.Nodes.Count);
             AssertTrue(GameConfigStore.TrashCompactor.IsLoaded, "trash_compactor.json loaded");
             AssertTrue(GameConfigStore.TrashCompactor.Rules.Count >= 25, "trash_compactor.json rules loaded");
             AssertTrue(GameConfigStore.DroneTrading.IsLoaded, "drone_trading.json loaded");
@@ -943,8 +946,11 @@ namespace IndustrialRaft.Tests
             AssertTrue(GameConfigStore.AutoAssembler.Recipes.Count >= 9, "assembler_recipes.json recipes loaded");
             AssertTrue(GameConfigStore.GetNetExtractorConfig() != null, "machines.json -> netExtractor loaded");
 
-            AssertTrue(GameConfigStore.Items.Items.Count == 51, "expected 51 items, got " + GameConfigStore.Items.Items.Count);
+            AssertTrue(GameConfigStore.Items.Items.Count == 54, "expected 54 items, got " + GameConfigStore.Items.Items.Count);
             AssertTrue(GameConfigStore.Items.Items.ContainsKey("IR_Placeable_FarmBotStation"), "IR_Placeable_FarmBotStation config exists");
+            AssertTrue(GameConfigStore.Items.Items.ContainsKey("IR_Placeable_ShallowMiningPlatform"), "IR_Placeable_ShallowMiningPlatform config exists");
+            AssertTrue(GameConfigStore.Items.Items.ContainsKey("IR_Placeable_DeepMiningPlatform"), "IR_Placeable_DeepMiningPlatform config exists");
+            AssertTrue(GameConfigStore.Items.Items.ContainsKey("IR_Item_MiningDrillBit"), "IR_Item_MiningDrillBit config exists");
             AssertTrue(GameConfigStore.Items.Items.ContainsKey("IR_Placeable_FarmFenceBeacon"), "IR_Placeable_FarmFenceBeacon config exists");
             AssertTrue(GameConfigStore.Items.Items.ContainsKey("IR_Placeable_AutoAssembler"), "IR_Placeable_AutoAssembler config exists");
             AssertTrue(GameConfigStore.Items.Items.ContainsKey("IR_Placeable_NetExtractor"), "IR_Placeable_NetExtractor config exists");
@@ -1773,7 +1779,7 @@ namespace IndustrialRaft.Tests
 
             // 1. Catalog integrity: 16 nodes loaded from tech_tree.json (including T2 tech_solar_power & T2-T3 transition tech_advanced_chip)
             TechNodeDefinition[] nodes = TechTreeCatalog.GetAllNodes();
-            AssertTrue(nodes.Length == 19, "19 tech nodes in catalog");
+            AssertTrue(nodes.Length == 21, "21 tech nodes in catalog");
             AssertTrue(string.Equals(TechTreeCatalog.AdvancedChipItemName, "IR_Item_AdvancedChip", StringComparison.OrdinalIgnoreCase),
                 "advancedChipItem == IR_Item_AdvancedChip");
             HashSet<string> allUnlockedItems = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -1806,7 +1812,10 @@ namespace IndustrialRaft.Tests
                     AssertTrue(allUnlockedItems.Add(n.UnlockedItemNames[k]), "no duplicate unlocked item: " + n.UnlockedItemNames[k]);
                 }
             }
-            AssertTrue(allUnlockedItems.Count == 39, "39 locked craftable items covered by tech tree");
+            AssertTrue(allUnlockedItems.Count == 42, "42 locked craftable items covered by tech tree");
+            AssertTrue(allUnlockedItems.Contains("IR_Placeable_ShallowMiningPlatform"), "ShallowMiningPlatform unlocked via tech tree");
+            AssertTrue(allUnlockedItems.Contains("IR_Placeable_DeepMiningPlatform"), "DeepMiningPlatform unlocked via tech tree");
+            AssertTrue(allUnlockedItems.Contains("IR_Item_MiningDrillBit"), "MiningDrillBit unlocked via tech tree");
             AssertTrue(allUnlockedItems.Contains("IR_Placeable_FarmBotStation"), "FarmBotStation unlocked via tech tree");
             AssertTrue(allUnlockedItems.Contains("IR_Placeable_FarmFenceBeacon"), "FarmFenceBeacon unlocked via tech tree");
             AssertTrue(allUnlockedItems.Contains("IR_Placeable_AutoAssembler"), "AutoAssembler unlocked via tech tree");
@@ -2887,6 +2896,117 @@ namespace IndustrialRaft.Tests
             AssertTrue(restored.TryTakeSeedFromStation(out takenSeed) && takenSeed.ItemIndex == 501 && takenSeed.ExclusiveString == geneSeedMeta, "restored station seed retains gene payload");
             FarmItemEntry takenOut;
             AssertTrue(restored.TryPullOutput(0, out takenOut) && takenOut.ItemIndex == 601 && takenOut.ExclusiveString == null, "restored station output retains plain fruit");
+        }
+
+        private static void TestShallowMiningLogic()
+        {
+            ShallowMiningLogic logic = new ShallowMiningLogic();
+            AssertTrue(logic.IsItemAllowed("MetalOre"), "MetalOre enabled by default");
+            AssertTrue(logic.IsItemAllowed("GiantClam"), "GiantClam enabled by default");
+            AssertFalse(logic.IsItemAllowed("TitaniumOre"), "TitaniumOre is not a shallow target");
+
+            logic.ClearAllFilters();
+            AssertFalse(logic.IsItemAllowed("MetalOre"), "ClearAll disables MetalOre");
+            logic.ToggleFilter(0); // MetalOre
+            AssertTrue(logic.IsItemAllowed("MetalOre"), "ToggleFilter re-enables MetalOre");
+            AssertFalse(logic.IsItemAllowed("CopperOre"), "CopperOre stays disabled");
+
+            // Screen hit test: filter cell 0, select all, clear all, start/stop
+            int rx, ry, rw, rh;
+            ShallowMiningLogic.GetFilterCellRect(0, out rx, out ry, out rw, out rh);
+            ShallowMiningScreenHitKind hitKind;
+            int hitSlot;
+            AssertTrue(logic.TryHitTestScreen((rx + rw * 0.5f) / ShallowMiningLogic.ScreenW, (ry + rh * 0.5f) / ShallowMiningLogic.ScreenH, out hitKind, out hitSlot), "hits filter slot 0");
+            AssertTrue(hitKind == ShallowMiningScreenHitKind.FilterToggle && hitSlot == 0, "hitKind==FilterToggle slot 0");
+
+            ShallowMiningLogic.GetStartStopButtonRect(out rx, out ry, out rw, out rh);
+            AssertTrue(logic.TryHitTestScreen((rx + rw * 0.5f) / ShallowMiningLogic.ScreenW, (ry + rh * 0.5f) / ShallowMiningLogic.ScreenH, out hitKind, out hitSlot), "hits start/stop button");
+            AssertTrue(hitKind == ShallowMiningScreenHitKind.StartStop, "hitKind==StartStop");
+
+            // Anchor gate & harvest cycle + output serialization
+            AssertFalse(logic.StepHarvest(4.0f, true, false, true), "unanchored blocks shallow harvest");
+            AssertTrue(logic.LastStatus == ShallowMiningStatus.NeedAnchor, "status==NeedAnchor");
+            AssertFalse(logic.StepHarvest(1.5f, true, true, true), "partial harvest cycle");
+            AssertTrue(logic.LastStatus == ShallowMiningStatus.Harvesting, "status==Harvesting");
+            AssertNear(logic.ComputeDemandPowerW(true, true), ShallowMiningLogic.ActivePowerW, 0.01f, "active power 200W");
+            AssertTrue(logic.StepHarvest(2.0f, true, true, true), "completes harvest cycle");
+
+            logic.TryEnqueueHarvested("MetalOre", 2);
+            logic.TryEnqueueHarvested("Sand", 1);
+            string ser = logic.SerializeOutputBuffer();
+            ShallowMiningLogic restored = new ShallowMiningLogic();
+            restored.DeserializeOutputBuffer(ser);
+            AssertTrue(restored.OutputCount == 3 && restored.PeekFrontSameItemCount() == 2, "restored output FIFO preserves order and front count");
+            string item;
+            AssertTrue(restored.TryDequeueOutput(out item) && item == "MetalOre", "dequeues MetalOre first");
+        }
+
+        private static void TestDeepMiningLogicAndVeins()
+        {
+            // Find a TitaniumHydrothermal cell deterministically
+            int tiX = 0, tiZ = 0;
+            bool foundTi = false;
+            for (int x = -20; x <= 20 && !foundTi; x++)
+            {
+                for (int z = -20; z <= 20 && !foundTi; z++)
+                {
+                    DeepSeabedCellInfo ci = DeepSeabedVeinModel.EvaluateCell(x, z);
+                    if (ci.Kind == DeepVeinKind.TitaniumHydrothermal && ci.InitialReserve >= 60)
+                    {
+                        tiX = x;
+                        tiZ = z;
+                        foundTi = true;
+                    }
+                }
+            }
+            AssertTrue(foundTi, "deterministic seabed vein generator yields TitaniumHydrothermal cells");
+
+            DeepSeabedVeinLedger ledger = new DeepSeabedVeinLedger();
+            DeepSeabedCellInfo tiInfo;
+            int initRem = ledger.GetRemainingReserve(tiX, tiZ, out tiInfo);
+            AssertTrue(initRem == tiInfo.InitialReserve && initRem >= 60, "initial reserve matches cell info");
+
+            DeepMiningLogic logic = new DeepMiningLogic();
+            float waterUsed;
+            string produced;
+
+            // Requires drill bit
+            AssertFalse(logic.StepDrilling(1.0f, true, true, true, tiX, tiZ, ledger, 200f, out waterUsed, out produced), "no drill bit blocks drilling");
+            AssertTrue(logic.LastStatus == DeepMiningStatus.NeedDrillBit, "status==NeedDrillBit");
+
+            // Insert 1 drill bit -> 24 charges loaded
+            AssertTrue(logic.TryInsertDrillBits(1) == 1, "inserts 1 drill bit");
+            AssertTrue(logic.ActiveBitCharges == DeepMiningLogic.ChargesPerDrillBit && logic.BufferedDrillBits == 0, "auto-loads drill bit charges");
+
+            // Requires freshwater coolant
+            AssertFalse(logic.StepDrilling(1.0f, true, true, true, tiX, tiZ, ledger, 5f, out waterUsed, out produced), "insufficient freshwater blocks drilling");
+            AssertTrue(logic.LastStatus == DeepMiningStatus.NeedWater, "status==NeedWater");
+
+            // Shallow water blocks deep rig
+            AssertFalse(logic.StepDrilling(1.0f, true, true, false, tiX, tiZ, ledger, 200f, out waterUsed, out produced), "shallow water blocks deep rig");
+            AssertTrue(logic.LastStatus == DeepMiningStatus.ShallowWater, "status==ShallowWater");
+
+            // Deploy then complete mining cycles -> consumes freshwater, drill charge, vein reserve, and yields TitaniumOre among drops
+            AssertFalse(logic.StepDrilling(DeepMiningLogic.DeployDurationSeconds, true, true, true, tiX, tiZ, ledger, 200f, out waterUsed, out produced), "deploys drill string");
+            AssertNear(logic.DrillDeploy01, 1f, 0.01f, "drill string fully deployed");
+
+            bool sawTitanium = false;
+            for (int c = 0; c < 12; c++)
+            {
+                bool mined = logic.StepDrilling(DeepMiningLogic.CycleDurationSeconds, true, true, true, tiX, tiZ, ledger, 200f, out waterUsed, out produced);
+                AssertTrue(mined, "completes deep mining cycle");
+                AssertNear(waterUsed, DeepMiningLogic.FreshWaterPerCycle, 0.01f, "consumes freshwater coolant per cycle");
+                if (produced == "TitaniumOre") sawTitanium = true;
+            }
+            AssertTrue(sawTitanium, "TitaniumHydrothermal vein produces TitaniumOre");
+            AssertTrue(ledger.GetRemainingReserve(tiX, tiZ, out tiInfo) == initRem - 12, "vein reserve decremented by 12");
+            AssertTrue(logic.ActiveBitCharges == DeepMiningLogic.ChargesPerDrillBit - 12, "drill bit charges decremented by 12");
+
+            // Ledger serialization round-trip
+            string ledgerSer = ledger.Serialize();
+            DeepSeabedVeinLedger restoredLedger = new DeepSeabedVeinLedger();
+            restoredLedger.MergeFromSerialized(ledgerSer);
+            AssertTrue(restoredLedger.GetExtracted(tiX, tiZ) == 12, "vein ledger serialization preserves extracted count");
         }
     }
 }

@@ -776,8 +776,8 @@
       "crafting": {
         "craftable": true,
         "category": "Other",
-        "subCategory": "IR_Logistics",
-        "subCategoryOrder": 4,
+        "subCategory": "IR_RecyclingAndTrade",
+        "subCategoryOrder": 1,
         "learned": false,
         "learnedFromBeginning": false,
         "amountToCraft": 1,
@@ -795,8 +795,8 @@
       "crafting": {
         "craftable": true,
         "category": "Other",
-        "subCategory": "IR_Logistics",
-        "subCategoryOrder": 5,
+        "subCategory": "IR_RecyclingAndTrade",
+        "subCategoryOrder": 2,
         "learned": false,
         "learnedFromBeginning": false,
         "amountToCraft": 1,
@@ -815,7 +815,7 @@
         "craftable": true,
         "category": "Other",
         "subCategory": "IR_Logistics",
-        "subCategoryOrder": 6,
+        "subCategoryOrder": 4,
         "learned": false,
         "learnedFromBeginning": false,
         "amountToCraft": 1,
@@ -834,8 +834,8 @@
       "crafting": {
         "craftable": true,
         "category": "Other",
-        "subCategory": "IR_Logistics",
-        "subCategoryOrder": 7,
+        "subCategory": "IR_AutoManufacturing",
+        "subCategoryOrder": 1,
         "learned": false,
         "learnedFromBeginning": false,
         "amountToCraft": 1,
@@ -855,8 +855,8 @@
       "crafting": {
         "craftable": true,
         "category": "Other",
-        "subCategory": "IR_Logistics",
-        "subCategoryOrder": 8,
+        "subCategory": "IR_AutoFarming",
+        "subCategoryOrder": 1,
         "learned": false,
         "learnedFromBeginning": false,
         "amountToCraft": 1,
@@ -876,8 +876,8 @@
       "crafting": {
         "craftable": true,
         "category": "Other",
-        "subCategory": "IR_Logistics",
-        "subCategoryOrder": 9,
+        "subCategory": "IR_AutoFarming",
+        "subCategoryOrder": 2,
         "learned": false,
         "learnedFromBeginning": false,
         "amountToCraft": 2,
@@ -886,6 +886,64 @@
           { "item": "CopperIngot", "amount": 2 },
           { "item": "Plastic", "amount": 4 },
           { "item": "CircuitBoard", "amount": 1 }
+        ]
+      }
+    },
+    "IR_Placeable_ShallowMiningPlatform": {
+      "stackSize": 2,
+      "crafting": {
+        "craftable": true,
+        "category": "Other",
+        "subCategory": "IR_AutoMining",
+        "subCategoryOrder": 1,
+        "learned": false,
+        "learnedFromBeginning": false,
+        "amountToCraft": 1,
+        "costs": [
+          { "item": "MetalIngot", "amount": 10 },
+          { "item": "CopperIngot", "amount": 8 },
+          { "item": "Plastic", "amount": 8 },
+          { "item": "Bolt", "amount": 6 },
+          { "item": "CircuitBoard", "amount": 3 },
+          { "item": "Glass", "amount": 2 }
+        ]
+      }
+    },
+    "IR_Placeable_DeepMiningPlatform": {
+      "stackSize": 1,
+      "crafting": {
+        "craftable": true,
+        "category": "Other",
+        "subCategory": "IR_AutoMining",
+        "subCategoryOrder": 2,
+        "learned": false,
+        "learnedFromBeginning": false,
+        "amountToCraft": 1,
+        "costs": [
+          { "item": "MetalIngot", "amount": 18 },
+          { "item": "CopperIngot", "amount": 12 },
+          { "item": "TitaniumIngot", "amount": 8 },
+          { "item": "CircuitBoard", "amount": 4 },
+          { "item": "IR_Item_AdvancedChip", "amount": 3 },
+          { "item": "Bolt", "amount": 8 },
+          { "item": "Glass", "amount": 4 }
+        ]
+      }
+    },
+    "IR_Item_MiningDrillBit": {
+      "stackSize": 10,
+      "crafting": {
+        "craftable": true,
+        "category": "Resources",
+        "subCategory": "",
+        "subCategoryOrder": 0,
+        "learned": false,
+        "learnedFromBeginning": false,
+        "amountToCraft": 1,
+        "costs": [
+          { "item": "MetalIngot", "amount": 3 },
+          { "item": "TitaniumIngot", "amount": 1 },
+          { "item": "Bolt", "amount": 4 }
         ]
       }
     }

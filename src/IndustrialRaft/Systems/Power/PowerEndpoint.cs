@@ -31,7 +31,9 @@ namespace IndustrialRaft.Systems
         DroneTradingStation = 23,
         AutoAssembler = 24,
         NetExtractor = 25,
-        FarmBotStation = 26
+        FarmBotStation = 26,
+        ShallowMiningPlatform = 27,
+        DeepMiningPlatform = 28
     }
 
     public class PowerGridNetworkState
