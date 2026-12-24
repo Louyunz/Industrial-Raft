@@ -62,8 +62,26 @@ namespace IndustrialRaft.Machines
     /// 4. 内置异步分帧地形测绘模式，采样周边地形高程生成热力等高图；
     /// 5. 完整接入电网（额定 160W）、IStatefulMachine 持久化与房主权威联机同步；雷达塔本体按 E 开关电源或合闸复位，战术操作由独立终端完成。
     /// </summary>
-    public class PhasedArrayRadarNode : MonoBehaviour, IRaycastable, IStatefulMachine, IWrenchInteractable
+    public class PhasedArrayRadarNode : MonoBehaviour, IRaycastable, IStatefulMachine, IWrenchInteractable, IPowerConsumerNode
     {
+        public PowerEndpointKind PowerKind { get { return PowerEndpointKind.PhasedArrayRadar; } }
+        public bool IsPowerNodePlaced { get { return IsPlaced; } }
+        public Transform PowerNodeTransform { get { return transform; } }
+        public bool CanResetPowerBreaker { get { return false; } }
+        public bool HasDualPowerLeads { get { return true; } }
+        public float CurrentPowerGridDemandW { get { return IsDemandingPower ? RatedPowerW : 0f; } }
+        public void SetGridPowerState(bool powered, bool tripped) { SetGridState(powered, tripped); }
+        public Vector3 GetPowerWorldCenter() { return transform.TransformPoint(new Vector3(0f, 0.35f, 2.86f)); }
+        public Vector3 GetPowerCableBaseWorldPosition() { return GetCableBaseWorldPosition(); }
+        public void GetPowerTerminalPositions(Vector3 towardWorldPoint, out Vector3 posRed, out Vector3 posBlue, out Vector3 posJunction, out Vector3 exitDir)
+        {
+            Transform t = transform;
+            posRed = t.TransformPoint(new Vector3(-0.18f, 0.30f, 2.94f));
+            posBlue = t.TransformPoint(new Vector3(0.18f, 0.30f, 2.94f));
+            posJunction = t.TransformPoint(new Vector3(0f, 0.26f, 3.12f));
+            exitDir = (t.forward - t.up * 0.18f).normalized;
+        }
+
         public const string TypeId = "RADAR";
 
         public static float RatedPowerW
@@ -363,7 +381,7 @@ namespace IndustrialRaft.Machines
                 ActiveRadars.Add(this);
             }
 
-            PowerGridManager.RegisterPhasedArrayRadar(this);
+            PowerGridManager.RegisterNode(this);
             MachineStateRegistry.Register(this);
             UpdateVisuals(0f);
 
@@ -407,7 +425,7 @@ namespace IndustrialRaft.Machines
             if (_isPlaced)
             {
                 MachineStateRegistry.Unregister(this);
-                PowerGridManager.UnregisterPhasedArrayRadar(this);
+                PowerGridManager.UnregisterNode(this);
             }
         }
 

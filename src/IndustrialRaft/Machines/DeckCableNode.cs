@@ -7,26 +7,6 @@ using IndustrialRaft.Compat;
 
 namespace IndustrialRaft.Machines
 {
-    public enum CablePowerState
-    {
-        Unpowered = 0,
-        Powered = 1,
-        HighLoad = 2,
-        Tripped = 3
-    }
-
-    public struct CableArmTarget
-    {
-        public Vector3 WorldPosition;
-        public bool FullLength;
-
-        public CableArmTarget(Vector3 worldPosition, bool fullLength)
-        {
-            WorldPosition = worldPosition;
-            FullLength = fullLength;
-        }
-    }
-
     /// <summary>
     /// 固定在木筏甲板或墙面上的工业电缆节点：
     /// 1. 整体压低贴紧表面（电缆中心仅离安装面 1.7cm，接线盒总高 3.8cm）；
@@ -35,8 +15,28 @@ namespace IndustrialRaft.Machines
     ///    中间直通段自动隐藏接线盒保持平滑直管，90° 拐角仅显示紧凑圆角弯头；
     /// 4. 瞄准电缆接线盒可实时查看所属电网发/用电功率与负载率，跳闸时按 E 可直接合闸复位。
     /// </summary>
-    public class DeckCableNode : MonoBehaviour, IRaycastable, IWrenchInteractable
+    public class DeckCableNode : MonoBehaviour, IRaycastable, IWrenchInteractable, IPowerCableNode
     {
+        public PowerEndpointKind PowerKind { get { return PowerEndpointKind.DeckCable; } }
+        public bool IsPowerNodePlaced { get { return IsPlaced; } }
+        public Transform PowerNodeTransform { get { return transform; } }
+        public bool CanResetPowerBreaker { get { return true; } }
+        public bool HasDualPowerLeads { get { return false; } }
+        public Vector3 GetPowerWorldCenter() { return GetJunctionWorldPosition(); }
+        public Vector3 GetPowerCableBaseWorldPosition() { return GetCableCenterWorldPosition(); }
+        public void GetPowerTerminalPositions(Vector3 towardWorldPoint, out Vector3 posRed, out Vector3 posBlue, out Vector3 posJunction, out Vector3 exitDir)
+        {
+            Vector3 top = GetJunctionWorldPosition();
+            posRed = top;
+            posBlue = top;
+            posJunction = top;
+            Vector3 toTarget = towardWorldPoint - top;
+            Vector3 surfaceUp = GetSurfaceUpWorld();
+            exitDir = toTarget.sqrMagnitude > 0.0001f
+                ? (toTarget.normalized * 0.7f + surfaceUp * 0.5f).normalized
+                : surfaceUp;
+        }
+
         public const float CableCenterHeight = 0.017f;
         public const float CableDiameter = 0.032f;
         public const float JunctionTopHeight = 0.042f;
@@ -110,7 +110,7 @@ namespace IndustrialRaft.Machines
                 EnsureArmPool();
             }
             EnsureInteractTriggerLayer();
-            PowerGridManager.RegisterCableNode(this);
+            PowerGridManager.RegisterNode(this);
             UpdateIndicatorVisual(0f);
         }
 
@@ -118,7 +118,7 @@ namespace IndustrialRaft.Machines
         {
             if (_isPlaced)
             {
-                PowerGridManager.UnregisterCableNode(this);
+                PowerGridManager.UnregisterNode(this);
             }
         }
 
@@ -385,7 +385,7 @@ if (_isPlaced && (_powerState == CablePowerState.Tripped || _powerState == Cable
                 }
             }
 
-            PowerEndpoint ep = PowerEndpoint.FromCableNode(this);
+            PowerEndpoint ep = PowerEndpoint.FromNode(this);
             PowerGridNetworkState state = PowerGridManager.GetNetworkState(ep);
 
             if (state != null && state.IsTripped)
@@ -411,7 +411,7 @@ if (_isPlaced && (_powerState == CablePowerState.Tripped || _powerState == Cable
         public bool HandleWrenchLeftClick(out string toastMessage)
         {
             string msg;
-            IndustrialNetworkSync.RequestBreakerReset(PowerEndpoint.FromCableNode(this), out msg);
+            IndustrialNetworkSync.RequestBreakerReset(PowerEndpoint.FromNode(this), out msg);
             toastMessage = null;
             return true;
         }

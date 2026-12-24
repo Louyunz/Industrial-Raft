@@ -1063,9 +1063,9 @@ namespace IndustrialRaft.Items
             snap = default(DeviceInspectSnapshot);
             bool gridTripped = gridState != null && gridState.IsTripped;
 
-            if (ep.Kind == PowerEndpointKind.CapacitorBank && ep.CapacitorBank != null)
+            if (ep.Kind == PowerEndpointKind.CapacitorBank && (ep.Node as CapacitorBankNode) != null)
             {
-                CapacitorBankNode c = ep.CapacitorBank;
+                CapacitorBankNode c = ep.Node as CapacitorBankNode;
                 bool tripped = c.IsGridTripped || gridTripped;
                 bool charging = c.LastChargeW > 0.5f;
                 bool discharging = c.LastDischargeW > 0.5f;
@@ -1117,9 +1117,9 @@ namespace IndustrialRaft.Items
                 return true;
             }
 
-            if (ep.Kind == PowerEndpointKind.BatteryBank && ep.BatteryBank != null)
+            if (ep.Kind == PowerEndpointKind.BatteryBank && (ep.Node as BatteryBankNode) != null)
             {
-                BatteryBankNode b = ep.BatteryBank;
+                BatteryBankNode b = ep.Node as BatteryBankNode;
                 bool tripped = b.IsGridTripped || gridTripped;
                 bool charging = b.LastChargeW > 0.5f;
                 bool discharging = b.LastDischargeW > 0.5f;
@@ -1171,9 +1171,9 @@ namespace IndustrialRaft.Items
                 return true;
             }
 
-            if (ep.Kind == PowerEndpointKind.PrototypeGenerator && ep.Generator != null)
+            if (ep.Kind == PowerEndpointKind.PrototypeGenerator && (ep.Node as PrototypeGeneratorAnimator) != null)
             {
-                PrototypeGeneratorAnimator g = ep.Generator;
+                PrototypeGeneratorAnimator g = ep.Node as PrototypeGeneratorAnimator;
                 bool tripped = g.IsGridTripped || gridTripped;
                 float fuelRatio = g.maxFuelSeconds > 0.01f ? Mathf.Clamp01(g.FuelSeconds / g.maxFuelSeconds) : 0f;
                 snap.Title = LocalizationStore.T("item.generator.name");
@@ -1217,9 +1217,9 @@ namespace IndustrialRaft.Items
                 return true;
             }
 
-            if (ep.Kind == PowerEndpointKind.IndustrialWindTurbine && ep.WindTurbine != null)
+            if (ep.Kind == PowerEndpointKind.IndustrialWindTurbine && (ep.Node as WindTurbineNode) != null)
             {
-                WindTurbineNode wt = ep.WindTurbine;
+                WindTurbineNode wt = ep.Node as WindTurbineNode;
                 bool tripped = wt.IsGridTripped || gridTripped;
                 float maxW = wt.RatedMaxOutputW;
                 float availW = wt.CurrentAvailableOutputW;
@@ -1258,9 +1258,9 @@ namespace IndustrialRaft.Items
                 return true;
             }
 
-            if (ep.Kind == PowerEndpointKind.SolarPanel && ep.SolarPanel != null)
+            if (ep.Kind == PowerEndpointKind.SolarPanel && (ep.Node as SolarPanelNode) != null)
             {
-                SolarPanelNode sp = ep.SolarPanel;
+                SolarPanelNode sp = ep.Node as SolarPanelNode;
                 bool tripped = sp.IsGridTripped || gridTripped;
                 float peakW = sp.PeakOutputW;
                 float availW = sp.CurrentAvailableOutputW;
@@ -1306,9 +1306,9 @@ namespace IndustrialRaft.Items
                 return true;
             }
 
-            if (ep.Kind == PowerEndpointKind.BiofuelTurbine && ep.BiofuelTurbine != null)
+            if (ep.Kind == PowerEndpointKind.BiofuelTurbine && (ep.Node as BiofuelTurbineNode) != null)
             {
-                BiofuelTurbineNode bt = ep.BiofuelTurbine;
+                BiofuelTurbineNode bt = ep.Node as BiofuelTurbineNode;
                 bool tripped = bt.IsGridTripped || gridTripped;
                 float fuelRatio = bt.FuelRatio;
                 snap.Title = LocalizationStore.T("item.biofuel_turbine.name");
@@ -1352,9 +1352,9 @@ namespace IndustrialRaft.Items
                 return true;
             }
 
-            if (ep.Kind == PowerEndpointKind.Processor && ep.Processor != null)
+            if (ep.Kind == PowerEndpointKind.Processor && (ep.Node as IndustrialProcessorNode) != null)
             {
-                IndustrialProcessorNode p = ep.Processor;
+                IndustrialProcessorNode p = ep.Node as IndustrialProcessorNode;
                 MachineTelemetry t = p.GetTelemetry();
                 bool tripped = t.IsTripped || p.IsGridTripped || gridTripped;
                 bool warning = false;
@@ -1424,9 +1424,9 @@ namespace IndustrialRaft.Items
                 return true;
             }
 
-            if (ep.Kind == PowerEndpointKind.CationCannon && ep.CationCannon != null)
+            if (ep.Kind == PowerEndpointKind.CationCannon && (ep.Node as CationCannonNode) != null)
             {
-                CationCannonNode cc = ep.CationCannon;
+                CationCannonNode cc = ep.Node as CationCannonNode;
                 bool tripped = cc.IsGridTripped || gridTripped;
                 bool active = cc.IsSwitchOn && cc.IsPowered && !tripped;
                 float drawW = active ? cc.EffectiveDemandPowerW : 0f;
@@ -1479,9 +1479,9 @@ namespace IndustrialRaft.Items
                 return true;
             }
 
-            if (ep.Kind == PowerEndpointKind.ElectricEngine && ep.ElectricEngine != null)
+            if (ep.Kind == PowerEndpointKind.ElectricEngine && (ep.Node as ElectricEngineNode) != null)
             {
-                ElectricEngineNode eng = ep.ElectricEngine;
+                ElectricEngineNode eng = ep.Node as ElectricEngineNode;
                 bool tripped = eng.IsGridTripped || gridTripped;
                 float drawW = eng.IsRunning ? ElectricEngineNode.RatedPowerW : 0f;
 
@@ -1522,9 +1522,9 @@ namespace IndustrialRaft.Items
                 return true;
             }
 
-            if (ep.Kind == PowerEndpointKind.ToolChargingStation && ep.ToolChargingStation != null)
+            if (ep.Kind == PowerEndpointKind.ToolChargingStation && (ep.Node as ToolChargingStationNode) != null)
             {
-                ToolChargingStationNode st = ep.ToolChargingStation;
+                ToolChargingStationNode st = ep.Node as ToolChargingStationNode;
                 float drawW = st.IsActivelyCharging ? ToolChargingStationNode.RatedPowerW : 0f;
 
                 snap.Title = LocalizationStore.T("item.tool_charging_station.name");
@@ -1569,9 +1569,9 @@ namespace IndustrialRaft.Items
                 return true;
             }
 
-            if (ep.Kind == PowerEndpointKind.IndustrialLamp && ep.IndustrialLamp != null)
+            if (ep.Kind == PowerEndpointKind.IndustrialLamp && (ep.Node as IndustrialLampNode) != null)
             {
-                IndustrialLampNode lamp = ep.IndustrialLamp;
+                IndustrialLampNode lamp = ep.Node as IndustrialLampNode;
                 bool tripped = lamp.IsGridTripped || gridTripped;
                 float drawW = lamp.IsLit ? IndustrialLampNode.RatedPowerW : 0f;
 
@@ -1608,9 +1608,9 @@ namespace IndustrialRaft.Items
                 return true;
             }
 
-            if (ep.Kind == PowerEndpointKind.PhasedArrayRadar && ep.PhasedArrayRadar != null)
+            if (ep.Kind == PowerEndpointKind.PhasedArrayRadar && (ep.Node as PhasedArrayRadarNode) != null)
             {
-                PhasedArrayRadarNode r = ep.PhasedArrayRadar;
+                PhasedArrayRadarNode r = ep.Node as PhasedArrayRadarNode;
                 bool tripped = r.IsGridTripped || gridTripped;
                 float drawW = r.IsRunning ? PhasedArrayRadarNode.RatedPowerW : 0f;
 
@@ -1647,9 +1647,9 @@ namespace IndustrialRaft.Items
                 return true;
             }
 
-            if (ep.Kind == PowerEndpointKind.RadarTerminal && ep.RadarTerminal != null)
+            if (ep.Kind == PowerEndpointKind.RadarTerminal && (ep.Node as RadarTerminalNode) != null)
             {
-                RadarTerminalNode rt = ep.RadarTerminal;
+                RadarTerminalNode rt = ep.Node as RadarTerminalNode;
                 bool tripped = rt.IsGridTripped || gridTripped;
                 float drawW = rt.IsRunning ? RadarTerminalNode.RatedPowerW : 0f;
 
@@ -1688,9 +1688,9 @@ namespace IndustrialRaft.Items
                 return true;
             }
 
-            if (ep.Kind == PowerEndpointKind.SmallSprinkler && ep.SmallSprinkler != null)
+            if (ep.Kind == PowerEndpointKind.SmallSprinkler && (ep.Node as SmallSprinklerNode) != null)
             {
-                SmallSprinklerNode sp = ep.SmallSprinkler;
+                SmallSprinklerNode sp = ep.Node as SmallSprinklerNode;
                 bool tripped = sp.IsGridTripped || gridTripped;
                 bool active = sp.IsSwitchOn && sp.IsPowered && !tripped;
                 float drawW = active ? sp.EffectiveDemandPowerW : 0f;
@@ -1734,9 +1734,9 @@ namespace IndustrialRaft.Items
                 return true;
             }
 
-            if (ep.Kind == PowerEndpointKind.InductionCooker && ep.InductionCooker != null)
+            if (ep.Kind == PowerEndpointKind.InductionCooker && (ep.Node as InductionCookerNode) != null)
             {
-                InductionCookerNode ck = ep.InductionCooker;
+                InductionCookerNode ck = ep.Node as InductionCookerNode;
                 bool tripped = ck.IsGridTripped || gridTripped;
                 bool powered = ck.IsPowered && !tripped;
                 float drawW = powered ? ck.EffectiveDemandPowerW : 0f;
@@ -1772,9 +1772,9 @@ namespace IndustrialRaft.Items
                 return true;
             }
 
-            if (ep.Kind == PowerEndpointKind.EjectionSeat && ep.EjectionSeat != null)
+            if (ep.Kind == PowerEndpointKind.EjectionSeat && (ep.Node as EjectionSeatNode) != null)
             {
-                EjectionSeatNode seat = ep.EjectionSeat;
+                EjectionSeatNode seat = ep.Node as EjectionSeatNode;
                 bool tripped = seat.IsGridTripped || gridTripped;
                 bool powered = seat.IsGridPowered && !tripped;
                 float drawW = (powered && seat.SwitchOn) ? seat.CurrentPowerDemandW : 0f;
@@ -1820,9 +1820,9 @@ namespace IndustrialRaft.Items
                 return true;
             }
 
-            if (ep.Kind == PowerEndpointKind.GeneEditor && ep.GeneEditor != null)
+            if (ep.Kind == PowerEndpointKind.GeneEditor && (ep.Node as GeneEditorNode) != null)
             {
-                GeneEditorNode editor = ep.GeneEditor;
+                GeneEditorNode editor = ep.Node as GeneEditorNode;
                 bool tripped = editor.IsGridTripped || gridTripped;
                 bool powered = editor.IsGridPowered && !tripped;
                 float drawW = (powered && editor.SwitchOn) ? editor.CurrentPowerDemandW : 0f;
@@ -1867,9 +1867,9 @@ namespace IndustrialRaft.Items
                 return true;
             }
 
-            if (ep.Kind == PowerEndpointKind.Supercomputer && ep.Supercomputer != null)
+            if (ep.Kind == PowerEndpointKind.Supercomputer && (ep.Node as SupercomputerNode) != null)
             {
-                SupercomputerNode comp = ep.Supercomputer;
+                SupercomputerNode comp = ep.Node as SupercomputerNode;
                 bool tripped = comp.IsGridTripped || gridTripped;
                 bool powered = comp.IsGridPowered && !tripped;
                 float drawW = (powered && comp.IsSwitchOn) ? comp.EffectiveDemandPowerW : 0f;
@@ -1914,9 +1914,9 @@ namespace IndustrialRaft.Items
                 return true;
             }
 
-            if (ep.Kind == PowerEndpointKind.IndustrialDesalinator && ep.IndustrialDesalinator != null)
+            if (ep.Kind == PowerEndpointKind.IndustrialDesalinator && (ep.Node as IndustrialDesalinatorNode) != null)
             {
-                IndustrialDesalinatorNode desal = ep.IndustrialDesalinator;
+                IndustrialDesalinatorNode desal = ep.Node as IndustrialDesalinatorNode;
                 bool tripped = desal.IsGridTripped || gridTripped;
                 bool active = desal.IsSwitchOn && desal.IsPowered && !tripped;
                 float drawW = active ? desal.EffectiveDemandPowerW : 0f;
@@ -1994,16 +1994,6 @@ namespace IndustrialRaft.Items
                     continue;
                 }
 
-                DeckCableNode cable = col.GetComponentInParent<DeckCableNode>();
-                if (cable != null && cable.IsPlaced)
-                {
-                    bestDist = hits[i].distance;
-                    best = PowerEndpoint.FromCableNode(cable);
-                    bestLabel = LocalizationStore.T("meter.target_cable");
-                    found = true;
-                    continue;
-                }
-
                 Battery bat = col.GetComponent<Battery>();
                 if (bat == null)
                 {
@@ -2022,191 +2012,11 @@ namespace IndustrialRaft.Items
                     }
                 }
 
-                PrototypeGeneratorAnimator gen = col.GetComponentInParent<PrototypeGeneratorAnimator>();
-                if (gen != null)
+                IPowerGridNode node = col.GetComponentInParent<IPowerGridNode>();
+                if (PowerEndpoint.IsNodeAlive(node) && node.IsPowerNodePlaced)
                 {
                     bestDist = hits[i].distance;
-                    best = PowerEndpoint.FromGenerator(gen);
-                    bestLabel = GetEndpointTargetLabel(best);
-                    found = true;
-                    continue;
-                }
-
-                WindTurbineNode wt = col.GetComponentInParent<WindTurbineNode>();
-                if (wt != null && wt.IsPlaced)
-                {
-                    bestDist = hits[i].distance;
-                    best = PowerEndpoint.FromWindTurbine(wt);
-                    bestLabel = GetEndpointTargetLabel(best);
-                    found = true;
-                    continue;
-                }
-
-                SolarPanelNode sp = col.GetComponentInParent<SolarPanelNode>();
-                if (sp != null && sp.IsPlaced)
-                {
-                    bestDist = hits[i].distance;
-                    best = PowerEndpoint.FromSolarPanel(sp);
-                    bestLabel = GetEndpointTargetLabel(best);
-                    found = true;
-                    continue;
-                }
-
-                BiofuelTurbineNode bt = col.GetComponentInParent<BiofuelTurbineNode>();
-                if (bt != null && bt.IsPlaced)
-                {
-                    bestDist = hits[i].distance;
-                    best = PowerEndpoint.FromBiofuelTurbine(bt);
-                    bestLabel = GetEndpointTargetLabel(best);
-                    found = true;
-                    continue;
-                }
-
-                BatteryBankNode bank = col.GetComponentInParent<BatteryBankNode>();
-                if (bank != null && bank.IsPlaced)
-                {
-                    bestDist = hits[i].distance;
-                    best = PowerEndpoint.FromBatteryBank(bank);
-                    bestLabel = GetEndpointTargetLabel(best);
-                    found = true;
-                    continue;
-                }
-
-                CapacitorBankNode cap = col.GetComponentInParent<CapacitorBankNode>();
-                if (cap != null && cap.IsPlaced)
-                {
-                    bestDist = hits[i].distance;
-                    best = PowerEndpoint.FromCapacitorBank(cap);
-                    bestLabel = GetEndpointTargetLabel(best);
-                    found = true;
-                    continue;
-                }
-
-                IndustrialLampNode lamp = col.GetComponentInParent<IndustrialLampNode>();
-                if (lamp != null && lamp.IsPlaced)
-                {
-                    bestDist = hits[i].distance;
-                    best = PowerEndpoint.FromIndustrialLamp(lamp);
-                    bestLabel = GetEndpointTargetLabel(best);
-                    found = true;
-                    continue;
-                }
-
-                ElectricEngineNode engine = col.GetComponentInParent<ElectricEngineNode>();
-                if (engine != null && engine.IsPlaced)
-                {
-                    bestDist = hits[i].distance;
-                    best = PowerEndpoint.FromElectricEngine(engine);
-                    bestLabel = GetEndpointTargetLabel(best);
-                    found = true;
-                    continue;
-                }
-
-                ToolChargingStationNode station = col.GetComponentInParent<ToolChargingStationNode>();
-                if (station != null && station.IsPlaced)
-                {
-                    bestDist = hits[i].distance;
-                    best = PowerEndpoint.FromToolChargingStation(station);
-                    bestLabel = GetEndpointTargetLabel(best);
-                    found = true;
-                    continue;
-                }
-
-                IndustrialProcessorNode proc = col.GetComponentInParent<IndustrialProcessorNode>();
-                if (proc != null && proc.IsPlaced)
-                {
-                    bestDist = hits[i].distance;
-                    best = PowerEndpoint.FromProcessor(proc);
-                    bestLabel = GetEndpointTargetLabel(best);
-                    found = true;
-                    continue;
-                }
-
-                PhasedArrayRadarNode radar = col.GetComponentInParent<PhasedArrayRadarNode>();
-                if (radar != null && radar.IsPlaced)
-                {
-                    bestDist = hits[i].distance;
-                    best = PowerEndpoint.FromPhasedArrayRadar(radar);
-                    bestLabel = GetEndpointTargetLabel(best);
-                    found = true;
-                    continue;
-                }
-
-                CationCannonNode cannon = col.GetComponentInParent<CationCannonNode>();
-                if (cannon != null && cannon.IsPlaced)
-                {
-                    bestDist = hits[i].distance;
-                    best = PowerEndpoint.FromCationCannon(cannon);
-                    bestLabel = GetEndpointTargetLabel(best);
-                    found = true;
-                    continue;
-                }
-
-                RadarTerminalNode term = col.GetComponentInParent<RadarTerminalNode>();
-                if (term != null && term.IsPlaced)
-                {
-                    bestDist = hits[i].distance;
-                    best = PowerEndpoint.FromRadarTerminal(term);
-                    bestLabel = GetEndpointTargetLabel(best);
-                    found = true;
-                    continue;
-                }
-
-                SmallSprinklerNode sprinkler = col.GetComponentInParent<SmallSprinklerNode>();
-                if (sprinkler != null && sprinkler.IsPlaced)
-                {
-                    bestDist = hits[i].distance;
-                    best = PowerEndpoint.FromSmallSprinkler(sprinkler);
-                    bestLabel = GetEndpointTargetLabel(best);
-                    found = true;
-                    continue;
-                }
-
-                InductionCookerNode cooker = col.GetComponentInParent<InductionCookerNode>();
-                if (cooker != null && cooker.IsPlaced && cooker.IsInstalled)
-                {
-                    bestDist = hits[i].distance;
-                    best = PowerEndpoint.FromInductionCooker(cooker);
-                    bestLabel = GetEndpointTargetLabel(best);
-                    found = true;
-                    continue;
-                }
-
-                EjectionSeatNode ejectionSeat = col.GetComponentInParent<EjectionSeatNode>();
-                if (ejectionSeat != null && ejectionSeat.IsPlaced)
-                {
-                    bestDist = hits[i].distance;
-                    best = PowerEndpoint.FromEjectionSeat(ejectionSeat);
-                    bestLabel = GetEndpointTargetLabel(best);
-                    found = true;
-                    continue;
-                }
-
-                GeneEditorNode geneEditor = col.GetComponentInParent<GeneEditorNode>();
-                if (geneEditor != null && geneEditor.IsPlaced)
-                {
-                    bestDist = hits[i].distance;
-                    best = PowerEndpoint.FromGeneEditor(geneEditor);
-                    bestLabel = GetEndpointTargetLabel(best);
-                    found = true;
-                    continue;
-                }
-
-                SupercomputerNode supercomp = col.GetComponentInParent<SupercomputerNode>();
-                if (supercomp != null && supercomp.IsPlaced)
-                {
-                    bestDist = hits[i].distance;
-                    best = PowerEndpoint.FromSupercomputer(supercomp);
-                    bestLabel = GetEndpointTargetLabel(best);
-                    found = true;
-                    continue;
-                }
-
-                IndustrialDesalinatorNode desal = col.GetComponentInParent<IndustrialDesalinatorNode>();
-                if (desal != null && desal.IsPlaced)
-                {
-                    bestDist = hits[i].distance;
-                    best = PowerEndpoint.FromIndustrialDesalinator(desal);
+                    best = PowerEndpoint.FromNode(node);
                     bestLabel = GetEndpointTargetLabel(best);
                     found = true;
                 }
@@ -2297,7 +2107,10 @@ namespace IndustrialRaft.Items
                 case PowerEndpointKind.ToolChargingStation:
                     return LocalizationStore.T("item.tool_charging_station.name");
                 case PowerEndpointKind.Processor:
-                    return ep.Processor != null ? ep.Processor.MachineDisplayName : LocalizationStore.T("hud.common.machine_default");
+                {
+                    IndustrialProcessorNode proc = ep.Node as IndustrialProcessorNode;
+                    return proc != null ? proc.MachineDisplayName : LocalizationStore.T("hud.common.machine_default");
+                }
                 case PowerEndpointKind.PhasedArrayRadar:
                     return LocalizationStore.T("item.phased_array_radar.name");
                 case PowerEndpointKind.CationCannon:

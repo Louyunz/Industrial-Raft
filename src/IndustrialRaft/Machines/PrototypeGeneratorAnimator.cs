@@ -17,8 +17,33 @@ namespace IndustrialRaft.Machines
     /// 4. 按 E 添加燃料（优先生物燃料 +90s，其次木板 +30s）；电网跳闸时对准电机按 E 可直接合闸复位；
     /// 5. 手持工业扳手左键切换转速挡位（1x/2x/3x/暂停）。
     /// </summary>
-    public class PrototypeGeneratorAnimator : MonoBehaviour, IRaycastable, IStatefulMachine, IWrenchInteractable, IMachineDisplayName
+    public class PrototypeGeneratorAnimator : MonoBehaviour, IRaycastable, IStatefulMachine, IWrenchInteractable, IMachineDisplayName, IPowerGeneratorNode
     {
+        public PowerEndpointKind PowerKind { get { return PowerEndpointKind.PrototypeGenerator; } }
+        public bool IsPowerNodePlaced { get { return true; } }
+        public Transform PowerNodeTransform { get { return transform; } }
+        public bool CanResetPowerBreaker { get { return true; } }
+        public bool HasDualPowerLeads { get { return true; } }
+        public Vector3 GetPowerWorldCenter() { return transform.position + Vector3.up * 0.22f; }
+        public Vector3 GetPowerCableBaseWorldPosition() { return PowerNodeGeometry.GetDefaultCableBasePosition(transform); }
+        public void GetPowerTerminalPositions(Vector3 towardWorldPoint, out Vector3 posRed, out Vector3 posBlue, out Vector3 posJunction, out Vector3 exitDir)
+        {
+            Transform t = transform;
+            Vector3 baseOrigin = t.position + t.up * 0.14f + t.forward * 0.45f;
+            posRed = baseOrigin - t.right * 0.08f;
+            posBlue = baseOrigin + t.right * 0.08f;
+            posJunction = baseOrigin + t.forward * 0.10f - t.up * 0.03f;
+            exitDir = (t.forward - t.up * 0.20f).normalized;
+        }
+        public float GetGeneratorOutputW(out float ratedMaxW)
+        {
+            int gear = SpeedGear;
+            float gearScale = gear > 0 ? (float)gear : 1f;
+            float baseW = PowerRatings.PrototypeGeneratorBaseW;
+            ratedMaxW = baseW * gearScale;
+            return IsRunning ? baseW * SpeedMultiplier : 0f;
+        }
+
         public const string TypeId = "GEN";
         public Transform rotorTransform;
         public Transform pistonTransform;
@@ -169,7 +194,7 @@ namespace IndustrialRaft.Machines
             }
 
             EnsureInteractTriggerLayer();
-            PowerGridManager.RegisterGenerator(this);
+            PowerGridManager.RegisterNode(this);
             MachineStateRegistry.Register(this);
             BindAutomationPorts();
             ApplyAnimatorState();
@@ -358,7 +383,7 @@ namespace IndustrialRaft.Machines
             RuntimeServices.Audio.ReleaseMachineAudio(this);
             UnbindAutomationPorts();
             MachineStateRegistry.Unregister(this);
-            PowerGridManager.UnregisterGenerator(this);
+            PowerGridManager.UnregisterNode(this);
         }
 
         private void BindAutomationPorts()
@@ -610,7 +635,7 @@ namespace IndustrialRaft.Machines
                 string msg;
                 if (_gridTripped && HasFuel)
                 {
-                    IndustrialNetworkSync.RequestBreakerReset(PowerEndpoint.FromGenerator(this), out msg);
+                    IndustrialNetworkSync.RequestBreakerReset(PowerEndpoint.FromNode(this), out msg);
                 }
                 else
                 {

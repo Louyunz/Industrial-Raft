@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using IndustrialRaft.Core;
-using IndustrialRaft.Machines;
 using IndustrialRaft.Systems.Config;
 using UnityEngine;
 
@@ -27,26 +26,8 @@ namespace IndustrialRaft.Systems
         }
         public const float MaxApplianceAutoConnectHorizDist = 1.95f;
 
-        private static readonly List<DeckCableNode> CableNodes = new List<DeckCableNode>();
-        private static readonly List<PrototypeGeneratorAnimator> Generators = new List<PrototypeGeneratorAnimator>();
-        private static readonly List<WindTurbineNode> WindTurbines = new List<WindTurbineNode>();
-        private static readonly List<SolarPanelNode> SolarPanels = new List<SolarPanelNode>();
-        private static readonly List<BiofuelTurbineNode> BiofuelTurbines = new List<BiofuelTurbineNode>();
-        private static readonly List<BatteryBankNode> BatteryBanks = new List<BatteryBankNode>();
-        private static readonly List<CapacitorBankNode> CapacitorBanks = new List<CapacitorBankNode>();
-        private static readonly List<IndustrialLampNode> IndustrialLamps = new List<IndustrialLampNode>();
-        private static readonly List<ElectricEngineNode> ElectricEngines = new List<ElectricEngineNode>();
-        private static readonly List<ToolChargingStationNode> ToolChargingStations = new List<ToolChargingStationNode>();
-        private static readonly List<IndustrialProcessorNode> Processors = new List<IndustrialProcessorNode>();
-        private static readonly List<PhasedArrayRadarNode> PhasedArrayRadars = new List<PhasedArrayRadarNode>();
-        private static readonly List<CationCannonNode> CationCannons = new List<CationCannonNode>();
-        private static readonly List<RadarTerminalNode> RadarTerminals = new List<RadarTerminalNode>();
-        private static readonly List<SmallSprinklerNode> SmallSprinklers = new List<SmallSprinklerNode>();
-        private static readonly List<InductionCookerNode> InductionCookers = new List<InductionCookerNode>();
-        private static readonly List<EjectionSeatNode> EjectionSeats = new List<EjectionSeatNode>();
-        private static readonly List<GeneEditorNode> GeneEditors = new List<GeneEditorNode>();
-        private static readonly List<SupercomputerNode> Supercomputers = new List<SupercomputerNode>();
-        private static readonly List<IndustrialDesalinatorNode> IndustrialDesalinators = new List<IndustrialDesalinatorNode>();
+        private static readonly List<IPowerGridNode> RegisteredNodes = new List<IPowerGridNode>();
+        private static readonly List<IPowerCableNode> CableNodes = new List<IPowerCableNode>();
         private static readonly List<Battery> ConnectedBatteries = new List<Battery>();
         private static readonly List<PowerWireLink> Links = new List<PowerWireLink>();
 
@@ -91,104 +72,23 @@ namespace IndustrialRaft.Systems
             return null;
         }
 
-        internal static List<DeckCableNode> GetCableNodesSnapshot()
+        internal static List<IPowerGridNode> GetNodesSnapshot()
         {
-            return new List<DeckCableNode>(CableNodes);
+            return new List<IPowerGridNode>(RegisteredNodes);
         }
 
-        internal static List<PrototypeGeneratorAnimator> GetGeneratorsSnapshot()
+        internal static List<T> GetNodesSnapshot<T>() where T : class, IPowerGridNode
         {
-            return new List<PrototypeGeneratorAnimator>(Generators);
-        }
-
-        internal static List<WindTurbineNode> GetWindTurbinesSnapshot()
-        {
-            return new List<WindTurbineNode>(WindTurbines);
-        }
-
-        internal static List<SolarPanelNode> GetSolarPanelsSnapshot()
-        {
-            return new List<SolarPanelNode>(SolarPanels);
-        }
-
-        internal static List<BiofuelTurbineNode> GetBiofuelTurbinesSnapshot()
-        {
-            return new List<BiofuelTurbineNode>(BiofuelTurbines);
-        }
-
-        internal static List<BatteryBankNode> GetBatteryBanksSnapshot()
-        {
-            return new List<BatteryBankNode>(BatteryBanks);
-        }
-
-        internal static List<CapacitorBankNode> GetCapacitorBanksSnapshot()
-        {
-            return new List<CapacitorBankNode>(CapacitorBanks);
-        }
-
-        internal static List<IndustrialLampNode> GetIndustrialLampsSnapshot()
-        {
-            return new List<IndustrialLampNode>(IndustrialLamps);
-        }
-
-        internal static List<ElectricEngineNode> GetElectricEnginesSnapshot()
-        {
-            return new List<ElectricEngineNode>(ElectricEngines);
-        }
-
-        internal static List<ToolChargingStationNode> GetToolChargingStationsSnapshot()
-        {
-            return new List<ToolChargingStationNode>(ToolChargingStations);
-        }
-
-        internal static List<IndustrialProcessorNode> GetProcessorsSnapshot()
-        {
-            return new List<IndustrialProcessorNode>(Processors);
-        }
-
-        internal static List<PhasedArrayRadarNode> GetPhasedArrayRadarsSnapshot()
-        {
-            return new List<PhasedArrayRadarNode>(PhasedArrayRadars);
-        }
-
-        internal static List<CationCannonNode> GetCationCannonsSnapshot()
-        {
-            return new List<CationCannonNode>(CationCannons);
-        }
-
-        internal static List<RadarTerminalNode> GetRadarTerminalsSnapshot()
-        {
-            return new List<RadarTerminalNode>(RadarTerminals);
-        }
-
-        internal static List<SmallSprinklerNode> GetSmallSprinklersSnapshot()
-        {
-            return new List<SmallSprinklerNode>(SmallSprinklers);
-        }
-
-        internal static List<InductionCookerNode> GetInductionCookersSnapshot()
-        {
-            return new List<InductionCookerNode>(InductionCookers);
-        }
-
-        internal static List<EjectionSeatNode> GetEjectionSeatsSnapshot()
-        {
-            return new List<EjectionSeatNode>(EjectionSeats);
-        }
-
-        internal static List<GeneEditorNode> GetGeneEditorsSnapshot()
-        {
-            return new List<GeneEditorNode>(GeneEditors);
-        }
-
-        internal static List<SupercomputerNode> GetSupercomputersSnapshot()
-        {
-            return new List<SupercomputerNode>(Supercomputers);
-        }
-
-        internal static List<IndustrialDesalinatorNode> GetIndustrialDesalinatorsSnapshot()
-        {
-            return new List<IndustrialDesalinatorNode>(IndustrialDesalinators);
+            List<T> result = new List<T>();
+            for (int i = 0; i < RegisteredNodes.Count; i++)
+            {
+                T typed = RegisteredNodes[i] as T;
+                if (typed != null && PowerEndpoint.IsNodeAlive(typed))
+                {
+                    result.Add(typed);
+                }
+            }
+            return result;
         }
 
         internal static List<PowerWireLink> GetLinksSnapshot()
@@ -320,500 +220,35 @@ namespace IndustrialRaft.Systems
             return new Bounds(bat.transform.position, new Vector3(0.18f, 0.08f, 0.18f));
         }
 
-        public static void RegisterCableNode(DeckCableNode node)
+        public static void RegisterNode(IPowerGridNode node)
         {
-            if (node == null || CableNodes.Contains(node))
+            if (!PowerEndpoint.IsNodeAlive(node) || RegisteredNodes.Contains(node))
             {
                 return;
             }
-            CableNodes.Add(node);
+            RegisteredNodes.Add(node);
+            IPowerCableNode cable = node as IPowerCableNode;
+            if (cable != null && !CableNodes.Contains(cable))
+            {
+                CableNodes.Add(cable);
+            }
             RefreshAllCableVisuals();
             RecalculatePowerGrid(0f);
         }
 
-        public static void UnregisterCableNode(DeckCableNode node)
+        public static void UnregisterNode(IPowerGridNode node)
         {
-            if (node == null)
+            if (ReferenceEquals(node, null))
             {
                 return;
             }
-            CableNodes.Remove(node);
-            PowerEndpoint ep = PowerEndpoint.FromCableNode(node);
-            TrippedEndpoints.Remove(ep);
-            DisconnectAllFrom(ep);
-            RefreshAllCableVisuals();
-            RecalculatePowerGrid(0f);
-        }
-
-        public static void RegisterGenerator(PrototypeGeneratorAnimator gen)
-        {
-            if (gen == null || Generators.Contains(gen))
+            RegisteredNodes.Remove(node);
+            IPowerCableNode cable = node as IPowerCableNode;
+            if (cable != null)
             {
-                return;
+                CableNodes.Remove(cable);
             }
-            Generators.Add(gen);
-            RefreshAllCableVisuals();
-            RecalculatePowerGrid(0f);
-        }
-
-        public static void UnregisterGenerator(PrototypeGeneratorAnimator gen)
-        {
-            if (gen == null)
-            {
-                return;
-            }
-            Generators.Remove(gen);
-            PowerEndpoint ep = PowerEndpoint.FromGenerator(gen);
-            TrippedEndpoints.Remove(ep);
-            DisconnectAllFrom(ep);
-            RefreshAllCableVisuals();
-            RecalculatePowerGrid(0f);
-        }
-
-        public static void RegisterWindTurbine(WindTurbineNode turbine)
-        {
-            if (turbine == null || WindTurbines.Contains(turbine))
-            {
-                return;
-            }
-            WindTurbines.Add(turbine);
-            RefreshAllCableVisuals();
-            RecalculatePowerGrid(0f);
-        }
-
-        public static void UnregisterWindTurbine(WindTurbineNode turbine)
-        {
-            if (turbine == null)
-            {
-                return;
-            }
-            WindTurbines.Remove(turbine);
-            PowerEndpoint ep = PowerEndpoint.FromWindTurbine(turbine);
-            TrippedEndpoints.Remove(ep);
-            DisconnectAllFrom(ep);
-            RefreshAllCableVisuals();
-            RecalculatePowerGrid(0f);
-        }
-
-        public static void RegisterSolarPanel(SolarPanelNode panel)
-        {
-            if (panel == null || SolarPanels.Contains(panel))
-            {
-                return;
-            }
-            SolarPanels.Add(panel);
-            RefreshAllCableVisuals();
-            RecalculatePowerGrid(0f);
-        }
-
-        public static void UnregisterSolarPanel(SolarPanelNode panel)
-        {
-            if (panel == null)
-            {
-                return;
-            }
-            SolarPanels.Remove(panel);
-            PowerEndpoint ep = PowerEndpoint.FromSolarPanel(panel);
-            TrippedEndpoints.Remove(ep);
-            DisconnectAllFrom(ep);
-            RefreshAllCableVisuals();
-            RecalculatePowerGrid(0f);
-        }
-
-        public static void RegisterBiofuelTurbine(BiofuelTurbineNode turbine)
-        {
-            if (turbine == null || BiofuelTurbines.Contains(turbine))
-            {
-                return;
-            }
-            BiofuelTurbines.Add(turbine);
-            RefreshAllCableVisuals();
-            RecalculatePowerGrid(0f);
-        }
-
-        public static void UnregisterBiofuelTurbine(BiofuelTurbineNode turbine)
-        {
-            if (turbine == null)
-            {
-                return;
-            }
-            BiofuelTurbines.Remove(turbine);
-            PowerEndpoint ep = PowerEndpoint.FromBiofuelTurbine(turbine);
-            TrippedEndpoints.Remove(ep);
-            DisconnectAllFrom(ep);
-            RefreshAllCableVisuals();
-            RecalculatePowerGrid(0f);
-        }
-
-        public static void RegisterBatteryBank(BatteryBankNode bank)
-        {
-            if (bank == null || BatteryBanks.Contains(bank))
-            {
-                return;
-            }
-            BatteryBanks.Add(bank);
-            RefreshAllCableVisuals();
-            RecalculatePowerGrid(0f);
-        }
-
-        public static void UnregisterBatteryBank(BatteryBankNode bank)
-        {
-            if (bank == null)
-            {
-                return;
-            }
-            BatteryBanks.Remove(bank);
-            PowerEndpoint ep = PowerEndpoint.FromBatteryBank(bank);
-            TrippedEndpoints.Remove(ep);
-            DisconnectAllFrom(ep);
-            RefreshAllCableVisuals();
-            RecalculatePowerGrid(0f);
-        }
-
-        public static void RegisterCapacitorBank(CapacitorBankNode cap)
-        {
-            if (cap == null || CapacitorBanks.Contains(cap))
-            {
-                return;
-            }
-            CapacitorBanks.Add(cap);
-            RefreshAllCableVisuals();
-            RecalculatePowerGrid(0f);
-        }
-
-        public static void UnregisterCapacitorBank(CapacitorBankNode cap)
-        {
-            if (cap == null)
-            {
-                return;
-            }
-            CapacitorBanks.Remove(cap);
-            PowerEndpoint ep = PowerEndpoint.FromCapacitorBank(cap);
-            TrippedEndpoints.Remove(ep);
-            DisconnectAllFrom(ep);
-            RefreshAllCableVisuals();
-            RecalculatePowerGrid(0f);
-        }
-
-        public static void RegisterIndustrialLamp(IndustrialLampNode lamp)
-        {
-            if (lamp == null || IndustrialLamps.Contains(lamp))
-            {
-                return;
-            }
-            IndustrialLamps.Add(lamp);
-            RefreshAllCableVisuals();
-            RecalculatePowerGrid(0f);
-        }
-
-        public static void UnregisterIndustrialLamp(IndustrialLampNode lamp)
-        {
-            if (lamp == null)
-            {
-                return;
-            }
-            IndustrialLamps.Remove(lamp);
-            PowerEndpoint ep = PowerEndpoint.FromIndustrialLamp(lamp);
-            TrippedEndpoints.Remove(ep);
-            DisconnectAllFrom(ep);
-            RefreshAllCableVisuals();
-            RecalculatePowerGrid(0f);
-        }
-
-        public static void RegisterElectricEngine(ElectricEngineNode engine)
-        {
-            if (engine == null || ElectricEngines.Contains(engine))
-            {
-                return;
-            }
-            ElectricEngines.Add(engine);
-            RefreshAllCableVisuals();
-            RecalculatePowerGrid(0f);
-        }
-
-        public static void UnregisterElectricEngine(ElectricEngineNode engine)
-        {
-            if (engine == null)
-            {
-                return;
-            }
-            ElectricEngines.Remove(engine);
-            PowerEndpoint ep = PowerEndpoint.FromElectricEngine(engine);
-            TrippedEndpoints.Remove(ep);
-            DisconnectAllFrom(ep);
-            RefreshAllCableVisuals();
-            RecalculatePowerGrid(0f);
-        }
-
-        public static void RegisterToolChargingStation(ToolChargingStationNode station)
-        {
-            if (station == null || ToolChargingStations.Contains(station))
-            {
-                return;
-            }
-            ToolChargingStations.Add(station);
-            RefreshAllCableVisuals();
-            RecalculatePowerGrid(0f);
-        }
-
-        public static void UnregisterToolChargingStation(ToolChargingStationNode station)
-        {
-            if (station == null)
-            {
-                return;
-            }
-            ToolChargingStations.Remove(station);
-            PowerEndpoint ep = PowerEndpoint.FromToolChargingStation(station);
-            TrippedEndpoints.Remove(ep);
-            DisconnectAllFrom(ep);
-            RefreshAllCableVisuals();
-            RecalculatePowerGrid(0f);
-        }
-
-        public static void RegisterProcessor(IndustrialProcessorNode processor)
-        {
-            if (processor == null || Processors.Contains(processor))
-            {
-                return;
-            }
-            Processors.Add(processor);
-            RefreshAllCableVisuals();
-            RecalculatePowerGrid(0f);
-        }
-
-        public static void UnregisterProcessor(IndustrialProcessorNode processor)
-        {
-            if (processor == null)
-            {
-                return;
-            }
-            Processors.Remove(processor);
-            PowerEndpoint ep = PowerEndpoint.FromProcessor(processor);
-            TrippedEndpoints.Remove(ep);
-            DisconnectAllFrom(ep);
-            RefreshAllCableVisuals();
-            RecalculatePowerGrid(0f);
-        }
-
-        public static void RegisterPhasedArrayRadar(PhasedArrayRadarNode radar)
-        {
-            if (radar == null || PhasedArrayRadars.Contains(radar))
-            {
-                return;
-            }
-            PhasedArrayRadars.Add(radar);
-            RefreshAllCableVisuals();
-            RecalculatePowerGrid(0f);
-        }
-
-        public static void UnregisterPhasedArrayRadar(PhasedArrayRadarNode radar)
-        {
-            if (radar == null)
-            {
-                return;
-            }
-            PhasedArrayRadars.Remove(radar);
-            PowerEndpoint ep = PowerEndpoint.FromPhasedArrayRadar(radar);
-            TrippedEndpoints.Remove(ep);
-            DisconnectAllFrom(ep);
-            RefreshAllCableVisuals();
-            RecalculatePowerGrid(0f);
-        }
-
-        public static void RegisterCationCannon(CationCannonNode cannon)
-        {
-            if (cannon == null || CationCannons.Contains(cannon))
-            {
-                return;
-            }
-            CationCannons.Add(cannon);
-            RefreshAllCableVisuals();
-            RecalculatePowerGrid(0f);
-        }
-
-        public static void UnregisterCationCannon(CationCannonNode cannon)
-        {
-            if (cannon == null)
-            {
-                return;
-            }
-            CationCannons.Remove(cannon);
-            PowerEndpoint ep = PowerEndpoint.FromCationCannon(cannon);
-            TrippedEndpoints.Remove(ep);
-            DisconnectAllFrom(ep);
-            RefreshAllCableVisuals();
-            RecalculatePowerGrid(0f);
-        }
-
-        public static void RegisterRadarTerminal(RadarTerminalNode terminal)
-        {
-            if (terminal == null || RadarTerminals.Contains(terminal))
-            {
-                return;
-            }
-            RadarTerminals.Add(terminal);
-            RefreshAllCableVisuals();
-            RecalculatePowerGrid(0f);
-        }
-
-        public static void UnregisterRadarTerminal(RadarTerminalNode terminal)
-        {
-            if (terminal == null)
-            {
-                return;
-            }
-            RadarTerminals.Remove(terminal);
-            PowerEndpoint ep = PowerEndpoint.FromRadarTerminal(terminal);
-            TrippedEndpoints.Remove(ep);
-            DisconnectAllFrom(ep);
-            RefreshAllCableVisuals();
-            RecalculatePowerGrid(0f);
-        }
-
-        public static void RegisterSmallSprinkler(SmallSprinklerNode sprinkler)
-        {
-            if (sprinkler == null || SmallSprinklers.Contains(sprinkler))
-            {
-                return;
-            }
-            SmallSprinklers.Add(sprinkler);
-            RefreshAllCableVisuals();
-            RecalculatePowerGrid(0f);
-        }
-
-        public static void UnregisterSmallSprinkler(SmallSprinklerNode sprinkler)
-        {
-            if (sprinkler == null)
-            {
-                return;
-            }
-            SmallSprinklers.Remove(sprinkler);
-            PowerEndpoint ep = PowerEndpoint.FromSmallSprinkler(sprinkler);
-            TrippedEndpoints.Remove(ep);
-            DisconnectAllFrom(ep);
-            RefreshAllCableVisuals();
-            RecalculatePowerGrid(0f);
-        }
-
-        public static void RegisterInductionCooker(InductionCookerNode cooker)
-        {
-            if (cooker == null || InductionCookers.Contains(cooker))
-            {
-                return;
-            }
-            InductionCookers.Add(cooker);
-            RefreshAllCableVisuals();
-            RecalculatePowerGrid(0f);
-        }
-
-        public static void UnregisterInductionCooker(InductionCookerNode cooker)
-        {
-            if (cooker == null)
-            {
-                return;
-            }
-            InductionCookers.Remove(cooker);
-            PowerEndpoint ep = PowerEndpoint.FromInductionCooker(cooker);
-            TrippedEndpoints.Remove(ep);
-            DisconnectAllFrom(ep);
-            RefreshAllCableVisuals();
-            RecalculatePowerGrid(0f);
-        }
-
-        public static void RegisterEjectionSeat(EjectionSeatNode seat)
-        {
-            if (seat == null || EjectionSeats.Contains(seat))
-            {
-                return;
-            }
-            EjectionSeats.Add(seat);
-            RefreshAllCableVisuals();
-            RecalculatePowerGrid(0f);
-        }
-
-        public static void UnregisterEjectionSeat(EjectionSeatNode seat)
-        {
-            if (seat == null)
-            {
-                return;
-            }
-            EjectionSeats.Remove(seat);
-            PowerEndpoint ep = PowerEndpoint.FromEjectionSeat(seat);
-            TrippedEndpoints.Remove(ep);
-            DisconnectAllFrom(ep);
-            RefreshAllCableVisuals();
-            RecalculatePowerGrid(0f);
-        }
-
-        public static void RegisterGeneEditor(GeneEditorNode editor)
-        {
-            if (editor == null || GeneEditors.Contains(editor))
-            {
-                return;
-            }
-            GeneEditors.Add(editor);
-            RefreshAllCableVisuals();
-            RecalculatePowerGrid(0f);
-        }
-
-        public static void UnregisterGeneEditor(GeneEditorNode editor)
-        {
-            if (editor == null)
-            {
-                return;
-            }
-            GeneEditors.Remove(editor);
-            PowerEndpoint ep = PowerEndpoint.FromGeneEditor(editor);
-            TrippedEndpoints.Remove(ep);
-            DisconnectAllFrom(ep);
-            RefreshAllCableVisuals();
-            RecalculatePowerGrid(0f);
-        }
-
-        public static void RegisterSupercomputer(SupercomputerNode comp)
-        {
-            if (comp == null || Supercomputers.Contains(comp))
-            {
-                return;
-            }
-            Supercomputers.Add(comp);
-            RefreshAllCableVisuals();
-            RecalculatePowerGrid(0f);
-        }
-
-        public static void UnregisterSupercomputer(SupercomputerNode comp)
-        {
-            if (comp == null)
-            {
-                return;
-            }
-            Supercomputers.Remove(comp);
-            PowerEndpoint ep = PowerEndpoint.FromSupercomputer(comp);
-            TrippedEndpoints.Remove(ep);
-            DisconnectAllFrom(ep);
-            RefreshAllCableVisuals();
-            RecalculatePowerGrid(0f);
-        }
-
-        public static void RegisterIndustrialDesalinator(IndustrialDesalinatorNode desalinator)
-        {
-            if (desalinator == null || IndustrialDesalinators.Contains(desalinator))
-            {
-                return;
-            }
-            IndustrialDesalinators.Add(desalinator);
-            RefreshAllCableVisuals();
-            RecalculatePowerGrid(0f);
-        }
-
-        public static void UnregisterIndustrialDesalinator(IndustrialDesalinatorNode desalinator)
-        {
-            if (desalinator == null)
-            {
-                return;
-            }
-            IndustrialDesalinators.Remove(desalinator);
-            PowerEndpoint ep = PowerEndpoint.FromIndustrialDesalinator(desalinator);
+            PowerEndpoint ep = PowerEndpoint.FromNode(node);
             TrippedEndpoints.Remove(ep);
             DisconnectAllFrom(ep);
             RefreshAllCableVisuals();
@@ -1135,26 +570,8 @@ namespace IndustrialRaft.Systems
                 }
             }
             Links.Clear();
+            RegisteredNodes.Clear();
             CableNodes.Clear();
-            Generators.Clear();
-            WindTurbines.Clear();
-            SolarPanels.Clear();
-            BiofuelTurbines.Clear();
-            BatteryBanks.Clear();
-            CapacitorBanks.Clear();
-            IndustrialLamps.Clear();
-            ElectricEngines.Clear();
-            ToolChargingStations.Clear();
-            Processors.Clear();
-            PhasedArrayRadars.Clear();
-            CationCannons.Clear();
-            RadarTerminals.Clear();
-            SmallSprinklers.Clear();
-            InductionCookers.Clear();
-            EjectionSeats.Clear();
-            GeneEditors.Clear();
-            Supercomputers.Clear();
-            IndustrialDesalinators.Clear();
             ConnectedBatteries.Clear();
             PoweredBatteries.Clear();
             TrippedBatteries.Clear();
@@ -1212,164 +629,19 @@ namespace IndustrialRaft.Systems
             _recalcTimer = 0f;
 
             bool pruned = false;
+            for (int i = RegisteredNodes.Count - 1; i >= 0; i--)
+            {
+                if (!PowerEndpoint.IsNodeAlive(RegisteredNodes[i]))
+                {
+                    RegisteredNodes.RemoveAt(i);
+                    pruned = true;
+                }
+            }
             for (int i = CableNodes.Count - 1; i >= 0; i--)
             {
-                if (CableNodes[i] == null)
+                if (!PowerEndpoint.IsNodeAlive(CableNodes[i]))
                 {
                     CableNodes.RemoveAt(i);
-                    pruned = true;
-                }
-            }
-            for (int i = Generators.Count - 1; i >= 0; i--)
-            {
-                if (Generators[i] == null)
-                {
-                    Generators.RemoveAt(i);
-                    pruned = true;
-                }
-            }
-            for (int i = WindTurbines.Count - 1; i >= 0; i--)
-            {
-                if (WindTurbines[i] == null)
-                {
-                    WindTurbines.RemoveAt(i);
-                    pruned = true;
-                }
-            }
-            for (int i = SolarPanels.Count - 1; i >= 0; i--)
-            {
-                if (SolarPanels[i] == null)
-                {
-                    SolarPanels.RemoveAt(i);
-                    pruned = true;
-                }
-            }
-            for (int i = BiofuelTurbines.Count - 1; i >= 0; i--)
-            {
-                if (BiofuelTurbines[i] == null)
-                {
-                    BiofuelTurbines.RemoveAt(i);
-                    pruned = true;
-                }
-            }
-            for (int i = BatteryBanks.Count - 1; i >= 0; i--)
-            {
-                if (BatteryBanks[i] == null)
-                {
-                    BatteryBanks.RemoveAt(i);
-                    pruned = true;
-                }
-            }
-            for (int i = CapacitorBanks.Count - 1; i >= 0; i--)
-            {
-                if (CapacitorBanks[i] == null)
-                {
-                    CapacitorBanks.RemoveAt(i);
-                    pruned = true;
-                }
-            }
-            for (int i = IndustrialLamps.Count - 1; i >= 0; i--)
-            {
-                if (IndustrialLamps[i] == null)
-                {
-                    IndustrialLamps.RemoveAt(i);
-                    pruned = true;
-                }
-            }
-            for (int i = ElectricEngines.Count - 1; i >= 0; i--)
-            {
-                if (ElectricEngines[i] == null)
-                {
-                    ElectricEngines.RemoveAt(i);
-                    pruned = true;
-                }
-            }
-            for (int i = ToolChargingStations.Count - 1; i >= 0; i--)
-            {
-                if (ToolChargingStations[i] == null)
-                {
-                    ToolChargingStations.RemoveAt(i);
-                    pruned = true;
-                }
-            }
-
-            for (int i = Processors.Count - 1; i >= 0; i--)
-            {
-                if (Processors[i] == null)
-                {
-                    Processors.RemoveAt(i);
-                    pruned = true;
-                }
-            }
-            for (int i = PhasedArrayRadars.Count - 1; i >= 0; i--)
-            {
-                if (PhasedArrayRadars[i] == null)
-                {
-                    PhasedArrayRadars.RemoveAt(i);
-                    pruned = true;
-                }
-            }
-            for (int i = CationCannons.Count - 1; i >= 0; i--)
-            {
-                if (CationCannons[i] == null)
-                {
-                    CationCannons.RemoveAt(i);
-                    pruned = true;
-                }
-            }
-            for (int i = RadarTerminals.Count - 1; i >= 0; i--)
-            {
-                if (RadarTerminals[i] == null)
-                {
-                    RadarTerminals.RemoveAt(i);
-                    pruned = true;
-                }
-            }
-            for (int i = SmallSprinklers.Count - 1; i >= 0; i--)
-            {
-                if (SmallSprinklers[i] == null)
-                {
-                    SmallSprinklers.RemoveAt(i);
-                    pruned = true;
-                }
-            }
-            for (int i = InductionCookers.Count - 1; i >= 0; i--)
-            {
-                if (InductionCookers[i] == null)
-                {
-                    InductionCookers.RemoveAt(i);
-                    pruned = true;
-                }
-            }
-            for (int i = EjectionSeats.Count - 1; i >= 0; i--)
-            {
-                if (EjectionSeats[i] == null)
-                {
-                    EjectionSeats.RemoveAt(i);
-                    pruned = true;
-                }
-            }
-            for (int i = GeneEditors.Count - 1; i >= 0; i--)
-            {
-                if (GeneEditors[i] == null)
-                {
-                    GeneEditors.RemoveAt(i);
-                    pruned = true;
-                }
-            }
-            for (int i = Supercomputers.Count - 1; i >= 0; i--)
-            {
-                if (Supercomputers[i] == null)
-                {
-                    Supercomputers.RemoveAt(i);
-                    pruned = true;
-                }
-            }
-            for (int i = IndustrialDesalinators.Count - 1; i >= 0; i--)
-            {
-                if (IndustrialDesalinators[i] == null)
-                {
-                    IndustrialDesalinators.RemoveAt(i);
                     pruned = true;
                 }
             }

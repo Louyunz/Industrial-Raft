@@ -36,7 +36,7 @@ namespace IndustrialRaft.Patches
         [HarmonyPostfix]
         private static void RaftVelocityManager_Update_Postfix()
         {
-            List<ElectricEngineNode> engines = PowerGridManager.GetElectricEnginesSnapshot();
+            List<ElectricEngineNode> engines = PowerGridManager.GetNodesSnapshot<ElectricEngineNode>();
             if (engines == null || engines.Count == 0)
             {
                 _hasTrackedRaftRotation = false;
@@ -76,7 +76,7 @@ namespace IndustrialRaft.Patches
         [HarmonyPostfix]
         private static void RecalculateMotors_Postfix()
         {
-            List<ElectricEngineNode> engines = PowerGridManager.GetElectricEnginesSnapshot();
+            List<ElectricEngineNode> engines = PowerGridManager.GetNodesSnapshot<ElectricEngineNode>();
             if (engines == null || engines.Count == 0)
             {
                 return;
@@ -140,7 +140,7 @@ namespace IndustrialRaft.Patches
             {
                 return;
             }
-            List<ElectricEngineNode> engines = PowerGridManager.GetElectricEnginesSnapshot();
+            List<ElectricEngineNode> engines = PowerGridManager.GetNodesSnapshot<ElectricEngineNode>();
             for (int i = 0; i < engines.Count; i++)
             {
                 ElectricEngineNode engine = engines[i];
@@ -160,7 +160,7 @@ namespace IndustrialRaft.Patches
             {
                 return;
             }
-            List<ElectricEngineNode> engines = PowerGridManager.GetElectricEnginesSnapshot();
+            List<ElectricEngineNode> engines = PowerGridManager.GetNodesSnapshot<ElectricEngineNode>();
             for (int i = 0; i < engines.Count; i++)
             {
                 ElectricEngineNode engine = engines[i];

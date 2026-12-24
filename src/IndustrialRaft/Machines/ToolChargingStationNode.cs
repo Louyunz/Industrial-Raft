@@ -17,8 +17,26 @@ namespace IndustrialRaft.Machines
     /// 3. 充满后自动切换 0W 待机，随时按 E 取回当前电量的工具；
     /// 4. 完整支持本地存档持久化（IStatefulMachine）、房主权威联机同步与拆毁自动返还工具。
     /// </summary>
-    public class ToolChargingStationNode : MonoBehaviour, IRaycastable, IStatefulMachine
+    public class ToolChargingStationNode : MonoBehaviour, IRaycastable, IStatefulMachine, IPowerConsumerNode
     {
+        public PowerEndpointKind PowerKind { get { return PowerEndpointKind.ToolChargingStation; } }
+        public bool IsPowerNodePlaced { get { return IsPlaced; } }
+        public Transform PowerNodeTransform { get { return transform; } }
+        public bool CanResetPowerBreaker { get { return false; } }
+        public bool HasDualPowerLeads { get { return true; } }
+        public float CurrentPowerGridDemandW { get { return IsDemandingPower ? RatedPowerW : 0f; } }
+        public void SetGridPowerState(bool powered, bool tripped) { SetGridState(powered, tripped); }
+        public Vector3 GetPowerWorldCenter() { return transform.position + Vector3.up * 0.25f; }
+        public Vector3 GetPowerCableBaseWorldPosition() { return PowerNodeGeometry.GetDefaultCableBasePosition(transform); }
+        public void GetPowerTerminalPositions(Vector3 towardWorldPoint, out Vector3 posRed, out Vector3 posBlue, out Vector3 posJunction, out Vector3 exitDir)
+        {
+            Transform t = transform;
+            posRed = t.TransformPoint(new Vector3(-0.05f, 0.14f, 0.30f));
+            posBlue = t.TransformPoint(new Vector3(0.05f, 0.14f, 0.30f));
+            posJunction = t.TransformPoint(new Vector3(0f, 0.12f, 0.39f));
+            exitDir = (t.forward - t.up * 0.20f).normalized;
+        }
+
         public const string TypeId = "CHRG";
 
         public static float RatedPowerW
@@ -176,7 +194,7 @@ namespace IndustrialRaft.Machines
             _isPlaced = true;
             CacheMaterials();
             EnsureInteractTriggerLayer();
-            PowerGridManager.RegisterToolChargingStation(this);
+            PowerGridManager.RegisterNode(this);
             MachineStateRegistry.Register(this);
             ApplyVisuals(Time.time);
         }
@@ -201,7 +219,7 @@ namespace IndustrialRaft.Machines
             if (_isPlaced)
             {
                 MachineStateRegistry.Unregister(this);
-                PowerGridManager.UnregisterToolChargingStation(this);
+                PowerGridManager.UnregisterNode(this);
                 _isPlaced = false;
             }
         }

@@ -12,9 +12,8 @@ namespace IndustrialRaft.Systems
     /// <summary>
     /// 通用工业状态持久化与快照编解码器：
     /// 1. 自动序列化所有已注册的 IStatefulMachine（未来新增任何机器无需修改此类）；
-    /// 2. 自动序列化所有末端电缆连接头（PowerWireLink，支持原版多槽 Battery 端点）；
+    /// 2. 自动序列化所有末端电缆连接头（PowerWireLink，基于 IPowerGridNode 通用契约 + 原版多槽 Battery 端点）；
     /// 3. 同一份快照格式同时用于本地世界存档（IndustrialRaftState.txt）与房主→客机联机全量同步。
-    /// 一坨狗屎-usr
     /// </summary>
     public static class PowerGridPersistence
     {
@@ -401,29 +400,10 @@ namespace IndustrialRaft.Systems
                 LocalPos = new Vector3(ParseFloat(p[3], 0f), ParseFloat(p[4], 0f), ParseFloat(p[5], 0f))
             };
 
-            List<DeckCableNode> cables = PowerGridManager.GetCableNodesSnapshot();
-            List<PrototypeGeneratorAnimator> gens = PowerGridManager.GetGeneratorsSnapshot();
-            List<WindTurbineNode> windTurbines = PowerGridManager.GetWindTurbinesSnapshot();
-            List<SolarPanelNode> solarPanels = PowerGridManager.GetSolarPanelsSnapshot();
-            List<BiofuelTurbineNode> biofuelTurbines = PowerGridManager.GetBiofuelTurbinesSnapshot();
-            List<BatteryBankNode> banks = PowerGridManager.GetBatteryBanksSnapshot();
-            List<CapacitorBankNode> caps = PowerGridManager.GetCapacitorBanksSnapshot();
-            List<IndustrialLampNode> lamps = PowerGridManager.GetIndustrialLampsSnapshot();
-            List<ElectricEngineNode> engines = PowerGridManager.GetElectricEnginesSnapshot();
-            List<ToolChargingStationNode> stations = PowerGridManager.GetToolChargingStationsSnapshot();
-            List<IndustrialProcessorNode> processors = PowerGridManager.GetProcessorsSnapshot();
-            List<PhasedArrayRadarNode> radars = PowerGridManager.GetPhasedArrayRadarsSnapshot();
-            List<CationCannonNode> cannons = PowerGridManager.GetCationCannonsSnapshot();
-            List<RadarTerminalNode> terminals = PowerGridManager.GetRadarTerminalsSnapshot();
-            List<SmallSprinklerNode> sprinklers = PowerGridManager.GetSmallSprinklersSnapshot();
-            List<InductionCookerNode> cookers = PowerGridManager.GetInductionCookersSnapshot();
-            List<EjectionSeatNode> ejectionSeats = PowerGridManager.GetEjectionSeatsSnapshot();
-            List<GeneEditorNode> geneEditors = PowerGridManager.GetGeneEditorsSnapshot();
-            List<SupercomputerNode> supercomputers = PowerGridManager.GetSupercomputersSnapshot();
-            List<IndustrialDesalinatorNode> desalinators = PowerGridManager.GetIndustrialDesalinatorsSnapshot();
+            List<IPowerGridNode> nodes = r.Kind == PowerEndpointKind.Battery ? null : PowerGridManager.GetNodesSnapshot();
             Battery[] allBatteries = r.Kind == PowerEndpointKind.Battery ? UnityEngine.Object.FindObjectsOfType<Battery>() : null;
 
-            return TryResolveEndpoint(r, cables, gens, windTurbines, solarPanels, biofuelTurbines, banks, caps, lamps, engines, stations, processors, radars, cannons, terminals, sprinklers, cookers, ejectionSeats, geneEditors, supercomputers, desalinators, allBatteries, out endpoint);
+            return TryResolveEndpoint(r, nodes, allBatteries, out endpoint);
         }
 
         private static string GetCurrentWorldDirectory()
@@ -518,116 +498,24 @@ namespace IndustrialRaft.Systems
             }
 
             epRef.Kind = ep.Kind;
-            switch (ep.Kind)
-            {//一坨狗屎，要是有一百个物品是不是要一百个case
-                case PowerEndpointKind.Battery:
-                    epRef.BlockObjectIndex = MachineStateRegistry.GetBlockObjectIndex(ep.Battery.transform);
-                    epRef.SubIndex = ep.Battery.BatteryIndex;
-                    epRef.LocalPos = PowerGridManager.GetRaftLocalPosition(ep.Battery.transform.position);
-                    return true;
-                case PowerEndpointKind.PrototypeGenerator:
-                    epRef.BlockObjectIndex = MachineStateRegistry.GetBlockObjectIndex(ep.Generator.transform);
-                    epRef.SubIndex = 0;
-                    epRef.LocalPos = PowerGridManager.GetRaftLocalPosition(ep.Generator.transform.position);
-                    return true;
-                case PowerEndpointKind.DeckCable:
-                    epRef.BlockObjectIndex = MachineStateRegistry.GetBlockObjectIndex(ep.CableNode.transform);
-                    epRef.SubIndex = 0;
-                    epRef.LocalPos = PowerGridManager.GetRaftLocalPosition(ep.CableNode.transform.position);
-                    return true;
-                case PowerEndpointKind.BatteryBank:
-                    epRef.BlockObjectIndex = MachineStateRegistry.GetBlockObjectIndex(ep.BatteryBank.transform);
-                    epRef.SubIndex = 0;
-                    epRef.LocalPos = PowerGridManager.GetRaftLocalPosition(ep.BatteryBank.transform.position);
-                    return true;
-                case PowerEndpointKind.CapacitorBank:
-                    epRef.BlockObjectIndex = MachineStateRegistry.GetBlockObjectIndex(ep.CapacitorBank.transform);
-                    epRef.SubIndex = 0;
-                    epRef.LocalPos = PowerGridManager.GetRaftLocalPosition(ep.CapacitorBank.transform.position);
-                    return true;
-                case PowerEndpointKind.IndustrialLamp:
-                    epRef.BlockObjectIndex = MachineStateRegistry.GetBlockObjectIndex(ep.IndustrialLamp.transform);
-                    epRef.SubIndex = 0;
-                    epRef.LocalPos = PowerGridManager.GetRaftLocalPosition(ep.IndustrialLamp.transform.position);
-                    return true;
-                case PowerEndpointKind.ElectricEngine:
-                    epRef.BlockObjectIndex = MachineStateRegistry.GetBlockObjectIndex(ep.ElectricEngine.transform);
-                    epRef.SubIndex = 0;
-                    epRef.LocalPos = PowerGridManager.GetRaftLocalPosition(ep.ElectricEngine.transform.position);
-                    return true;
-                case PowerEndpointKind.ToolChargingStation:
-                    epRef.BlockObjectIndex = MachineStateRegistry.GetBlockObjectIndex(ep.ToolChargingStation.transform);
-                    epRef.SubIndex = 0;
-                    epRef.LocalPos = PowerGridManager.GetRaftLocalPosition(ep.ToolChargingStation.transform.position);
-                    return true;
-                case PowerEndpointKind.Processor:
-                    epRef.BlockObjectIndex = MachineStateRegistry.GetBlockObjectIndex(ep.Processor.transform);
-                    epRef.SubIndex = 0;
-                    epRef.LocalPos = PowerGridManager.GetRaftLocalPosition(ep.Processor.transform.position);
-                    return true;
-                case PowerEndpointKind.PhasedArrayRadar:
-                    epRef.BlockObjectIndex = MachineStateRegistry.GetBlockObjectIndex(ep.PhasedArrayRadar.transform);
-                    epRef.SubIndex = 0;
-                    epRef.LocalPos = PowerGridManager.GetRaftLocalPosition(ep.PhasedArrayRadar.transform.position);
-                    return true;
-                case PowerEndpointKind.CationCannon:
-                    epRef.BlockObjectIndex = MachineStateRegistry.GetBlockObjectIndex(ep.CationCannon.transform);
-                    epRef.SubIndex = 0;
-                    epRef.LocalPos = PowerGridManager.GetRaftLocalPosition(ep.CationCannon.transform.position);
-                    return true;
-                case PowerEndpointKind.RadarTerminal:
-                    epRef.BlockObjectIndex = MachineStateRegistry.GetBlockObjectIndex(ep.RadarTerminal.transform);
-                    epRef.SubIndex = 0;
-                    epRef.LocalPos = PowerGridManager.GetRaftLocalPosition(ep.RadarTerminal.transform.position);
-                    return true;
-                case PowerEndpointKind.SmallSprinkler:
-                    epRef.BlockObjectIndex = MachineStateRegistry.GetBlockObjectIndex(ep.SmallSprinkler.transform);
-                    epRef.SubIndex = 0;
-                    epRef.LocalPos = PowerGridManager.GetRaftLocalPosition(ep.SmallSprinkler.transform.position);
-                    return true;
-                case PowerEndpointKind.InductionCooker:
-                    epRef.BlockObjectIndex = MachineStateRegistry.GetBlockObjectIndex(ep.InductionCooker.transform);
-                    epRef.SubIndex = 0;
-                    epRef.LocalPos = PowerGridManager.GetRaftLocalPosition(ep.InductionCooker.transform.position);
-                    return true;
-                case PowerEndpointKind.EjectionSeat:
-                    epRef.BlockObjectIndex = MachineStateRegistry.GetBlockObjectIndex(ep.EjectionSeat.transform);
-                    epRef.SubIndex = 0;
-                    epRef.LocalPos = PowerGridManager.GetRaftLocalPosition(ep.EjectionSeat.transform.position);
-                    return true;
-                case PowerEndpointKind.GeneEditor:
-                    epRef.BlockObjectIndex = MachineStateRegistry.GetBlockObjectIndex(ep.GeneEditor.transform);
-                    epRef.SubIndex = 0;
-                    epRef.LocalPos = PowerGridManager.GetRaftLocalPosition(ep.GeneEditor.transform.position);
-                    return true;
-                case PowerEndpointKind.Supercomputer:
-                    epRef.BlockObjectIndex = MachineStateRegistry.GetBlockObjectIndex(ep.Supercomputer.transform);
-                    epRef.SubIndex = 0;
-                    epRef.LocalPos = PowerGridManager.GetRaftLocalPosition(ep.Supercomputer.transform.position);
-                    return true;
-                case PowerEndpointKind.IndustrialDesalinator:
-                    epRef.BlockObjectIndex = MachineStateRegistry.GetBlockObjectIndex(ep.IndustrialDesalinator.transform);
-                    epRef.SubIndex = 0;
-                    epRef.LocalPos = PowerGridManager.GetRaftLocalPosition(ep.IndustrialDesalinator.transform.position);
-                    return true;
-                case PowerEndpointKind.IndustrialWindTurbine:
-                    epRef.BlockObjectIndex = MachineStateRegistry.GetBlockObjectIndex(ep.WindTurbine.transform);
-                    epRef.SubIndex = 0;
-                    epRef.LocalPos = PowerGridManager.GetRaftLocalPosition(ep.WindTurbine.transform.position);
-                    return true;
-                case PowerEndpointKind.SolarPanel:
-                    epRef.BlockObjectIndex = MachineStateRegistry.GetBlockObjectIndex(ep.SolarPanel.transform);
-                    epRef.SubIndex = 0;
-                    epRef.LocalPos = PowerGridManager.GetRaftLocalPosition(ep.SolarPanel.transform.position);
-                    return true;
-                case PowerEndpointKind.BiofuelTurbine:
-                    epRef.BlockObjectIndex = MachineStateRegistry.GetBlockObjectIndex(ep.BiofuelTurbine.transform);
-                    epRef.SubIndex = 0;
-                    epRef.LocalPos = PowerGridManager.GetRaftLocalPosition(ep.BiofuelTurbine.transform.position);
-                    return true;
-                default:
-                    return false;
+            if (ep.Kind == PowerEndpointKind.Battery)
+            {
+                epRef.BlockObjectIndex = MachineStateRegistry.GetBlockObjectIndex(ep.Battery.transform);
+                epRef.SubIndex = ep.Battery.BatteryIndex;
+                epRef.LocalPos = PowerGridManager.GetRaftLocalPosition(ep.Battery.transform.position);
+                return true;
             }
+
+            Transform t = ep.Node != null ? ep.Node.PowerNodeTransform : null;
+            if (t == null)
+            {
+                return false;
+            }
+
+            epRef.BlockObjectIndex = MachineStateRegistry.GetBlockObjectIndex(t);
+            epRef.SubIndex = 0;
+            epRef.LocalPos = PowerGridManager.GetRaftLocalPosition(t.position);
+            return true;
         }
 
         private static WorldStateSnapshot DeserializeState(string content)
@@ -671,7 +559,7 @@ namespace IndustrialRaft.Systems
                     d["mode"] = parts[6];
                     snapshot.Machines.Add(new SavedMachineState
                     {
-                        MachineTypeId = BatteryBankNode.TypeId,
+                        MachineTypeId = "BANK",
                         BlockObjectIndex = ParseUInt(parts[1], 0u),
                         LocalPos = new Vector3(ParseFloat(parts[2], 0f), ParseFloat(parts[3], 0f), ParseFloat(parts[4], 0f)),
                         Data = d
@@ -683,7 +571,7 @@ namespace IndustrialRaft.Systems
                     d["on"] = parts[5];
                     snapshot.Machines.Add(new SavedMachineState
                     {
-                        MachineTypeId = IndustrialLampNode.TypeId,
+                        MachineTypeId = "LAMP",
                         BlockObjectIndex = ParseUInt(parts[1], 0u),
                         LocalPos = new Vector3(ParseFloat(parts[2], 0f), ParseFloat(parts[3], 0f), ParseFloat(parts[4], 0f)),
                         Data = d
@@ -696,7 +584,7 @@ namespace IndustrialRaft.Systems
                     d["gear"] = parts[6];
                     snapshot.Machines.Add(new SavedMachineState
                     {
-                        MachineTypeId = PrototypeGeneratorAnimator.TypeId,
+                        MachineTypeId = "GEN",
                         BlockObjectIndex = ParseUInt(parts[1], 0u),
                         LocalPos = new Vector3(ParseFloat(parts[2], 0f), ParseFloat(parts[3], 0f), ParseFloat(parts[4], 0f)),
                         Data = d
@@ -809,27 +697,9 @@ namespace IndustrialRaft.Systems
                 }
             }
 
-            List<DeckCableNode> cables = PowerGridManager.GetCableNodesSnapshot();
-            List<PrototypeGeneratorAnimator> gens = PowerGridManager.GetGeneratorsSnapshot();
-            List<WindTurbineNode> windTurbines = PowerGridManager.GetWindTurbinesSnapshot();
-            List<SolarPanelNode> solarPanels = PowerGridManager.GetSolarPanelsSnapshot();
-            List<BiofuelTurbineNode> biofuelTurbines = PowerGridManager.GetBiofuelTurbinesSnapshot();
-            List<BatteryBankNode> banks = PowerGridManager.GetBatteryBanksSnapshot();
-            List<CapacitorBankNode> caps = PowerGridManager.GetCapacitorBanksSnapshot();
-            List<IndustrialLampNode> lamps = PowerGridManager.GetIndustrialLampsSnapshot();
-            List<ElectricEngineNode> engines = PowerGridManager.GetElectricEnginesSnapshot();
-            List<ToolChargingStationNode> stations = PowerGridManager.GetToolChargingStationsSnapshot();
-            List<IndustrialProcessorNode> processors = PowerGridManager.GetProcessorsSnapshot();
-            List<PhasedArrayRadarNode> radars = PowerGridManager.GetPhasedArrayRadarsSnapshot();
-            List<CationCannonNode> cannons = PowerGridManager.GetCationCannonsSnapshot();
-            List<RadarTerminalNode> terminals = PowerGridManager.GetRadarTerminalsSnapshot();
-            List<SmallSprinklerNode> sprinklers = PowerGridManager.GetSmallSprinklersSnapshot();
-            List<InductionCookerNode> cookers = PowerGridManager.GetInductionCookersSnapshot();
-            List<EjectionSeatNode> ejectionSeats = PowerGridManager.GetEjectionSeatsSnapshot();
-            List<GeneEditorNode> geneEditors = PowerGridManager.GetGeneEditorsSnapshot();
-            List<SupercomputerNode> supercomputers = PowerGridManager.GetSupercomputersSnapshot();
-            List<IndustrialDesalinatorNode> desalinators = PowerGridManager.GetIndustrialDesalinatorsSnapshot();
-            Battery[] allBatteries = (snapshot.Links.Count > 0 || snapshot.TrippedEndpoints.Count > 0)
+            bool needEndpointResolve = snapshot.Links.Count > 0 || snapshot.TrippedEndpoints.Count > 0;
+            List<IPowerGridNode> nodes = needEndpointResolve ? PowerGridManager.GetNodesSnapshot() : null;
+            Battery[] allBatteries = needEndpointResolve
                 ? UnityEngine.Object.FindObjectsOfType<Battery>()
                 : null;
 
@@ -841,8 +711,8 @@ namespace IndustrialRaft.Systems
             {
                 SavedLinkState s = snapshot.Links[i];
                 PowerEndpoint epA, epB;
-                if (TryResolveEndpoint(s.EndpointA, cables, gens, windTurbines, solarPanels, biofuelTurbines, banks, caps, lamps, engines, stations, processors, radars, cannons, terminals, sprinklers, cookers, ejectionSeats, geneEditors, supercomputers, desalinators, allBatteries, out epA)
-                    && TryResolveEndpoint(s.EndpointB, cables, gens, windTurbines, solarPanels, biofuelTurbines, banks, caps, lamps, engines, stations, processors, radars, cannons, terminals, sprinklers, cookers, ejectionSeats, geneEditors, supercomputers, desalinators, allBatteries, out epB))
+                if (TryResolveEndpoint(s.EndpointA, nodes, allBatteries, out epA)
+                    && TryResolveEndpoint(s.EndpointB, nodes, allBatteries, out epB))
                 {
                     if (resolvedPairs != null)
                     {
@@ -864,7 +734,7 @@ namespace IndustrialRaft.Systems
             for (int i = snapshot.TrippedEndpoints.Count - 1; i >= 0; i--)
             {
                 PowerEndpoint trippedEp;
-                if (TryResolveEndpoint(snapshot.TrippedEndpoints[i], cables, gens, windTurbines, solarPanels, biofuelTurbines, banks, caps, lamps, engines, stations, processors, radars, cannons, terminals, sprinklers, cookers, ejectionSeats, geneEditors, supercomputers, desalinators, allBatteries, out trippedEp))
+                if (TryResolveEndpoint(snapshot.TrippedEndpoints[i], nodes, allBatteries, out trippedEp))
                 {
                     resolvedTrips.Add(trippedEp);
                     snapshot.TrippedEndpoints.RemoveAt(i);
@@ -920,7 +790,7 @@ namespace IndustrialRaft.Systems
             }
         }
 
-        private static T MatchComponent<T>(List<T> candidates, uint targetObjIdx, Vector3 targetLocalPos) where T : Component
+        private static IPowerGridNode MatchNode(List<IPowerGridNode> candidates, PowerEndpointKind kind, uint targetObjIdx, Vector3 targetLocalPos)
         {
             if (candidates == null || candidates.Count == 0)
             {
@@ -931,21 +801,31 @@ namespace IndustrialRaft.Systems
             {
                 for (int i = 0; i < candidates.Count; i++)
                 {
-                    T c = candidates[i];
-                    if (c != null && MachineStateRegistry.GetBlockObjectIndex(c.transform) == targetObjIdx)
+                    IPowerGridNode c = candidates[i];
+                    if (!PowerEndpoint.IsNodeAlive(c) || c.PowerKind != kind)
+                    {
+                        continue;
+                    }
+                    Transform t = c.PowerNodeTransform;
+                    if (t != null && MachineStateRegistry.GetBlockObjectIndex(t) == targetObjIdx)
                     {
                         return c;
                     }
                 }
             }
 
-            T best = null;
+            IPowerGridNode best = null;
             float bestDistSq = MachineStateRegistry.FallbackPositionTolerance * MachineStateRegistry.FallbackPositionTolerance;
             for (int i = 0; i < candidates.Count; i++)
             {
-                T c = candidates[i];
-                if (c == null) continue;
-                Vector3 localPos = PowerGridManager.GetRaftLocalPosition(c.transform.position);
+                IPowerGridNode c = candidates[i];
+                if (!PowerEndpoint.IsNodeAlive(c) || c.PowerKind != kind)
+                {
+                    continue;
+                }
+                Transform t = c.PowerNodeTransform;
+                if (t == null) continue;
+                Vector3 localPos = PowerGridManager.GetRaftLocalPosition(t.position);
                 float dSq = (localPos - targetLocalPos).sqrMagnitude;
                 if (dSq < bestDistSq)
                 {
@@ -1003,224 +883,34 @@ namespace IndustrialRaft.Systems
 
         private static bool TryResolveEndpoint(
             SavedEndpointRef epRef,
-            List<DeckCableNode> cables,
-            List<PrototypeGeneratorAnimator> gens,
-            List<WindTurbineNode> windTurbines,
-            List<SolarPanelNode> solarPanels,
-            List<BiofuelTurbineNode> biofuelTurbines,
-            List<BatteryBankNode> banks,
-            List<CapacitorBankNode> caps,
-            List<IndustrialLampNode> lamps,
-            List<ElectricEngineNode> engines,
-            List<ToolChargingStationNode> stations,
-            List<IndustrialProcessorNode> processors,
-            List<PhasedArrayRadarNode> radars,
-            List<CationCannonNode> cannons,
-            List<RadarTerminalNode> terminals,
-            List<SmallSprinklerNode> sprinklers,
-            List<InductionCookerNode> cookers,
-            List<EjectionSeatNode> ejectionSeats,
-            List<GeneEditorNode> geneEditors,
-            List<SupercomputerNode> supercomputers,
-            List<IndustrialDesalinatorNode> desalinators,
+            List<IPowerGridNode> nodes,
             Battery[] allBatteries,
             out PowerEndpoint endpoint)
         {
             endpoint = default(PowerEndpoint);
-            switch (epRef.Kind)
+            if (epRef.Kind == PowerEndpointKind.None)
             {
-                case PowerEndpointKind.DeckCable:
-                    DeckCableNode cable = MatchComponent(cables, epRef.BlockObjectIndex, epRef.LocalPos);
-                    if (cable != null)
-                    {
-                        endpoint = PowerEndpoint.FromCableNode(cable);
-                        return true;
-                    }
-                    return false;
-
-                case PowerEndpointKind.PrototypeGenerator:
-                    PrototypeGeneratorAnimator gen = MatchComponent(gens, epRef.BlockObjectIndex, epRef.LocalPos);
-                    if (gen != null)
-                    {
-                        endpoint = PowerEndpoint.FromGenerator(gen);
-                        return true;
-                    }
-                    return false;
-
-                case PowerEndpointKind.BatteryBank:
-                    BatteryBankNode bank = MatchComponent(banks, epRef.BlockObjectIndex, epRef.LocalPos);
-                    if (bank != null)
-                    {
-                        endpoint = PowerEndpoint.FromBatteryBank(bank);
-                        return true;
-                    }
-                    return false;
-
-                case PowerEndpointKind.CapacitorBank:
-                    CapacitorBankNode cap = MatchComponent(caps, epRef.BlockObjectIndex, epRef.LocalPos);
-                    if (cap != null)
-                    {
-                        endpoint = PowerEndpoint.FromCapacitorBank(cap);
-                        return true;
-                    }
-                    return false;
-
-                case PowerEndpointKind.IndustrialLamp:
-                    IndustrialLampNode lamp = MatchComponent(lamps, epRef.BlockObjectIndex, epRef.LocalPos);
-                    if (lamp != null)
-                    {
-                        endpoint = PowerEndpoint.FromIndustrialLamp(lamp);
-                        return true;
-                    }
-                    return false;
-
-                case PowerEndpointKind.ElectricEngine:
-                    ElectricEngineNode engine = MatchComponent(engines, epRef.BlockObjectIndex, epRef.LocalPos);
-                    if (engine != null)
-                    {
-                        endpoint = PowerEndpoint.FromElectricEngine(engine);
-                        return true;
-                    }
-                    return false;
-
-                case PowerEndpointKind.ToolChargingStation:
-                    ToolChargingStationNode station = MatchComponent(stations, epRef.BlockObjectIndex, epRef.LocalPos);
-                    if (station != null)
-                    {
-                        endpoint = PowerEndpoint.FromToolChargingStation(station);
-                        return true;
-                    }
-                    return false;
-
-                case PowerEndpointKind.Processor:
-                    IndustrialProcessorNode proc = MatchComponent(processors, epRef.BlockObjectIndex, epRef.LocalPos);
-                    if (proc != null)
-                    {
-                        endpoint = PowerEndpoint.FromProcessor(proc);
-                        return true;
-                    }
-                    return false;
-
-                case PowerEndpointKind.PhasedArrayRadar:
-                    PhasedArrayRadarNode radar = MatchComponent(radars, epRef.BlockObjectIndex, epRef.LocalPos);
-                    if (radar != null)
-                    {
-                        endpoint = PowerEndpoint.FromPhasedArrayRadar(radar);
-                        return true;
-                    }
-                    return false;
-
-                case PowerEndpointKind.CationCannon:
-                    CationCannonNode cannon = MatchComponent(cannons, epRef.BlockObjectIndex, epRef.LocalPos);
-                    if (cannon != null)
-                    {
-                        endpoint = PowerEndpoint.FromCationCannon(cannon);
-                        return true;
-                    }
-                    return false;
-
-                case PowerEndpointKind.RadarTerminal:
-                    RadarTerminalNode term = MatchComponent(terminals, epRef.BlockObjectIndex, epRef.LocalPos);
-                    if (term != null)
-                    {
-                        endpoint = PowerEndpoint.FromRadarTerminal(term);
-                        return true;
-                    }
-                    return false;
-
-                case PowerEndpointKind.SmallSprinkler:
-                    SmallSprinklerNode spr = MatchComponent(sprinklers, epRef.BlockObjectIndex, epRef.LocalPos);
-                    if (spr != null)
-                    {
-                        endpoint = PowerEndpoint.FromSmallSprinkler(spr);
-                        return true;
-                    }
-                    return false;
-
-                case PowerEndpointKind.InductionCooker:
-                    InductionCookerNode cooker = MatchComponent(cookers, epRef.BlockObjectIndex, epRef.LocalPos);
-                    if (cooker != null)
-                    {
-                        endpoint = PowerEndpoint.FromInductionCooker(cooker);
-                        return true;
-                    }
-                    return false;
-
-                case PowerEndpointKind.EjectionSeat:
-                    EjectionSeatNode seat = MatchComponent(ejectionSeats, epRef.BlockObjectIndex, epRef.LocalPos);
-                    if (seat != null)
-                    {
-                        endpoint = PowerEndpoint.FromEjectionSeat(seat);
-                        return true;
-                    }
-                    return false;
-
-                case PowerEndpointKind.GeneEditor:
-                    GeneEditorNode editor = MatchComponent(geneEditors, epRef.BlockObjectIndex, epRef.LocalPos);
-                    if (editor != null)
-                    {
-                        endpoint = PowerEndpoint.FromGeneEditor(editor);
-                        return true;
-                    }
-                    return false;
-
-                case PowerEndpointKind.Supercomputer:
-                    SupercomputerNode comp = MatchComponent(supercomputers, epRef.BlockObjectIndex, epRef.LocalPos);
-                    if (comp != null)
-                    {
-                        endpoint = PowerEndpoint.FromSupercomputer(comp);
-                        return true;
-                    }
-                    return false;
-
-                case PowerEndpointKind.IndustrialDesalinator:
-                    IndustrialDesalinatorNode desal = MatchComponent(desalinators, epRef.BlockObjectIndex, epRef.LocalPos);
-                    if (desal != null)
-                    {
-                        endpoint = PowerEndpoint.FromIndustrialDesalinator(desal);
-                        return true;
-                    }
-                    return false;
-
-                case PowerEndpointKind.IndustrialWindTurbine:
-                    WindTurbineNode wt = MatchComponent(windTurbines, epRef.BlockObjectIndex, epRef.LocalPos);
-                    if (wt != null)
-                    {
-                        endpoint = PowerEndpoint.FromWindTurbine(wt);
-                        return true;
-                    }
-                    return false;
-
-                case PowerEndpointKind.SolarPanel:
-                    SolarPanelNode sp = MatchComponent(solarPanels, epRef.BlockObjectIndex, epRef.LocalPos);
-                    if (sp != null)
-                    {
-                        endpoint = PowerEndpoint.FromSolarPanel(sp);
-                        return true;
-                    }
-                    return false;
-
-                case PowerEndpointKind.BiofuelTurbine:
-                    BiofuelTurbineNode bt = MatchComponent(biofuelTurbines, epRef.BlockObjectIndex, epRef.LocalPos);
-                    if (bt != null)
-                    {
-                        endpoint = PowerEndpoint.FromBiofuelTurbine(bt);
-                        return true;
-                    }
-                    return false;
-
-                case PowerEndpointKind.Battery:
-                    Battery bat = MatchBattery(allBatteries, epRef.BlockObjectIndex, epRef.SubIndex, epRef.LocalPos);
-                    if (bat != null)
-                    {
-                        endpoint = PowerEndpoint.FromBattery(bat);
-                        return true;
-                    }
-                    return false;
-
-                default:
-                    return false;
+                return false;
             }
+
+            if (epRef.Kind == PowerEndpointKind.Battery)
+            {
+                Battery bat = MatchBattery(allBatteries, epRef.BlockObjectIndex, epRef.SubIndex, epRef.LocalPos);
+                if (bat != null)
+                {
+                    endpoint = PowerEndpoint.FromBattery(bat);
+                    return true;
+                }
+                return false;
+            }
+
+            IPowerGridNode node = MatchNode(nodes, epRef.Kind, epRef.BlockObjectIndex, epRef.LocalPos);
+            if (node != null)
+            {
+                endpoint = PowerEndpoint.FromNode(node);
+                return true;
+            }
+            return false;
         }
     }
 }

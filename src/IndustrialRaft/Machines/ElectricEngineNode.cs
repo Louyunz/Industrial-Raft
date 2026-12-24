@@ -16,8 +16,27 @@ namespace IndustrialRaft.Machines
     /// 3. 完整实现 IStatefulMachine，自动支持存档持久化与房主权威多人联机同步；
     /// 4. 通过 RaftVelocityManager 补丁无缝接入原版木筏物理推进、舵轮转向与抛锚系统。
     /// </summary>
-    public class ElectricEngineNode : MonoBehaviour, IRaycastable, IStatefulMachine, IWrenchInteractable
+    public class ElectricEngineNode : MonoBehaviour, IRaycastable, IStatefulMachine, IWrenchInteractable, IPowerConsumerNode
     {
+        public PowerEndpointKind PowerKind { get { return PowerEndpointKind.ElectricEngine; } }
+        public bool IsPowerNodePlaced { get { return IsPlaced; } }
+        public Transform PowerNodeTransform { get { return transform; } }
+        public bool CanResetPowerBreaker { get { return false; } }
+        public bool HasDualPowerLeads { get { return true; } }
+        public float CurrentPowerGridDemandW { get { return IsDemandingPower ? RatedPowerW : 0f; } }
+        public void SetGridPowerState(bool powered, bool tripped) { SetGridState(powered, tripped); }
+        public Vector3 GetPowerWorldCenter() { return transform.TransformPoint(CenterLocalOffset + new Vector3(1.58f, 0.50f, 1.72f)); }
+        public Vector3 GetPowerCableBaseWorldPosition() { return GetJunctionCableBasePosition(); }
+        public void GetPowerTerminalPositions(Vector3 towardWorldPoint, out Vector3 posRed, out Vector3 posBlue, out Vector3 posJunction, out Vector3 exitDir)
+        {
+            Transform t = transform;
+            Vector3 c = CenterLocalOffset;
+            posRed = t.TransformPoint(c + new Vector3(1.44f, 0.42f, 1.81f));
+            posBlue = t.TransformPoint(c + new Vector3(1.72f, 0.42f, 1.81f));
+            posJunction = t.TransformPoint(c + new Vector3(1.58f, 0.36f, 1.98f));
+            exitDir = (t.forward - t.up * 0.18f).normalized;
+        }
+
         public const string TypeId = "EENGINE";
 
         public static float RatedPowerW
@@ -179,7 +198,7 @@ namespace IndustrialRaft.Machines
             EnsureInteractTriggerLayer();
             RuntimeServices.Audio.UpdateElectricEngineAudio(this, IsRunning, true);
 
-            PowerGridManager.RegisterElectricEngine(this);
+            PowerGridManager.RegisterNode(this);
             MachineStateRegistry.Register(this);
             PropulsionPatches.RequestRecalculateMotors();
             UpdateVisuals(0f);
@@ -195,7 +214,7 @@ namespace IndustrialRaft.Machines
             if (_isPlaced)
             {
                 MachineStateRegistry.Unregister(this);
-                PowerGridManager.UnregisterElectricEngine(this);
+                PowerGridManager.UnregisterNode(this);
                 PropulsionPatches.RequestRecalculateMotors();
             }
         }

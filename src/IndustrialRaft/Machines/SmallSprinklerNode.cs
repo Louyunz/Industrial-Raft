@@ -18,8 +18,26 @@ namespace IndustrialRaft.Machines
     /// 3. 房主权威浇水并经原版 Message_WaterCrop + IStatefulMachine 同步水柱特效、顶部喷头旋转动画与液位状态至客机。
     /// </summary>
     public sealed class SmallSprinklerNode : MonoBehaviour,
-        IRaycastable, IStatefulMachine, IWrenchInteractable, IMachineDisplayName
+        IRaycastable, IStatefulMachine, IWrenchInteractable, IMachineDisplayName, IPowerConsumerNode
     {
+        public PowerEndpointKind PowerKind { get { return PowerEndpointKind.SmallSprinkler; } }
+        public bool IsPowerNodePlaced { get { return IsPlaced; } }
+        public Transform PowerNodeTransform { get { return transform; } }
+        public bool CanResetPowerBreaker { get { return false; } }
+        public bool HasDualPowerLeads { get { return true; } }
+        public float CurrentPowerGridDemandW { get { return IsDemandingPower ? EffectiveDemandPowerW : 0f; } }
+        public void SetGridPowerState(bool powered, bool tripped) { SetGridState(powered, tripped); }
+        public Vector3 GetPowerWorldCenter() { return transform.TransformPoint(new Vector3(0f, 0.182f, 0.422f)); }
+        public Vector3 GetPowerCableBaseWorldPosition() { return GetCableBaseWorldPosition(); }
+        public void GetPowerTerminalPositions(Vector3 towardWorldPoint, out Vector3 posRed, out Vector3 posBlue, out Vector3 posJunction, out Vector3 exitDir)
+        {
+            Transform t = transform;
+            posRed = t.TransformPoint(new Vector3(-0.075f, 0.182f, 0.422f));
+            posBlue = t.TransformPoint(new Vector3(0.075f, 0.182f, 0.422f));
+            posJunction = t.TransformPoint(new Vector3(0f, 0.16f, 0.52f));
+            exitDir = (t.forward - t.up * 0.20f).normalized;
+        }
+
         public const string TypeId = "SPRNK";
 
         private const float InletRefreshIntervalSeconds = 0.5f;
@@ -163,7 +181,7 @@ namespace IndustrialRaft.Machines
             EnsureInteractTriggerLayer();
             _pipeVisualSyncer = WaterPipeVisualSyncer.AttachIfClient(this);
             VanillaFluidSupplyAdapter.RegisterMachineInlet(transform, InletAnchorLocal, InletOutwardLocal, InletFlangeProbeLocal);
-            PowerGridManager.RegisterSmallSprinkler(this);
+            PowerGridManager.RegisterNode(this);
             MachineStateRegistry.Register(this);
 
             // Slight jitter so multiple sprinklers don't scan on the exact same frame
@@ -182,7 +200,7 @@ namespace IndustrialRaft.Machines
                     _pipeVisualSyncer.DisconnectAndRestore();
                 }
                 MachineStateRegistry.Unregister(this);
-                PowerGridManager.UnregisterSmallSprinkler(this);
+                PowerGridManager.UnregisterNode(this);
             }
         }
 

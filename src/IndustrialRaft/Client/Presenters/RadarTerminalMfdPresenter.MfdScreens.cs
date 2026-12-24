@@ -341,7 +341,7 @@ namespace IndustrialRaft.Client.Presenters
                 PixelCanvasRenderer.FillRect(_leftPx, AuxW, AuxH, 12, AuxH - 30, AuxW - 18, 24, hdrBg);
                 PixelCanvasRenderer.DrawText(_leftPx, AuxW, AuxH, 18, AuxH - 24, LocalizationStore.T("mfd.left.grid.header"), cyan, 1);
 
-                PowerGridNetworkState net = PowerGridManager.GetNetworkState(PowerEndpoint.FromRadarTerminal(_terminal));
+                PowerGridNetworkState net = PowerGridManager.GetNetworkState(PowerEndpoint.FromNode(_terminal));
                 float genW = net != null ? net.GenerationW : 0f;
                 float demW = net != null ? (net.IsTripped ? net.DemandW : net.ConsumedW) : 0f;
                 float load = net != null ? net.LoadRatio : 0f;
@@ -371,8 +371,8 @@ namespace IndustrialRaft.Client.Presenters
                 PixelCanvasRenderer.FillRect(_leftPx, AuxW, AuxH, 16, AuxH - 98, Mathf.RoundToInt(barW * Mathf.Clamp01(load)), 14, loadCol);
 
                 // 全船储能总览（储电模块 + 电容模块）
-                List<BatteryBankNode> banks = PowerGridManager.GetBatteryBanksSnapshot();
-                List<CapacitorBankNode> caps = PowerGridManager.GetCapacitorBanksSnapshot();
+                List<BatteryBankNode> banks = PowerGridManager.GetNodesSnapshot<BatteryBankNode>();
+                List<CapacitorBankNode> caps = PowerGridManager.GetNodesSnapshot<CapacitorBankNode>();
                 float stored = 0f, cap = 0f, chg = 0f, dis = 0f;
                 int storageCount = 0;
                 for (int i = 0; i < banks.Count; i++)
@@ -405,7 +405,7 @@ namespace IndustrialRaft.Client.Presenters
                 PixelCanvasRenderer.FillRect(_leftPx, AuxW, AuxH, 16, AuxH - 144, Mathf.RoundToInt(barW * soc), 13, soc < 0.2f ? amber : cyan);
 
                 // 原型发电机与燃料最低告警
-                List<PrototypeGeneratorAnimator> gens = PowerGridManager.GetGeneratorsSnapshot();
+                List<PrototypeGeneratorAnimator> gens = PowerGridManager.GetNodesSnapshot<PrototypeGeneratorAnimator>();
                 int runGen = 0;
                 float minFuelRatio = 1f;
                 for (int i = 0; i < gens.Count; i++)
@@ -422,7 +422,7 @@ namespace IndustrialRaft.Client.Presenters
                 PixelCanvasRenderer.DrawText(_leftPx, AuxW, AuxH, 20, AuxH - 196, LocalizationStore.T("mfd.left.grid.min_fuel", minFuelRatio * 100f), minFuelRatio < 0.2f && gens.Count > 0 ? amber : green, 1);
 
                 // 全船照明统计
-                List<IndustrialLampNode> lamps = PowerGridManager.GetIndustrialLampsSnapshot();
+                List<IndustrialLampNode> lamps = PowerGridManager.GetNodesSnapshot<IndustrialLampNode>();
                 int litLamps = 0, totalLamps = 0;
                 for (int i = 0; i < lamps.Count; i++)
                 {
@@ -445,7 +445,7 @@ namespace IndustrialRaft.Client.Presenters
                 PixelCanvasRenderer.FillRect(_leftPx, AuxW, AuxH, 12, AuxH - 30, AuxW - 18, 24, hdrBg);
                 PixelCanvasRenderer.DrawText(_leftPx, AuxW, AuxH, 18, AuxH - 24, LocalizationStore.T("mfd.left.ship.header"), cyan, 1);
 
-                List<ElectricEngineNode> engines = PowerGridManager.GetElectricEnginesSnapshot();
+                List<ElectricEngineNode> engines = PowerGridManager.GetNodesSnapshot<ElectricEngineNode>();
                 int engTotal = 0, engOn = 0, engRun = 0, engFwd = 0;
                 float spd = 0f;
                 for (int i = 0; i < engines.Count; i++)
@@ -500,7 +500,7 @@ namespace IndustrialRaft.Client.Presenters
                     ancCol = green;
                 }
 
-                List<IndustrialProcessorNode> procs = PowerGridManager.GetProcessorsSnapshot();
+                List<IndustrialProcessorNode> procs = PowerGridManager.GetNodesSnapshot<IndustrialProcessorNode>();
                 int pTotal = 0, pRun = 0, pReady = 0;
                 for (int i = 0; i < procs.Count; i++)
                 {

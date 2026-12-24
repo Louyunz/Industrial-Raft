@@ -28,8 +28,26 @@ namespace IndustrialRaft.Machines
     /// 4. 主目标造成 500 点高额直接伤害，落点 12m 半径内非玩家生物造成 220 点等离子溅射伤害（通过 Network_Host.DamageEntity 同步联机）；
     /// 5. 完整实现 IStatefulMachine，自动支持持久化与房主权威多人同步。
     /// </summary>
-    public class CationCannonNode : MonoBehaviour, IRaycastable, IStatefulMachine, IWrenchInteractable
+    public class CationCannonNode : MonoBehaviour, IRaycastable, IStatefulMachine, IWrenchInteractable, IPowerConsumerNode
     {
+        public PowerEndpointKind PowerKind { get { return PowerEndpointKind.CationCannon; } }
+        public bool IsPowerNodePlaced { get { return IsPlaced; } }
+        public Transform PowerNodeTransform { get { return transform; } }
+        public bool CanResetPowerBreaker { get { return false; } }
+        public bool HasDualPowerLeads { get { return true; } }
+        public float CurrentPowerGridDemandW { get { return IsDemandingPower ? EffectiveDemandPowerW : 0f; } }
+        public void SetGridPowerState(bool powered, bool tripped) { SetGridState(powered, tripped); }
+        public Vector3 GetPowerWorldCenter() { return transform.TransformPoint(new Vector3(0f, 0.35f, 4.35f)); }
+        public Vector3 GetPowerCableBaseWorldPosition() { return GetCableBaseWorldPosition(); }
+        public void GetPowerTerminalPositions(Vector3 towardWorldPoint, out Vector3 posRed, out Vector3 posBlue, out Vector3 posJunction, out Vector3 exitDir)
+        {
+            Transform t = transform;
+            posRed = t.TransformPoint(new Vector3(-0.18f, 0.30f, 4.44f));
+            posBlue = t.TransformPoint(new Vector3(0.18f, 0.30f, 4.44f));
+            posJunction = t.TransformPoint(new Vector3(0f, 0.26f, 4.62f));
+            exitDir = (t.forward - t.up * 0.18f).normalized;
+        }
+
         public const string TypeId = "CANNON";
 
         public static float ChargingPowerW
@@ -453,7 +471,7 @@ namespace IndustrialRaft.Machines
                 ActiveCannons.Add(this);
             }
 
-            PowerGridManager.RegisterCationCannon(this);
+            PowerGridManager.RegisterNode(this);
             MachineStateRegistry.Register(this);
             if (RequiresFreshWater)
             {
@@ -486,7 +504,7 @@ namespace IndustrialRaft.Machines
             if (_isPlaced)
             {
                 MachineStateRegistry.Unregister(this);
-                PowerGridManager.UnregisterCationCannon(this);
+                PowerGridManager.UnregisterNode(this);
             }
         }
 

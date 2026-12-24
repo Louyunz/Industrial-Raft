@@ -18,8 +18,25 @@ namespace IndustrialRaft.Machines
     /// - 接入工业电网（待机 20W / 工作中 240W），完整支持存档持久化与房主权威联机同步。
     /// </summary>
     public sealed class GeneEditorNode : MonoBehaviour,
-        IStatefulMachine, IWrenchInteractable, IMachineDisplayName
+        IStatefulMachine, IWrenchInteractable, IMachineDisplayName, IPowerConsumerNode
     {
+        public PowerEndpointKind PowerKind { get { return PowerEndpointKind.GeneEditor; } }
+        public bool IsPowerNodePlaced { get { return IsPlaced; } }
+        public Transform PowerNodeTransform { get { return transform; } }
+        public bool CanResetPowerBreaker { get { return false; } }
+        public bool HasDualPowerLeads { get { return true; } }
+        public float CurrentPowerGridDemandW { get { return CurrentPowerDemandW; } }
+        public Vector3 GetPowerWorldCenter() { return GetCableBaseWorldPosition(); }
+        public Vector3 GetPowerCableBaseWorldPosition() { return GetCableBaseWorldPosition(); }
+        public void GetPowerTerminalPositions(Vector3 towardWorldPoint, out Vector3 posRed, out Vector3 posBlue, out Vector3 posJunction, out Vector3 exitDir)
+        {
+            Transform t = transform;
+            posRed = t.TransformPoint(new Vector3(-1.09f, 0.28f, -0.06f));
+            posBlue = t.TransformPoint(new Vector3(-1.09f, 0.28f, 0.06f));
+            posJunction = t.TransformPoint(new Vector3(-1.18f, 0.22f, 0f));
+            exitDir = (-t.right - t.up * 0.20f).normalized;
+        }
+
         public const string TypeId = "GENED";
 
         public Transform specimenStageAnchor;
@@ -146,7 +163,7 @@ namespace IndustrialRaft.Machines
             ApplyConfig();
             TransgenicPlantRegistry.EnsureInitialized();
             MachineStateRegistry.Register(this);
-            PowerGridManager.RegisterGeneEditor(this);
+            PowerGridManager.RegisterNode(this);
 
             if (scanRingRenderer != null && !_scanRingBaseCaptured)
             {
@@ -171,7 +188,7 @@ namespace IndustrialRaft.Machines
             {
                 ReturnContentsOnDestroy();
                 MachineStateRegistry.Unregister(this);
-                PowerGridManager.UnregisterGeneEditor(this);
+                PowerGridManager.UnregisterNode(this);
             }
             if (_screenTex != null)
             {

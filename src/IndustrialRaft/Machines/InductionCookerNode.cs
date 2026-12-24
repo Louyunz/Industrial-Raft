@@ -16,8 +16,26 @@ namespace IndustrialRaft.Machines
     /// 3. 通电且未跳闸时通过 InductionCookerSharedPatches 为烹饪锅提供无限燃料（不消耗木板、不燃尽）；断电或跳闸时立即停止供热；
     /// 4. 视觉呈现全部委托给客户端专属 InductionCookerVisualPresenter（ServerOnly 角色零初始化）。
     /// </summary>
-    public sealed class InductionCookerNode : MonoBehaviour, IStatefulMachine, IMachineDisplayName
+    public sealed class InductionCookerNode : MonoBehaviour, IStatefulMachine, IMachineDisplayName, IPowerConsumerNode
     {
+        public PowerEndpointKind PowerKind { get { return PowerEndpointKind.InductionCooker; } }
+        public bool IsPowerNodePlaced { get { return IsPlaced && IsInstalled; } }
+        public Transform PowerNodeTransform { get { return transform; } }
+        public bool CanResetPowerBreaker { get { return false; } }
+        public bool HasDualPowerLeads { get { return true; } }
+        public float CurrentPowerGridDemandW { get { return IsDemandingPower ? EffectiveDemandPowerW : 0f; } }
+        public void SetGridPowerState(bool powered, bool tripped) { SetGridState(powered, tripped); }
+        public Vector3 GetPowerWorldCenter() { return GetFuelSlotWorldPosition() + Vector3.up * 0.05f; }
+        public Vector3 GetPowerCableBaseWorldPosition() { return GetCableBaseWorldPosition(); }
+        public void GetPowerTerminalPositions(Vector3 towardWorldPoint, out Vector3 posRed, out Vector3 posBlue, out Vector3 posJunction, out Vector3 exitDir)
+        {
+            Transform t = TargetFuelNetwork != null ? TargetFuelNetwork.transform : transform;
+            posRed = t.TransformPoint(new Vector3(-0.155f, 0.036f, 0.228f));
+            posBlue = t.TransformPoint(new Vector3(-0.195f, 0.036f, 0.228f));
+            posJunction = t.TransformPoint(new Vector3(-0.175f, 0.025f, 0.305f));
+            exitDir = (t.forward - t.up * 0.20f).normalized;
+        }
+
         public const string TypeId = "INDCOOK";
 
         private static readonly Dictionary<Fuel, InductionCookerNode> FuelLookup =
@@ -342,7 +360,7 @@ namespace IndustrialRaft.Machines
                 if (!_registeredInPowerGrid)
                 {
                     _registeredInPowerGrid = true;
-                    PowerGridManager.RegisterInductionCooker(this);
+                    PowerGridManager.RegisterNode(this);
                 }
                 SuppressVanillaFuelEffects();
             }
@@ -351,7 +369,7 @@ namespace IndustrialRaft.Machines
                 if (_registeredInPowerGrid)
                 {
                     _registeredInPowerGrid = false;
-                    PowerGridManager.UnregisterInductionCooker(this);
+                    PowerGridManager.UnregisterNode(this);
                 }
                 _isPowered = false;
                 _isGridTripped = false;
@@ -496,7 +514,7 @@ namespace IndustrialRaft.Machines
             if (_registeredInPowerGrid)
             {
                 _registeredInPowerGrid = false;
-                PowerGridManager.UnregisterInductionCooker(this);
+                PowerGridManager.UnregisterNode(this);
             }
 
             if (_isPlaced)

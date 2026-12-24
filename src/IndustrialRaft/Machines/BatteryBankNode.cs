@@ -22,8 +22,27 @@ namespace IndustrialRaft.Machines
     /// 3. 电网联动：接入甲板电缆/电机邻接后参与子网充放电调度，按 E 切换工作模式（自动 / 仅充电 / 仅放电）；
     /// 4. 视觉反馈：顶部多段电量灯条 + 实时状态指示灯（充电青绿 / 放电亮蓝 / 自放电待机琥珀 / 空电暗红）。
     /// </summary>
-    public class BatteryBankNode : MonoBehaviour, IRaycastable, IStatefulMachine, IWrenchInteractable
+    public class BatteryBankNode : MonoBehaviour, IRaycastable, IStatefulMachine, IWrenchInteractable, IPowerStorageNode
     {
+        public PowerEndpointKind PowerKind { get { return PowerEndpointKind.BatteryBank; } }
+        public bool IsPowerNodePlaced { get { return IsPlaced; } }
+        public Transform PowerNodeTransform { get { return transform; } }
+        public bool CanResetPowerBreaker { get { return true; } }
+        public bool HasDualPowerLeads { get { return true; } }
+        public float CapacityWh { get { return capacityWh; } }
+        public float SelfDischargeW { get { return selfDischargeW; } }
+        public Vector3 GetPowerWorldCenter() { return transform.position + Vector3.up * 0.25f; }
+        public Vector3 GetPowerCableBaseWorldPosition() { return PowerNodeGeometry.GetDefaultCableBasePosition(transform); }
+        public void GetPowerTerminalPositions(Vector3 towardWorldPoint, out Vector3 posRed, out Vector3 posBlue, out Vector3 posJunction, out Vector3 exitDir)
+        {
+            Transform t = transform;
+            Vector3 baseOrigin = t.position + t.up * 0.16f + t.forward * 0.42f;
+            posRed = baseOrigin - t.right * 0.08f;
+            posBlue = baseOrigin + t.right * 0.08f;
+            posJunction = baseOrigin + t.forward * 0.10f - t.up * 0.03f;
+            exitDir = (t.forward - t.up * 0.20f).normalized;
+        }
+
         public const string TypeId = "BANK";
 
         public static float DefaultCapacityWh
@@ -217,7 +236,7 @@ namespace IndustrialRaft.Machines
             }
 
             EnsureInteractTriggerLayer();
-            PowerGridManager.RegisterBatteryBank(this);
+            PowerGridManager.RegisterNode(this);
             MachineStateRegistry.Register(this);
             UpdateVisuals(0f);
 
@@ -230,7 +249,7 @@ namespace IndustrialRaft.Machines
             if (_isPlaced)
             {
                 MachineStateRegistry.Unregister(this);
-                PowerGridManager.UnregisterBatteryBank(this);
+                PowerGridManager.UnregisterNode(this);
             }
         }
 
@@ -442,7 +461,7 @@ namespace IndustrialRaft.Machines
 
         public bool HandleWrenchLeftClick(out string toastMessage)
         {
-            PowerEndpoint bankEp = PowerEndpoint.FromBatteryBank(this);
+            PowerEndpoint bankEp = PowerEndpoint.FromNode(this);
             PowerGridNetworkState state = PowerGridManager.GetNetworkState(bankEp);
             if (state != null && state.IsTripped)
             {

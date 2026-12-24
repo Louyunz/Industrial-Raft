@@ -555,24 +555,24 @@ public string HandleControlInteract(string ctrlId, bool shiftHeld)
 private string ExecuteFleetBreakerResetHost()
         {
             int resetCount = 0;
-            List<DeckCableNode> cables = PowerGridManager.GetCableNodesSnapshot();
+            List<DeckCableNode> cables = PowerGridManager.GetNodesSnapshot<DeckCableNode>();
             for (int i = 0; i < cables.Count; i++)
             {
                 if (cables[i] != null && cables[i].PowerState == CablePowerState.Tripped)
                 {
                     string msg;
-                    if (IndustrialNetworkSync.RequestBreakerReset(PowerEndpoint.FromCableNode(cables[i]), out msg))
+                    if (IndustrialNetworkSync.RequestBreakerReset(PowerEndpoint.FromNode(cables[i]), out msg))
                     {
                         resetCount++;
                     }
                 }
             }
-            List<PrototypeGeneratorAnimator> gens = PowerGridManager.GetGeneratorsSnapshot();
+            List<PrototypeGeneratorAnimator> gens = PowerGridManager.GetNodesSnapshot<PrototypeGeneratorAnimator>();
             for (int i = 0; i < gens.Count; i++)
             {
                 if (gens[i] != null)
                 {
-                    PowerEndpoint ep = PowerEndpoint.FromGenerator(gens[i]);
+                    PowerEndpoint ep = PowerEndpoint.FromNode(gens[i]);
                     PowerGridNetworkState st = PowerGridManager.GetNetworkState(ep);
                     if (st != null && st.IsTripped)
                     {
@@ -584,12 +584,12 @@ private string ExecuteFleetBreakerResetHost()
                     }
                 }
             }
-            List<BatteryBankNode> banks = PowerGridManager.GetBatteryBanksSnapshot();
+            List<BatteryBankNode> banks = PowerGridManager.GetNodesSnapshot<BatteryBankNode>();
             for (int i = 0; i < banks.Count; i++)
             {
                 if (banks[i] != null)
                 {
-                    PowerEndpoint ep = PowerEndpoint.FromBatteryBank(banks[i]);
+                    PowerEndpoint ep = PowerEndpoint.FromNode(banks[i]);
                     PowerGridNetworkState st = PowerGridManager.GetNetworkState(ep);
                     if (st != null && st.IsTripped)
                     {
@@ -610,7 +610,7 @@ private string ExecuteFleetBreakerResetHost()
 
         private string ExecuteFleetLightsToggleHost()
         {
-            List<IndustrialLampNode> lamps = PowerGridManager.GetIndustrialLampsSnapshot();
+            List<IndustrialLampNode> lamps = PowerGridManager.GetNodesSnapshot<IndustrialLampNode>();
             int placedCount = 0;
             bool anyOff = false;
             for (int i = 0; i < lamps.Count; i++)
@@ -648,7 +648,7 @@ private string ExecuteFleetBreakerResetHost()
 
         private string ExecuteFleetEnginesCycleHost()
         {
-            List<ElectricEngineNode> engines = PowerGridManager.GetElectricEnginesSnapshot();
+            List<ElectricEngineNode> engines = PowerGridManager.GetNodesSnapshot<ElectricEngineNode>();
             int placedCount = 0;
             int onCount = 0;
             int forwardOnCount = 0;
@@ -719,7 +719,7 @@ private string ExecuteFleetBreakerResetHost()
 
         private string ExecuteFleetEnginesToggleHost()
         {
-            List<ElectricEngineNode> engines = PowerGridManager.GetElectricEnginesSnapshot();
+            List<ElectricEngineNode> engines = PowerGridManager.GetNodesSnapshot<ElectricEngineNode>();
             int placedCount = 0;
             bool anyStopped = false;
             for (int i = 0; i < engines.Count; i++)
@@ -757,7 +757,7 @@ private string ExecuteFleetBreakerResetHost()
 
         private string ExecuteFleetEnginesReverseHost()
         {
-            List<ElectricEngineNode> engines = PowerGridManager.GetElectricEnginesSnapshot();
+            List<ElectricEngineNode> engines = PowerGridManager.GetNodesSnapshot<ElectricEngineNode>();
             int placedCount = 0;
             int forwardCount = 0;
             for (int i = 0; i < engines.Count; i++)

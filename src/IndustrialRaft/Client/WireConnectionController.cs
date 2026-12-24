@@ -1,6 +1,5 @@
 using IndustrialRaft.Compat;
 using IndustrialRaft.Core;
-using IndustrialRaft.Machines;
 using IndustrialRaft.Patches;
 using IndustrialRaft.Systems;
 using IndustrialRaft.Utils;
@@ -265,11 +264,10 @@ namespace IndustrialRaft.Client
             PowerEndpoint best = default(PowerEndpoint);
             float bestDist = float.MaxValue;
             bool found = false;
-            //一坨狗屎
             for (int i = 0; i < hits.Length; i++)
             {
                 Collider col = hits[i].collider;
-                if (col == null)
+                if (col == null || hits[i].distance >= bestDist)
                 {
                     continue;
                 }
@@ -279,7 +277,7 @@ namespace IndustrialRaft.Client
                 {
                     bat = col.GetComponentInParent<Battery>();
                 }
-                if (bat != null && hits[i].distance < bestDist)
+                if (bat != null)
                 {
                     bestDist = hits[i].distance;
                     best = PowerEndpoint.FromBattery(bat);
@@ -287,182 +285,11 @@ namespace IndustrialRaft.Client
                     continue;
                 }
 
-                DeckCableNode cable = col.GetComponentInParent<DeckCableNode>();
-                if (cable != null && cable.IsPlaced && hits[i].distance < bestDist)
+                IPowerGridNode node = col.GetComponentInParent<IPowerGridNode>();
+                if (PowerEndpoint.IsNodeAlive(node) && node.IsPowerNodePlaced)
                 {
                     bestDist = hits[i].distance;
-                    best = PowerEndpoint.FromCableNode(cable);
-                    found = true;
-                    continue;
-                }
-
-                PrototypeGeneratorAnimator gen = col.GetComponentInParent<PrototypeGeneratorAnimator>();
-                if (gen != null && hits[i].distance < bestDist)
-                {
-                    bestDist = hits[i].distance;
-                    best = PowerEndpoint.FromGenerator(gen);
-                    found = true;
-                    continue;
-                }
-
-                WindTurbineNode wt = col.GetComponentInParent<WindTurbineNode>();
-                if (wt != null && wt.IsPlaced && hits[i].distance < bestDist)
-                {
-                    bestDist = hits[i].distance;
-                    best = PowerEndpoint.FromWindTurbine(wt);
-                    found = true;
-                    continue;
-                }
-
-                SolarPanelNode sp = col.GetComponentInParent<SolarPanelNode>();
-                if (sp != null && sp.IsPlaced && hits[i].distance < bestDist)
-                {
-                    bestDist = hits[i].distance;
-                    best = PowerEndpoint.FromSolarPanel(sp);
-                    found = true;
-                    continue;
-                }
-
-                BiofuelTurbineNode bt = col.GetComponentInParent<BiofuelTurbineNode>();
-                if (bt != null && bt.IsPlaced && hits[i].distance < bestDist)
-                {
-                    bestDist = hits[i].distance;
-                    best = PowerEndpoint.FromBiofuelTurbine(bt);
-                    found = true;
-                    continue;
-                }
-
-                BatteryBankNode bank = col.GetComponentInParent<BatteryBankNode>();
-                if (bank != null && bank.IsPlaced && hits[i].distance < bestDist)
-                {
-                    bestDist = hits[i].distance;
-                    best = PowerEndpoint.FromBatteryBank(bank);
-                    found = true;
-                    continue;
-                }
-
-                CapacitorBankNode cap = col.GetComponentInParent<CapacitorBankNode>();
-                if (cap != null && cap.IsPlaced && hits[i].distance < bestDist)
-                {
-                    bestDist = hits[i].distance;
-                    best = PowerEndpoint.FromCapacitorBank(cap);
-                    found = true;
-                    continue;
-                }
-
-                IndustrialLampNode lamp = col.GetComponentInParent<IndustrialLampNode>();
-                if (lamp != null && lamp.IsPlaced && hits[i].distance < bestDist)
-                {
-                    bestDist = hits[i].distance;
-                    best = PowerEndpoint.FromIndustrialLamp(lamp);
-                    found = true;
-                    continue;
-                }
-
-                ElectricEngineNode engine = col.GetComponentInParent<ElectricEngineNode>();
-                if (engine != null && engine.IsPlaced && hits[i].distance < bestDist)
-                {
-                    bestDist = hits[i].distance;
-                    best = PowerEndpoint.FromElectricEngine(engine);
-                    found = true;
-                    continue;
-                }
-
-                ToolChargingStationNode station = col.GetComponentInParent<ToolChargingStationNode>();
-                if (station != null && station.IsPlaced && hits[i].distance < bestDist)
-                {
-                    bestDist = hits[i].distance;
-                    best = PowerEndpoint.FromToolChargingStation(station);
-                    found = true;
-                    continue;
-                }
-
-                IndustrialProcessorNode proc = col.GetComponentInParent<IndustrialProcessorNode>();
-                if (proc != null && proc.IsPlaced && hits[i].distance < bestDist)
-                {
-                    bestDist = hits[i].distance;
-                    best = PowerEndpoint.FromProcessor(proc);
-                    found = true;
-                    continue;
-                }
-
-                PhasedArrayRadarNode radar = col.GetComponentInParent<PhasedArrayRadarNode>();
-                if (radar != null && radar.IsPlaced && hits[i].distance < bestDist)
-                {
-                    bestDist = hits[i].distance;
-                    best = PowerEndpoint.FromPhasedArrayRadar(radar);
-                    found = true;
-                    continue;
-                }
-
-                CationCannonNode cannon = col.GetComponentInParent<CationCannonNode>();
-                if (cannon != null && cannon.IsPlaced && hits[i].distance < bestDist)
-                {
-                    bestDist = hits[i].distance;
-                    best = PowerEndpoint.FromCationCannon(cannon);
-                    found = true;
-                    continue;
-                }
-
-                RadarTerminalNode term = col.GetComponentInParent<RadarTerminalNode>();
-                if (term != null && term.IsPlaced && hits[i].distance < bestDist)
-                {
-                    bestDist = hits[i].distance;
-                    best = PowerEndpoint.FromRadarTerminal(term);
-                    found = true;
-                    continue;
-                }
-
-                SmallSprinklerNode sprinkler = col.GetComponentInParent<SmallSprinklerNode>();
-                if (sprinkler != null && sprinkler.IsPlaced && hits[i].distance < bestDist)
-                {
-                    bestDist = hits[i].distance;
-                    best = PowerEndpoint.FromSmallSprinkler(sprinkler);
-                    found = true;
-                    continue;
-                }
-
-                EjectionSeatNode seat = col.GetComponentInParent<EjectionSeatNode>();
-                if (seat != null && seat.IsPlaced && hits[i].distance < bestDist)
-                {
-                    bestDist = hits[i].distance;
-                    best = PowerEndpoint.FromEjectionSeat(seat);
-                    found = true;
-                    continue;
-                }
-
-                GeneEditorNode editor = col.GetComponentInParent<GeneEditorNode>();
-                if (editor != null && editor.IsPlaced && hits[i].distance < bestDist)
-                {
-                    bestDist = hits[i].distance;
-                    best = PowerEndpoint.FromGeneEditor(editor);
-                    found = true;
-                    continue;
-                }
-
-                SupercomputerNode supercomp = col.GetComponentInParent<SupercomputerNode>();
-                if (supercomp != null && supercomp.IsPlaced && hits[i].distance < bestDist)
-                {
-                    bestDist = hits[i].distance;
-                    best = PowerEndpoint.FromSupercomputer(supercomp);
-                    found = true;
-                    continue;
-                }
-
-                IndustrialDesalinatorNode desal = col.GetComponentInParent<IndustrialDesalinatorNode>();
-                if (desal != null && desal.IsPlaced && hits[i].distance < bestDist)
-                {
-                    bestDist = hits[i].distance;
-                    best = PowerEndpoint.FromIndustrialDesalinator(desal);
-                    found = true;
-                    continue;
-                }
-
-                InductionCookerNode cooker = col.GetComponentInParent<InductionCookerNode>();
-                if (cooker != null && cooker.IsPlaced && cooker.IsInstalled && hits[i].distance < bestDist)
-                {
-                    bestDist = hits[i].distance;
-                    best = PowerEndpoint.FromInductionCooker(cooker);
+                    best = PowerEndpoint.FromNode(node);
                     found = true;
                 }
             }

@@ -131,12 +131,12 @@ namespace IndustrialRaft.Items
             for (int i = 0; i < hits.Length; i++)
             {
                 Collider col = hits[i].collider;
-                if (col == null)
+                if (col == null || hits[i].distance >= bestDist)
                 {
                     continue;
                 }
                 ConveyorBeltSpan beltSpan = col.GetComponentInParent<ConveyorBeltSpan>();
-                if (beltSpan != null && hits[i].distance < bestDist)
+                if (beltSpan != null)
                 {
                     bestDist = hits[i].distance;
                     targetBeltSpan = beltSpan;
@@ -151,7 +151,7 @@ namespace IndustrialRaft.Items
                 if (bat != null)
                 {
                     PowerEndpoint batEp = PowerEndpoint.FromBattery(bat);
-                    if (PowerGridManager.HasAnyWire(batEp) && hits[i].distance < bestDist)
+                    if (PowerGridManager.HasAnyWire(batEp))
                     {
                         bestDist = hits[i].distance;
                         targetEndpoint = batEp;
@@ -159,134 +159,14 @@ namespace IndustrialRaft.Items
                         continue;
                     }
                 }
-                DeckCableNode cable = col.GetComponentInParent<DeckCableNode>();
-                if (cable != null && cable.IsPlaced)
+                IPowerGridNode node = col.GetComponentInParent<IPowerGridNode>();
+                if (PowerEndpoint.IsNodeAlive(node) && node.IsPowerNodePlaced)
                 {
-                    PowerEndpoint cableEp = PowerEndpoint.FromCableNode(cable);
-                    if (PowerGridManager.HasAnyWire(cableEp) && hits[i].distance < bestDist)
+                    PowerEndpoint nodeEp = PowerEndpoint.FromNode(node);
+                    if (PowerGridManager.HasAnyWire(nodeEp))
                     {
                         bestDist = hits[i].distance;
-                        targetEndpoint = cableEp;
-                        foundTarget = true;
-                        continue;
-                    }
-                }
-                PrototypeGeneratorAnimator gen = col.GetComponentInParent<PrototypeGeneratorAnimator>();
-                if (gen != null)
-                {
-                    PowerEndpoint genEp = PowerEndpoint.FromGenerator(gen);
-                    if (PowerGridManager.HasAnyWire(genEp) && hits[i].distance < bestDist)
-                    {
-                        bestDist = hits[i].distance;
-                        targetEndpoint = genEp;
-                        foundTarget = true;
-                        continue;
-                    }
-                }
-                BatteryBankNode bank = col.GetComponentInParent<BatteryBankNode>();
-                if (bank != null && bank.IsPlaced)
-                {
-                    PowerEndpoint bankEp = PowerEndpoint.FromBatteryBank(bank);
-                    if (PowerGridManager.HasAnyWire(bankEp) && hits[i].distance < bestDist)
-                    {
-                        bestDist = hits[i].distance;
-                        targetEndpoint = bankEp;
-                        foundTarget = true;
-                        continue;
-                    }
-                }
-                CapacitorBankNode cap = col.GetComponentInParent<CapacitorBankNode>();
-                if (cap != null && cap.IsPlaced)
-                {
-                    PowerEndpoint capEp = PowerEndpoint.FromCapacitorBank(cap);
-                    if (PowerGridManager.HasAnyWire(capEp) && hits[i].distance < bestDist)
-                    {
-                        bestDist = hits[i].distance;
-                        targetEndpoint = capEp;
-                        foundTarget = true;
-                        continue;
-                    }
-                }
-                IndustrialLampNode lamp = col.GetComponentInParent<IndustrialLampNode>();
-                if (lamp != null && lamp.IsPlaced)
-                {
-                    PowerEndpoint lampEp = PowerEndpoint.FromIndustrialLamp(lamp);
-                    if (PowerGridManager.HasAnyWire(lampEp) && hits[i].distance < bestDist)
-                    {
-                        bestDist = hits[i].distance;
-                        targetEndpoint = lampEp;
-                        foundTarget = true;
-                        continue;
-                    }
-                }
-                ElectricEngineNode engine = col.GetComponentInParent<ElectricEngineNode>();
-                if (engine != null && engine.IsPlaced)
-                {
-                    PowerEndpoint engineEp = PowerEndpoint.FromElectricEngine(engine);
-                    if (PowerGridManager.HasAnyWire(engineEp) && hits[i].distance < bestDist)
-                    {
-                        bestDist = hits[i].distance;
-                        targetEndpoint = engineEp;
-                        foundTarget = true;
-                        continue;
-                    }
-                }
-                PhasedArrayRadarNode radar = col.GetComponentInParent<PhasedArrayRadarNode>();
-                if (radar != null && radar.IsPlaced)
-                {
-                    PowerEndpoint radarEp = PowerEndpoint.FromPhasedArrayRadar(radar);
-                    if (PowerGridManager.HasAnyWire(radarEp) && hits[i].distance < bestDist)
-                    {
-                        bestDist = hits[i].distance;
-                        targetEndpoint = radarEp;
-                        foundTarget = true;
-                        continue;
-                    }
-                }
-                CationCannonNode cannon = col.GetComponentInParent<CationCannonNode>();
-                if (cannon != null && cannon.IsPlaced)
-                {
-                    PowerEndpoint cannonEp = PowerEndpoint.FromCationCannon(cannon);
-                    if (PowerGridManager.HasAnyWire(cannonEp) && hits[i].distance < bestDist)
-                    {
-                        bestDist = hits[i].distance;
-                        targetEndpoint = cannonEp;
-                        foundTarget = true;
-                        continue;
-                    }
-                }
-                RadarTerminalNode term = col.GetComponentInParent<RadarTerminalNode>();
-                if (term != null && term.IsPlaced)
-                {
-                    PowerEndpoint termEp = PowerEndpoint.FromRadarTerminal(term);
-                    if (PowerGridManager.HasAnyWire(termEp) && hits[i].distance < bestDist)
-                    {
-                        bestDist = hits[i].distance;
-                        targetEndpoint = termEp;
-                        foundTarget = true;
-                        continue;
-                    }
-                }
-                SmallSprinklerNode spr = col.GetComponentInParent<SmallSprinklerNode>();
-                if (spr != null && spr.IsPlaced)
-                {
-                    PowerEndpoint sprEp = PowerEndpoint.FromSmallSprinkler(spr);
-                    if (PowerGridManager.HasAnyWire(sprEp) && hits[i].distance < bestDist)
-                    {
-                        bestDist = hits[i].distance;
-                        targetEndpoint = sprEp;
-                        foundTarget = true;
-                        continue;
-                    }
-                }
-                IndustrialDesalinatorNode desal = col.GetComponentInParent<IndustrialDesalinatorNode>();
-                if (desal != null && desal.IsPlaced)
-                {
-                    PowerEndpoint desalEp = PowerEndpoint.FromIndustrialDesalinator(desal);
-                    if (PowerGridManager.HasAnyWire(desalEp) && hits[i].distance < bestDist)
-                    {
-                        bestDist = hits[i].distance;
-                        targetEndpoint = desalEp;
+                        targetEndpoint = nodeEp;
                         foundTarget = true;
                     }
                 }

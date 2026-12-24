@@ -18,8 +18,26 @@ namespace IndustrialRaft.Machines
     ///   倒计时归零瞬间电磁滑车沿轨道暴冲并将玩家直接弹射出去，生死有命摔死不管。
     /// </summary>
     public sealed class EjectionSeatNode : MonoBehaviour,
-        IStatefulMachine, IWrenchInteractable, IMachineDisplayName
+        IStatefulMachine, IWrenchInteractable, IMachineDisplayName, IPowerConsumerNode
     {
+        public PowerEndpointKind PowerKind { get { return PowerEndpointKind.EjectionSeat; } }
+        public bool IsPowerNodePlaced { get { return IsPlaced; } }
+        public Transform PowerNodeTransform { get { return transform; } }
+        public bool CanResetPowerBreaker { get { return false; } }
+        public bool HasDualPowerLeads { get { return true; } }
+        public float CurrentPowerGridDemandW { get { return CurrentPowerDemandW; } }
+        public void SetGridPowerState(bool powered, bool tripped) { SetGridState(powered, tripped); }
+        public Vector3 GetPowerWorldCenter() { return GetCableBaseWorldPosition(); }
+        public Vector3 GetPowerCableBaseWorldPosition() { return GetCableBaseWorldPosition(); }
+        public void GetPowerTerminalPositions(Vector3 towardWorldPoint, out Vector3 posRed, out Vector3 posBlue, out Vector3 posJunction, out Vector3 exitDir)
+        {
+            Transform t = transform;
+            posRed = t.TransformPoint(new Vector3(-0.11f, 0.26f, -1.27f));
+            posBlue = t.TransformPoint(new Vector3(0.11f, 0.26f, -1.27f));
+            posJunction = t.TransformPoint(new Vector3(0f, 0.22f, -1.38f));
+            exitDir = (-t.forward - t.up * 0.20f).normalized;
+        }
+
         public Transform yawPivot;
         public Transform pitchPivot;
         public Transform carriagePivot;
@@ -153,7 +171,7 @@ namespace IndustrialRaft.Machines
             InitScreenTexture();
             EnsureAudioSource();
             MachineStateRegistry.Register(this);
-            PowerGridManager.RegisterEjectionSeat(this);
+            PowerGridManager.RegisterNode(this);
             _screenDirty = true;
         }
 
@@ -164,7 +182,7 @@ namespace IndustrialRaft.Machines
                 ForceDisembarkSeatedPlayer(false);
             }
             MachineStateRegistry.Unregister(this);
-            PowerGridManager.UnregisterEjectionSeat(this);
+            PowerGridManager.UnregisterNode(this);
             if (_screenTex != null)
             {
                 Destroy(_screenTex);
@@ -1061,6 +1079,7 @@ namespace IndustrialRaft.Machines
         // =====================================================================
         private void EnsureAudioSource()
         {
+            if (!RuntimeServices.HasClient) return;
             if (_audioSource != null) return;
             _audioSource = gameObject.GetComponent<AudioSource>();
             if (_audioSource == null)
@@ -1076,7 +1095,7 @@ namespace IndustrialRaft.Machines
 
         private void PlayOneShotClip(AudioClip clip, float volume)
         {
-            if (clip == null) return;
+            if (!RuntimeServices.HasClient || clip == null) return;
             EnsureAudioSource();
             if (_audioSource != null)
             {
@@ -1086,6 +1105,7 @@ namespace IndustrialRaft.Machines
 
         private static void EnsureAudioClips()
         {
+            if (!RuntimeServices.HasClient) return;
             if (_clickClip == null)
             {
                 _clickClip = CreateToneClip("IR_Eject_Click", 0.045f, 1100f, 680f, 0.35f, false);

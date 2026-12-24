@@ -1,8 +1,6 @@
 using System;
 using System.Collections.Generic;
-using System.Reflection;
 using IndustrialRaft.Core;
-using IndustrialRaft.Machines;
 using IndustrialRaft.Patches;
 using IndustrialRaft.Utils;
 using UnityEngine;
@@ -23,7 +21,6 @@ namespace IndustrialRaft.Systems
                 return;
             }
 
-            // 先清理已经失效的跳闸引用
             PruneInvalidTrippedEndpoints();
 
             HashSet<Battery> prevPowered = new HashSet<Battery>(PoweredBatteries);
@@ -33,25 +30,7 @@ namespace IndustrialRaft.Systems
 
             Dictionary<PowerEndpoint, List<PowerEndpoint>> adj = BuildAdjacencyGraph();
             HashSet<PowerEndpoint> globalVisited = new HashSet<PowerEndpoint>();
-            HashSet<PrototypeGeneratorAnimator> handledGenerators = new HashSet<PrototypeGeneratorAnimator>();
-            HashSet<WindTurbineNode> handledWindTurbines = new HashSet<WindTurbineNode>();
-            HashSet<SolarPanelNode> handledSolarPanels = new HashSet<SolarPanelNode>();
-            HashSet<BiofuelTurbineNode> handledBiofuelTurbines = new HashSet<BiofuelTurbineNode>();
-            HashSet<BatteryBankNode> handledBanks = new HashSet<BatteryBankNode>();
-            HashSet<CapacitorBankNode> handledCapacitors = new HashSet<CapacitorBankNode>();
-            HashSet<IndustrialLampNode> handledLamps = new HashSet<IndustrialLampNode>();
-            HashSet<ElectricEngineNode> handledEngines = new HashSet<ElectricEngineNode>();
-            HashSet<ToolChargingStationNode> handledStations = new HashSet<ToolChargingStationNode>();
-            HashSet<IndustrialProcessorNode> handledProcessors = new HashSet<IndustrialProcessorNode>();
-            HashSet<PhasedArrayRadarNode> handledRadars = new HashSet<PhasedArrayRadarNode>();
-            HashSet<CationCannonNode> handledCannons = new HashSet<CationCannonNode>();
-            HashSet<RadarTerminalNode> handledTerminals = new HashSet<RadarTerminalNode>();
-            HashSet<SmallSprinklerNode> handledSprinklers = new HashSet<SmallSprinklerNode>();
-            HashSet<InductionCookerNode> handledCookers = new HashSet<InductionCookerNode>();
-            HashSet<EjectionSeatNode> handledEjectionSeats = new HashSet<EjectionSeatNode>();
-            HashSet<GeneEditorNode> handledGeneEditors = new HashSet<GeneEditorNode>();
-            HashSet<SupercomputerNode> handledSupercomputers = new HashSet<SupercomputerNode>();
-            HashSet<IndustrialDesalinatorNode> handledDesalinators = new HashSet<IndustrialDesalinatorNode>();
+            HashSet<IPowerGridNode> handledNodes = new HashSet<IPowerGridNode>();
             List<PowerEndpoint> newlyTrippedBroadcasts = null;
 
             foreach (PowerEndpoint root in adj.Keys)
@@ -61,7 +40,6 @@ namespace IndustrialRaft.Systems
                     continue;
                 }
 
-                // BFS 收集当前独立子网的全部端点
                 List<PowerEndpoint> comp = new List<PowerEndpoint>();
                 Queue<PowerEndpoint> queue = new Queue<PowerEndpoint>();
                 queue.Enqueue(root);
@@ -83,197 +61,40 @@ namespace IndustrialRaft.Systems
                     }
                 }
 
-                EvaluateSubnetwork(comp, dt, handledGenerators, handledWindTurbines, handledSolarPanels, handledBiofuelTurbines, handledBanks, handledCapacitors, handledLamps, handledEngines, handledStations, handledProcessors, handledRadars, handledCannons, handledTerminals, handledSprinklers, handledCookers, handledEjectionSeats, handledGeneEditors, handledSupercomputers, handledDesalinators, ref newlyTrippedBroadcasts);
+                EvaluateSubnetwork(comp, dt, handledNodes, ref newlyTrippedBroadcasts);
             }
 
-            // 未连接任何电网的独立发电机，恢复单机遥测
-            for (int i = 0; i < Generators.Count; i++)
+            // 未连接任何电网的独立设备恢复离线/单机状态
+            for (int i = 0; i < RegisteredNodes.Count; i++)
             {
-                PrototypeGeneratorAnimator gen = Generators[i];
-                if (gen != null && !handledGenerators.Contains(gen))
+                IPowerGridNode node = RegisteredNodes[i];
+                if (!PowerEndpoint.IsNodeAlive(node) || handledNodes.Contains(node))
+                {
+                    continue;
+                }
+
+                IPowerGeneratorNode gen = node as IPowerGeneratorNode;
+                if (gen != null)
                 {
                     gen.SetGridLoadTelemetry(false, 0f, 0f, false);
+                    continue;
                 }
-            }
 
-            for (int i = 0; i < WindTurbines.Count; i++)
-            {
-                WindTurbineNode wt = WindTurbines[i];
-                if (wt != null && !handledWindTurbines.Contains(wt))
+                IPowerStorageNode storage = node as IPowerStorageNode;
+                if (storage != null)
                 {
-                    wt.SetGridLoadTelemetry(false, 0f, 0f, false);
+                    storage.SetTelemetry(false, false, 0f, 0f, storage.StoredWh > 0.01f ? storage.SelfDischargeW : 0f);
+                    continue;
                 }
-            }
 
-            for (int i = 0; i < SolarPanels.Count; i++)
-            {
-                SolarPanelNode sp = SolarPanels[i];
-                if (sp != null && !handledSolarPanels.Contains(sp))
+                IPowerConsumerNode consumer = node as IPowerConsumerNode;
+                if (consumer != null)
                 {
-                    sp.SetGridLoadTelemetry(false, 0f, 0f, false);
+                    consumer.SetGridPowerState(false, false);
                 }
             }
 
-            for (int i = 0; i < BiofuelTurbines.Count; i++)
-            {
-                BiofuelTurbineNode bt = BiofuelTurbines[i];
-                if (bt != null && !handledBiofuelTurbines.Contains(bt))
-                {
-                    bt.SetGridLoadTelemetry(false, 0f, 0f, false);
-                }
-            }
-
-            // 未连接任何电网的独立储电模块，交由本地 Update 维持独立自放电
-            for (int i = 0; i < BatteryBanks.Count; i++)
-            {
-                BatteryBankNode bank = BatteryBanks[i];
-                if (bank != null && !handledBanks.Contains(bank))
-                {
-                    bank.SetTelemetry(false, false, 0f, 0f, bank.StoredWh > 0.01f ? bank.selfDischargeW : 0f);
-                }
-            }
-
-            // 未连接任何电网的独立电容模块，交由本地 Update 维持独立自放电
-            for (int i = 0; i < CapacitorBanks.Count; i++)
-            {
-                CapacitorBankNode cap = CapacitorBanks[i];
-                if (cap != null && !handledCapacitors.Contains(cap))
-                {
-                    cap.SetTelemetry(false, false, 0f, 0f, cap.StoredWh > 0.01f ? cap.selfDischargeW : 0f);
-                }
-            }
-
-            // 未连接任何电网的独立电灯，保持无电状态
-            for (int i = 0; i < IndustrialLamps.Count; i++)
-            {
-                IndustrialLampNode lamp = IndustrialLamps[i];
-                if (lamp != null && !handledLamps.Contains(lamp))
-                {
-                    lamp.SetGridState(false, false);
-                }
-            }
-
-            // 未连接任何电网的独立电动引擎，保持无电状态
-            for (int i = 0; i < ElectricEngines.Count; i++)
-            {
-                ElectricEngineNode engine = ElectricEngines[i];
-                if (engine != null && !handledEngines.Contains(engine))
-                {
-                    engine.SetGridState(false, false);
-                }
-            }
-
-            // 未连接任何电网的独立工具充电站，保持无电状态
-            for (int i = 0; i < ToolChargingStations.Count; i++)
-            {
-                ToolChargingStationNode station = ToolChargingStations[i];
-                if (station != null && !handledStations.Contains(station))
-                {
-                    station.SetGridState(false, false);
-                }
-            }
-
-            // 未连接任何电网的独立矿物加工机，保持无电状态
-            for (int i = 0; i < Processors.Count; i++)
-            {
-                IndustrialProcessorNode proc = Processors[i];
-                if (proc != null && !handledProcessors.Contains(proc))
-                {
-                    proc.SetGridState(false, false);
-                }
-            }
-
-            // 未连接任何电网的独立相控阵雷达，保持无电状态
-            for (int i = 0; i < PhasedArrayRadars.Count; i++)
-            {
-                PhasedArrayRadarNode radar = PhasedArrayRadars[i];
-                if (radar != null && !handledRadars.Contains(radar))
-                {
-                    radar.SetGridState(false, false);
-                }
-            }
-
-            // 未连接任何电网的独立舰载阳离子炮，保持无电状态
-            for (int i = 0; i < CationCannons.Count; i++)
-            {
-                CationCannonNode cannon = CationCannons[i];
-                if (cannon != null && !handledCannons.Contains(cannon))
-                {
-                    cannon.SetGridState(false, false);
-                }
-            }
-
-            // 未连接任何电网的独立相控阵雷达终端，保持无电状态
-            for (int i = 0; i < RadarTerminals.Count; i++)
-            {
-                RadarTerminalNode term = RadarTerminals[i];
-                if (term != null && !handledTerminals.Contains(term))
-                {
-                    term.SetGridState(false, false);
-                }
-            }
-
-            // 未连接任何电网的独立小型洒水器，保持无电状态
-            for (int i = 0; i < SmallSprinklers.Count; i++)
-            {
-                SmallSprinklerNode spr = SmallSprinklers[i];
-                if (spr != null && !handledSprinklers.Contains(spr))
-                {
-                    spr.SetGridState(false, false);
-                }
-            }
-
-            // 未连接任何电网的独立电磁炉，保持无电状态
-            for (int i = 0; i < InductionCookers.Count; i++)
-            {
-                InductionCookerNode cooker = InductionCookers[i];
-                if (cooker != null && !handledCookers.Contains(cooker))
-                {
-                    cooker.SetGridState(false, false);
-                }
-            }
-
-            // 未连接任何电网的独立电磁弹射座椅，保持无电状态
-            for (int i = 0; i < EjectionSeats.Count; i++)
-            {
-                EjectionSeatNode seat = EjectionSeats[i];
-                if (seat != null && !handledEjectionSeats.Contains(seat))
-                {
-                    seat.SetGridState(false, false);
-                }
-            }
-
-            // 未连接任何电网的独立转基因编辑器，保持无电状态
-            for (int i = 0; i < GeneEditors.Count; i++)
-            {
-                GeneEditorNode editor = GeneEditors[i];
-                if (editor != null && !handledGeneEditors.Contains(editor))
-                {
-                    editor.SetGridPowerState(false, false);
-                }
-            }
-
-            // 未连接任何电网的独立超级计算机，保持无电状态
-            for (int i = 0; i < Supercomputers.Count; i++)
-            {
-                SupercomputerNode comp = Supercomputers[i];
-                if (comp != null && !handledSupercomputers.Contains(comp))
-                {
-                    comp.SetGridState(false, false);
-                }
-            }
-
-            // 未连接任何电网的独立工业反渗透净水机，保持无电状态
-            for (int i = 0; i < IndustrialDesalinators.Count; i++)
-            {
-                IndustrialDesalinatorNode desal = IndustrialDesalinators[i];
-                if (desal != null && !handledDesalinators.Contains(desal))
-                {
-                    desal.SetGridState(false, false);
-                }
-            }
-
-            // 若某个之前由电网供电的电池槽现在失去供电（断电或跳闸），立即强制关停其开关状态
+            // 原版用电器失去供电时立刻停机（防止跳闸或断线后残余运行）
             foreach (Battery bat in prevPowered)
             {
                 if (bat != null && !PoweredBatteries.Contains(bat))
@@ -282,7 +103,7 @@ namespace IndustrialRaft.Systems
                 }
             }
 
-            // 若某个因跳闸/断电被自动暂停的手动开关类原版设备（如 Reciever）现已恢复供电，自动还原开关状态
+            // 曾因跳闸/断电被强制停机的手动开关类设备，在恢复供电后自动还原开关
             if (AutoPausedSwitchBatteries.Count > 0)
             {
                 List<Battery> toRemovePaused = null;
@@ -294,9 +115,9 @@ namespace IndustrialRaft.Systems
                         toRemovePaused.Add(bat);
                         continue;
                     }
-                    if (PoweredBatteries.Contains(bat))
+                    if (PoweredBatteries.Contains(bat) && !TrippedBatteries.Contains(bat))
                     {
-                        if ((bat.BatterySlotIsEmpty || BatteryPowerPatches.IsConnectorInstalled(bat)) && !bat.On)
+                        if (bat.BatterySlotIsEmpty || BatteryPowerPatches.IsConnectorInstalled(bat))
                         {
                             bat.On = true;
                         }
@@ -354,47 +175,16 @@ namespace IndustrialRaft.Systems
         private static void EvaluateSubnetwork(
             List<PowerEndpoint> comp,
             float dt,
-            HashSet<PrototypeGeneratorAnimator> handledGenerators,
-            HashSet<WindTurbineNode> handledWindTurbines,
-            HashSet<SolarPanelNode> handledSolarPanels,
-            HashSet<BiofuelTurbineNode> handledBiofuelTurbines,
-            HashSet<BatteryBankNode> handledBanks,
-            HashSet<CapacitorBankNode> handledCapacitors,
-            HashSet<IndustrialLampNode> handledLamps,
-            HashSet<ElectricEngineNode> handledEngines,
-            HashSet<ToolChargingStationNode> handledStations,
-            HashSet<IndustrialProcessorNode> handledProcessors,
-            HashSet<PhasedArrayRadarNode> handledRadars,
-            HashSet<CationCannonNode> handledCannons,
-            HashSet<RadarTerminalNode> handledTerminals,
-            HashSet<SmallSprinklerNode> handledSprinklers,
-            HashSet<InductionCookerNode> handledCookers,
-            HashSet<EjectionSeatNode> handledEjectionSeats,
-            HashSet<GeneEditorNode> handledGeneEditors,
-            HashSet<SupercomputerNode> handledSupercomputers,
-            HashSet<IndustrialDesalinatorNode> handledDesalinators,
+            HashSet<IPowerGridNode> handledNodes,
             ref List<PowerEndpoint> newlyTrippedBroadcasts)
         {
             PowerGridNetworkState state = new PowerGridNetworkState();
             List<PowerEndpoint> generatorEndpoints = new List<PowerEndpoint>();
             List<float> generatorOutputs = new List<float>();
             List<Battery> consumerBatteries = new List<Battery>();
-            List<DeckCableNode> cableNodes = new List<DeckCableNode>();
-            List<BatteryBankNode> batteryBanks = new List<BatteryBankNode>();
-            List<CapacitorBankNode> capacitorBanks = new List<CapacitorBankNode>();
-            List<IndustrialLampNode> industrialLamps = new List<IndustrialLampNode>();
-            List<ElectricEngineNode> electricEngines = new List<ElectricEngineNode>();
-            List<ToolChargingStationNode> chargingStations = new List<ToolChargingStationNode>();
-            List<IndustrialProcessorNode> processors = new List<IndustrialProcessorNode>();
-            List<PhasedArrayRadarNode> radars = new List<PhasedArrayRadarNode>();
-            List<CationCannonNode> cannons = new List<CationCannonNode>();
-            List<RadarTerminalNode> terminals = new List<RadarTerminalNode>();
-            List<SmallSprinklerNode> smallSprinklers = new List<SmallSprinklerNode>();
-            List<InductionCookerNode> inductionCookers = new List<InductionCookerNode>();
-            List<EjectionSeatNode> ejectionSeats = new List<EjectionSeatNode>();
-            List<GeneEditorNode> geneEditors = new List<GeneEditorNode>();
-            List<SupercomputerNode> supercomputers = new List<SupercomputerNode>();
-            List<IndustrialDesalinatorNode> desalinators = new List<IndustrialDesalinatorNode>();
+            List<IPowerCableNode> cableNodes = new List<IPowerCableNode>();
+            List<IPowerStorageNode> storageNodes = new List<IPowerStorageNode>();
+            List<IPowerConsumerNode> consumerNodes = new List<IPowerConsumerNode>();
 
             float totalMaxDischargeW = 0f;
             float totalMaxChargeW = 0f;
@@ -408,206 +198,35 @@ namespace IndustrialRaft.Systems
                     alreadyTripped = true;
                 }
 
-                if (ep.Kind == PowerEndpointKind.DeckCable && ep.CableNode != null)
+                IPowerCableNode cable = ep.Node as IPowerCableNode;
+                if (cable != null && PowerEndpoint.IsNodeAlive(cable))
                 {
-                    cableNodes.Add(ep.CableNode);
+                    cableNodes.Add(cable);
+                    handledNodes.Add(cable);
                     continue;
                 }
 
-                if (ep.Kind == PowerEndpointKind.BatteryBank && ep.BatteryBank != null && ep.BatteryBank.IsPlaced)
+                IPowerStorageNode storage = ep.Node as IPowerStorageNode;
+                if (storage != null && PowerEndpoint.IsNodeAlive(storage) && storage.IsPowerNodePlaced)
                 {
-                    BatteryBankNode bank = ep.BatteryBank;
-                    batteryBanks.Add(bank);
-                    state.TotalStoredWh += bank.StoredWh;
-                    state.TotalCapacityWh += bank.capacityWh;
-                    totalMaxDischargeW += bank.GetAvailableDischargeW();
-                    totalMaxChargeW += bank.GetRequestedChargeW();
+                    storageNodes.Add(storage);
+                    state.TotalStoredWh += storage.StoredWh;
+                    state.TotalCapacityWh += storage.CapacityWh;
+                    totalMaxDischargeW += storage.GetAvailableDischargeW();
+                    totalMaxChargeW += storage.GetRequestedChargeW();
                     continue;
                 }
 
-                if (ep.Kind == PowerEndpointKind.CapacitorBank && ep.CapacitorBank != null && ep.CapacitorBank.IsPlaced)
+                IPowerConsumerNode consumer = ep.Node as IPowerConsumerNode;
+                if (consumer != null && PowerEndpoint.IsNodeAlive(consumer) && consumer.IsPowerNodePlaced)
                 {
-                    CapacitorBankNode cap = ep.CapacitorBank;
-                    capacitorBanks.Add(cap);
-                    state.TotalStoredWh += cap.StoredWh;
-                    state.TotalCapacityWh += cap.capacityWh;
-                    totalMaxDischargeW += cap.GetAvailableDischargeW();
-                    totalMaxChargeW += cap.GetRequestedChargeW();
-                    continue;
-                }
-
-                if (ep.Kind == PowerEndpointKind.IndustrialLamp && ep.IndustrialLamp != null && ep.IndustrialLamp.IsPlaced)
-                {
-                    IndustrialLampNode lamp = ep.IndustrialLamp;
-                    industrialLamps.Add(lamp);
+                    consumerNodes.Add(consumer);
                     state.TotalConsumerCount++;
-                    if (lamp.IsDemandingPower)
-                    {
-                        state.DemandW += IndustrialLampNode.RatedPowerW;
-                        state.ActiveConsumerCount++;
-                    }
-                    continue;
-                }
-
-                if (ep.Kind == PowerEndpointKind.ElectricEngine && ep.ElectricEngine != null && ep.ElectricEngine.IsPlaced)
-                {
-                    ElectricEngineNode engine = ep.ElectricEngine;
-                    electricEngines.Add(engine);
-                    state.TotalConsumerCount++;
-                    if (engine.IsDemandingPower)
-                    {
-                        state.DemandW += ElectricEngineNode.RatedPowerW;
-                        state.ActiveConsumerCount++;
-                    }
-                    continue;
-                }
-
-                if (ep.Kind == PowerEndpointKind.ToolChargingStation && ep.ToolChargingStation != null && ep.ToolChargingStation.IsPlaced)
-                {
-                    ToolChargingStationNode station = ep.ToolChargingStation;
-                    chargingStations.Add(station);
-                    state.TotalConsumerCount++;
-                    if (station.IsDemandingPower)
-                    {
-                        state.DemandW += ToolChargingStationNode.RatedPowerW;
-                        state.ActiveConsumerCount++;
-                    }
-                    continue;
-                }
-
-                if (ep.Kind == PowerEndpointKind.Processor && ep.Processor != null && ep.Processor.IsPlaced)
-                {
-                    IndustrialProcessorNode proc = ep.Processor;
-                    processors.Add(proc);
-                    state.TotalConsumerCount++;
-                    if (proc.IsDemandingPower)
-                    {
-                        state.DemandW += proc.EffectiveDemandPowerW;
-                        state.ActiveConsumerCount++;
-                    }
-                    continue;
-                }
-
-                if (ep.Kind == PowerEndpointKind.PhasedArrayRadar && ep.PhasedArrayRadar != null && ep.PhasedArrayRadar.IsPlaced)
-                {
-                    PhasedArrayRadarNode radar = ep.PhasedArrayRadar;
-                    radars.Add(radar);
-                    state.TotalConsumerCount++;
-                    if (radar.IsDemandingPower)
-                    {
-                        state.DemandW += PhasedArrayRadarNode.RatedPowerW;
-                        state.ActiveConsumerCount++;
-                    }
-                    continue;
-                }
-
-                if (ep.Kind == PowerEndpointKind.CationCannon && ep.CationCannon != null && ep.CationCannon.IsPlaced)
-                {
-                    CationCannonNode cannon = ep.CationCannon;
-                    cannons.Add(cannon);
-                    state.TotalConsumerCount++;
-                    if (cannon.IsDemandingPower)
-                    {
-                        state.DemandW += cannon.EffectiveDemandPowerW;
-                        state.ActiveConsumerCount++;
-                    }
-                    continue;
-                }
-
-                if (ep.Kind == PowerEndpointKind.RadarTerminal && ep.RadarTerminal != null && ep.RadarTerminal.IsPlaced)
-                {
-                    RadarTerminalNode term = ep.RadarTerminal;
-                    terminals.Add(term);
-                    state.TotalConsumerCount++;
-                    if (term.IsDemandingPower)
-                    {
-                        state.DemandW += RadarTerminalNode.RatedPowerW;
-                        state.ActiveConsumerCount++;
-                    }
-                    continue;
-                }
-
-                if (ep.Kind == PowerEndpointKind.SmallSprinkler && ep.SmallSprinkler != null && ep.SmallSprinkler.IsPlaced)
-                {
-                    SmallSprinklerNode spr = ep.SmallSprinkler;
-                    smallSprinklers.Add(spr);
-                    state.TotalConsumerCount++;
-                    if (spr.IsDemandingPower)
-                    {
-                        state.DemandW += spr.EffectiveDemandPowerW;
-                        state.ActiveConsumerCount++;
-                    }
-                    continue;
-                }
-
-                if (ep.Kind == PowerEndpointKind.InductionCooker && ep.InductionCooker != null && ep.InductionCooker.IsPlaced && ep.InductionCooker.IsInstalled)
-                {
-                    InductionCookerNode cooker = ep.InductionCooker;
-                    inductionCookers.Add(cooker);
-                    state.TotalConsumerCount++;
-                    if (cooker.IsDemandingPower)
-                    {
-                        state.DemandW += cooker.EffectiveDemandPowerW;
-                        state.ActiveConsumerCount++;
-                    }
-                    continue;
-                }
-
-                if (ep.Kind == PowerEndpointKind.EjectionSeat && ep.EjectionSeat != null && ep.EjectionSeat.IsPlaced)
-                {
-                    EjectionSeatNode seat = ep.EjectionSeat;
-                    ejectionSeats.Add(seat);
-                    state.TotalConsumerCount++;
-                    float demandW = seat.CurrentPowerDemandW;
+                    float demandW = consumer.CurrentPowerGridDemandW;
                     if (demandW > 0.01f)
                     {
                         state.DemandW += demandW;
                         state.ActiveConsumerCount++;
-                    }
-                    continue;
-                }
-
-                if (ep.Kind == PowerEndpointKind.GeneEditor && ep.GeneEditor != null && ep.GeneEditor.IsPlaced)
-                {
-                    GeneEditorNode editor = ep.GeneEditor;
-                    geneEditors.Add(editor);
-                    state.TotalConsumerCount++;
-                    float demandW = editor.CurrentPowerDemandW;
-                    if (demandW > 0.01f)
-                    {
-                        state.DemandW += demandW;
-                        state.ActiveConsumerCount++;
-                    }
-                    continue;
-                }
-
-                if (ep.Kind == PowerEndpointKind.Supercomputer && ep.Supercomputer != null && ep.Supercomputer.IsPlaced)
-                {
-                    SupercomputerNode compNode = ep.Supercomputer;
-                    supercomputers.Add(compNode);
-                    state.TotalConsumerCount++;
-                    float demandW = compNode.EffectiveDemandPowerW;
-                    if (demandW > 0.01f)
-                    {
-                        state.DemandW += demandW;
-                        state.ActiveConsumerCount++;
-                    }
-                    continue;
-                }
-
-                if (ep.Kind == PowerEndpointKind.IndustrialDesalinator && ep.IndustrialDesalinator != null && ep.IndustrialDesalinator.IsPlaced)
-                {
-                    IndustrialDesalinatorNode desalNode = ep.IndustrialDesalinator;
-                    desalinators.Add(desalNode);
-                    state.TotalConsumerCount++;
-                    if (desalNode.IsDemandingPower)
-                    {
-                        float demandW = desalNode.EffectiveDemandPowerW;
-                        if (demandW > 0.01f)
-                        {
-                            state.DemandW += demandW;
-                            state.ActiveConsumerCount++;
-                        }
                     }
                     continue;
                 }
@@ -631,12 +250,11 @@ namespace IndustrialRaft.Systems
                 {
                     consumerBatteries.Add(ep.Battery);
                     state.TotalConsumerCount++;
-
                     float ratedW;
-                    bool demanding;
+                    bool isDemanding;
                     string machineName;
-                    PowerRatings.EvaluateConsumer(ep.Battery, out ratedW, out demanding, out machineName);
-                    if (demanding)
+                    PowerRatings.EvaluateConsumer(ep.Battery, out ratedW, out isDemanding, out machineName);
+                    if (isDemanding)
                     {
                         state.DemandW += ratedW;
                         state.ActiveConsumerCount++;
@@ -644,17 +262,17 @@ namespace IndustrialRaft.Systems
                 }
             }
 
-            PowerBalanceInput balanceInput = new PowerBalanceInput();
-            balanceInput.GenerationW = state.GenerationW;
-            balanceInput.DemandW = state.DemandW;
-            balanceInput.MaxStorageChargeW = totalMaxChargeW;
-            balanceInput.MaxStorageDischargeW = totalMaxDischargeW;
-            balanceInput.HasAnyGenerator = state.HasAnyGenerator;
-            balanceInput.WasTripped = alreadyTripped;
-            // 仅房主/主机权威判定新跳闸；客机完全遵循房主快照同步的 TrippedEndpoints，避免因本地时钟/风速差异误跳或刷屏
-            balanceInput.SuppressTrip = PowerGridPersistence.HasPendingRestore || !IndustrialNetworkSync.IsHostAuthority;
+            PowerBalanceResult balance = PowerBalanceSolver.Solve(new PowerBalanceInput
+            {
+                GenerationW = state.GenerationW,
+                DemandW = state.DemandW,
+                MaxStorageChargeW = totalMaxChargeW,
+                MaxStorageDischargeW = totalMaxDischargeW,
+                HasAnyGenerator = state.HasAnyGenerator,
+                WasTripped = alreadyTripped,
+                SuppressTrip = PowerGridPersistence.HasPendingRestore || !IndustrialNetworkSync.IsHostAuthority
+            });
 
-            PowerBalanceResult balance = PowerBalanceSolver.Solve(balanceInput);
             state.IsTripped = balance.IsTripped;
             state.ConsumedW = balance.ConsumedW;
             state.StorageChargeW = balance.StorageChargeW;
@@ -670,82 +288,49 @@ namespace IndustrialRaft.Systems
                     EndpointNetworkStates[comp[i]] = state;
                 }
 
-                for (int i = 0; i < consumerBatteries.Count; i++)
-                {
-                    Battery bat = consumerBatteries[i];
-                    if (bat != null)
-                    {
-                        TrippedBatteries.Add(bat);
-                        ForcePauseConsumerBattery(bat);
-                    }
-                }
-
                 for (int i = 0; i < cableNodes.Count; i++)
                 {
                     cableNodes[i].SetGridVisualState(CablePowerState.Tripped);
                 }
 
+                for (int i = 0; i < consumerBatteries.Count; i++)
+                {
+                    if (consumerBatteries[i] != null)
+                    {
+                        TrippedBatteries.Add(consumerBatteries[i]);
+                        ForcePauseConsumerBattery(consumerBatteries[i]);
+                    }
+                }
+
                 for (int i = 0; i < generatorEndpoints.Count; i++)
                 {
-                    PowerEndpoint gep = generatorEndpoints[i];
-                    if (gep.Kind == PowerEndpointKind.PrototypeGenerator && gep.Generator != null)
+                    IPowerGeneratorNode gen = generatorEndpoints[i].Node as IPowerGeneratorNode;
+                    if (gen != null)
                     {
-                        handledGenerators.Add(gep.Generator);
-                        gep.Generator.SetGridLoadTelemetry(true, 0f, 0f, true);
-                    }
-                    else if (gep.Kind == PowerEndpointKind.IndustrialWindTurbine && gep.WindTurbine != null)
-                    {
-                        handledWindTurbines.Add(gep.WindTurbine);
-                        gep.WindTurbine.SetGridLoadTelemetry(true, 0f, 0f, true);
-                    }
-                    else if (gep.Kind == PowerEndpointKind.SolarPanel && gep.SolarPanel != null)
-                    {
-                        handledSolarPanels.Add(gep.SolarPanel);
-                        gep.SolarPanel.SetGridLoadTelemetry(true, 0f, 0f, true);
-                    }
-                    else if (gep.Kind == PowerEndpointKind.BiofuelTurbine && gep.BiofuelTurbine != null)
-                    {
-                        handledBiofuelTurbines.Add(gep.BiofuelTurbine);
-                        gep.BiofuelTurbine.SetGridLoadTelemetry(true, 0f, 0f, true);
+                        handledNodes.Add(gen);
+                        gen.SetGridLoadTelemetry(true, 0f, 0f, true);
                     }
                 }
 
-                for (int i = 0; i < batteryBanks.Count; i++)
+                for (int i = 0; i < storageNodes.Count; i++)
                 {
-                    BatteryBankNode bank = batteryBanks[i];
-                    handledBanks.Add(bank);
-                    bank.SetTelemetry(true, true, 0f, 0f, bank.StoredWh > 0.01f ? bank.selfDischargeW : 0f);
-                    bank.ApplyEnergyStep(0f, 0f, dt);
+                    IPowerStorageNode st = storageNodes[i];
+                    handledNodes.Add(st);
+                    st.SetTelemetry(true, true, 0f, 0f, st.StoredWh > 0.01f ? st.SelfDischargeW : 0f);
+                    st.ApplyEnergyStep(0f, 0f, dt);
                 }
 
-                for (int i = 0; i < capacitorBanks.Count; i++)
-                {
-                    CapacitorBankNode cap = capacitorBanks[i];
-                    handledCapacitors.Add(cap);
-                    cap.SetTelemetry(true, true, 0f, 0f, cap.StoredWh > 0.01f ? cap.selfDischargeW : 0f);
-                    cap.ApplyEnergyStep(0f, 0f, dt);
-                }
+                ApplyConsumerGridStates(false, true, consumerNodes, handledNodes);
 
-                ApplyConsumerGridStates(
-                    false, true,
-                    industrialLamps, handledLamps,
-                    electricEngines, handledEngines,
-                    chargingStations, handledStations,
-                    processors, handledProcessors,
-                    radars, handledRadars,
-                    cannons, handledCannons,
-                    terminals, handledTerminals,
-                    smallSprinklers, handledSprinklers,
-                    inductionCookers, handledCookers,
-                    ejectionSeats, handledEjectionSeats,
-                    geneEditors, handledGeneEditors,
-                    supercomputers, handledSupercomputers,
-                    desalinators, handledDesalinators);
-
-                if (balance.NewlyTripped && IndustrialNetworkSync.IsHostAuthority)
+                if (balance.NewlyTripped)
                 {
-                    NotifyCircuitBreakerTripped(state);
+                    if (_tripToastCooldown <= 0f)
+                    {
+                        _tripToastCooldown = 2.5f;
+                        NotifyCircuitBreakerTripped(state);
+                    }
                     PlaySubnetworkBreakerAudio(comp, "shared_breaker_open.wav", 0.90f);
+
                     PowerEndpoint rep = default(PowerEndpoint);
                     for (int i = 0; i < comp.Count; i++)
                     {
@@ -794,32 +379,17 @@ namespace IndustrialRaft.Systems
                     cableNodes[i].SetGridVisualState(cableState);
                 }
 
-                // 按实际负载比例分配各发电机的输出功率并消耗燃料（包含给储电模块充电的负载）
                 for (int i = 0; i < generatorEndpoints.Count; i++)
                 {
                     PowerEndpoint gep = generatorEndpoints[i];
                     float genOutW = generatorOutputs[i];
                     float assignedW = genOutW * generatorLoadRatio;
 
-                    if (gep.Kind == PowerEndpointKind.PrototypeGenerator && gep.Generator != null)
+                    IPowerGeneratorNode gen = gep.Node as IPowerGeneratorNode;
+                    if (gen != null)
                     {
-                        handledGenerators.Add(gep.Generator);
-                        gep.Generator.SetGridLoadTelemetry(true, assignedW, generatorLoadRatio, false);
-                    }
-                    else if (gep.Kind == PowerEndpointKind.IndustrialWindTurbine && gep.WindTurbine != null)
-                    {
-                        handledWindTurbines.Add(gep.WindTurbine);
-                        gep.WindTurbine.SetGridLoadTelemetry(true, assignedW, generatorLoadRatio, false);
-                    }
-                    else if (gep.Kind == PowerEndpointKind.SolarPanel && gep.SolarPanel != null)
-                    {
-                        handledSolarPanels.Add(gep.SolarPanel);
-                        gep.SolarPanel.SetGridLoadTelemetry(true, assignedW, generatorLoadRatio, false);
-                    }
-                    else if (gep.Kind == PowerEndpointKind.BiofuelTurbine && gep.BiofuelTurbine != null)
-                    {
-                        handledBiofuelTurbines.Add(gep.BiofuelTurbine);
-                        gep.BiofuelTurbine.SetGridLoadTelemetry(true, assignedW, generatorLoadRatio, false);
+                        handledNodes.Add(gen);
+                        gen.SetGridLoadTelemetry(true, assignedW, generatorLoadRatio, false);
                     }
                     else if (gep.IsBatteryChargerSlot() && dt > 0f && assignedW > 0.01f)
                     {
@@ -827,63 +397,27 @@ namespace IndustrialRaft.Systems
                     }
                 }
 
-                // 按容量请求比例分配各储电模块的充/放电功率，并统一执行自放电步进
-                for (int i = 0; i < batteryBanks.Count; i++)
+                for (int i = 0; i < storageNodes.Count; i++)
                 {
-                    BatteryBankNode bank = batteryBanks[i];
-                    handledBanks.Add(bank);
+                    IPowerStorageNode st = storageNodes[i];
+                    handledNodes.Add(st);
 
-                    float bankChargeW = 0f;
-                    float bankDischargeW = 0f;
+                    float stChargeW = 0f;
+                    float stDischargeW = 0f;
                     if (actualChargeW > 0.01f && totalMaxChargeW > 0.01f)
                     {
-                        bankChargeW = actualChargeW * (bank.GetRequestedChargeW() / totalMaxChargeW);
+                        stChargeW = actualChargeW * (st.GetRequestedChargeW() / totalMaxChargeW);
                     }
                     else if (actualDischargeW > 0.01f && totalMaxDischargeW > 0.01f)
                     {
-                        bankDischargeW = actualDischargeW * (bank.GetAvailableDischargeW() / totalMaxDischargeW);
+                        stDischargeW = actualDischargeW * (st.GetAvailableDischargeW() / totalMaxDischargeW);
                     }
 
-                    bank.SetTelemetry(true, false, bankChargeW, bankDischargeW, bank.StoredWh > 0.01f ? bank.selfDischargeW : 0f);
-                    bank.ApplyEnergyStep(bankChargeW, bankDischargeW, dt);
+                    st.SetTelemetry(true, false, stChargeW, stDischargeW, st.StoredWh > 0.01f ? st.SelfDischargeW : 0f);
+                    st.ApplyEnergyStep(stChargeW, stDischargeW, dt);
                 }
 
-                // 按充/放电功率能力比例分配各电容模块的充/放电功率（电容高功率自然优先承担瞬态峰值）
-                for (int i = 0; i < capacitorBanks.Count; i++)
-                {
-                    CapacitorBankNode cap = capacitorBanks[i];
-                    handledCapacitors.Add(cap);
-
-                    float capChargeW = 0f;
-                    float capDischargeW = 0f;
-                    if (actualChargeW > 0.01f && totalMaxChargeW > 0.01f)
-                    {
-                        capChargeW = actualChargeW * (cap.GetRequestedChargeW() / totalMaxChargeW);
-                    }
-                    else if (actualDischargeW > 0.01f && totalMaxDischargeW > 0.01f)
-                    {
-                        capDischargeW = actualDischargeW * (cap.GetAvailableDischargeW() / totalMaxDischargeW);
-                    }
-
-                    cap.SetTelemetry(true, false, capChargeW, capDischargeW, cap.StoredWh > 0.01f ? cap.selfDischargeW : 0f);
-                    cap.ApplyEnergyStep(capChargeW, capDischargeW, dt);
-                }
-
-                ApplyConsumerGridStates(
-                    true, false,
-                    industrialLamps, handledLamps,
-                    electricEngines, handledEngines,
-                    chargingStations, handledStations,
-                    processors, handledProcessors,
-                    radars, handledRadars,
-                    cannons, handledCannons,
-                    terminals, handledTerminals,
-                    smallSprinklers, handledSprinklers,
-                    inductionCookers, handledCookers,
-                    ejectionSeats, handledEjectionSeats,
-                    geneEditors, handledGeneEditors,
-                    supercomputers, handledSupercomputers,
-                    desalinators, handledDesalinators);
+                ApplyConsumerGridStates(true, false, consumerNodes, handledNodes);
             }
             else
             {
@@ -894,182 +428,37 @@ namespace IndustrialRaft.Systems
 
                 for (int i = 0; i < generatorEndpoints.Count; i++)
                 {
-                    PowerEndpoint gep = generatorEndpoints[i];
-                    if (gep.Kind == PowerEndpointKind.PrototypeGenerator && gep.Generator != null)
+                    IPowerGeneratorNode gen = generatorEndpoints[i].Node as IPowerGeneratorNode;
+                    if (gen != null)
                     {
-                        handledGenerators.Add(gep.Generator);
-                        gep.Generator.SetGridLoadTelemetry(true, 0f, 0f, false);
-                    }
-                    else if (gep.Kind == PowerEndpointKind.IndustrialWindTurbine && gep.WindTurbine != null)
-                    {
-                        handledWindTurbines.Add(gep.WindTurbine);
-                        gep.WindTurbine.SetGridLoadTelemetry(true, 0f, 0f, false);
-                    }
-                    else if (gep.Kind == PowerEndpointKind.SolarPanel && gep.SolarPanel != null)
-                    {
-                        handledSolarPanels.Add(gep.SolarPanel);
-                        gep.SolarPanel.SetGridLoadTelemetry(true, 0f, 0f, false);
-                    }
-                    else if (gep.Kind == PowerEndpointKind.BiofuelTurbine && gep.BiofuelTurbine != null)
-                    {
-                        handledBiofuelTurbines.Add(gep.BiofuelTurbine);
-                        gep.BiofuelTurbine.SetGridLoadTelemetry(true, 0f, 0f, false);
+                        handledNodes.Add(gen);
+                        gen.SetGridLoadTelemetry(true, 0f, 0f, false);
                     }
                 }
 
-                for (int i = 0; i < batteryBanks.Count; i++)
+                for (int i = 0; i < storageNodes.Count; i++)
                 {
-                    BatteryBankNode bank = batteryBanks[i];
-                    handledBanks.Add(bank);
-                    bank.SetTelemetry(true, false, 0f, 0f, bank.StoredWh > 0.01f ? bank.selfDischargeW : 0f);
-                    bank.ApplyEnergyStep(0f, 0f, dt);
+                    IPowerStorageNode st = storageNodes[i];
+                    handledNodes.Add(st);
+                    st.SetTelemetry(true, false, 0f, 0f, st.StoredWh > 0.01f ? st.SelfDischargeW : 0f);
+                    st.ApplyEnergyStep(0f, 0f, dt);
                 }
 
-                for (int i = 0; i < capacitorBanks.Count; i++)
-                {
-                    CapacitorBankNode cap = capacitorBanks[i];
-                    handledCapacitors.Add(cap);
-                    cap.SetTelemetry(true, false, 0f, 0f, cap.StoredWh > 0.01f ? cap.selfDischargeW : 0f);
-                    cap.ApplyEnergyStep(0f, 0f, dt);
-                }
-
-                ApplyConsumerGridStates(
-                    false, false,
-                    industrialLamps, handledLamps,
-                    electricEngines, handledEngines,
-                    chargingStations, handledStations,
-                    processors, handledProcessors,
-                    radars, handledRadars,
-                    cannons, handledCannons,
-                    terminals, handledTerminals,
-                    smallSprinklers, handledSprinklers,
-                    inductionCookers, handledCookers,
-                    ejectionSeats, handledEjectionSeats,
-                    geneEditors, handledGeneEditors,
-                    supercomputers, handledSupercomputers,
-                    desalinators, handledDesalinators);
+                ApplyConsumerGridStates(false, false, consumerNodes, handledNodes);
             }
         }
 
         private static void ApplyConsumerGridStates(
             bool powered,
             bool tripped,
-            List<IndustrialLampNode> industrialLamps,
-            HashSet<IndustrialLampNode> handledLamps,
-            List<ElectricEngineNode> electricEngines,
-            HashSet<ElectricEngineNode> handledEngines,
-            List<ToolChargingStationNode> chargingStations,
-            HashSet<ToolChargingStationNode> handledStations,
-            List<IndustrialProcessorNode> processors,
-            HashSet<IndustrialProcessorNode> handledProcessors,
-            List<PhasedArrayRadarNode> radars,
-            HashSet<PhasedArrayRadarNode> handledRadars,
-            List<CationCannonNode> cannons,
-            HashSet<CationCannonNode> handledCannons,
-            List<RadarTerminalNode> terminals,
-            HashSet<RadarTerminalNode> handledTerminals,
-            List<SmallSprinklerNode> smallSprinklers,
-            HashSet<SmallSprinklerNode> handledSprinklers,
-            List<InductionCookerNode> inductionCookers,
-            HashSet<InductionCookerNode> handledCookers,
-            List<EjectionSeatNode> ejectionSeats,
-            HashSet<EjectionSeatNode> handledEjectionSeats,
-            List<GeneEditorNode> geneEditors,
-            HashSet<GeneEditorNode> handledGeneEditors,
-            List<SupercomputerNode> supercomputers,
-            HashSet<SupercomputerNode> handledSupercomputers,
-            List<IndustrialDesalinatorNode> desalinators,
-            HashSet<IndustrialDesalinatorNode> handledDesalinators)
+            List<IPowerConsumerNode> consumers,
+            HashSet<IPowerGridNode> handledNodes)
         {
-            for (int i = 0; i < industrialLamps.Count; i++)
+            for (int i = 0; i < consumers.Count; i++)
             {
-                IndustrialLampNode lamp = industrialLamps[i];
-                handledLamps.Add(lamp);
-                lamp.SetGridState(powered, tripped);
-            }
-
-            for (int i = 0; i < electricEngines.Count; i++)
-            {
-                ElectricEngineNode engine = electricEngines[i];
-                handledEngines.Add(engine);
-                engine.SetGridState(powered, tripped);
-            }
-
-            for (int i = 0; i < chargingStations.Count; i++)
-            {
-                ToolChargingStationNode station = chargingStations[i];
-                handledStations.Add(station);
-                station.SetGridState(powered, tripped);
-            }
-
-            for (int i = 0; i < processors.Count; i++)
-            {
-                IndustrialProcessorNode proc = processors[i];
-                handledProcessors.Add(proc);
-                proc.SetGridState(powered, tripped);
-            }
-
-            for (int i = 0; i < radars.Count; i++)
-            {
-                PhasedArrayRadarNode radar = radars[i];
-                handledRadars.Add(radar);
-                radar.SetGridState(powered, tripped);
-            }
-
-            for (int i = 0; i < cannons.Count; i++)
-            {
-                CationCannonNode cannon = cannons[i];
-                handledCannons.Add(cannon);
-                cannon.SetGridState(powered, tripped);
-            }
-
-            for (int i = 0; i < terminals.Count; i++)
-            {
-                RadarTerminalNode term = terminals[i];
-                handledTerminals.Add(term);
-                term.SetGridState(powered, tripped);
-            }
-
-            for (int i = 0; i < smallSprinklers.Count; i++)
-            {
-                SmallSprinklerNode spr = smallSprinklers[i];
-                handledSprinklers.Add(spr);
-                spr.SetGridState(powered, tripped);
-            }
-
-            for (int i = 0; i < inductionCookers.Count; i++)
-            {
-                InductionCookerNode cooker = inductionCookers[i];
-                handledCookers.Add(cooker);
-                cooker.SetGridState(powered, tripped);
-            }
-
-            for (int i = 0; i < ejectionSeats.Count; i++)
-            {
-                EjectionSeatNode seat = ejectionSeats[i];
-                handledEjectionSeats.Add(seat);
-                seat.SetGridState(powered, tripped);
-            }
-
-            for (int i = 0; i < geneEditors.Count; i++)
-            {
-                GeneEditorNode editor = geneEditors[i];
-                handledGeneEditors.Add(editor);
-                editor.SetGridPowerState(powered, tripped);
-            }
-
-            for (int i = 0; i < supercomputers.Count; i++)
-            {
-                SupercomputerNode comp = supercomputers[i];
-                handledSupercomputers.Add(comp);
-                comp.SetGridState(powered, tripped);
-            }
-
-            for (int i = 0; i < desalinators.Count; i++)
-            {
-                IndustrialDesalinatorNode desal = desalinators[i];
-                handledDesalinators.Add(desal);
-                desal.SetGridState(powered, tripped);
+                IPowerConsumerNode consumer = consumers[i];
+                handledNodes.Add(consumer);
+                consumer.SetGridPowerState(powered, tripped);
             }
         }
 

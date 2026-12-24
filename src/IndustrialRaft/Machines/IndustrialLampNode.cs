@@ -17,8 +17,27 @@ namespace IndustrialRaft.Machines
     /// 3. 支持紧邻甲板电缆自动并网，也支持电缆连接头接入底座红/蓝接线柱；
     /// 4. 对准按 E 开关电灯（电网跳闸时按 E 可直接合闸复位）。
     /// </summary>
-    public class IndustrialLampNode : MonoBehaviour, IRaycastable, IStatefulMachine, IWrenchInteractable
+    public class IndustrialLampNode : MonoBehaviour, IRaycastable, IStatefulMachine, IWrenchInteractable, IPowerConsumerNode
     {
+        public PowerEndpointKind PowerKind { get { return PowerEndpointKind.IndustrialLamp; } }
+        public bool IsPowerNodePlaced { get { return IsPlaced; } }
+        public Transform PowerNodeTransform { get { return transform; } }
+        public bool CanResetPowerBreaker { get { return false; } }
+        public bool HasDualPowerLeads { get { return true; } }
+        public float CurrentPowerGridDemandW { get { return IsDemandingPower ? RatedPowerW : 0f; } }
+        public void SetGridPowerState(bool powered, bool tripped) { SetGridState(powered, tripped); }
+        public Vector3 GetPowerWorldCenter() { return transform.position + Vector3.up * 0.14f; }
+        public Vector3 GetPowerCableBaseWorldPosition() { return PowerNodeGeometry.GetDefaultCableBasePosition(transform); }
+        public void GetPowerTerminalPositions(Vector3 towardWorldPoint, out Vector3 posRed, out Vector3 posBlue, out Vector3 posJunction, out Vector3 exitDir)
+        {
+            Transform t = transform;
+            Vector3 baseOrigin = t.position + t.up * 0.070f + t.forward * 0.175f;
+            posRed = baseOrigin - t.right * 0.036f;
+            posBlue = baseOrigin + t.right * 0.036f;
+            posJunction = baseOrigin + t.forward * 0.085f - t.up * 0.015f;
+            exitDir = (t.forward - t.up * 0.20f).normalized;
+        }
+
         public const string TypeId = "LAMP";
 
         public static float RatedPowerW
@@ -106,7 +125,7 @@ namespace IndustrialRaft.Machines
             _isPlaced = true;
 
             EnsureInteractTriggerLayer();
-            PowerGridManager.RegisterIndustrialLamp(this);
+            PowerGridManager.RegisterNode(this);
             MachineStateRegistry.Register(this);
 
             if (RuntimeServices.HasClient)
@@ -132,7 +151,7 @@ namespace IndustrialRaft.Machines
             if (_isPlaced)
             {
                 MachineStateRegistry.Unregister(this);
-                PowerGridManager.UnregisterIndustrialLamp(this);
+                PowerGridManager.UnregisterNode(this);
             }
         }
 

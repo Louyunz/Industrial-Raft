@@ -18,8 +18,26 @@ namespace IndustrialRaft.Machines
     /// 彻底移除 2D 弹窗 UI，全部通过 3D 控制台的 22 组实体按钮/旋钮/保险护罩 + 主 PPI 可点击雷达屏直接操控，
     /// 并在三联 MFD 屏幕上以高对比度军用像素图形实时渲染 PPI 扫描屏、频率导航屏与阳离子炮火控遥测屏。
     /// </summary>
-    public partial class RadarTerminalNode : MonoBehaviour, IRaycastable, IStatefulMachine, IWrenchInteractable
+    public partial class RadarTerminalNode : MonoBehaviour, IRaycastable, IStatefulMachine, IWrenchInteractable, IPowerConsumerNode
     {
+        public PowerEndpointKind PowerKind { get { return PowerEndpointKind.RadarTerminal; } }
+        public bool IsPowerNodePlaced { get { return IsPlaced; } }
+        public Transform PowerNodeTransform { get { return transform; } }
+        public bool CanResetPowerBreaker { get { return false; } }
+        public bool HasDualPowerLeads { get { return true; } }
+        public float CurrentPowerGridDemandW { get { return IsDemandingPower ? RatedPowerW : 0f; } }
+        public void SetGridPowerState(bool powered, bool tripped) { SetGridState(powered, tripped); }
+        public Vector3 GetPowerWorldCenter() { return transform.TransformPoint(new Vector3(0.68f, 0.24f, 0.48f)); }
+        public Vector3 GetPowerCableBaseWorldPosition() { return GetCableBaseWorldPosition(); }
+        public void GetPowerTerminalPositions(Vector3 towardWorldPoint, out Vector3 posRed, out Vector3 posBlue, out Vector3 posJunction, out Vector3 exitDir)
+        {
+            Transform t = transform;
+            posRed = t.TransformPoint(new Vector3(0.555f, 0.26f, 0.51f));
+            posBlue = t.TransformPoint(new Vector3(0.805f, 0.26f, 0.51f));
+            posJunction = t.TransformPoint(new Vector3(0.68f, 0.21f, 0.64f));
+            exitDir = (t.forward - t.up * 0.18f).normalized;
+        }
+
         public const string TypeId = "RTERM";
 
         public static float RatedPowerW
@@ -259,7 +277,7 @@ namespace IndustrialRaft.Machines
                 ActiveTerminals.Add(this);
             }
 
-            PowerGridManager.RegisterRadarTerminal(this);
+            PowerGridManager.RegisterNode(this);
             MachineStateRegistry.Register(this);
 
             if (RuntimeServices.HasClient)
@@ -284,7 +302,7 @@ namespace IndustrialRaft.Machines
             if (_isPlaced)
             {
                 MachineStateRegistry.Unregister(this);
-                PowerGridManager.UnregisterRadarTerminal(this);
+                PowerGridManager.UnregisterNode(this);
             }
         }
 

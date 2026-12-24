@@ -14,8 +14,43 @@ namespace IndustrialRaft.Machines
     /// 协调电网注册、物料缓冲、工艺流水线策略（IProcessorPipeline）、
     /// 自动化物流端口（ProcessorLogisticsAdapter）与视觉控制器（ProcessorVisualBase）。
     /// </summary>
-    public partial class IndustrialProcessorNode : MonoBehaviour, IRaycastable, IStatefulMachine, IControllableMachine, IMachineDisplayName
+    public partial class IndustrialProcessorNode : MonoBehaviour, IRaycastable, IStatefulMachine, IControllableMachine, IMachineDisplayName, IPowerConsumerNode
     {
+        public PowerEndpointKind PowerKind { get { return PowerEndpointKind.Processor; } }
+        public bool IsPowerNodePlaced { get { return IsPlaced; } }
+        public Transform PowerNodeTransform { get { return transform; } }
+        public bool CanResetPowerBreaker { get { return false; } }
+        public bool HasDualPowerLeads { get { return true; } }
+        public float CurrentPowerGridDemandW { get { return IsDemandingPower ? EffectiveDemandPowerW : 0f; } }
+        public void SetGridPowerState(bool powered, bool tripped) { SetGridState(powered, tripped); }
+        public Vector3 GetPowerWorldCenter() { return transform.position + Vector3.up * 0.28f; }
+        public Vector3 GetPowerCableBaseWorldPosition() { return GetCableBaseWorldPosition(); }
+        public void GetPowerTerminalPositions(Vector3 towardWorldPoint, out Vector3 posRed, out Vector3 posBlue, out Vector3 posJunction, out Vector3 exitDir)
+        {
+            Transform t = transform;
+            if (machineKind == ProcessorMachineKind.ElectricArcFurnace
+                || machineKind == ProcessorMachineKind.OreCrusher)
+            {
+                posRed = t.TransformPoint(new Vector3(-0.15f, 0.30f, 1.355f));
+                posBlue = t.TransformPoint(new Vector3(0.15f, 0.30f, 1.355f));
+                posJunction = t.TransformPoint(new Vector3(0f, 0.26f, 1.54f));
+            }
+            else if (machineKind == ProcessorMachineKind.OreWasher
+                || machineKind == ProcessorMachineKind.ChemicalElectrolyzer)
+            {
+                posRed = t.TransformPoint(new Vector3(-0.15f, 0.24f, 2.21f));
+                posBlue = t.TransformPoint(new Vector3(0.15f, 0.24f, 2.21f));
+                posJunction = t.TransformPoint(new Vector3(0f, 0.20f, 2.38f));
+            }
+            else
+            {
+                posRed = t.TransformPoint(new Vector3(-0.06f, 0.16f, 0.42f));
+                posBlue = t.TransformPoint(new Vector3(0.06f, 0.16f, 0.42f));
+                posJunction = t.TransformPoint(new Vector3(0f, 0.14f, 0.50f));
+            }
+            exitDir = (t.forward - t.up * 0.18f).normalized;
+        }
+
         public ProcessorMachineKind machineKind = ProcessorMachineKind.OreCrusher;
         public string machineTypeId = "CRSH";
         public string displayName = "工业粉碎机";
@@ -375,7 +410,7 @@ namespace IndustrialRaft.Machines
             _isPlaced = true;
             ResolveComponents();
             EnsureInteractTriggerLayer();
-            PowerGridManager.RegisterProcessor(this);
+            PowerGridManager.RegisterNode(this);
             MachineStateRegistry.Register(this);
             Logistics.Bind();
             if (RequiresFluid)
@@ -424,7 +459,7 @@ namespace IndustrialRaft.Machines
                     ReturnContentsToLocalPlayerOnDestroy();
                 }
                 MachineStateRegistry.Unregister(this);
-                PowerGridManager.UnregisterProcessor(this);
+                PowerGridManager.UnregisterNode(this);
             }
         }
 

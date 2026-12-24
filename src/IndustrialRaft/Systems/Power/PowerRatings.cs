@@ -1,6 +1,5 @@
 using System.Reflection;
 using IndustrialRaft.Compat;
-using IndustrialRaft.Machines;
 using IndustrialRaft.Systems.Config;
 using UnityEngine;
 
@@ -65,10 +64,7 @@ namespace IndustrialRaft.Systems
             {
                 return false;
             }
-            if (ep.Kind == PowerEndpointKind.PrototypeGenerator
-                || ep.Kind == PowerEndpointKind.IndustrialWindTurbine
-                || ep.Kind == PowerEndpointKind.SolarPanel
-                || ep.Kind == PowerEndpointKind.BiofuelTurbine)
+            if (ep.Node is IPowerGeneratorNode)
             {
                 return true;
             }
@@ -90,38 +86,10 @@ namespace IndustrialRaft.Systems
                 return 0f;
             }
 
-            // 1. 工业原型电机
-            if (ep.Kind == PowerEndpointKind.PrototypeGenerator && ep.Generator != null)
+            IPowerGeneratorNode genNode = ep.Node as IPowerGeneratorNode;
+            if (genNode != null)
             {
-                int gear = ep.Generator.SpeedGear;
-                float gearScale = gear > 0 ? (float)gear : 1f;
-                ratedMaxW = PrototypeGeneratorBaseW * gearScale;
-                return ep.Generator.IsRunning ? PrototypeGeneratorBaseW * ep.Generator.SpeedMultiplier : 0f;
-            }
-
-            // 1b. 工业风力发电机（免燃料基础电源）
-            if (ep.Kind == PowerEndpointKind.IndustrialWindTurbine && ep.WindTurbine != null)
-            {
-                ratedMaxW = ep.WindTurbine.RatedMaxOutputW;
-                return (ep.WindTurbine.IsPlaced && ep.WindTurbine.IsEnabled)
-                    ? ep.WindTurbine.CurrentAvailableOutputW
-                    : 0f;
-            }
-
-            // 1c. 工业太阳能光伏板（日间动态发电，夜间 0W）
-            if (ep.Kind == PowerEndpointKind.SolarPanel && ep.SolarPanel != null)
-            {
-                ratedMaxW = ep.SolarPanel.PeakOutputW;
-                return (ep.SolarPanel.IsPlaced && ep.SolarPanel.IsEnabled)
-                    ? ep.SolarPanel.CurrentAvailableOutputW
-                    : 0f;
-            }
-
-            // 1d. 高功率生物燃料涡轮发电机
-            if (ep.Kind == PowerEndpointKind.BiofuelTurbine && ep.BiofuelTurbine != null)
-            {
-                ratedMaxW = ep.BiofuelTurbine.RatedOutputW;
-                return ep.BiofuelTurbine.IsRunning ? ep.BiofuelTurbine.RatedOutputW : 0f;
+                return genNode.GetGeneratorOutputW(out ratedMaxW);
             }
 
             if (ep.Kind != PowerEndpointKind.Battery || ep.Battery == null)

@@ -165,9 +165,9 @@ namespace IndustrialRaft.Compat
 
         // ==================== 植物与转基因 ====================
         public static readonly FieldInfo SeagullTargetCropplot =
-            typeof(Seagull).GetField("targetCropplot", InstancePrivate);
+            typeof(Seagull).GetField("targetCropplot", InstanceAny);
         public static readonly FieldInfo PlantationSlotHasWater =
-            typeof(PlantationSlot).GetField("hasWater", InstancePrivate);
+            typeof(PlantationSlot).GetField("hasWater", InstanceAny);
 
         /// <summary>
         /// 启动期一次性自检：验证全部原版反射绑定是否就绪，缺失时打印明确告警。

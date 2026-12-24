@@ -19,8 +19,30 @@ namespace IndustrialRaft.Machines
     /// 3. 运行时驱动涡轮转子高速旋转、液位视窗条与状态 LED，以及 3D 燃气涡轮音效；
     /// 4. 极简操作 HUD：仅显示 加燃料 / 合闸，满油且正常时静默隐藏 HUD。
     /// </summary>
-    public sealed class BiofuelTurbineNode : MonoBehaviour, IRaycastable, IStatefulMachine, IWrenchInteractable, IMachineDisplayName
+    public sealed class BiofuelTurbineNode : MonoBehaviour, IRaycastable, IStatefulMachine, IWrenchInteractable, IMachineDisplayName, IPowerGeneratorNode
     {
+        public PowerEndpointKind PowerKind { get { return PowerEndpointKind.BiofuelTurbine; } }
+        public bool IsPowerNodePlaced { get { return IsPlaced; } }
+        public Transform PowerNodeTransform { get { return transform; } }
+        public bool CanResetPowerBreaker { get { return true; } }
+        public bool HasDualPowerLeads { get { return true; } }
+        public Vector3 GetPowerWorldCenter() { return transform.position + Vector3.up * 0.26f; }
+        public Vector3 GetPowerCableBaseWorldPosition() { return GetCableBaseWorldPosition(); }
+        public void GetPowerTerminalPositions(Vector3 towardWorldPoint, out Vector3 posRed, out Vector3 posBlue, out Vector3 posJunction, out Vector3 exitDir)
+        {
+            Transform t = transform;
+            Vector3 baseOrigin = t.position + t.up * 0.34f + t.forward * 2.14f;
+            posRed = baseOrigin - t.right * 0.14f;
+            posBlue = baseOrigin + t.right * 0.14f;
+            posJunction = baseOrigin + t.forward * 0.12f - t.up * 0.03f;
+            exitDir = (t.forward - t.up * 0.20f).normalized;
+        }
+        public float GetGeneratorOutputW(out float ratedMaxW)
+        {
+            ratedMaxW = RatedOutputW;
+            return IsRunning ? RatedOutputW : 0f;
+        }
+
         public const string TypeId = "BIOTURB";
 
         // 5×3 奇数×奇数真实比例底座：后方中央地基格中心 (0, 0, -1.50) 朝向 -Z，后置燃油法兰口位于 (0, 0.14, -2.25)
@@ -161,7 +183,7 @@ namespace IndustrialRaft.Machines
                 if (layer >= 0) interactTriggerObject.layer = layer;
             }
 
-            PowerGridManager.RegisterBiofuelTurbine(this);
+            PowerGridManager.RegisterNode(this);
             MachineStateRegistry.Register(this);
             BindAutomationPorts();
             VanillaFuelSupplyAdapter.RegisterMachineFuelInlet(
@@ -185,7 +207,7 @@ namespace IndustrialRaft.Machines
             VanillaFuelSupplyAdapter.UnregisterMachineFuelInlet(transform);
             UnbindAutomationPorts();
             MachineStateRegistry.Unregister(this);
-            PowerGridManager.UnregisterBiofuelTurbine(this);
+            PowerGridManager.UnregisterNode(this);
         }
 
         private void BindAutomationPorts()
@@ -590,7 +612,7 @@ namespace IndustrialRaft.Machines
                 string msg;
                 if (_gridTripped && _logic.HasFuel)
                 {
-                    IndustrialNetworkSync.RequestBreakerReset(PowerEndpoint.FromBiofuelTurbine(this), out msg);
+                    IndustrialNetworkSync.RequestBreakerReset(PowerEndpoint.FromNode(this), out msg);
                 }
                 else
                 {

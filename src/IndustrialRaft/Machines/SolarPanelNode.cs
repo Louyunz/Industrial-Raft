@@ -17,8 +17,30 @@ namespace IndustrialRaft.Machines
     /// 3. 通过 5 段光伏输出灯条与状态 LED 直观呈现当前光照与输出状态；
     /// 4. 极简操作 HUD：仅显示 开启 / 关闭 / 合闸。
     /// </summary>
-    public sealed class SolarPanelNode : MonoBehaviour, IRaycastable, IStatefulMachine, IWrenchInteractable, IMachineDisplayName
+    public sealed class SolarPanelNode : MonoBehaviour, IRaycastable, IStatefulMachine, IWrenchInteractable, IMachineDisplayName, IPowerGeneratorNode
     {
+        public PowerEndpointKind PowerKind { get { return PowerEndpointKind.SolarPanel; } }
+        public bool IsPowerNodePlaced { get { return IsPlaced; } }
+        public Transform PowerNodeTransform { get { return transform; } }
+        public bool CanResetPowerBreaker { get { return true; } }
+        public bool HasDualPowerLeads { get { return true; } }
+        public Vector3 GetPowerWorldCenter() { return transform.position + Vector3.up * 0.22f; }
+        public Vector3 GetPowerCableBaseWorldPosition() { return GetCableBaseWorldPosition(); }
+        public void GetPowerTerminalPositions(Vector3 towardWorldPoint, out Vector3 posRed, out Vector3 posBlue, out Vector3 posJunction, out Vector3 exitDir)
+        {
+            Transform t = transform;
+            Vector3 baseOrigin = t.position + t.up * 0.28f + t.forward * 1.38f;
+            posRed = baseOrigin - t.right * 0.10f;
+            posBlue = baseOrigin + t.right * 0.10f;
+            posJunction = baseOrigin + t.forward * 0.10f - t.up * 0.03f;
+            exitDir = (t.forward - t.up * 0.20f).normalized;
+        }
+        public float GetGeneratorOutputW(out float ratedMaxW)
+        {
+            ratedMaxW = PeakOutputW;
+            return (IsPlaced && IsEnabled) ? CurrentAvailableOutputW : 0f;
+        }
+
         public const string TypeId = "SOLAR";
 
         public Renderer indicatorRenderer;
@@ -127,7 +149,7 @@ namespace IndustrialRaft.Machines
             }
 
             RecomputeCurrentOutput();
-            PowerGridManager.RegisterSolarPanel(this);
+            PowerGridManager.RegisterNode(this);
             MachineStateRegistry.Register(this);
             UpdateVisuals(Time.time);
         }
@@ -136,7 +158,7 @@ namespace IndustrialRaft.Machines
         {
             RuntimeServices.Audio.ReleaseMachineAudio(this);
             MachineStateRegistry.Unregister(this);
-            PowerGridManager.UnregisterSolarPanel(this);
+            PowerGridManager.UnregisterNode(this);
         }
 
         public void WriteState(Dictionary<string, string> data)
@@ -411,7 +433,7 @@ namespace IndustrialRaft.Machines
                 string msg;
                 if (_gridTripped && _isEnabled)
                 {
-                    IndustrialNetworkSync.RequestBreakerReset(PowerEndpoint.FromSolarPanel(this), out msg);
+                    IndustrialNetworkSync.RequestBreakerReset(PowerEndpoint.FromNode(this), out msg);
                 }
                 else
                 {

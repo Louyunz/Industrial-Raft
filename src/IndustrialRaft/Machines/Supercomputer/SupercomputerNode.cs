@@ -23,8 +23,26 @@ namespace IndustrialRaft.Machines
     /// 5. 严格遵循 S-C 分离：核心计算与状态同步在双端/房主运行，3D MFD 光栅渲染由 SupercomputerScreenPresenter 在客户端独占。
     /// </summary>
     public sealed class SupercomputerNode : MonoBehaviour,
-        IStatefulMachine, IWrenchInteractable, IMachineDisplayName
+        IStatefulMachine, IWrenchInteractable, IMachineDisplayName, IPowerConsumerNode
     {
+        public PowerEndpointKind PowerKind { get { return PowerEndpointKind.Supercomputer; } }
+        public bool IsPowerNodePlaced { get { return IsPlaced; } }
+        public Transform PowerNodeTransform { get { return transform; } }
+        public bool CanResetPowerBreaker { get { return false; } }
+        public bool HasDualPowerLeads { get { return true; } }
+        public float CurrentPowerGridDemandW { get { return EffectiveDemandPowerW; } }
+        public void SetGridPowerState(bool powered, bool tripped) { SetGridState(powered, tripped); }
+        public Vector3 GetPowerWorldCenter() { return GetCableBaseWorldPosition(); }
+        public Vector3 GetPowerCableBaseWorldPosition() { return GetCableBaseWorldPosition(); }
+        public void GetPowerTerminalPositions(Vector3 towardWorldPoint, out Vector3 posRed, out Vector3 posBlue, out Vector3 posJunction, out Vector3 exitDir)
+        {
+            Transform t = transform;
+            posRed = t.TransformPoint(new Vector3(0.897f, 0.333f, 1.141f));
+            posBlue = t.TransformPoint(new Vector3(1.143f, 0.333f, 1.141f));
+            posJunction = t.TransformPoint(new Vector3(1.020f, 0.25f, 1.24f));
+            exitDir = (t.forward - t.up * 0.20f).normalized;
+        }
+
         public const string TypeId = "SUPCOMP";
 
         private const float InletRefreshIntervalSeconds = 0.5f;
@@ -273,7 +291,7 @@ namespace IndustrialRaft.Machines
             }
 
             MachineStateRegistry.Register(this);
-            PowerGridManager.RegisterSupercomputer(this);
+            PowerGridManager.RegisterNode(this);
             VanillaFluidSupplyAdapter.RegisterMachineInlet(transform, InletAnchorLocal, InletOutwardLocal, InletFlangeProbeLocal);
 
             // 绑定左侧标准传送带输入接口（接收电路板 CircuitBoard）
@@ -317,7 +335,7 @@ namespace IndustrialRaft.Machines
                     _pipeVisualSyncer.DisconnectAndRestore();
                 }
                 MachineStateRegistry.Unregister(this);
-                PowerGridManager.UnregisterSupercomputer(this);
+                PowerGridManager.UnregisterNode(this);
                 RuntimeServices.Audio.ReleaseMachineAudio(this);
             }
         }

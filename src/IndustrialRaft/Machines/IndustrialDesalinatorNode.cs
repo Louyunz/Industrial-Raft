@@ -17,8 +17,26 @@ namespace IndustrialRaft.Machines
     /// 3. 严格 Action-Only HUD（仅显示 开启/关闭/取水/加水），状态由 3D 液位窗、运行指示灯与水泵低频循环音效呈现。
     /// </summary>
     public sealed class IndustrialDesalinatorNode : MonoBehaviour,
-        IRaycastable, IStatefulMachine, IWrenchInteractable, IMachineDisplayName, IFluidPipeFreshWaterSource
+        IRaycastable, IStatefulMachine, IWrenchInteractable, IMachineDisplayName, IFluidPipeFreshWaterSource, IPowerConsumerNode
     {
+        public PowerEndpointKind PowerKind { get { return PowerEndpointKind.IndustrialDesalinator; } }
+        public bool IsPowerNodePlaced { get { return IsPlaced; } }
+        public Transform PowerNodeTransform { get { return transform; } }
+        public bool CanResetPowerBreaker { get { return false; } }
+        public bool HasDualPowerLeads { get { return true; } }
+        public float CurrentPowerGridDemandW { get { return IsDemandingPower ? EffectiveDemandPowerW : 0f; } }
+        public void SetGridPowerState(bool powered, bool tripped) { SetGridState(powered, tripped); }
+        public Vector3 GetPowerWorldCenter() { return GetCableBaseWorldPosition(); }
+        public Vector3 GetPowerCableBaseWorldPosition() { return GetCableBaseWorldPosition(); }
+        public void GetPowerTerminalPositions(Vector3 towardWorldPoint, out Vector3 posRed, out Vector3 posBlue, out Vector3 posJunction, out Vector3 exitDir)
+        {
+            Transform t = transform;
+            posRed = t.TransformPoint(new Vector3(0.678f, 0.267f, 1.291f));
+            posBlue = t.TransformPoint(new Vector3(0.882f, 0.267f, 1.291f));
+            posJunction = t.TransformPoint(new Vector3(0.780f, 0.230f, 1.390f));
+            exitDir = (t.forward - t.up * 0.20f).normalized;
+        }
+
         public const string TypeId = "DESAL";
 
         private const float PipeRefreshIntervalSeconds = 0.5f;
@@ -207,7 +225,7 @@ namespace IndustrialRaft.Machines
             EnsureInteractTriggerLayer();
             _pipeVisualSyncer = WaterPipeVisualSyncer.AttachIfClient(this);
             VanillaFluidSupplyAdapter.RegisterFluidSource(this);
-            PowerGridManager.RegisterIndustrialDesalinator(this);
+            PowerGridManager.RegisterNode(this);
             MachineStateRegistry.Register(this);
 
             _hasOceanAccess = EvaluateOceanAccess();
@@ -226,7 +244,7 @@ namespace IndustrialRaft.Machines
                     _pipeVisualSyncer.DisconnectAndRestore();
                 }
                 MachineStateRegistry.Unregister(this);
-                PowerGridManager.UnregisterIndustrialDesalinator(this);
+                PowerGridManager.UnregisterNode(this);
             }
         }
 

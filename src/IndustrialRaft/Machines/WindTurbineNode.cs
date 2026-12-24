@@ -16,8 +16,30 @@ namespace IndustrialRaft.Machines
     /// 3. 运行时根据当前发电功率驱动 3D 叶片旋转与指示灯/3D 风机音效；
     /// 4. 极简操作 HUD：仅显示 开启 / 关闭 / 合闸。
     /// </summary>
-    public sealed class WindTurbineNode : MonoBehaviour, IRaycastable, IStatefulMachine, IWrenchInteractable, IMachineDisplayName
+    public sealed class WindTurbineNode : MonoBehaviour, IRaycastable, IStatefulMachine, IWrenchInteractable, IMachineDisplayName, IPowerGeneratorNode
     {
+        public PowerEndpointKind PowerKind { get { return PowerEndpointKind.IndustrialWindTurbine; } }
+        public bool IsPowerNodePlaced { get { return IsPlaced; } }
+        public Transform PowerNodeTransform { get { return transform; } }
+        public bool CanResetPowerBreaker { get { return true; } }
+        public bool HasDualPowerLeads { get { return true; } }
+        public Vector3 GetPowerWorldCenter() { return transform.position + Vector3.up * 0.24f; }
+        public Vector3 GetPowerCableBaseWorldPosition() { return GetCableBaseWorldPosition(); }
+        public void GetPowerTerminalPositions(Vector3 towardWorldPoint, out Vector3 posRed, out Vector3 posBlue, out Vector3 posJunction, out Vector3 exitDir)
+        {
+            Transform t = transform;
+            Vector3 baseOrigin = t.position + t.up * 0.16f + t.forward * 0.42f;
+            posRed = baseOrigin - t.right * 0.08f;
+            posBlue = baseOrigin + t.right * 0.08f;
+            posJunction = baseOrigin + t.forward * 0.10f - t.up * 0.03f;
+            exitDir = (t.forward - t.up * 0.20f).normalized;
+        }
+        public float GetGeneratorOutputW(out float ratedMaxW)
+        {
+            ratedMaxW = RatedMaxOutputW;
+            return (IsPlaced && IsEnabled) ? CurrentAvailableOutputW : 0f;
+        }
+
         public const string TypeId = "WIND";
 
         public Transform bladeHubTransform;
@@ -111,7 +133,7 @@ namespace IndustrialRaft.Machines
             }
 
             RecomputeCurrentOutput();
-            PowerGridManager.RegisterWindTurbine(this);
+            PowerGridManager.RegisterNode(this);
             MachineStateRegistry.Register(this);
             UpdateIndicatorVisual(Time.time);
         }
@@ -120,7 +142,7 @@ namespace IndustrialRaft.Machines
         {
             RuntimeServices.Audio.ReleaseMachineAudio(this);
             MachineStateRegistry.Unregister(this);
-            PowerGridManager.UnregisterWindTurbine(this);
+            PowerGridManager.UnregisterNode(this);
         }
 
         public void WriteState(Dictionary<string, string> data)
@@ -306,7 +328,7 @@ namespace IndustrialRaft.Machines
                 string msg;
                 if (_gridTripped && _isEnabled)
                 {
-                    IndustrialNetworkSync.RequestBreakerReset(PowerEndpoint.FromWindTurbine(this), out msg);
+                    IndustrialNetworkSync.RequestBreakerReset(PowerEndpoint.FromNode(this), out msg);
                 }
                 else
                 {
