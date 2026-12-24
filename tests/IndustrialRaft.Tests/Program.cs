@@ -2351,6 +2351,7 @@ namespace IndustrialRaft.Tests
             LoadRealConfigForTests();
             DroneTradingStationLogic logic = new DroneTradingStationLogic();
             AssertTrue(string.Equals(logic.CurrencyItemName, "Trashcube", StringComparison.OrdinalIgnoreCase), "currency is vanilla Trashcube");
+            AssertTrue(logic.MaxCurrencyBuffer == 256 && logic.MaxOutputBuffer == 256, "station storage buffers are 256");
             AssertTrue(logic.OfferCount >= 12, "offers loaded from drone_trading.json");
 
             AssertTrue(logic.SelectOffer("titanium_ore"), "can select titanium_ore offer");

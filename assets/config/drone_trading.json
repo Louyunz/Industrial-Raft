@@ -1,7 +1,7 @@
 {
   "currencyItem": "Trashcube",
-  "maxCurrencyBuffer": 64,
-  "maxOutputBuffer": 64,
+  "maxCurrencyBuffer": 256,
+  "maxOutputBuffer": 256,
   "defaultFlightDurationSeconds": 40.0,
   "activePowerW": 240.0,
   "standbyPowerW": 20.0,
