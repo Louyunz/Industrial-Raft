@@ -248,6 +248,7 @@ namespace IndustrialRaft.Systems.TechTree
             List<int>[] leftParents = new List<int>[n];
             List<int>[] rightChildren = new List<int>[n];
             int[] sameColParent = new int[n];
+            bool[] hasSameColChild = new bool[n];
             for (int i = 0; i < n; i++)
             {
                 leftParents[i] = new List<int>();
@@ -270,6 +271,7 @@ namespace IndustrialRaft.Systems.TechTree
                     else if (cols[pi] == cols[i] && sameColParent[i] < 0)
                     {
                         sameColParent[i] = pi;
+                        hasSameColChild[pi] = true;
                     }
                 }
             }
@@ -331,14 +333,34 @@ namespace IndustrialRaft.Systems.TechTree
                             key[u] = pos[u];
                         }
                     }
-                    // 同列父子二次收敛（若子无左侧前置，则紧贴同列父节点下方）
+                    // 同列父子二次收敛（确保同列父子严格相邻，消除跨节点绕行）
                     for (int k = 0; k < bucket.Count; k++)
                     {
                         int u = bucket[k];
                         int sp = sameColParent[u];
-                        if (src[u].Row < 0 && sp >= 0 && leftParents[u].Count == 0)
+                        if (src[u].Row < 0 && sp >= 0)
                         {
-                            key[u] = key[sp] + 0.001f;
+                            bool placeAbove = false;
+                            if (leftParents[u].Count > 0)
+                            {
+                                // 若同列父节点还有共享同一左侧前置的兄弟节点，则子放父上方以免插断兄弟簇
+                                bool spHasSiblings = false;
+                                if (leftParents[sp].Count > 0)
+                                {
+                                    int spFirstLeft = leftParents[sp][0];
+                                    for (int m = 0; m < bucket.Count; m++)
+                                    {
+                                        int other = bucket[m];
+                                        if (other != sp && other != u && leftParents[other].Contains(spFirstLeft))
+                                        {
+                                            spHasSiblings = true;
+                                            break;
+                                        }
+                                    }
+                                }
+                                placeAbove = spHasSiblings;
+                            }
+                            key[u] = placeAbove ? (key[sp] - 0.001f) : (key[sp] + 0.001f);
                         }
                     }
                     SortBucketByKey(bucket, key);
@@ -439,23 +461,16 @@ namespace IndustrialRaft.Systems.TechTree
                     }
 
                     int desired = minNextRow;
-                    if (leftParents[u].Count > 0)
+                    // 若 u 紧贴在同列父节点 sp 上方，优先让 sp 与其左侧父节点水平直连，u 紧贴 sp - 1
+                    if (k + 1 < bucket.Count && sameColParent[u] == bucket[k + 1])
                     {
-                        float sum = 0f;
-                        int cnt = 0;
-                        for (int p = 0; p < leftParents[u].Count; p++)
-                        {
-                            int pr = rows[leftParents[u][p]];
-                            if (pr >= 0)
-                            {
-                                sum += pr;
-                                cnt++;
-                            }
-                        }
-                        if (cnt > 0)
-                        {
-                            desired = (int)Math.Round(sum / cnt);
-                        }
+                        int sp = bucket[k + 1];
+                        int spDesired = ComputeLeftParentsAverageRow(leftParents[sp], rows, minNextRow + 1);
+                        desired = Math.Max(minNextRow, spDesired - 1);
+                    }
+                    else if (leftParents[u].Count > 0)
+                    {
+                        desired = ComputeLeftParentsAverageRow(leftParents[u], rows, minNextRow);
                     }
                     else if (sameColParent[u] >= 0 && rows[sameColParent[u]] >= 0)
                     {
@@ -472,6 +487,79 @@ namespace IndustrialRaft.Systems.TechTree
                     minNextRow = desired + 1;
                 }
             }
+
+            // 6. 自右向左同父兄弟拉直优化：在不破坏同列父子与左侧入边顺序的前提下，交换同父兄弟行号以拉直跨列连线
+            for (int pass = 0; pass < 2; pass++)
+            {
+                for (int c = maxCol - 1; c >= 0; c--)
+                {
+                    List<int> bucket = colBuckets[c];
+                    bool improved = true;
+                    while (improved)
+                    {
+                        improved = false;
+                        for (int i = 0; i < bucket.Count; i++)
+                        {
+                            int a = bucket[i];
+                            if (src[a].Row >= 0 || sameColParent[a] >= 0 || hasSameColChild[a]) continue;
+                            for (int j = i + 1; j < bucket.Count; j++)
+                            {
+                                int b = bucket[j];
+                                if (src[b].Row >= 0 || sameColParent[b] >= 0 || hasSameColChild[b]) continue;
+                                if (!HaveSameIntSet(leftParents[a], leftParents[b])) continue;
+
+                                int costNow = ComputeRightSpanCost(rightChildren[a], rows, rows[a])
+                                    + ComputeRightSpanCost(rightChildren[b], rows, rows[b]);
+                                int costSwap = ComputeRightSpanCost(rightChildren[a], rows, rows[b])
+                                    + ComputeRightSpanCost(rightChildren[b], rows, rows[a]);
+                                if (costSwap < costNow)
+                                {
+                                    int tmp = rows[a];
+                                    rows[a] = rows[b];
+                                    rows[b] = tmp;
+                                    improved = true;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        private static int ComputeLeftParentsAverageRow(List<int> parents, int[] rows, int fallback)
+        {
+            float sum = 0f;
+            int cnt = 0;
+            for (int p = 0; p < parents.Count; p++)
+            {
+                int pr = rows[parents[p]];
+                if (pr >= 0)
+                {
+                    sum += pr;
+                    cnt++;
+                }
+            }
+            return cnt > 0 ? (int)Math.Round(sum / cnt) : fallback;
+        }
+
+        private static int ComputeRightSpanCost(List<int> children, int[] rows, int candidateRow)
+        {
+            int cost = 0;
+            for (int i = 0; i < children.Count; i++)
+            {
+                cost += Math.Abs(candidateRow - rows[children[i]]);
+            }
+            return cost;
+        }
+
+        private static bool HaveSameIntSet(List<int> a, List<int> b)
+        {
+            if (a.Count != b.Count) return false;
+            for (int i = 0; i < a.Count; i++)
+            {
+                if (!b.Contains(a[i])) return false;
+            }
+            return true;
         }
 
         private static void SortBucketByKey(List<int> bucket, float[] key)

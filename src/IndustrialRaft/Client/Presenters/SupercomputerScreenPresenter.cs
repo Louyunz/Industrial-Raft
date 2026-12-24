@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using IndustrialRaft.Compat;
 using IndustrialRaft.Machines;
 using IndustrialRaft.Systems.TechTree;
@@ -62,6 +63,10 @@ namespace IndustrialRaft.Client.Presenters
         private static readonly Color32 ColTextAmber = new Color32(248, 196, 72, 255);
         private static readonly Color32 ColTextRed = new Color32(246, 86, 76, 255);
         private static readonly Color32 ColSelectWhite = new Color32(248, 252, 255, 255);
+        private static readonly Color32 ColLinkLockedDim = new Color32(34, 58, 72, 255);
+        private static readonly Color32 ColLinkUnlockedDim = new Color32(24, 108, 68, 255);
+        private static readonly Color32 ColLinkFocusUnlocked = new Color32(72, 246, 154, 255);
+        private static readonly Color32 ColLinkFocusLocked = new Color32(236, 184, 62, 255);
 
         public void Bind(SupercomputerNode computer)
         {
@@ -358,35 +363,13 @@ namespace IndustrialRaft.Client.Presenters
             }
 
             TechTreeState treeState = TechTreeRuntime.State;
+            string selectedId = _computer.SelectedTechId;
 
-            // 先绘制前置依赖连线（双遍 Z 序：未解锁灰线在下、已解锁绿线在上，配 PCB 总线节点与方向箭头）
+            // 先绘制前置依赖连线（全局正交寻路 + 同源共享主干 + 列槽/行隙无冲突泳道 + 选中路径高亮降噪）
             TechNodeDefinition[] nodes = TechTreeCatalog.GetAllNodes();
-            for (int pass = 0; pass < 2; pass++)
-            {
-                bool drawUnlockedPass = (pass == 1);
-                for (int i = 0; i < nodes.Length; i++)
-                {
-                    TechNodeDefinition target = nodes[i];
-                    for (int p = 0; p < target.Prerequisites.Length; p++)
-                    {
-                        TechNodeDefinition prereq;
-                        if (!TechTreeCatalog.TryGetNode(target.Prerequisites[p], out prereq))
-                        {
-                            continue;
-                        }
-                        bool prereqUnlocked = treeState.IsUnlocked(prereq.Id);
-                        if (prereqUnlocked != drawUnlockedPass)
-                        {
-                            continue;
-                        }
-                        Color32 lineCol = prereqUnlocked ? ColUnlockedEdge : ColBorder;
-                        DrawPrerequisiteLink(nodes, prereq, target, panX, panY, lineCol);
-                    }
-                }
-            }
+            DrawAllPrerequisiteLinks(nodes, treeState, selectedId, panX, panY);
 
             // 再绘制全部科技节点卡片（随 panX / panY 平移）
-            string selectedId = _computer.SelectedTechId;
             string activeId = _computer.ActiveTechId;
             float activeProg = _computer.ActiveProgress01;
 
@@ -725,7 +708,120 @@ namespace IndustrialRaft.Client.Presenters
             }
         }
 
-        private void DrawPrerequisiteLink(TechNodeDefinition[] nodes, TechNodeDefinition prereq, TechNodeDefinition target, int panX, int panY, Color32 lineCol)
+        private struct GutterTrack
+        {
+            public int GutterCol;
+            public int LaneIdx;
+            public int MinY;
+            public int MaxY;
+            public string SharedSourceId;
+        }
+
+        private struct CorridorTrack
+        {
+            public int CorridorAfterRow;
+            public int LaneIdx;
+            public int MinX;
+            public int MaxX;
+        }
+
+        private struct RoutedLink
+        {
+            public int[] Xs;
+            public int[] Ys;
+            public int PointCount;
+            public int ArrowDir; // 0=Right, 1=Up, 2=Down
+            public int ArrowTipX;
+            public int ArrowTipY;
+            public bool HasJunctionDot;
+            public int DotX;
+            public int DotY;
+            public bool PrereqUnlocked;
+            public bool IsFocused;
+        }
+
+        private static readonly int[] GutterLaneOffsets = new int[] { 14, 8, 20, 5, 23 };
+        private static readonly int[] CorridorLaneOffsets = new int[] { 0, -4, 4, -7, 7 };
+
+        private void DrawAllPrerequisiteLinks(
+            TechNodeDefinition[] nodes,
+            TechTreeState treeState,
+            string selectedId,
+            int panX,
+            int panY)
+        {
+            if (nodes == null || nodes.Length == 0)
+            {
+                return;
+            }
+
+            bool hasSelection = !string.IsNullOrEmpty(selectedId);
+            List<GutterTrack> gutterTracks = new List<GutterTrack>(32);
+            List<CorridorTrack> corridorTracks = new List<CorridorTrack>(16);
+            List<RoutedLink> routed = new List<RoutedLink>(32);
+
+            for (int i = 0; i < nodes.Length; i++)
+            {
+                TechNodeDefinition target = nodes[i];
+                for (int p = 0; p < target.Prerequisites.Length; p++)
+                {
+                    TechNodeDefinition prereq;
+                    if (!TechTreeCatalog.TryGetNode(target.Prerequisites[p], out prereq))
+                    {
+                        continue;
+                    }
+                    bool prereqUnlocked = treeState.IsUnlocked(prereq.Id);
+                    bool isFocused = hasSelection
+                        && (string.Equals(prereq.Id, selectedId, StringComparison.OrdinalIgnoreCase)
+                            || string.Equals(target.Id, selectedId, StringComparison.OrdinalIgnoreCase));
+                    routed.Add(RoutePrerequisiteLink(
+                        nodes, prereq, target, panX, panY,
+                        prereqUnlocked, isFocused,
+                        gutterTracks, corridorTracks));
+                }
+            }
+
+            // 3 遍 Z 序绘制：未聚焦暗线(锁/解)在下，聚焦高亮链路在最上层
+            for (int pass = 0; pass < 3; pass++)
+            {
+                for (int i = 0; i < routed.Count; i++)
+                {
+                    RoutedLink link = routed[i];
+                    int linkPass = link.IsFocused ? 2 : (link.PrereqUnlocked ? 1 : 0);
+                    if (linkPass != pass)
+                    {
+                        continue;
+                    }
+
+                    Color32 col;
+                    if (link.IsFocused)
+                    {
+                        col = link.PrereqUnlocked ? ColLinkFocusUnlocked : ColLinkFocusLocked;
+                    }
+                    else if (!hasSelection)
+                    {
+                        col = link.PrereqUnlocked ? ColUnlockedEdge : ColBorder;
+                    }
+                    else
+                    {
+                        col = link.PrereqUnlocked ? ColLinkUnlockedDim : ColLinkLockedDim;
+                    }
+
+                    RenderRoutedLink(link, col);
+                }
+            }
+        }
+
+        private static RoutedLink RoutePrerequisiteLink(
+            TechNodeDefinition[] nodes,
+            TechNodeDefinition prereq,
+            TechNodeDefinition target,
+            int panX,
+            int panY,
+            bool prereqUnlocked,
+            bool isFocused,
+            List<GutterTrack> gutterTracks,
+            List<CorridorTrack> corridorTracks)
         {
             int px, py, pw, ph;
             int tx, ty, tw, th;
@@ -735,7 +831,7 @@ namespace IndustrialRaft.Client.Presenters
             int y0 = py + ph / 2;
             int y1 = ty + th / 2;
 
-            // 若目标节点有多个来自左侧的前置连线，按上下方位错开入线端口，避免重合
+            // 多左侧前置入线端口错开（保持同行直连端口在中心，上下来源错开 ±8px）
             int leftPrereqCount = 0;
             for (int k = 0; k < target.Prerequisites.Length; k++)
             {
@@ -757,7 +853,11 @@ namespace IndustrialRaft.Client.Presenters
                 }
             }
 
-            // 1. 同列连线：无遮挡时居中直连并加方向箭头；有遮挡时走本列左侧通道绕行
+            RoutedLink res = new RoutedLink();
+            res.PrereqUnlocked = prereqUnlocked;
+            res.IsFocused = isFocused;
+
+            // 1. 同列连线：无遮挡直接竖直连接；有遮挡时走本列左侧绕行
             if (prereq.Column == target.Column)
             {
                 int minRow = Mathf.Min(prereq.Row, target.Row);
@@ -777,95 +877,293 @@ namespace IndustrialRaft.Client.Presenters
                     int cx = px + pw / 2;
                     if (target.Row < prereq.Row)
                     {
-                        // 目标在上方：由 prereq 顶边向上连至 target 底边
-                        DrawVLine(_mainPx, MainW, MainH, cx, py + ph, ty - 2, lineCol);
-                        DrawArrowUp(_mainPx, MainW, MainH, cx, ty - 1, lineCol);
+                        res.Xs = new int[] { cx, cx };
+                        res.Ys = new int[] { py + ph, ty - 2 };
+                        res.PointCount = 2;
+                        res.ArrowDir = 1;
+                        res.ArrowTipX = cx;
+                        res.ArrowTipY = ty - 1;
                     }
                     else
                     {
-                        // 目标在下方：由 prereq 底边向下连至 target 顶边
-                        DrawVLine(_mainPx, MainW, MainH, cx, ty + th + 2, py, lineCol);
-                        DrawArrowDown(_mainPx, MainW, MainH, cx, ty + th + 1, lineCol);
+                        res.Xs = new int[] { cx, cx };
+                        res.Ys = new int[] { py, ty + th + 2 };
+                        res.PointCount = 2;
+                        res.ArrowDir = 2;
+                        res.ArrowTipX = cx;
+                        res.ArrowTipY = ty + th + 1;
                     }
-                    return;
+                    return res;
                 }
 
                 int bypassX = prereq.Column == 0 ? (4 - panX) : (px - 6);
                 int by0 = y0 - 4;
                 int by1 = y1 + 4;
-                DrawHLine(_mainPx, MainW, MainH, bypassX, px, by0, lineCol);
-                DrawVLine(_mainPx, MainW, MainH, bypassX, by0, by1, lineCol);
-                DrawHLine(_mainPx, MainW, MainH, bypassX, tx - 2, by1, lineCol);
-                DrawArrowRight(_mainPx, MainW, MainH, tx - 1, by1, lineCol);
-                return;
+                res.Xs = new int[] { px, bypassX, bypassX, tx - 2 };
+                res.Ys = new int[] { by0, by0, by1, by1 };
+                res.PointCount = 4;
+                res.ArrowDir = 0;
+                res.ArrowTipX = tx - 1;
+                res.ArrowTipY = by1;
+                return res;
             }
 
-            // 2. 相邻列连线：同行直连；跨行沿 28px 列间走廊共享总线（带焊点圆点与右向箭头）
+            int x0 = px + pw;
+            int x1 = tx - 2;
             int colDelta = target.Column - prereq.Column;
+
+            // 2. 相邻列连线：同行纯水平直连；跨行按同源共享主干 + 无冲突泳道布线
             if (colDelta == 1)
             {
-                int x0 = px + pw;
-                int x1 = tx - 2;
                 if (Mathf.Abs(y0 - y1) <= 1)
                 {
-                    DrawHLine(_mainPx, MainW, MainH, x0, x1, y1, lineCol);
-                    DrawArrowRight(_mainPx, MainW, MainH, tx - 1, y1, lineCol);
-                    return;
+                    res.Xs = new int[] { x0, x1 };
+                    res.Ys = new int[] { y1, y1 };
+                    res.PointCount = 2;
+                    res.ArrowDir = 0;
+                    res.ArrowTipX = tx - 1;
+                    res.ArrowTipY = y1;
+                    return res;
                 }
 
-                int busX = x0 + 14;
-                DrawHLine(_mainPx, MainW, MainH, x0, busX, y0, lineCol);
-                DrawVLine(_mainPx, MainW, MainH, busX, y0, y1, lineCol);
-                DrawHLine(_mainPx, MainW, MainH, busX, x1, y1, lineCol);
-                PixelCanvasRenderer.FillRect(_mainPx, MainW, MainH, busX - 1, y0 - 1, 4, 4, lineCol);
-                DrawArrowRight(_mainPx, MainW, MainH, tx - 1, y1, lineCol);
-                return;
+                int busX = AllocateGutterX(gutterTracks, prereq.Column, x0, y0, y1, prereq.Id);
+                res.Xs = new int[] { x0, busX, busX, x1 };
+                res.Ys = new int[] { y0, y0, y1, y1 };
+                res.PointCount = 4;
+                res.HasJunctionDot = true;
+                res.DotX = busX;
+                res.DotY = y0;
+                res.ArrowDir = 0;
+                res.ArrowTipX = tx - 1;
+                res.ArrowTipY = y1;
+                return res;
             }
 
-            // 3. 跨多列连线：优先检查源行在中间列是否全空（全空则直穿空行并在目标左走廊转入，绝不绕远路或穿节点）
-            bool sourceRowClear = true;
-            for (int c = prereq.Column + 1; c < target.Column; c++)
+            // 3. 跨多列连线：
+            // 3a) 同行且中间列该行无卡片遮挡 -> 纯水平直线直穿
+            bool sourceRowClear = IsRowClearAcross(nodes, prereq.Column + 1, target.Column - 1, prereq.Row);
+            if (sourceRowClear && Mathf.Abs(y0 - y1) <= 1)
             {
-                if (HasNodeAt(nodes, c, prereq.Row))
+                res.Xs = new int[] { x0, x1 };
+                res.Ys = new int[] { y1, y1 };
+                res.PointCount = 2;
+                res.ArrowDir = 0;
+                res.ArrowTipX = tx - 1;
+                res.ArrowTipY = y1;
+                return res;
+            }
+
+            // 3b) 源行在中间列全空 -> 先水平直穿，再在目标左侧槽道无冲突泳道转入
+            if (sourceRowClear)
+            {
+                int targetGutterCol = target.Column - 1;
+                int targetGutterBaseX = tx - (SupercomputerLogic.ColStepX - SupercomputerLogic.NodeBoxW);
+                int enterX = AllocateGutterX(gutterTracks, targetGutterCol, targetGutterBaseX, y0, y1, null);
+                res.Xs = new int[] { x0, enterX, enterX, x1 };
+                res.Ys = new int[] { y0, y0, y1, y1 };
+                res.PointCount = 4;
+                res.ArrowDir = 0;
+                res.ArrowTipX = tx - 1;
+                res.ArrowTipY = y1;
+                return res;
+            }
+
+            // 3c) 目标行在中间列全空 -> 先在源右侧槽道无冲突泳道转向，再水平直穿目标行
+            bool targetRowClear = IsRowClearAcross(nodes, prereq.Column + 1, target.Column - 1, target.Row);
+            if (targetRowClear)
+            {
+                int exitX = AllocateGutterX(gutterTracks, prereq.Column, x0, y0, y1, null);
+                res.Xs = new int[] { x0, exitX, exitX, x1 };
+                res.Ys = new int[] { y0, y0, y1, y1 };
+                res.PointCount = 4;
+                res.ArrowDir = 0;
+                res.ArrowTipX = tx - 1;
+                res.ArrowTipY = y1;
+                return res;
+            }
+
+            // 3d) 源行与目标行在中间列均有卡片 -> 借道最近的行间 20px 安全走廊并分配无冲突 Y 泳道
+            int corridorAfterRow;
+            if (prereq.Row < target.Row)
+            {
+                corridorAfterRow = (prereq.Row + target.Row) / 2;
+            }
+            else if (prereq.Row > target.Row)
+            {
+                corridorAfterRow = (prereq.Row + target.Row) / 2;
+            }
+            else
+            {
+                corridorAfterRow = prereq.Row > 0 ? prereq.Row - 1 : 0;
+            }
+
+            int rowBottom = MainH - SupercomputerLogic.MarginTop - corridorAfterRow * SupercomputerLogic.RowStepY - SupercomputerLogic.NodeBoxH + panY;
+            int nextRowTop = MainH - SupercomputerLogic.MarginTop - (corridorAfterRow + 1) * SupercomputerLogic.RowStepY + panY;
+            int baseCorridorY = (rowBottom + nextRowTop) / 2;
+            int corridorY = AllocateCorridorY(corridorTracks, corridorAfterRow, baseCorridorY, x0, x1);
+
+            int exitLaneX = AllocateGutterX(gutterTracks, prereq.Column, x0, y0, corridorY, null);
+            int enterGutterBaseX = tx - (SupercomputerLogic.ColStepX - SupercomputerLogic.NodeBoxW);
+            int enterLaneX = AllocateGutterX(gutterTracks, target.Column - 1, enterGutterBaseX, corridorY, y1, null);
+
+            res.Xs = new int[] { x0, exitLaneX, exitLaneX, enterLaneX, enterLaneX, x1 };
+            res.Ys = new int[] { y0, y0, corridorY, corridorY, y1, y1 };
+            res.PointCount = 6;
+            res.ArrowDir = 0;
+            res.ArrowTipX = tx - 1;
+            res.ArrowTipY = y1;
+            return res;
+        }
+
+        private static int AllocateGutterX(
+            List<GutterTrack> tracks,
+            int gutterCol,
+            int colRightX,
+            int yA,
+            int yB,
+            string sharedSourceId)
+        {
+            int minY = Mathf.Min(yA, yB);
+            int maxY = Mathf.Max(yA, yB);
+
+            // 同源相邻列共享同一竖干泳道
+            if (!string.IsNullOrEmpty(sharedSourceId))
+            {
+                for (int i = 0; i < tracks.Count; i++)
                 {
-                    sourceRowClear = false;
+                    GutterTrack t = tracks[i];
+                    if (t.GutterCol == gutterCol
+                        && string.Equals(t.SharedSourceId, sharedSourceId, StringComparison.OrdinalIgnoreCase))
+                    {
+                        t.MinY = Mathf.Min(t.MinY, minY);
+                        t.MaxY = Mathf.Max(t.MaxY, maxY);
+                        tracks[i] = t;
+                        return colRightX + GutterLaneOffsets[t.LaneIdx];
+                    }
+                }
+            }
+
+            int chosenLane = 0;
+            for (int lane = 0; lane < GutterLaneOffsets.Length; lane++)
+            {
+                bool conflict = false;
+                for (int i = 0; i < tracks.Count; i++)
+                {
+                    GutterTrack t = tracks[i];
+                    if (t.GutterCol == gutterCol && t.LaneIdx == lane)
+                    {
+                        if (minY <= t.MaxY + 2 && maxY >= t.MinY - 2)
+                        {
+                            conflict = true;
+                            break;
+                        }
+                    }
+                }
+                if (!conflict)
+                {
+                    chosenLane = lane;
                     break;
                 }
             }
-            if (sourceRowClear)
-            {
-                int x0 = px + pw;
-                int x1 = tx - 2;
-                if (Mathf.Abs(y0 - y1) <= 1)
-                {
-                    DrawHLine(_mainPx, MainW, MainH, x0, x1, y1, lineCol);
-                    DrawArrowRight(_mainPx, MainW, MainH, tx - 1, y1, lineCol);
-                    return;
-                }
 
-                // 错开相邻列总线（busX = tx - 14），跨列线使用 tx - 20 独立泳道
-                int laneX = tx - 20;
-                DrawHLine(_mainPx, MainW, MainH, x0, laneX, y0, lineCol);
-                DrawVLine(_mainPx, MainW, MainH, laneX, y0, y1, lineCol);
-                DrawHLine(_mainPx, MainW, MainH, laneX, x1, y1, lineCol);
-                DrawArrowRight(_mainPx, MainW, MainH, tx - 1, y1, lineCol);
-                return;
+            GutterTrack added = new GutterTrack();
+            added.GutterCol = gutterCol;
+            added.LaneIdx = chosenLane;
+            added.MinY = minY;
+            added.MaxY = maxY;
+            added.SharedSourceId = sharedSourceId;
+            tracks.Add(added);
+            return colRightX + GutterLaneOffsets[chosenLane];
+        }
+
+        private static int AllocateCorridorY(
+            List<CorridorTrack> tracks,
+            int corridorAfterRow,
+            int baseCorridorY,
+            int xA,
+            int xB)
+        {
+            int minX = Mathf.Min(xA, xB);
+            int maxX = Mathf.Max(xA, xB);
+            int chosenLane = 0;
+            for (int lane = 0; lane < CorridorLaneOffsets.Length; lane++)
+            {
+                bool conflict = false;
+                for (int i = 0; i < tracks.Count; i++)
+                {
+                    CorridorTrack t = tracks[i];
+                    if (t.CorridorAfterRow == corridorAfterRow && t.LaneIdx == lane)
+                    {
+                        if (minX <= t.MaxX + 2 && maxX >= t.MinX - 2)
+                        {
+                            conflict = true;
+                            break;
+                        }
+                    }
+                }
+                if (!conflict)
+                {
+                    chosenLane = lane;
+                    break;
+                }
             }
 
-            // 兜底：中间列源行被占用时，借道行间 20px 水平走廊绕行
-            int corridorAfterRow = prereq.Row < target.Row ? (target.Row - 1) : target.Row;
-            int rowBottom = MainH - SupercomputerLogic.MarginTop - corridorAfterRow * SupercomputerLogic.RowStepY - SupercomputerLogic.NodeBoxH + panY;
-            int nextRowTop = MainH - SupercomputerLogic.MarginTop - (corridorAfterRow + 1) * SupercomputerLogic.RowStepY + panY;
-            int corridorY = (rowBottom + nextRowTop) / 2;
+            CorridorTrack added = new CorridorTrack();
+            added.CorridorAfterRow = corridorAfterRow;
+            added.LaneIdx = chosenLane;
+            added.MinX = minX;
+            added.MaxX = maxX;
+            tracks.Add(added);
+            return baseCorridorY + CorridorLaneOffsets[chosenLane];
+        }
 
-            int exitX = px + pw + 8;
-            int enterX = tx - 18;
-            DrawHLine(_mainPx, MainW, MainH, px + pw, exitX, y0, lineCol);
-            DrawVLine(_mainPx, MainW, MainH, exitX, y0, corridorY, lineCol);
-            DrawHLine(_mainPx, MainW, MainH, exitX, enterX, corridorY, lineCol);
-            DrawVLine(_mainPx, MainW, MainH, enterX, corridorY, y1, lineCol);
-            DrawHLine(_mainPx, MainW, MainH, enterX, tx - 2, y1, lineCol);
-            DrawArrowRight(_mainPx, MainW, MainH, tx - 1, y1, lineCol);
+        private static bool IsRowClearAcross(TechNodeDefinition[] nodes, int startCol, int endCol, int row)
+        {
+            for (int c = startCol; c <= endCol; c++)
+            {
+                if (HasNodeAt(nodes, c, row))
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        private void RenderRoutedLink(RoutedLink link, Color32 col)
+        {
+            for (int i = 0; i + 1 < link.PointCount; i++)
+            {
+                int x0 = link.Xs[i];
+                int y0 = link.Ys[i];
+                int x1 = link.Xs[i + 1];
+                int y1 = link.Ys[i + 1];
+                if (y0 == y1)
+                {
+                    DrawHLine(_mainPx, MainW, MainH, x0, x1, y0, col);
+                }
+                else
+                {
+                    DrawVLine(_mainPx, MainW, MainH, x0, y0, y1, col);
+                }
+            }
+
+            if (link.HasJunctionDot)
+            {
+                PixelCanvasRenderer.FillRect(_mainPx, MainW, MainH, link.DotX - 1, link.DotY - 1, 4, 4, col);
+            }
+
+            if (link.ArrowDir == 0)
+            {
+                DrawArrowRight(_mainPx, MainW, MainH, link.ArrowTipX, link.ArrowTipY, col);
+            }
+            else if (link.ArrowDir == 1)
+            {
+                DrawArrowUp(_mainPx, MainW, MainH, link.ArrowTipX, link.ArrowTipY, col);
+            }
+            else
+            {
+                DrawArrowDown(_mainPx, MainW, MainH, link.ArrowTipX, link.ArrowTipY, col);
+            }
         }
 
         private static void DrawArrowRight(Color32[] buf, int w, int h, int tipX, int cy, Color32 col)
