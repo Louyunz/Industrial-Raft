@@ -319,8 +319,8 @@ namespace IndustrialRaft.Machines
                 {
                     bool cancelPressed = Input.GetKeyDown(KeyCode.C)
                         || Input.GetKeyDown(KeyCode.Escape)
-                        || MyInput.GetButtonDown("Crouch")
-                        || MyInput.GetButtonDown("Jump");
+                        || RaftGameFacade.IsButtonDown("Crouch")
+                        || RaftGameFacade.IsButtonDown("Jump");
                     if (cancelPressed)
                     {
                         ForceDisembarkSeatedPlayer(true);

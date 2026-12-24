@@ -107,7 +107,7 @@ namespace IndustrialRaft.Items
             {
                 return;
             }
-            if (CanvasHelper.ActiveMenu != MenuType.None)
+            if (RaftGameFacade.IsAnyMenuOpen)
             {
                 return;
             }
@@ -152,7 +152,7 @@ namespace IndustrialRaft.Items
                 return;
             }
 
-            if (RaftGameFacade.InMenuScene || CanvasHelper.ActiveMenu != MenuType.None)
+            if (RaftGameFacade.InMenuScene || RaftGameFacade.IsAnyMenuOpen)
             {
                 if (_isInspecting)
                 {
@@ -162,7 +162,7 @@ namespace IndustrialRaft.Items
                 return;
             }
 
-            if (_isInspecting && MyInput.GetButtonDown("RMB"))
+            if (_isInspecting && RaftGameFacade.IsButtonDown("RMB"))
             {
                 StopInspecting(false);
             }

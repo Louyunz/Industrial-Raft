@@ -144,7 +144,7 @@ namespace IndustrialRaft.Core
             KeyCode key = _debugPanelKey.Value;
             if (key != KeyCode.None && Input.GetKeyDown(key))
             {
-                if (_debugPanelUI != null && CanvasHelper.ActiveMenu == MenuType.None)
+                if (_debugPanelUI != null && !RaftGameFacade.IsAnyMenuOpen)
                 {
                     _debugPanelUI.SetHotkeyLabel(key);
                     _debugPanelUI.Toggle();

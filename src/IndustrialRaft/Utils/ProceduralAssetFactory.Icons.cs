@@ -65,12 +65,9 @@ namespace IndustrialRaft.Utils
                 UnityEngine.Object.DestroyImmediate(tex);
             }
 
-            if (IndustrialRaftPlugin.Log != null)
-            {
-                IndustrialRaftPlugin.Log.LogWarning(string.Format(
-                    "[IndustrialRaft] Icon PNG not found for '{0}' (expected 'icon_{0}.png' under Assets/icons/). Run '.\\scripts\\export-icons.ps1' to generate it.",
-                    uniqueName));
-            }
+            ModLog.Warning(string.Format(
+                "[IndustrialRaft] Icon PNG not found for '{0}' (expected 'icon_{0}.png' under Assets/icons/). Run '.\\scripts\\export-icons.ps1' to generate it.",
+                uniqueName));
 
             Sprite fallback = GetMissingIconFallback();
             ItemIconCache[uniqueName] = fallback;

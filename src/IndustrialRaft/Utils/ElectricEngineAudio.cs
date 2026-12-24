@@ -317,10 +317,7 @@ namespace IndustrialRaft.Utils
             }
             catch (Exception ex)
             {
-                if (IndustrialRaftPlugin.Log != null)
-                {
-                    IndustrialRaftPlugin.Log.LogWarning("[IndustrialRaft] FMOD PlaySound3D failed: " + ex.Message);
-                }
+                ModLog.Warning("[IndustrialRaft] FMOD PlaySound3D failed: " + ex.Message);
                 return false;
             }
         }
@@ -428,10 +425,7 @@ namespace IndustrialRaft.Utils
                 if (ok1 && ok2 && ok3)
                 {
                     _soundsLoaded = true;
-                    if (IndustrialRaftPlugin.Log != null)
-                    {
-                        IndustrialRaftPlugin.Log.LogInfo("[IndustrialRaft] Loaded 3 FMOD 3D electric engine WAV sounds from assembly resources.");
-                    }
+                    ModLog.Info("[IndustrialRaft] Loaded 3 FMOD 3D electric engine WAV sounds from assembly resources.");
                     return true;
                 }
 
@@ -441,10 +435,7 @@ namespace IndustrialRaft.Utils
             catch (Exception ex)
             {
                 _soundsFailed = true;
-                if (IndustrialRaftPlugin.Log != null)
-                {
-                    IndustrialRaftPlugin.Log.LogError("[IndustrialRaft] Failed to initialize FMOD engine sounds: " + ex);
-                }
+                ModLog.Error("[IndustrialRaft] Failed to initialize FMOD engine sounds: " + ex);
                 return false;
             }
         }
@@ -455,10 +446,7 @@ namespace IndustrialRaft.Utils
             byte[] bytes = AssetResourceLoader.ReadAllBytes(resourceName);
             if (bytes == null || bytes.Length == 0)
             {
-                if (IndustrialRaftPlugin.Log != null)
-                {
-                    IndustrialRaftPlugin.Log.LogError("[IndustrialRaft] Missing audio asset: " + resourceName);
-                }
+                ModLog.Error("[IndustrialRaft] Missing audio asset: " + resourceName);
                 return false;
             }
 
@@ -469,10 +457,7 @@ namespace IndustrialRaft.Utils
             RESULT res = core.createSound(bytes, mode, ref exinfo, out sound);
             if (res != RESULT.OK || !sound.hasHandle())
             {
-                if (IndustrialRaftPlugin.Log != null)
-                {
-                    IndustrialRaftPlugin.Log.LogError("[IndustrialRaft] FMOD createSound failed for " + resourceName + ": " + res);
-                }
+                ModLog.Error("[IndustrialRaft] FMOD createSound failed for " + resourceName + ": " + res);
                 return false;
             }
 

@@ -53,6 +53,29 @@ namespace IndustrialRaft.Compat
             get { return SaveAndLoad.IsGameLoading; }
         }
 
+        /// <summary>
+        /// 当前是否打开了任意原版界面菜单（背包/研究台/暂停菜单等）。
+        /// </summary>
+        public static bool IsAnyMenuOpen
+        {
+            get { return CanvasHelper.ActiveMenu != MenuType.None; }
+        }
+
+        public static bool IsButtonDown(string actionName)
+        {
+            return !string.IsNullOrEmpty(actionName) && MyInput.GetButtonDown(actionName);
+        }
+
+        public static bool IsInteractButtonDown()
+        {
+            return MyInput.GetButtonDown("Interact");
+        }
+
+        public static bool IsRotateButtonDown(bool allowRawRKeyFallback = false)
+        {
+            return MyInput.GetButtonDown("Rotate") || (allowRawRKeyFallback && Input.GetKeyDown(KeyCode.R));
+        }
+
         public static int BlockLayer
         {
             get
@@ -261,10 +284,7 @@ namespace IndustrialRaft.Compat
                 }
                 catch (Exception ex)
                 {
-                    if (IndustrialRaftPlugin.Log != null)
-                    {
-                        IndustrialRaftPlugin.Log.LogError("[IndustrialRaft.Compat] Exception during OnSessionCleanup: " + ex);
-                    }
+                    ModLog.Error("[IndustrialRaft.Compat] Exception during OnSessionCleanup: " + ex);
                 }
             }
         }

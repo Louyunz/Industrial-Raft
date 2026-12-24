@@ -1192,10 +1192,7 @@ namespace IndustrialRaft.Systems
                 "hud.power.grid_tripped_toast",
                 state.DemandW, state.GenerationW);
 
-            if (IndustrialRaftPlugin.Log != null)
-            {
-                IndustrialRaftPlugin.Log.LogWarning("[IndustrialRaft] " + msg);
-            }
+            ModLog.Warning("[IndustrialRaft] " + msg);
         }
 
         private static void PruneInvalidTrippedEndpoints()

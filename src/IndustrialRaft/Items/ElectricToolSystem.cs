@@ -505,10 +505,7 @@ namespace IndustrialRaft.Items
             ItemConnection templateConn = FindTemplateConnection(controller.allConnections, templateNames, requiredComponentType);
             if (templateConn == null || templateConn.obj == null)
             {
-                if (IndustrialRaftPlugin.Log != null)
-                {
-                    IndustrialRaftPlugin.Log.LogWarning("[IndustrialRaft] Could not find vanilla tool template for " + customItem.UniqueName);
-                }
+                ModLog.Warning("[IndustrialRaft] Could not find vanilla tool template for " + customItem.UniqueName);
                 return;
             }
 
@@ -600,10 +597,7 @@ namespace IndustrialRaft.Items
             controller.allConnections.Add(conn);
             dict[customItem.UniqueName] = conn;
 
-            if (IndustrialRaftPlugin.Log != null)
-            {
-                IndustrialRaftPlugin.Log.LogInfo("[IndustrialRaft] Registered electric tool hand connection: " + customItem.UniqueName + (attachVisuals ? "" : " (ServerOnly logic stub)"));
-            }
+            ModLog.Info("[IndustrialRaft] Registered electric tool hand connection: " + customItem.UniqueName + (attachVisuals ? "" : " (ServerOnly logic stub)"));
         }
 
         private static ItemConnection FindTemplateConnection(List<ItemConnection> all, string[] names, Type requiredType)
@@ -722,15 +716,12 @@ namespace IndustrialRaft.Items
                                 }
                             }
 
-                            if (IndustrialRaftPlugin.Log != null)
-                            {
-                                IndustrialRaftPlugin.Log.LogInfo(string.Format(
-                                    "[IndustrialRaft] Bow arrow enabler='{0}' (parent='{1}'), conns={2}, handAnchor='{3}'",
-                                    origEnabler.name,
-                                    origEnabler.transform.parent != null ? origEnabler.transform.parent.name : "null",
-                                    arrowConns != null ? arrowConns.Length : 0,
-                                    handAnchor != null ? handAnchor.name : "null"));
-                            }
+                            ModLog.Info(string.Format(
+                                "[IndustrialRaft] Bow arrow enabler='{0}' (parent='{1}'), conns={2}, handAnchor='{3}'",
+                                origEnabler.name,
+                                origEnabler.transform.parent != null ? origEnabler.transform.parent.name : "null",
+                                arrowConns != null ? arrowConns.Length : 0,
+                                handAnchor != null ? handAnchor.name : "null"));
                         }
 
                         ElectricBowAnimator bowAnim = clonedObj.GetComponentInChildren<ElectricBowAnimator>(true);
@@ -1002,12 +993,9 @@ namespace IndustrialRaft.Items
                     {
                         vanillaStringBone = bestByZ;
                     }
-                    if (IndustrialRaftPlugin.Log != null)
-                    {
-                        IndustrialRaftPlugin.Log.LogInfo(string.Format(
-                            "[IndustrialRaft] Bow SMR bones=[{0}], pickedStringBone='{1}'",
-                            sb.ToString(), vanillaStringBone != null ? vanillaStringBone.name : "null"));
-                    }
+                    ModLog.Info(string.Format(
+                        "[IndustrialRaft] Bow SMR bones=[{0}], pickedStringBone='{1}'",
+                        sb.ToString(), vanillaStringBone != null ? vanillaStringBone.name : "null"));
                 }
             }
 
@@ -1082,12 +1070,9 @@ namespace IndustrialRaft.Items
             float invScaleZ = Mathf.Abs(rs.z) > 1e-4f ? (1f / rs.z) : 1f;
             Vector3 unitComp = new Vector3(invScaleX, invScaleY, invScaleZ);
 
-            if (IndustrialRaftPlugin.Log != null)
-            {
-                IndustrialRaftPlugin.Log.LogInfo(string.Format(
-                    "[IndustrialRaft] Mounted {0} on {1} (localScale={2}, origCenter={3}, origSize={4}, preservedArrows={5})",
-                    kind, root.name, rs, origCenter, origSize, preservedArrowRoots != null ? preservedArrowRoots.Count : 0));
-            }
+            ModLog.Info(string.Format(
+                "[IndustrialRaft] Mounted {0} on {1} (localScale={2}, origCenter={3}, origSize={4}, preservedArrows={5})",
+                kind, root.name, rs, origCenter, origSize, preservedArrowRoots != null ? preservedArrowRoots.Count : 0));
 
             GameObject meshRoot = new GameObject("ElectricToolMeshRoot");
             meshRoot.layer = root.layer;

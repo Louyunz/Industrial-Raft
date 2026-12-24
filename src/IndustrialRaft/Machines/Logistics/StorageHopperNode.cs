@@ -595,7 +595,7 @@ if (filterPreviewSlot != null && filterPreviewSlot.gameObject.activeSelf)
 
         public void HandleZoneIsRayed(HopperZoneMode mode)
         {
-            if (!_isPlaced || CanvasHelper.ActiveMenu != MenuType.None) return;
+            if (!_isPlaced || RaftGameFacade.IsAnyMenuOpen) return;
             Network_Player localPlayer = RaftGameFacade.LocalPlayer;
             if (localPlayer == null) return;
 
@@ -662,14 +662,14 @@ if (filterPreviewSlot != null && filterPreviewSlot.gameObject.activeSelf)
                 RaftGameFacade.ShowKeyPrompt(rPrompt, RaftGameFacade.GetRotateKey(), localPlayer);
             }
 
-            if (MyInput.GetButtonDown("Rotate") || Input.GetKeyDown(KeyCode.R))
+            if (RaftGameFacade.IsButtonDown("Rotate") || Input.GetKeyDown(KeyCode.R))
             {
                 string fb;
                 IndustrialNetworkSync.RequestMachineCommand(this, "toggle_pause", null, out fb);
                 return;
             }
 
-            if (MyInput.GetButtonDown("Interact"))
+            if (RaftGameFacade.IsButtonDown("Interact"))
             {
                 if (mode == HopperZoneMode.Filter || canQuickSetFilterOnMain)
                 {

@@ -467,10 +467,7 @@ namespace IndustrialRaft.Machines
             RefreshWaterPipeConnectionAndSupply();
             UpdateVisuals(0f);
 
-            if (IndustrialRaftPlugin.Log != null)
-            {
-                IndustrialRaftPlugin.Log.LogInfo("[IndustrialRaft] CationCannon placed (4x6x2).");
-            }
+            ModLog.Info("[IndustrialRaft] CationCannon placed (4x6x2).");
         }
 
         private void OnDestroy()
@@ -1214,12 +1211,9 @@ namespace IndustrialRaft.Machines
                 }
             }
 
-            if (IndustrialRaftPlugin.Log != null)
-            {
-                IndustrialRaftPlugin.Log.LogInfo(string.Format(
-                    "[IndustrialRaft] CationCannon fired at '{0}' ({1}), hit {2} entity(s).",
-                    _targetLabel, impactPos, damaged.Count));
-            }
+            ModLog.Info(string.Format(
+                "[IndustrialRaft] CationCannon fired at '{0}' ({1}), hit {2} entity(s).",
+                _targetLabel, impactPos, damaged.Count));
         }
 
         private static void DealSyncedDamage(Network_Host host, Network_Entity entity, float damage, Vector3 hitPoint, Vector3 hitNormal)
@@ -1737,7 +1731,7 @@ namespace IndustrialRaft.Machines
 
         public void OnIsRayed()
         {
-            if (!_isPlaced || CanvasHelper.ActiveMenu != MenuType.None)
+            if (!_isPlaced || RaftGameFacade.IsAnyMenuOpen)
             {
                 return;
             }
@@ -1756,7 +1750,7 @@ namespace IndustrialRaft.Machines
                     localPlayer, FreshWaterTank, out waterSpec, out waterSlot, out waterDisplayName, out canPourWater, out rejectedSaltWater);
             }
 
-            if (MyInput.GetButtonDown("Interact"))
+            if (RaftGameFacade.IsButtonDown("Interact"))
             {
                 if (canPourWater)
                 {

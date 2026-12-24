@@ -3,6 +3,7 @@ using IndustrialRaft.Machines;
 using IndustrialRaft.Systems;
 using IndustrialRaft.Utils;
 using UnityEngine;
+using IndustrialRaft.Compat;
 
 namespace IndustrialRaft.Items
 {
@@ -322,7 +323,7 @@ namespace IndustrialRaft.Items
 
         private void Update()
         {
-            if (_playerNetwork != null && _playerNetwork.IsLocalPlayer && CanvasHelper.ActiveMenu == MenuType.None && MyInput.GetButtonDown("RMB"))
+            if (_playerNetwork != null && _playerNetwork.IsLocalPlayer && !RaftGameFacade.IsAnyMenuOpen && RaftGameFacade.IsButtonDown("RMB"))
             {
                 TryDisconnectWiresAtCursor();
             }

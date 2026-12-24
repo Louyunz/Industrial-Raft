@@ -599,7 +599,7 @@ if (_isPaused)
 
         public void OnIsRayed()
         {
-            if (CanvasHelper.ActiveMenu != MenuType.None) return;
+            if (RaftGameFacade.IsAnyMenuOpen) return;
             Network_Player localPlayer = RaftGameFacade.LocalPlayer;
             if (localPlayer == null) return;
 
@@ -658,14 +658,14 @@ if (_isPaused)
                 RaftGameFacade.ShowKeyPrompt(rPrompt, RaftGameFacade.GetRotateKey(), localPlayer);
             }
 
-            if (MyInput.GetButtonDown("Rotate") || Input.GetKeyDown(KeyCode.R))
+            if (RaftGameFacade.IsButtonDown("Rotate") || Input.GetKeyDown(KeyCode.R))
             {
                 string fb;
                 IndustrialNetworkSync.RequestConveyorSpanCommand(_spanId, "toggle_pause", null, out fb);
                 return;
             }
 
-            if (MyInput.GetButtonDown("Interact") && localPlayer.Inventory != null)
+            if (RaftGameFacade.IsButtonDown("Interact") && localPlayer.Inventory != null)
             {
                 if (canPut)
                 {

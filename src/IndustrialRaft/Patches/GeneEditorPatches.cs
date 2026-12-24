@@ -26,7 +26,6 @@ namespace IndustrialRaft.Patches
         private static string _activeHarvestHostName;
         private static string _activeHarvestOffspringEncoded;
         private static string _activeAddExclusiveString;
-        private static readonly FieldInfo FiSeagullTargetCropplot = AccessTools.Field(typeof(Seagull), "targetCropplot");
 
         // 0. 收获转基因作物期间，直接拦截 PlayerInventory.AddItem(string, int) 发放的同种新种子/块茎，
         //    使其完整继承亲本基因且清空不稳定度；严禁拦截基类 Inventory.AddItem 后再虚调 __instance.AddItem(ItemInstance)，
@@ -501,14 +500,14 @@ namespace IndustrialRaft.Patches
         [HarmonyPostfix]
         private static void Seagull_FindCropplotAndNest_Postfix(Seagull __instance)
         {
-            if (__instance == null || FiSeagullTargetCropplot == null)
+            if (__instance == null || GameReflection.SeagullTargetCropplot == null)
             {
                 return;
             }
-            Cropplot target = FiSeagullTargetCropplot.GetValue(__instance) as Cropplot;
+            Cropplot target = GameReflection.SeagullTargetCropplot.GetValue(__instance) as Cropplot;
             if (target != null && TransgenicPlantRegistry.IsCropplotProtectedFromSeagulls(target))
             {
-                FiSeagullTargetCropplot.SetValue(__instance, null);
+                GameReflection.SeagullTargetCropplot.SetValue(__instance, null);
             }
         }
     }

@@ -38,7 +38,7 @@ namespace IndustrialRaft.Machines
                 HidePromptIfNeeded();
                 return;
             }
-            if (CanvasHelper.ActiveMenu != MenuType.None || PlayerItemManager.IsBusy)
+            if (RaftGameFacade.IsAnyMenuOpen || PlayerItemManager.IsBusy)
             {
                 HidePromptIfNeeded();
                 return;
@@ -60,7 +60,7 @@ namespace IndustrialRaft.Machines
             RaftGameFacade.ShowInteractPrompt(prompt, localPlayer);
             _showingPrompt = true;
 
-            if (MyInput.GetButtonDown("Interact"))
+            if (RaftGameFacade.IsButtonDown("Interact"))
             {
                 ownerNode.HandleZoneInteract(zoneKind, localPlayer);
             }

@@ -58,27 +58,18 @@ namespace IndustrialRaft.Client.Presenters
                                 pos += entrySize;
                             }
 
-                            if (IndustrialRaftPlugin.Log != null)
-                            {
-                                IndustrialRaftPlugin.Log.LogInfo(string.Format(
-                                    "[IndustrialRaft] Loaded 12x12 CJK pixel font: {0} glyphs from {1}",
-                                    table.Count, CjkFontResource));
-                            }
+                            ModLog.Info(string.Format(
+                                "[IndustrialRaft] Loaded 12x12 CJK pixel font: {0} glyphs from {1}",
+                                table.Count, CjkFontResource));
                         }
                     }
-                    else if (IndustrialRaftPlugin.Log != null)
-                    {
-                        IndustrialRaftPlugin.Log.LogWarning(
-                            "[IndustrialRaft] CJK pixel font not found or invalid: " + CjkFontResource);
-                    }
+                    else ModLog.Warning(
+                        "[IndustrialRaft] CJK pixel font not found or invalid: " + CjkFontResource);
                 }
                 catch (Exception ex)
                 {
-                    if (IndustrialRaftPlugin.Log != null)
-                    {
-                        IndustrialRaftPlugin.Log.LogWarning(
-                            "[IndustrialRaft] Failed to load CJK pixel font: " + ex.Message);
-                    }
+                    ModLog.Warning(
+                        "[IndustrialRaft] Failed to load CJK pixel font: " + ex.Message);
                 }
 
                 _cjkGlyphs = table;

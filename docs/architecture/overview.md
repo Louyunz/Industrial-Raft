@@ -15,15 +15,16 @@
 | 目录 / 文件 | 核心职责 |
 | :--- | :--- |
 | `Core/PluginInfo.cs` | 插件元信息与自定义物品号段常量（`29001`–`29046`，位于 `RGD_Slot` `short` 安全区间） |
-| `Core/GameConfigRuntime.cs` | **统一外部配置与本地化运行时桥接器**：在 `Awake` 阶段集中将纯 C# `GameConfigStore` 与 `LocalizationStore` 绑定到 `AssetResourceLoader.ReadAllText` 和 BepInEx 日志通道，并执行启动期一次性加载，确保全项目配置与翻译文件均由单一入口加载 |
+| `Core/ModLog.cs` | **零内部依赖全局日志门面**：由 `IndustrialRaftPlugin.Awake` 一次性注入 `ManualLogSource`，彻底解除 `Compat` / `Utils` / `Systems` / `Machines` / `Client` 对插件装配入口的反向依赖 |
+| `Core/GameConfigRuntime.cs` | **统一外部配置与本地化运行时桥接器**：在 `Awake` 阶段集中将纯 C# `GameConfigStore` 与 `LocalizationStore` 绑定到 `AssetResourceLoader.ReadAllText` 和 `ModLog` 日志通道，并执行启动期一次性加载，确保全项目配置与翻译文件均由单一入口加载 |
 | `Core/IndustrialRaftPlugin.cs` | BepInEx 入口：启动期解析运行角色（`ServerOnly` / `ListenHost` / `ClientOnly`）、调用 `GameConfigRuntime.EnsureInitialized()`、配置项绑定（`F8` 开关调试面板）、启动期反射自检、按角色装配 `ServerModule` 与 `ClientModule`、统一离局清理订阅及 `Update` 驱动 |
 | `Core/RuntimeRole.cs` & `IRuntimeModule.cs` & `ServerModule.cs` & `ClientModule.cs` & `RuntimeServices.cs` | **S-C 分离运行时骨架**：根据配置与无头服务器信号自动解析运行角色（已纳入 `tests/` 单测）；`ServerModule` 承接权威电网/传送带 Tick、持久化与联机同步，`ClientModule` 承接表现装饰、HUD/VFX/Audio 服务与客户端专属补丁，通过 `RuntimeServices` 注入真实实现或 `NullServices` |
 | `Client/Decorators/*` | **客户端 Prefab 视觉装饰层**（`ClientPrefabVisualDecorator` 拆分为 7 个 partial 文件：核心入口与通用工具 `*.cs`、电力 `*.Power.cs`、干法加工 `*.DryProcessors.cs`、湿法加工 `*.WetProcessors.cs`、雷达与终端 `*.Radar.cs`、阳离子炮 `*.Cannon.cs`、物流与洒水器 `*.LogisticsAndSprinkler.cs`）：负责 OBJ/PBR/AO 材质装配、仪表盘绑定与电池槽接头模型挂载，`ServerOnly` 下零加载 |
 | `Client/Presenters/*` | **客户端表现呈现器层**（`IClientPresenter.cs`、`ConveyorBeltVisualPresenter.cs`、`InductionCookerVisualPresenter.cs`、`IndustrialLampVisualPresenter.cs`、`RadarTerminalMfdPresenter*.cs`、`WaterPipeVisualSyncer.cs`）：将三联屏 MFD 光栅渲染、水管 6 向弯管联动、电磁炉/传送带/电灯 3D 表现与逻辑节点彻底解耦，`ServerOnly` 下不挂载 |
 | `Client/Services/*` & `Client/NullServices.cs` | **客户端离散服务与服务端零开销空实现**：`ClientAudioService`（FMOD 3D 音效）、`ClientHudService`（HUD 提示）、`ClientVfxService`（阳离子炮光束/冲击帧/电弧炉爆炸特效）；`ServerOnly` 模式下注入 `NullServices`（零贴图/零音频/零特效开销） |
-| `Compat/GameReflection.cs` | **原版私有反射适配层**：统一收口全项目全部原版私有字段/方法反射绑定（含水管弯管图集与原版物品 3D 模型解析），并在 `Awake` 执行一次性 `ValidateAll()` 自检告警 |
+| `Compat/GameReflection.cs` | **原版私有反射适配层**：100% 统一收口全项目全部原版私有字段/方法反射绑定（含水管弯管图集、原版物品 3D 模型解析与转基因作物/海鸥反射），并在 `Awake` 执行一次性 `ValidateAll()` 自检告警 |
 | `Compat/ItemRegistryCompat.cs` | **原版物品与存档契约兼容层**：强制校验 `short` 安全号段（`1..32766`）与防原版 ID 冲突、兜底 `ItemInstance_Recipe.NewCost` 防研究台异常、统一管理放置模板映射，并透明迁移旧存档 `90001..90025` 与历史溢出号段 `24465..24489` |
-| `Compat/RaftGameFacade.cs` | **运行时高频游戏门面**：统一封装 HUD 提示/隐藏、木筏 `lockedPivot` 坐标转换、Layer 常量、主机/读档状态与唯一 `OnSessionCleanup` 离局清理事件 |
+| `Compat/RaftGameFacade.cs` | **运行时高频游戏门面**：统一封装 HUD 提示/隐藏、原版菜单状态（`IsAnyMenuOpen`）与按键输入（`IsInteractButtonDown` / `IsRotateButtonDown` / `IsButtonDown`）、木筏 `lockedPivot` 坐标转换、Layer 常量、主机/读档状态与唯一 `OnSessionCleanup` 离局清理事件 |
 | `Items/Registry/*` | **自定义物品与建筑注册子模块**（`CustomItemRegistry` 拆分为 11 个 partial 文件：核心目录/注册 `CustomItemRegistry.cs`、数据化中文本地化 `*.Localization.cs`、模板/碰撞体/粒子公共助手 `*.PrefabHelpers.cs`，以及按领域拆分的 `*.ToolsAndPropulsion.cs`、`*.PowerPrefabs.cs`、`*.DryProcessorPrefabs.cs`、`*.WetProcessorPrefabs.cs`、`*.RadarPrefabs.cs`、`*.CannonPrefabs.cs`、`*.LogisticsPrefabs.cs`、`*.SprinklerPrefab.cs`） |
 | `Items/IndustrialWrenchBehaviour.cs` | 工业扳手：左键调速/换向/查电网/合闸复位/开关电灯，右键拆除端点连接头并返还（所有变更均经 `IndustrialNetworkSync` 路由） |
 | `Items/MultimeterBehaviour.cs` | **工业万用表**：加载 Blender 建模资产（`multimeter.obj` + 烘焙 Contact AO `multimeter_ao.png`），复用原版 `MetalDetector` 手部挂点与 `Index_32_MetalDetector` 动画始终持握在手中；对准甲板电缆、悬空连接线（`PowerWireVisual.TryHitRay` 贝塞尔曲线射线命中）、电缆连接头按左键展示子网发电/负载/负载率与储能总览，对准电容、电池或任意工业设备按左键则同时展示该设备的实时工作状态、模式/挡位/开关、单机功率与核心进度条（电量/燃料/加工进度/液位/充能），全部渲染在自身 256×256 背光 LCD 上（右键或切槽收回，HUD 仅保留极简操作提示） |

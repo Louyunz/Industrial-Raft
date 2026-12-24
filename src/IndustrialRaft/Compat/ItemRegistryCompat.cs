@@ -73,9 +73,9 @@ namespace IndustrialRaft.Compat
             // 1. 校验 short 安全范围（防止 RGD_Slot 背包/箱子读档溢出）
             if (item.UniqueIndex < MinSafeCustomItemIndex || item.UniqueIndex > MaxSafeCustomItemIndex)
             {
-                if (WarnedInvalidIds.Add(item.UniqueIndex) && IndustrialRaftPlugin.Log != null)
+                if (WarnedInvalidIds.Add(item.UniqueIndex) && ModLog.IsInitialized)
                 {
-                    IndustrialRaftPlugin.Log.LogWarning(string.Format(
+                    ModLog.Warning(string.Format(
                         "[IndustrialRaft.Compat] Custom item '{0}' UniqueIndex={1} is outside RGD_Slot short-safe range [{2}..{3}]!",
                         item.UniqueName, item.UniqueIndex, MinSafeCustomItemIndex, MaxSafeCustomItemIndex));
                 }
@@ -98,9 +98,9 @@ namespace IndustrialRaft.Compat
                 }
                 if (existing.UniqueIndex == item.UniqueIndex)
                 {
-                    if (existing.UniqueName != item.UniqueName && IndustrialRaftPlugin.Log != null)
+                    if (existing.UniqueName != item.UniqueName && ModLog.IsInitialized)
                     {
-                        IndustrialRaftPlugin.Log.LogError(string.Format(
+                        ModLog.Error(string.Format(
                             "[IndustrialRaft.Compat] Item UniqueIndex conflict! Custom '{0}' ({1}) collides with existing '{2}'. Skipping injection to protect vanilla item.",
                             item.UniqueName, item.UniqueIndex, existing.UniqueName));
                     }
@@ -137,12 +137,9 @@ namespace IndustrialRaft.Compat
                 if (item.settings_recipe.CraftingCategory != CraftingCategory.Nothing
                     && !item.settings_recipe.LearnedFromBeginning)
                 {
-                    if (IndustrialRaftPlugin.Log != null)
-                    {
-                        IndustrialRaftPlugin.Log.LogWarning(string.Format(
-                            "[IndustrialRaft.Compat] Item '{0}' had null NewCost in category {1}; forcing CraftingCategory.Nothing.",
-                            item.UniqueName, item.settings_recipe.CraftingCategory));
-                    }
+                    ModLog.Warning(string.Format(
+                        "[IndustrialRaft.Compat] Item '{0}' had null NewCost in category {1}; forcing CraftingCategory.Nothing.",
+                        item.UniqueName, item.settings_recipe.CraftingCategory));
                     ItemInstance_Recipe fixedRecipe = new ItemInstance_Recipe(CraftingCategory.Nothing, false, false, string.Empty, 0);
                     fixedRecipe.NewCost = new CostMultiple[0];
                     item.settings_recipe = fixedRecipe;

@@ -89,10 +89,7 @@ namespace IndustrialRaft.Utils
                 }
                 catch (Exception ex)
                 {
-                    if (IndustrialRaftPlugin.Log != null)
-                    {
-                        IndustrialRaftPlugin.Log.LogWarning("[IndustrialRaft] Failed to create plugin Cache dir '" + candidate + "', falling back to temp: " + ex.Message);
-                    }
+                    ModLog.Warning("[IndustrialRaft] Failed to create plugin Cache dir '" + candidate + "', falling back to temp: " + ex.Message);
                 }
 
                 try
@@ -167,11 +164,8 @@ namespace IndustrialRaft.Utils
                 }
                 catch (Exception ex)
                 {
-                    if (IndustrialRaftPlugin.Log != null)
-                    {
-                        IndustrialRaftPlugin.Log.LogWarning(
-                            "[IndustrialRaft] Failed to open external asset '" + filePath + "', falling back to embedded: " + ex.Message);
-                    }
+                    ModLog.Warning(
+                        "[IndustrialRaft] Failed to open external asset '" + filePath + "', falling back to embedded: " + ex.Message);
                 }
             }
 
@@ -322,28 +316,25 @@ namespace IndustrialRaft.Utils
                         }
                     }
 
-                    if (IndustrialRaftPlugin.Log != null)
+                    if (ModLog.IsInitialized)
                     {
                         if (!string.IsNullOrEmpty(_externalAssetsRoot))
                         {
-                            IndustrialRaftPlugin.Log.LogInfo(string.Format(
+                            ModLog.Info(string.Format(
                                 "[IndustrialRaft] External assets indexed: {0} files from '{1}'",
                                 _externalFileIndex.Count,
                                 _externalAssetsRoot));
                         }
                         else
                         {
-                            IndustrialRaftPlugin.Log.LogInfo(
+                            ModLog.Info(
                                 "[IndustrialRaft] No external Assets directory found; using embedded assembly resources.");
                         }
                     }
                 }
                 catch (Exception ex)
                 {
-                    if (IndustrialRaftPlugin.Log != null)
-                    {
-                        IndustrialRaftPlugin.Log.LogWarning("[IndustrialRaft] Failed to index external assets: " + ex.Message);
-                    }
+                    ModLog.Warning("[IndustrialRaft] Failed to index external assets: " + ex.Message);
                 }
 
                 _indexBuilt = true;

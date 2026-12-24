@@ -163,6 +163,12 @@ namespace IndustrialRaft.Compat
         public static readonly FieldInfo EquipmentModelLocal =
             typeof(Equipment_Model).GetField("localModel", InstancePrivate);
 
+        // ==================== 植物与转基因 ====================
+        public static readonly FieldInfo SeagullTargetCropplot =
+            typeof(Seagull).GetField("targetCropplot", InstancePrivate);
+        public static readonly FieldInfo PlantationSlotHasWater =
+            typeof(PlantationSlot).GetField("hasWater", InstancePrivate);
+
         /// <summary>
         /// 启动期一次性自检：验证全部原版反射绑定是否就绪，缺失时打印明确告警。
         /// </summary>
@@ -244,21 +250,23 @@ namespace IndustrialRaft.Compat
             CheckMember(EquipmentModelLocal, "Equipment_Model.localModel", missing);
             CheckMember(AnchorStationaryUse, "Anchor_Stationary.Use", missing);
             CheckMember(EngineControlsSetAnchorState, "EngineControls.SetAnchorState", missing);
+            CheckMember(SeagullTargetCropplot, "Seagull.targetCropplot", missing);
+            CheckMember(PlantationSlotHasWater, "PlantationSlot.hasWater", missing);
 
-            if (IndustrialRaftPlugin.Log == null)
+            if (!ModLog.IsInitialized)
             {
                 return;
             }
 
             if (missing.Count > 0)
             {
-                IndustrialRaftPlugin.Log.LogWarning(string.Format(
+                ModLog.Warning(string.Format(
                     "[IndustrialRaft.Compat] Reflection self-check found {0} missing vanilla member(s): {1}",
                     missing.Count, string.Join(", ", missing.ToArray())));
             }
             else
             {
-                IndustrialRaftPlugin.Log.LogInfo("[IndustrialRaft.Compat] Reflection self-check passed (all vanilla bindings verified).");
+                ModLog.Info("[IndustrialRaft.Compat] Reflection self-check passed (all vanilla bindings verified).");
             }
         }
 

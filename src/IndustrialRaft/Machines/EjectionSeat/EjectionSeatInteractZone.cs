@@ -23,7 +23,7 @@ namespace IndustrialRaft.Machines
 
         public void OnIsRayed()
         {
-            if (CanvasHelper.ActiveMenu != MenuType.None || PlayerItemManager.IsBusy)
+            if (RaftGameFacade.IsAnyMenuOpen || PlayerItemManager.IsBusy)
             {
                 return;
             }
@@ -38,7 +38,7 @@ namespace IndustrialRaft.Machines
 
             RaftGameFacade.ShowInteractPrompt(LocalizationStore.T("hud.ejection_seat.sit"), localPlayer);
 
-            if (MyInput.GetButtonDown("Interact"))
+            if (RaftGameFacade.IsButtonDown("Interact"))
             {
                 RaftGameFacade.HideHud(localPlayer);
                 owner.TryLocalPlayerSit(localPlayer);
@@ -75,7 +75,7 @@ namespace IndustrialRaft.Machines
 
         public void OnIsRayed()
         {
-            if (CanvasHelper.ActiveMenu != MenuType.None || PlayerItemManager.IsBusy)
+            if (RaftGameFacade.IsAnyMenuOpen || PlayerItemManager.IsBusy)
             {
                 return;
             }
@@ -97,7 +97,7 @@ namespace IndustrialRaft.Machines
 
             RaftGameFacade.ShowInteractPrompt(prompt, localPlayer);
 
-            if (MyInput.GetButtonDown("Interact"))
+            if (RaftGameFacade.IsButtonDown("Interact"))
             {
                 bool shiftHeld = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
                 owner.HandleTerminalButtonPress(controlId, shiftHeld);

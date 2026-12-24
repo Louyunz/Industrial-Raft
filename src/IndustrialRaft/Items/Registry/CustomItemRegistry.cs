@@ -546,34 +546,31 @@ namespace IndustrialRaft.Items
             Systems.Logistics.StorageHopperMountHelper.GetOrCreateHopperQuadType();
             totalSw.Stop();
 
-            if (IndustrialRaftPlugin.Log != null)
-            {
-                IndustrialRaftPlugin.Log.LogInfo(
-                    string.Format(
-                        "[IndustrialRaft] Startup asset init finished in {0} ms | OBJ parse/cache: {1} ms (hits={2}, misses={3}), Mesh+Tangents: {4} ms (built={5}) | WeatheredMat: {6} ms (hits={7}, misses={8}) | BakedAO LUT: {9} ms (count={10}) | CacheDir='{11}'",
-                        totalSw.ElapsedMilliseconds,
-                        ObjMeshLoader.ObjLoadTotalMs,
-                        ObjMeshLoader.ObjCacheHits,
-                        ObjMeshLoader.ObjCacheMisses,
-                        ObjMeshLoader.MeshBuildTotalMs,
-                        ObjMeshLoader.MeshesBuiltCount,
-                        ProceduralAssetFactory.WeatheredMaterialTotalMs,
-                        ProceduralAssetFactory.WeatheredMaterialCacheHits,
-                        ProceduralAssetFactory.WeatheredMaterialCacheMisses,
-                        ProceduralAssetFactory.AoLutTotalMs,
-                        ProceduralAssetFactory.AoLutCount,
-                        AssetResourceLoader.GetCacheDirectory() ?? "disabled"));
+            ModLog.Info(
+                string.Format(
+                    "[IndustrialRaft] Startup asset init finished in {0} ms | OBJ parse/cache: {1} ms (hits={2}, misses={3}), Mesh+Tangents: {4} ms (built={5}) | WeatheredMat: {6} ms (hits={7}, misses={8}) | BakedAO LUT: {9} ms (count={10}) | CacheDir='{11}'",
+                    totalSw.ElapsedMilliseconds,
+                    ObjMeshLoader.ObjLoadTotalMs,
+                    ObjMeshLoader.ObjCacheHits,
+                    ObjMeshLoader.ObjCacheMisses,
+                    ObjMeshLoader.MeshBuildTotalMs,
+                    ObjMeshLoader.MeshesBuiltCount,
+                    ProceduralAssetFactory.WeatheredMaterialTotalMs,
+                    ProceduralAssetFactory.WeatheredMaterialCacheHits,
+                    ProceduralAssetFactory.WeatheredMaterialCacheMisses,
+                    ProceduralAssetFactory.AoLutTotalMs,
+                    ProceduralAssetFactory.AoLutCount,
+                    AssetResourceLoader.GetCacheDirectory() ?? "disabled"));
 
-                IndustrialRaftPlugin.Log.LogInfo(
-                    string.Format("[IndustrialRaft] Registered custom items: {0} ({1}), {2} ({3}), {4} ({5}), {6} ({7}), {8} ({9}), {10} ({11}), {12} ({13})",
-                        PluginInfo.ItemNameWrench, PluginInfo.ItemIndexWrench,
-                        PluginInfo.ItemNamePrototypeGenerator, PluginInfo.ItemIndexPrototypeGenerator,
-                        PluginInfo.ItemNamePowerCable, PluginInfo.ItemIndexPowerCable,
-                        PluginInfo.ItemNameCableConnector, PluginInfo.ItemIndexCableConnector,
-                        PluginInfo.ItemNameBatteryBank, PluginInfo.ItemIndexBatteryBank,
-                        PluginInfo.ItemNameIndustrialLamp, PluginInfo.ItemIndexIndustrialLamp,
-                        PluginInfo.ItemNameElectricEngine, PluginInfo.ItemIndexElectricEngine));
-            }
+            ModLog.Info(
+                string.Format("[IndustrialRaft] Registered custom items: {0} ({1}), {2} ({3}), {4} ({5}), {6} ({7}), {8} ({9}), {10} ({11}), {12} ({13})",
+                    PluginInfo.ItemNameWrench, PluginInfo.ItemIndexWrench,
+                    PluginInfo.ItemNamePrototypeGenerator, PluginInfo.ItemIndexPrototypeGenerator,
+                    PluginInfo.ItemNamePowerCable, PluginInfo.ItemIndexPowerCable,
+                    PluginInfo.ItemNameCableConnector, PluginInfo.ItemIndexCableConnector,
+                    PluginInfo.ItemNameBatteryBank, PluginInfo.ItemIndexBatteryBank,
+                    PluginInfo.ItemNameIndustrialLamp, PluginInfo.ItemIndexIndustrialLamp,
+                    PluginInfo.ItemNameElectricEngine, PluginInfo.ItemIndexElectricEngine));
         }
 
         internal static int ResolveConfiguredStackSize(string uniqueName)

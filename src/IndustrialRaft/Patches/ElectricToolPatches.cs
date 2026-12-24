@@ -84,7 +84,7 @@ namespace IndustrialRaft.Patches
         [HarmonyPostfix]
         private static void UseItemController_Update_Postfix(UseItemController __instance)
         {
-            if (__instance == null || UseCtrlPlayerField == null || CanvasHelper.ActiveMenu != MenuType.None)
+            if (__instance == null || UseCtrlPlayerField == null || RaftGameFacade.IsAnyMenuOpen)
             {
                 return;
             }

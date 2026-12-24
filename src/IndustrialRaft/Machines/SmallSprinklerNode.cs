@@ -647,7 +647,7 @@ if (!_isPlaced)
 
         public void OnIsRayed()
         {
-            if (!_isPlaced || CanvasHelper.ActiveMenu != MenuType.None)
+            if (!_isPlaced || RaftGameFacade.IsAnyMenuOpen)
             {
                 return;
             }
@@ -699,7 +699,7 @@ if (!_isPlaced)
                 RaftGameFacade.ShowInteractPrompt(prompt, localPlayer);
             }
 
-            if (MyInput.GetButtonDown("Interact"))
+            if (RaftGameFacade.IsButtonDown("Interact"))
             {
                 if (holdingWaterContainer && (rejectedSalt || _waterTank.IsFull))
                 {

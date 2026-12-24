@@ -208,7 +208,7 @@ namespace IndustrialRaft.UI
             }
             _isOpen = false;
 
-            if (CanvasHelper.ActiveMenu == MenuType.None)
+            if (!RaftGameFacade.IsAnyMenuOpen)
             {
                 Helper.SetCursorVisibleAndLockState(false, CursorLockMode.Locked);
                 try
@@ -235,7 +235,7 @@ namespace IndustrialRaft.UI
             {
                 Close();
             }
-            else if (CanvasHelper.ActiveMenu != MenuType.None)
+            else if (RaftGameFacade.IsAnyMenuOpen)
             {
                 Close();
             }

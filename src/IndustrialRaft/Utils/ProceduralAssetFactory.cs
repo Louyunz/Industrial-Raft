@@ -1,4 +1,5 @@
 using UnityEngine;
+using IndustrialRaft.Core;
 
 namespace IndustrialRaft.Utils
 {
@@ -1151,11 +1152,11 @@ namespace IndustrialRaft.Utils
                     mat.SetTexture("_DetailMask", detailMask);
                 }
 
-                if (IndustrialRaft.Core.IndustrialRaftPlugin.Log != null)
+                if (IndustrialRaft.Core.ModLog.IsInitialized)
                 {
                     bool hasDetailKw = mat.shader != null && mat.shader.keywordSpace.FindKeyword("_DETAIL_MULX2").isValid;
                     bool hasNormalKw = mat.shader != null && mat.shader.keywordSpace.FindKeyword("_NORMALMAP").isValid;
-                    IndustrialRaft.Core.IndustrialRaftPlugin.Log.LogInfo(string.Format(
+                    IndustrialRaft.Core.ModLog.Info(string.Format(
                         "[IndustrialRaft] BakedPBR '{0}': shader={1}, _NORMALMAP={2}, _DETAIL_MULX2={3}, roughnessMask={4}, detailTiling={5:F2}, detailNormalScale={6:F2}",
                         name,
                         mat.shader != null ? mat.shader.name : "null",

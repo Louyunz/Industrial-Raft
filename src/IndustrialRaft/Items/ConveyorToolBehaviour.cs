@@ -137,7 +137,7 @@ namespace IndustrialRaft.Items
         public void OnUse()
         {
             if (_playerNetwork == null) _playerNetwork = GetComponentInParent<Network_Player>();
-            if (_playerNetwork == null || !_playerNetwork.IsLocalPlayer || CanvasHelper.ActiveMenu != MenuType.None) return;
+            if (_playerNetwork == null || !_playerNetwork.IsLocalPlayer || RaftGameFacade.IsAnyMenuOpen) return;
 
             ConveyorAnchorSpec aimed;
             string aimedLabel;
@@ -181,7 +181,7 @@ namespace IndustrialRaft.Items
         {
             if (_playerNetwork == null || !_playerNetwork.IsLocalPlayer) return;
 
-            if (CanvasHelper.ActiveMenu != MenuType.None)
+            if (RaftGameFacade.IsAnyMenuOpen)
             {
                 HideAllMarkers();
                 return;
@@ -190,7 +190,7 @@ namespace IndustrialRaft.Items
             EnsurePreviewObjects();
 
             // 按 R 在【优先直线连接】与【优先最短路径】之间即时切换
-            if (MyInput.GetButtonDown("Rotate") || Input.GetKeyDown(KeyCode.R))
+            if (RaftGameFacade.IsButtonDown("Rotate") || Input.GetKeyDown(KeyCode.R))
             {
                 _routeMode = (_routeMode == ConveyorRouteMode.StraightFirst)
                     ? ConveyorRouteMode.ShortestPath
@@ -198,7 +198,7 @@ namespace IndustrialRaft.Items
             }
 
             // 右键：铺设中取消；空闲时对准已有传送带直接拆除并返还传送带 + 带上全部物料
-            if (MyInput.GetButtonDown("RMB"))
+            if (RaftGameFacade.IsButtonDown("RMB"))
             {
                 if (_hasStart)
                 {

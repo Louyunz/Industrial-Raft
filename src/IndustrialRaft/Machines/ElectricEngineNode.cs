@@ -5,6 +5,7 @@ using IndustrialRaft.Systems;
 using IndustrialRaft.Systems.Config;
 using IndustrialRaft.Utils;
 using UnityEngine;
+using IndustrialRaft.Compat;
 
 namespace IndustrialRaft.Machines
 {
@@ -183,12 +184,9 @@ namespace IndustrialRaft.Machines
             PropulsionPatches.RequestRecalculateMotors();
             UpdateVisuals(0f);
 
-            if (IndustrialRaftPlugin.Log != null)
-            {
-                IndustrialRaftPlugin.Log.LogInfo(string.Format(
-                    "[IndustrialRaft] ElectricEngine placed (localEuler={0}, worldFwd={1}).",
-                    transform.localEulerAngles, transform.forward));
-            }
+            ModLog.Info(string.Format(
+                "[IndustrialRaft] ElectricEngine placed (localEuler={0}, worldFwd={1}).",
+                transform.localEulerAngles, transform.forward));
         }
 
         private void OnDestroy()
@@ -228,12 +226,9 @@ namespace IndustrialRaft.Machines
             PowerGridManager.RecalculatePowerGrid(0f);
             PropulsionPatches.RequestRecalculateMotors();
             UpdateVisuals(0f);
-            if (IndustrialRaftPlugin.Log != null)
-            {
-                IndustrialRaftPlugin.Log.LogInfo(string.Format(
-                    "[IndustrialRaft] ElectricEngine power={0}, fwd={1}, running={2}, pushDir={3}",
-                    _switchOn, _forward, IsRunning, PushDirection));
-            }
+            ModLog.Info(string.Format(
+                "[IndustrialRaft] ElectricEngine power={0}, fwd={1}, running={2}, pushDir={3}",
+                _switchOn, _forward, IsRunning, PushDirection));
         }
 
         public void ToggleDirection()
@@ -245,12 +240,9 @@ namespace IndustrialRaft.Machines
             _forward = !_forward;
             PropulsionPatches.RequestRecalculateMotors();
             UpdateVisuals(0f);
-            if (IndustrialRaftPlugin.Log != null)
-            {
-                IndustrialRaftPlugin.Log.LogInfo(string.Format(
-                    "[IndustrialRaft] ElectricEngine direction={0}, running={1}, pushDir={2}",
-                    _forward ? "Forward" : "Reverse", IsRunning, PushDirection));
-            }
+            ModLog.Info(string.Format(
+                "[IndustrialRaft] ElectricEngine direction={0}, running={1}, pushDir={2}",
+                _forward ? "Forward" : "Reverse", IsRunning, PushDirection));
         }
 
         // =========================================================================
@@ -436,7 +428,7 @@ RuntimeServices.Audio.UpdateElectricEngineAudio(this, IsRunning, false);
 
         public void OnIsRayed()
         {
-            if (!_isPlaced || CanvasHelper.ActiveMenu != MenuType.None)
+            if (!_isPlaced || RaftGameFacade.IsAnyMenuOpen)
             {
                 return;
             }
@@ -449,7 +441,7 @@ RuntimeServices.Audio.UpdateElectricEngineAudio(this, IsRunning, false);
 
             _isHovered = true;
 
-            if (MyInput.GetButtonDown("Interact"))
+            if (RaftGameFacade.IsButtonDown("Interact"))
             {
                 string fb;
                 IndustrialNetworkSync.RequestMachineCommand(this, "toggle", null, out fb);

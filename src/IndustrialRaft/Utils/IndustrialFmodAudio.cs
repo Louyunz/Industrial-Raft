@@ -95,10 +95,7 @@ namespace IndustrialRaft.Utils
                 if (bytes == null || bytes.Length == 0)
                 {
                     FailedClips.Add(cacheKey);
-                    if (IndustrialRaftPlugin.Log != null)
-                    {
-                        IndustrialRaftPlugin.Log.LogWarning("[IndustrialRaft] Missing audio asset: " + resourceName);
-                    }
+                    ModLog.Warning("[IndustrialRaft] Missing audio asset: " + resourceName);
                     return false;
                 }
 
@@ -113,10 +110,7 @@ namespace IndustrialRaft.Utils
                 if (res != RESULT.OK || !sound.hasHandle())
                 {
                     FailedClips.Add(cacheKey);
-                    if (IndustrialRaftPlugin.Log != null)
-                    {
-                        IndustrialRaftPlugin.Log.LogWarning("[IndustrialRaft] FMOD createSound failed for " + clipName + ": " + res);
-                    }
+                    ModLog.Warning("[IndustrialRaft] FMOD createSound failed for " + clipName + ": " + res);
                     return false;
                 }
 
@@ -126,10 +120,7 @@ namespace IndustrialRaft.Utils
             catch (Exception ex)
             {
                 FailedClips.Add(cacheKey);
-                if (IndustrialRaftPlugin.Log != null)
-                {
-                    IndustrialRaftPlugin.Log.LogWarning("[IndustrialRaft] FMOD load exception for " + clipName + ": " + ex.Message);
-                }
+                ModLog.Warning("[IndustrialRaft] FMOD load exception for " + clipName + ": " + ex.Message);
                 return false;
             }
         }

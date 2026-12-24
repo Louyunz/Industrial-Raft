@@ -189,7 +189,7 @@ namespace IndustrialRaft.Machines
                 byte[] wavBytes = AssetResourceLoader.ReadAllBytes(resourceName);
                 if (wavBytes == null || wavBytes.Length == 0)
                 {
-                    Core.IndustrialRaftPlugin.Log.LogWarning("[CationAudio] Missing audio asset: " + resourceName);
+                    Core.ModLog.Warning("[CationAudio] Missing audio asset: " + resourceName);
                     return false;
                 }
 
@@ -205,14 +205,14 @@ namespace IndustrialRaft.Machines
                 FMOD.RESULT res = FMODUnity.RuntimeManager.CoreSystem.createSound(wavBytes, mode, ref exInfo, out sound);
                 if (res != FMOD.RESULT.OK)
                 {
-                    Core.IndustrialRaftPlugin.Log.LogWarning("[CationAudio] FMOD createSound failed for " + resourceName + ": " + res);
+                    Core.ModLog.Warning("[CationAudio] FMOD createSound failed for " + resourceName + ": " + res);
                     return false;
                 }
                 return true;
             }
             catch (Exception ex)
             {
-                Core.IndustrialRaftPlugin.Log.LogWarning("[CationAudio] FMOD load exception for " + resourceName + ": " + ex.Message);
+                Core.ModLog.Warning("[CationAudio] FMOD load exception for " + resourceName + ": " + ex.Message);
                 return false;
             }
         }

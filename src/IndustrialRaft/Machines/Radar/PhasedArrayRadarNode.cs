@@ -367,10 +367,7 @@ namespace IndustrialRaft.Machines
             MachineStateRegistry.Register(this);
             UpdateVisuals(0f);
 
-            if (IndustrialRaftPlugin.Log != null)
-            {
-                IndustrialRaftPlugin.Log.LogInfo("[IndustrialRaft] PhasedArrayRadar placed (4x4x3).");
-            }
+            ModLog.Info("[IndustrialRaft] PhasedArrayRadar placed (4x4x3).");
         }
 
         private static void ExcludeLayer(ref int mask, string layerName)
@@ -1116,14 +1113,14 @@ namespace IndustrialRaft.Machines
 
         public void OnIsRayed()
         {
-            if (!_isPlaced || CanvasHelper.ActiveMenu != MenuType.None)
+            if (!_isPlaced || RaftGameFacade.IsAnyMenuOpen)
             {
                 return;
             }
 
             _isHovered = true;
 
-            if (MyInput.GetButtonDown("Interact"))
+            if (RaftGameFacade.IsButtonDown("Interact"))
             {
                 string fb;
                 IndustrialNetworkSync.RequestMachineCommand(this, "toggle", null, out fb);

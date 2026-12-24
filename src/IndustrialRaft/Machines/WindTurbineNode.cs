@@ -280,7 +280,7 @@ namespace IndustrialRaft.Machines
 
         public void OnIsRayed()
         {
-            if (!_isPlaced || CanvasHelper.ActiveMenu != MenuType.None)
+            if (!_isPlaced || RaftGameFacade.IsAnyMenuOpen)
             {
                 return;
             }
@@ -301,7 +301,7 @@ namespace IndustrialRaft.Machines
                 RaftGameFacade.ShowInteractPrompt(LocalizationStore.T(promptKey), localPlayer);
             }
 
-            if (MyInput.GetButtonDown("Interact"))
+            if (RaftGameFacade.IsButtonDown("Interact"))
             {
                 string msg;
                 if (_gridTripped && _isEnabled)

@@ -88,7 +88,7 @@ namespace IndustrialRaft.Client
                 return;
             }
 
-            if (CanvasHelper.ActiveMenu != MenuType.None)
+            if (RaftGameFacade.IsAnyMenuOpen)
             {
                 if (_previewWire != null && _previewWire.gameObject.activeSelf)
                 {
@@ -127,7 +127,7 @@ namespace IndustrialRaft.Client
             }
 
             // 2. 处理右键：取消拉线，或断开已安装连接头/端点的飞线（不返还物品）
-            if (MyInput.GetButtonDown("RMB"))
+            if (RaftGameFacade.IsButtonDown("RMB"))
             {
                 if (_hasStartEndpoint)
                 {
@@ -149,7 +149,7 @@ namespace IndustrialRaft.Client
             }
 
             // 3. 处理左键：对着已安装的电缆连接头直接起线，或在拉线中完成接入（均不消耗额外物品）
-            if (MyInput.GetButtonDown("LMB"))
+            if (RaftGameFacade.IsButtonDown("LMB"))
             {
                 if (_hasStartEndpoint)
                 {

@@ -749,17 +749,14 @@ namespace IndustrialRaft.Utils
             if (IsTemplateUsable(built))
             {
                 _dropboxTemplate = built;
-                if (IndustrialRaftPlugin.Log != null)
-                {
-                    IndustrialRaftPlugin.Log.LogInfo("[IndustrialItemVisuals] Cached vanilla dropped-item cardboard box fallback template.");
-                }
+                ModLog.Info("[IndustrialItemVisuals] Cached vanilla dropped-item cardboard box fallback template.");
                 return true;
             }
 
-            if (!_loggedMissingDropbox && IndustrialRaftPlugin.Log != null)
+            if (!_loggedMissingDropbox && ModLog.IsInitialized)
             {
                 _loggedMissingDropbox = true;
-                IndustrialRaftPlugin.Log.LogWarning("[IndustrialItemVisuals] Found PickupObjectManager.dropboxPrefab but failed to extract valid visual meshes.");
+                ModLog.Warning("[IndustrialItemVisuals] Found PickupObjectManager.dropboxPrefab but failed to extract valid visual meshes.");
             }
             return false;
         }
@@ -839,10 +836,7 @@ namespace IndustrialRaft.Utils
             }
             catch (Exception ex)
             {
-                if (IndustrialRaftPlugin.Log != null)
-                {
-                    IndustrialRaftPlugin.Log.LogWarning("[IndustrialItemVisuals] Failed to clone source for " + label + ": " + ex.Message);
-                }
+                ModLog.Warning("[IndustrialItemVisuals] Failed to clone source for " + label + ": " + ex.Message);
                 return null;
             }
 

@@ -6,6 +6,7 @@ using IndustrialRaft.Systems;
 using IndustrialRaft.Systems.Config;
 using IndustrialRaft.Utils;
 using UnityEngine;
+using IndustrialRaft.Compat;
 
 namespace IndustrialRaft.Machines
 {
@@ -550,7 +551,7 @@ if (IsActivelyCharging && ChargeRateFractionPerSec > 0f)
 
         public void OnIsRayed()
         {
-            if (!_isPlaced || CanvasHelper.ActiveMenu != MenuType.None)
+            if (!_isPlaced || RaftGameFacade.IsAnyMenuOpen)
             {
                 return;
             }
@@ -583,7 +584,7 @@ if (IsActivelyCharging && ChargeRateFractionPerSec > 0f)
                 IndustrialRaft.Compat.RaftGameFacade.HideHud(localPlayer);
             }
 
-            if (MyInput.GetButtonDown("Interact"))
+            if (RaftGameFacade.IsButtonDown("Interact"))
             {
                 if (HasDockedTool)
                 {

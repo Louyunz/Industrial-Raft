@@ -24,7 +24,6 @@ namespace IndustrialRaft.Core
     [BepInPlugin(PluginInfo.Guid, PluginInfo.Name, PluginInfo.Version)]
     public class IndustrialRaftPlugin : BaseUnityPlugin
     {
-        internal static ManualLogSource Log;
         internal static IndustrialRaftPlugin Instance;
 
         private Harmony _harmony;
@@ -35,7 +34,7 @@ namespace IndustrialRaft.Core
         private void Awake()
         {
             Instance = this;
-            Log = Logger;
+            ModLog.Initialize(Logger);
             GameConfigRuntime.EnsureInitialized();
 
             _runtimeRoleConfig = Config.Bind(
@@ -109,13 +108,13 @@ namespace IndustrialRaft.Core
             ClientModule clientImpl = _clientModule as ClientModule;
             if (clientImpl != null)
             {
-                Log.LogInfo(string.Format(
+                ModLog.Info(string.Format(
                     "{0} v{1} loaded! Role={2} ({3}). Press {4} to open debug panel.",
                     PluginInfo.Name, PluginInfo.Version, RuntimeServices.Role, RuntimeServices.RoleReason, clientImpl.DebugPanelKey));
             }
             else
             {
-                Log.LogInfo(string.Format(
+                ModLog.Info(string.Format(
                     "{0} v{1} loaded in headless server mode! Role={2} ({3}). Client UI/Audio/VFX disabled.",
                     PluginInfo.Name, PluginInfo.Version, RuntimeServices.Role, RuntimeServices.RoleReason));
             }

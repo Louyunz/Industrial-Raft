@@ -124,7 +124,7 @@ namespace IndustrialRaft.Patches
         [HarmonyPrefix]
         private static bool FuelNetwork_OnIsRayed_Prefix(FuelNetwork __instance)
         {
-            if (__instance == null || CanvasHelper.ActiveMenu != MenuType.None || PlayerItemManager.IsBusy)
+            if (__instance == null || RaftGameFacade.IsAnyMenuOpen || PlayerItemManager.IsBusy)
             {
                 return true;
             }
@@ -166,7 +166,7 @@ namespace IndustrialRaft.Patches
                 string prompt = LocalizationStore.T("hud.induction_cooker.prompt_uninstall");
                 RuntimeServices.Hud.ShowInteractPrompt(localPlayer, prompt);
 
-                if (MyInput.GetButtonDown("Interact"))
+                if (RaftGameFacade.IsButtonDown("Interact"))
                 {
                     string feedback;
                     if (IndustrialNetworkSync.RequestMachineCommand(cooker, "uninstall", null, out feedback))
@@ -186,7 +186,7 @@ namespace IndustrialRaft.Patches
                 string prompt = LocalizationStore.T("hud.induction_cooker.prompt_install");
                 RuntimeServices.Hud.ShowInteractPrompt(localPlayer, prompt);
 
-                if (MyInput.GetButtonDown("Interact"))
+                if (RaftGameFacade.IsButtonDown("Interact"))
                 {
                     int existingFuelCount = cooker.GetRealFuelCount();
                     Item_Base existingFuelItem = cooker.TargetFuel != null ? cooker.TargetFuel.fuelItem : null;

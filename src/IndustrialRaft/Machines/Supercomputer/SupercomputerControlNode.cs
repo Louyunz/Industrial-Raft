@@ -29,7 +29,7 @@ namespace IndustrialRaft.Machines
 
         public void OnIsRayed()
         {
-            if (CanvasHelper.ActiveMenu != MenuType.None)
+            if (RaftGameFacade.IsAnyMenuOpen)
             {
                 return;
             }
@@ -44,7 +44,7 @@ namespace IndustrialRaft.Machines
             _isHovered = true;
             UpdateHudPrompt(owner, localPlayer);
 
-            if (MyInput.GetButtonDown("Interact"))
+            if (RaftGameFacade.IsButtonDown("Interact"))
             {
                 bool shiftHeld = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
                 if (controlId == "TechTreeScreen")

@@ -123,10 +123,7 @@ namespace IndustrialRaft.Machines
             NotifyVisualStateChanged();
             SyncLampAudio(true);
 
-            if (IndustrialRaftPlugin.Log != null)
-            {
-                IndustrialRaftPlugin.Log.LogInfo("[IndustrialRaft] IndustrialLamp placed.");
-            }
+            ModLog.Info("[IndustrialRaft] IndustrialLamp placed.");
         }
 
         private void OnDestroy()
@@ -258,7 +255,7 @@ namespace IndustrialRaft.Machines
 
         public void OnIsRayed()
         {
-            if (!_isPlaced || CanvasHelper.ActiveMenu != MenuType.None)
+            if (!_isPlaced || RaftGameFacade.IsAnyMenuOpen)
             {
                 return;
             }
@@ -283,7 +280,7 @@ namespace IndustrialRaft.Machines
                 : LocalizationStore.T("hud.lamp.prompt_on");
             IndustrialRaft.Compat.RaftGameFacade.ShowInteractPrompt(prompt, localPlayer);
 
-            if (MyInput.GetButtonDown("Interact"))
+            if (RaftGameFacade.IsButtonDown("Interact"))
             {
                 string fb;
                 IndustrialNetworkSync.RequestMachineCommand(this, "toggle", null, out fb);

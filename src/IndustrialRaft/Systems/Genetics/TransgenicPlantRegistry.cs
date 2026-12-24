@@ -200,9 +200,6 @@ namespace IndustrialRaft.Systems.Genetics
     /// </summary>
     public sealed class TransgenicPlantComponent : MonoBehaviour
     {
-        private static readonly System.Reflection.FieldInfo FiSlotHasWater =
-            HarmonyLib.AccessTools.Field(typeof(PlantationSlot), "hasWater");
-
         private Plant _plant;
         private string _encodedPayload;
         private GenePayload _payload;
@@ -270,7 +267,7 @@ namespace IndustrialRaft.Systems.Genetics
 
         private void DrainSlotWaterForHighThirst()
         {
-            if (_plant == null || _plant.cropplot == null || _plant.cropplot.plantationSlots == null || FiSlotHasWater == null)
+            if (_plant == null || _plant.cropplot == null || _plant.cropplot.plantationSlots == null || GameReflection.PlantationSlotHasWater == null)
             {
                 return;
             }
@@ -282,7 +279,7 @@ namespace IndustrialRaft.Systems.Genetics
             PlantationSlot slot = _plant.cropplot.plantationSlots[idx];
             if (slot != null && slot.busy && slot.hasWater)
             {
-                FiSlotHasWater.SetValue(slot, false);
+                GameReflection.PlantationSlotHasWater.SetValue(slot, false);
             }
         }
 

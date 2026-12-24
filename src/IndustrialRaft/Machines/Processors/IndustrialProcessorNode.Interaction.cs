@@ -261,7 +261,7 @@ namespace IndustrialRaft.Machines
 
         public void HandleZoneRayed(FurnaceInteractZoneMode zoneMode)
         {
-            if (!_isPlaced || CanvasHelper.ActiveMenu != MenuType.None)
+            if (!_isPlaced || RaftGameFacade.IsAnyMenuOpen)
             {
                 return;
             }
@@ -299,7 +299,7 @@ namespace IndustrialRaft.Machines
                     localPlayer, FluidTank, out waterSpec, out waterSlot, out waterDisplayName, out canPourWater, out rejectedSaltWater);
             }
 
-            if (MyInput.GetButtonDown("Interact"))
+            if (RaftGameFacade.IsButtonDown("Interact"))
             {
                 if (canPourWater)
                 {
@@ -450,11 +450,8 @@ namespace IndustrialRaft.Machines
                 }
             }
 
-            if (IndustrialRaftPlugin.Log != null)
-            {
-                IndustrialRaftPlugin.Log.LogWarning(string.Format(
-                    "[IndustrialRaft] Steam explosion triggered on {0} at {1}!", displayName, blastPos));
-            }
+            ModLog.Warning(string.Format(
+                "[IndustrialRaft] Steam explosion triggered on {0} at {1}!", displayName, blastPos));
 
             Block block = GetComponent<Block>();
             if (block != null)

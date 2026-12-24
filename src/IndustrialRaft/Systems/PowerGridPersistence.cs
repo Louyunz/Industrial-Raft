@@ -123,18 +123,15 @@ namespace IndustrialRaft.Systems
                     written++;
                 }
 
-                if (IndustrialRaftPlugin.Log != null && written > 0)
+                if (ModLog.IsInitialized && written > 0)
                 {
-                    IndustrialRaftPlugin.Log.LogInfo(string.Format(
+                    ModLog.Info(string.Format(
                         "[IndustrialRaft] Saved world state to {0}", targetPaths[0]));
                 }
             }
             catch (Exception ex)
             {
-                if (IndustrialRaftPlugin.Log != null)
-                {
-                    IndustrialRaftPlugin.Log.LogWarning("[IndustrialRaft] Failed to save world state: " + ex);
-                }
+                ModLog.Warning("[IndustrialRaft] Failed to save world state: " + ex);
             }
         }
 
@@ -158,22 +155,16 @@ namespace IndustrialRaft.Systems
                 bool hasPending;
                 ApplyWorldSnapshotText(content, false, out appliedMachines, out appliedLinks, out hasPending);
 
-                if (IndustrialRaftPlugin.Log != null)
-                {
-                    IndustrialRaftPlugin.Log.LogInfo(string.Format(
-                        "[IndustrialRaft] Restored world state from {0}: machines={1}, links={2} (pending retry: {3})",
-                        Path.GetFileName(statePath),
-                        appliedMachines,
-                        appliedLinks,
-                        hasPending ? "yes" : "no"));
-                }
+                ModLog.Info(string.Format(
+                    "[IndustrialRaft] Restored world state from {0}: machines={1}, links={2} (pending retry: {3})",
+                    Path.GetFileName(statePath),
+                    appliedMachines,
+                    appliedLinks,
+                    hasPending ? "yes" : "no"));
             }
             catch (Exception ex)
             {
-                if (IndustrialRaftPlugin.Log != null)
-                {
-                    IndustrialRaftPlugin.Log.LogWarning("[IndustrialRaft] Failed to restore world state: " + ex);
-                }
+                ModLog.Warning("[IndustrialRaft] Failed to restore world state: " + ex);
             }
         }
 
@@ -364,12 +355,9 @@ namespace IndustrialRaft.Systems
             if (appliedMachines > 0 || appliedLinks > 0 || prunedLinks > 0)
             {
                 PowerGridManager.RefreshAllCableVisuals();
-                if (IndustrialRaftPlugin.Log != null)
-                {
-                    IndustrialRaftPlugin.Log.LogInfo(string.Format(
-                        "[IndustrialRaft] Deferred restore pass applied: machines={0}, links={1}",
-                        appliedMachines, appliedLinks));
-                }
+                ModLog.Info(string.Format(
+                    "[IndustrialRaft] Deferred restore pass applied: machines={0}, links={1}",
+                    appliedMachines, appliedLinks));
             }
             PowerGridManager.RecalculatePowerGrid(0f);
         }

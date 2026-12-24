@@ -753,10 +753,7 @@ namespace IndustrialRaft.Systems
             }
             catch (Exception ex)
             {
-                if (IndustrialRaftPlugin.Log != null)
-                {
-                    IndustrialRaftPlugin.Log.LogWarning("[IndustrialRaft] Network packet handling error: " + ex);
-                }
+                ModLog.Warning("[IndustrialRaft] Network packet handling error: " + ex);
             }
 
             return true;

@@ -274,10 +274,7 @@ namespace IndustrialRaft.Machines
 
             SyncArmedAudio(true);
 
-            if (IndustrialRaftPlugin.Log != null)
-            {
-                IndustrialRaftPlugin.Log.LogInfo("[IndustrialRaft] Military CIC RadarTerminal placed (diegetic controls active).");
-            }
+            ModLog.Info("[IndustrialRaft] Military CIC RadarTerminal placed (diegetic controls active).");
         }
 
         private void OnDestroy()

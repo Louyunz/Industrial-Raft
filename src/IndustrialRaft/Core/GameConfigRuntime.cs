@@ -36,9 +36,9 @@ namespace IndustrialRaft.Core
 
         private static void LogError(string message)
         {
-            if (IndustrialRaftPlugin.Log != null)
+            if (ModLog.IsInitialized)
             {
-                IndustrialRaftPlugin.Log.LogError(message);
+                ModLog.Error(message);
             }
             else
             {
@@ -48,10 +48,7 @@ namespace IndustrialRaft.Core
 
         private static void LogInfo(string message)
         {
-            if (IndustrialRaftPlugin.Log != null)
-            {
-                IndustrialRaftPlugin.Log.LogInfo(message);
-            }
+            ModLog.Info(message);
         }
     }
 }

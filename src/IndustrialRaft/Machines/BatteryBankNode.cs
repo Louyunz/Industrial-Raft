@@ -4,6 +4,7 @@ using IndustrialRaft.Systems;
 using IndustrialRaft.Systems.Config;
 using IndustrialRaft.Utils;
 using UnityEngine;
+using IndustrialRaft.Compat;
 
 namespace IndustrialRaft.Machines
 {
@@ -220,10 +221,7 @@ namespace IndustrialRaft.Machines
             MachineStateRegistry.Register(this);
             UpdateVisuals(0f);
 
-            if (IndustrialRaftPlugin.Log != null)
-            {
-                IndustrialRaftPlugin.Log.LogInfo("[IndustrialRaft] BatteryBank placed.");
-            }
+            ModLog.Info("[IndustrialRaft] BatteryBank placed.");
         }
 
         private void OnDestroy()
@@ -417,7 +415,7 @@ namespace IndustrialRaft.Machines
 
         public void OnIsRayed()
         {
-            if (!_isPlaced || CanvasHelper.ActiveMenu != MenuType.None)
+            if (!_isPlaced || RaftGameFacade.IsAnyMenuOpen)
             {
                 return;
             }
@@ -430,7 +428,7 @@ namespace IndustrialRaft.Machines
 
             IndustrialRaft.Compat.RaftGameFacade.ShowInteractPrompt(LocalizationStore.T("hud.battery.prompt_cycle"), localPlayer);
 
-            if (MyInput.GetButtonDown("Interact"))
+            if (RaftGameFacade.IsButtonDown("Interact"))
             {
                 string fb;
                 IndustrialNetworkSync.RequestMachineCommand(this, "cycle_mode", null, out fb);

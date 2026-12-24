@@ -167,10 +167,7 @@ namespace IndustrialRaft.Utils
             byte[] rawBytes = AssetResourceLoader.ReadAllBytes(resourceName);
             if (rawBytes == null || rawBytes.Length == 0)
             {
-                if (IndustrialRaftPlugin.Log != null)
-                {
-                    IndustrialRaftPlugin.Log.LogError("[IndustrialRaft] OBJ asset not found: " + resourceName);
-                }
+                ModLog.Error("[IndustrialRaft] OBJ asset not found: " + resourceName);
                 return new List<ParsedPart>();
             }
 

@@ -191,10 +191,7 @@ namespace IndustrialRaft.Client.Decorators
                 controller.allConnections.Add(conn);
                 dict[wrench.UniqueName] = conn;
 
-                if (IndustrialRaftPlugin.Log != null)
-                {
-                    IndustrialRaftPlugin.Log.LogInfo("[IndustrialRaft] Registered IndustrialWrench hand connection on UseItemController.");
-                }
+                ModLog.Info("[IndustrialRaft] Registered IndustrialWrench hand connection on UseItemController.");
             }
 
             // 2. 注册末端电缆连接头手持连接
@@ -230,10 +227,7 @@ namespace IndustrialRaft.Client.Decorators
                 controller.allConnections.Add(wireConn);
                 dict[connector.UniqueName] = wireConn;
 
-                if (IndustrialRaftPlugin.Log != null)
-                {
-                    IndustrialRaftPlugin.Log.LogInfo("[IndustrialRaft] Registered CableConnector hand connection on UseItemController.");
-                }
+                ModLog.Info("[IndustrialRaft] Registered CableConnector hand connection on UseItemController.");
             }
 
             // 3. 注册连续自动化传送带手持铺设工具
@@ -269,10 +263,7 @@ namespace IndustrialRaft.Client.Decorators
                 controller.allConnections.Add(convConn);
                 dict[conveyorTool.UniqueName] = convConn;
 
-                if (IndustrialRaftPlugin.Log != null)
-                {
-                    IndustrialRaftPlugin.Log.LogInfo("[IndustrialRaft] Registered ConveyorBelt hand tool connection on UseItemController.");
-                }
+                ModLog.Info("[IndustrialRaft] Registered ConveyorBelt hand tool connection on UseItemController.");
             }
 
             // 4. 注册工业万用表手持连接（优先复用原版 MetalDetector 手部挂点与 Index_32_MetalDetector 动画）
@@ -356,10 +347,7 @@ namespace IndustrialRaft.Client.Decorators
                 controller.allConnections.Add(meterConn);
                 dict[multimeter.UniqueName] = meterConn;
 
-                if (IndustrialRaftPlugin.Log != null)
-                {
-                    IndustrialRaftPlugin.Log.LogInfo("[IndustrialRaft] Registered Multimeter hand connection on UseItemController (template=" + (metalDetectorConn != null ? "MetalDetector" : "Hammer") + ", visuals=" + meterVisuals.Count + ").");
-                }
+                ModLog.Info("[IndustrialRaft] Registered Multimeter hand connection on UseItemController (template=" + (metalDetectorConn != null ? "MetalDetector" : "Hammer") + ", visuals=" + meterVisuals.Count + ").");
             }
 
             // 5. 注册电动工具套装（电动刀、电动弓、电动斧、电动铲）
@@ -863,10 +851,7 @@ namespace IndustrialRaft.Client.Decorators
                 ParticleSystem rootPs = cloneObj.GetComponent<ParticleSystem>();
                 if (rootPs != null)
                 {
-                    if (IndustrialRaftPlugin.Log != null)
-                    {
-                        IndustrialRaftPlugin.Log.LogInfo("[IndustrialRaft] Cloned vanilla smoke ParticleSystem from: " + templateSmoke.name);
-                    }
+                    ModLog.Info("[IndustrialRaft] Cloned vanilla smoke ParticleSystem from: " + templateSmoke.name);
                     return rootPs;
                 }
             }
@@ -1025,10 +1010,7 @@ namespace IndustrialRaft.Client.Decorators
                 ParticleSystem rootPs = cloneObj.GetComponent<ParticleSystem>();
                 if (rootPs != null)
                 {
-                    if (IndustrialRaftPlugin.Log != null)
-                    {
-                        IndustrialRaftPlugin.Log.LogInfo("[IndustrialRaft] Cloned vanilla water spray ParticleSystem from: " + sourceLabel);
-                    }
+                    ModLog.Info("[IndustrialRaft] Cloned vanilla water spray ParticleSystem from: " + sourceLabel);
                     return rootPs;
                 }
             }

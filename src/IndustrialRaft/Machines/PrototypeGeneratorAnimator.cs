@@ -175,10 +175,7 @@ namespace IndustrialRaft.Machines
             ApplyAnimatorState();
             UpdateIndicatorVisual(0f);
 
-            if (IndustrialRaftPlugin.Log != null)
-            {
-                IndustrialRaftPlugin.Log.LogInfo("[IndustrialRaft] PrototypeGenerator placed (idle until fueled).");
-            }
+            ModLog.Info("[IndustrialRaft] PrototypeGenerator placed (idle until fueled).");
         }
 
         private void EnsureInteractTriggerLayer()
@@ -584,7 +581,7 @@ namespace IndustrialRaft.Machines
 
         public void OnIsRayed()
         {
-            if (!_isPlaced || CanvasHelper.ActiveMenu != MenuType.None)
+            if (!_isPlaced || RaftGameFacade.IsAnyMenuOpen)
             {
                 return;
             }
@@ -608,7 +605,7 @@ namespace IndustrialRaft.Machines
                 RaftGameFacade.HideHud(localPlayer);
             }
 
-            if (MyInput.GetButtonDown("Interact"))
+            if (RaftGameFacade.IsButtonDown("Interact"))
             {
                 string msg;
                 if (_gridTripped && HasFuel)

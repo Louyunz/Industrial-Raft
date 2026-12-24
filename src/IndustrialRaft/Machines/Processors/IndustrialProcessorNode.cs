@@ -390,12 +390,9 @@ namespace IndustrialRaft.Machines
             }
             ApplyVisuals(0f);
 
-            if (IndustrialRaftPlugin.Log != null)
-            {
-                IndustrialRaftPlugin.Log.LogInfo(string.Format(
-                    "[IndustrialRaft] {0} ({1}, {2:0}W) placed.",
-                    displayName, machineTypeId, ratedPowerW));
-            }
+            ModLog.Info(string.Format(
+                "[IndustrialRaft] {0} ({1}, {2:0}W) placed.",
+                displayName, machineTypeId, ratedPowerW));
         }
 
         private static readonly string[] CrusherCrackClips = { "crusher_crack_01.wav", "crusher_crack_02.wav", "crusher_crack_03.wav" };

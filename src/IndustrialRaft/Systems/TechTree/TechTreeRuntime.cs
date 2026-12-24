@@ -58,10 +58,7 @@ namespace IndustrialRaft.Systems.TechTree
                 IndustrialNetworkSync.BroadcastTechUnlocked(techId);
             }
 
-            if (IndustrialRaftPlugin.Log != null)
-            {
-                IndustrialRaftPlugin.Log.LogInfo("[IndustrialRaft] Tech unlocked: " + techId);
-            }
+            ModLog.Info("[IndustrialRaft] Tech unlocked: " + techId);
             return true;
         }
 
@@ -81,10 +78,7 @@ namespace IndustrialRaft.Systems.TechTree
                 IndustrialNetworkSync.BroadcastTechSnapshot(StateInstance.GetUnlockedSnapshot());
             }
 
-            if (IndustrialRaftPlugin.Log != null)
-            {
-                IndustrialRaftPlugin.Log.LogInfo("[IndustrialRaft] Tech locked: " + techId);
-            }
+            ModLog.Info("[IndustrialRaft] Tech locked: " + techId);
             return true;
         }
 

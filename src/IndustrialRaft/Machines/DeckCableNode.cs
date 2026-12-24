@@ -3,6 +3,7 @@ using IndustrialRaft.Core;
 using IndustrialRaft.Systems;
 using IndustrialRaft.Utils;
 using UnityEngine;
+using IndustrialRaft.Compat;
 
 namespace IndustrialRaft.Machines
 {
@@ -363,7 +364,7 @@ if (_isPlaced && (_powerState == CablePowerState.Tripped || _powerState == Cable
 
         public void OnIsRayed()
         {
-            if (!_isPlaced || CanvasHelper.ActiveMenu != MenuType.None)
+            if (!_isPlaced || RaftGameFacade.IsAnyMenuOpen)
             {
                 return;
             }
@@ -390,7 +391,7 @@ if (_isPlaced && (_powerState == CablePowerState.Tripped || _powerState == Cable
             if (state != null && state.IsTripped)
             {
                 IndustrialRaft.Compat.RaftGameFacade.ShowInteractPrompt(LocalizationStore.T("hud.cable.tripped"), localPlayer);
-                if (MyInput.GetButtonDown("Interact"))
+                if (RaftGameFacade.IsButtonDown("Interact"))
                 {
                     string resetMsg;
                     IndustrialNetworkSync.RequestBreakerReset(ep, out resetMsg);

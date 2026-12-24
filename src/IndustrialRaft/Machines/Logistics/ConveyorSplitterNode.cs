@@ -474,7 +474,7 @@ float spin = 42f * dt;
 
         public void HandleZoneIsRayed(SplitterZoneMode mode)
         {
-            if (!_isPlaced || CanvasHelper.ActiveMenu != MenuType.None) return;
+            if (!_isPlaced || RaftGameFacade.IsAnyMenuOpen) return;
             Network_Player localPlayer = RaftGameFacade.LocalPlayer;
             if (localPlayer == null) return;
 
@@ -551,14 +551,14 @@ float spin = 42f * dt;
                 RaftGameFacade.ShowKeyPrompt(rPrompt, RaftGameFacade.GetRotateKey(), localPlayer);
             }
 
-            if (MyInput.GetButtonDown("Rotate") || Input.GetKeyDown(KeyCode.R))
+            if (RaftGameFacade.IsButtonDown("Rotate") || Input.GetKeyDown(KeyCode.R))
             {
                 string fb;
                 IndustrialNetworkSync.RequestMachineCommand(this, "toggle_pause", null, out fb);
                 return;
             }
 
-            if (MyInput.GetButtonDown("Interact"))
+            if (RaftGameFacade.IsButtonDown("Interact"))
             {
                 if (mode == SplitterZoneMode.LeftFilter || mode == SplitterZoneMode.RightFilter)
                 {

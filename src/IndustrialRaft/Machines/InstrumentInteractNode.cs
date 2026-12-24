@@ -1,5 +1,6 @@
 using IndustrialRaft.Utils;
 using UnityEngine;
+using IndustrialRaft.Compat;
 
 namespace IndustrialRaft.Machines
 {
@@ -46,7 +47,7 @@ namespace IndustrialRaft.Machines
 
         public void OnIsRayed()
         {
-            if (CanvasHelper.ActiveMenu != MenuType.None)
+            if (RaftGameFacade.IsAnyMenuOpen)
             {
                 return;
             }
@@ -71,7 +72,7 @@ namespace IndustrialRaft.Machines
 
             _isHovered = true;
 
-            if (MyInput.GetButtonDown("Interact"))
+            if (RaftGameFacade.IsButtonDown("Interact"))
             {
                 bool prevBreaker = t.IsBreakerClosed;
                 bool prevEStop = t.IsEStopEngaged;
