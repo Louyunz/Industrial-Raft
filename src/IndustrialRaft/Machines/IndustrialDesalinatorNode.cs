@@ -3,6 +3,7 @@ using IndustrialRaft.Client.Presenters;
 using IndustrialRaft.Compat;
 using IndustrialRaft.Core;
 using IndustrialRaft.Systems;
+using IndustrialRaft.Systems.Config;
 using IndustrialRaft.Systems.Fluids;
 using IndustrialRaft.Utils;
 using UnityEngine;
@@ -10,14 +11,14 @@ using UnityEngine;
 namespace IndustrialRaft.Machines
 {
     /// <summary>
-    /// 工业反渗透净水机（29045，1×1 地基）：
+    /// 工业反渗透净水机（29045，2×2 地基）：
     /// 1. 需放置于海平面木筏边缘/水口旁（自动抽取无限海水）或手动注入海水，通电后以高通量持续产出淡水；
     /// 2. 实现通用 IFluidPipeFreshWaterSource（FluidSourceRole.Producer），后方 -Z 标准蓝色法兰（Y=0.14m）直连原版淡水管网，
     ///    自动为超算水冷、工业储水罐、洗矿机、电解槽、阳离子炮与小型洒水器供水；
-    /// 3. 严格 Action-Only HUD（仅显示 开启/关闭/取水/加水），状态由 3D 液位窗、运行指示灯与水泵低频循环音效呈现。
+    /// 3. 实现 IControllableMachine，接入右前模块化控制台（拉闸断路器、急停按钮、三档旋钮、启停双键及实时功率/压力指针表）。
     /// </summary>
     public sealed class IndustrialDesalinatorNode : MonoBehaviour,
-        IRaycastable, IStatefulMachine, IWrenchInteractable, IMachineDisplayName, IFluidPipeFreshWaterSource, IPowerConsumerNode
+        IRaycastable, IStatefulMachine, IControllableMachine, IWrenchInteractable, IMachineDisplayName, IFluidPipeFreshWaterSource, IPowerConsumerNode
     {
         public PowerEndpointKind PowerKind { get { return PowerEndpointKind.IndustrialDesalinator; } }
         public bool IsPowerNodePlaced { get { return IsPlaced; } }
@@ -64,9 +65,14 @@ namespace IndustrialRaft.Machines
         public Transform pumpRotorTransform;
         public Renderer statusLedRenderer;
         public GameObject interactTriggerObject;
+        public IndustrialInstrumentAnimator instrumentAnimator;
 
         private bool _isPlaced;
         private bool _switchOn = true;
+        private bool _breakerClosed = true;
+        private bool _eStopEngaged;
+        private bool _manualPaused;
+        private int _operatingMode = 1; // 0=节能, 1=标准, 2=超频
         private bool _isPowered;
         private bool _isGridTripped;
         private bool _hasOceanAccess;
@@ -92,22 +98,55 @@ namespace IndustrialRaft.Machines
         public Transform MachineTransform { get { return transform; } }
         public bool IsWrenchTargetActive { get { return _isPlaced; } }
 
+        public float ModeSpeedMultiplier
+        {
+            get
+            {
+                ProcessorOperatingModeConfig cfg = GameConfigStore.GetProcessorOperatingMode(_operatingMode);
+                return cfg != null && cfg.SpeedMultiplier > 0.01f ? cfg.SpeedMultiplier : 1f;
+            }
+        }
+
+        public float ModePowerMultiplier
+        {
+            get
+            {
+                ProcessorOperatingModeConfig cfg = GameConfigStore.GetProcessorOperatingMode(_operatingMode);
+                return cfg != null && cfg.PowerMultiplier > 0.01f ? cfg.PowerMultiplier : 1f;
+            }
+        }
+
+        public string OperatingModeName
+        {
+            get
+            {
+                ProcessorOperatingModeConfig cfg = GameConfigStore.GetProcessorOperatingMode(_operatingMode);
+                return cfg != null && !string.IsNullOrEmpty(cfg.Label) ? cfg.Label : string.Empty;
+            }
+        }
+
         public bool IsSwitchOn { get { return _switchOn; } }
+        public bool IsBreakerClosed { get { return _breakerClosed; } }
+        public bool IsEStopEngaged { get { return _eStopEngaged; } }
+        public bool IsManualPaused { get { return _manualPaused || !_switchOn; } }
+        public int OperatingMode { get { return _operatingMode; } }
+        public bool IsLocallyEnabled { get { return _switchOn && _breakerClosed && !_eStopEngaged && !_manualPaused; } }
         public bool IsPowered { get { return _isPowered; } }
         public bool IsGridTripped { get { return _isGridTripped; } }
         public bool HasOceanAccess { get { return _hasOceanAccess; } }
         public bool IsProducing { get { return _isProducing; } }
-        public bool IsDemandingPower { get { return _isPlaced && _switchOn; } }
+        public bool IsDemandingPower { get { return _isPlaced && IsLocallyEnabled; } }
 
         public float EffectiveDemandPowerW
         {
             get
             {
-                return IndustrialDesalinatorLogic.ComputeDemandPowerW(
-                    _switchOn,
+                float basePower = IndustrialDesalinatorLogic.ComputeDemandPowerW(
+                    IsLocallyEnabled,
                     _isProducing,
                     ActivePowerW,
                     StandbyPowerW);
+                return _isProducing ? (basePower * ModePowerMultiplier) : basePower;
             }
         }
 
@@ -221,6 +260,10 @@ namespace IndustrialRaft.Machines
             {
                 _statusLedMat = statusLedRenderer.material;
             }
+            if (instrumentAnimator == null)
+            {
+                instrumentAnimator = GetComponent<IndustrialInstrumentAnimator>();
+            }
 
             EnsureInteractTriggerLayer();
             _pipeVisualSyncer = WaterPipeVisualSyncer.AttachIfClient(this);
@@ -229,7 +272,7 @@ namespace IndustrialRaft.Machines
             MachineStateRegistry.Register(this);
 
             _hasOceanAccess = EvaluateOceanAccess();
-            RefreshOutletPipeVisual();
+            RefreshOutletPipeVisual(false);
             _displayFillRatio = _freshTank.FillRatio;
             UpdateVisuals(0f, true);
         }
@@ -277,20 +320,21 @@ namespace IndustrialRaft.Machines
             {
                 _pipeRefreshTimer = 0f;
                 _hasOceanAccess = EvaluateOceanAccess();
-                RefreshOutletPipeVisual();
+                RefreshOutletPipeVisual(true);
             }
 
+            bool locallyEnabled = IsLocallyEnabled;
             if (RaftGameFacade.IsHost)
             {
                 bool activeNow;
                 float produced = IndustrialDesalinatorLogic.StepProduction(
                     _freshTank,
                     _seawaterBuffer,
-                    _switchOn,
+                    locallyEnabled,
                     _isPowered,
                     _isGridTripped,
                     _hasOceanAccess,
-                    ProductionRatePerSec,
+                    ProductionRatePerSec * ModeSpeedMultiplier,
                     Time.deltaTime,
                     out activeNow);
                 _isProducing = activeNow;
@@ -304,7 +348,7 @@ namespace IndustrialRaft.Machines
                 _isProducing = IndustrialDesalinatorLogic.CanProduce(
                     _freshTank,
                     _seawaterBuffer,
-                    _switchOn,
+                    locallyEnabled,
                     _isPowered,
                     _isGridTripped,
                     _hasOceanAccess);
@@ -320,13 +364,13 @@ namespace IndustrialRaft.Machines
                 }
             }
 
-            if (_hasSyncedAudioOnce && _switchOn != _wasSwitchOnAudio)
+            if (_hasSyncedAudioOnce && locallyEnabled != _wasSwitchOnAudio)
             {
                 RuntimeServices.Audio.PlayOneShot3D(
-                    _switchOn ? "sprinkler_valve_on.wav" : "sprinkler_valve_off.wav",
+                    locallyEnabled ? "sprinkler_valve_on.wav" : "sprinkler_valve_off.wav",
                     transform.position, 0.72f, 1.5f, 14.0f, 0.03f);
             }
-            _wasSwitchOnAudio = _switchOn;
+            _wasSwitchOnAudio = locallyEnabled;
 
             RuntimeServices.Audio.SyncMachineLoop(
                 this,
@@ -342,13 +386,18 @@ namespace IndustrialRaft.Machines
 
             if (pumpRotorTransform != null && _isProducing)
             {
-                pumpRotorTransform.Rotate(0f, 0f, 420f * Time.deltaTime, Space.Self);
+                pumpRotorTransform.Rotate(0f, 0f, 420f * ModeSpeedMultiplier * Time.deltaTime, Space.Self);
+            }
+
+            if (instrumentAnimator != null)
+            {
+                instrumentAnimator.UpdateInstruments(GetTelemetry(), Time.deltaTime);
             }
 
             UpdateVisuals(Time.time, false);
         }
 
-        private void RefreshOutletPipeVisual()
+        private void RefreshOutletPipeVisual(bool allowHostPush)
         {
             _outletPipeStatus = VanillaFluidSupplyAdapter.EvaluateWaterInletConnection(
                 transform,
@@ -359,6 +408,28 @@ namespace IndustrialRaft.Machines
             if (_pipeVisualSyncer != null)
             {
                 _pipeVisualSyncer.ApplyStatus(_outletPipeStatus);
+            }
+
+            if (allowHostPush
+                && RaftGameFacade.IsHost
+                && _outletPipeStatus != null
+                && _outletPipeStatus.HasVanillaWaterSink
+                && _freshTank.CurrentAmount > 0.01f)
+            {
+                float pushRate = Mathf.Max(ProductionRatePerSec * 2f, 24f);
+                float maxPush = Mathf.Min(_freshTank.CurrentAmount, pushRate * PipeRefreshIntervalSeconds);
+                if (maxPush > 0.01f)
+                {
+                    float pushed = _outletPipeStatus.TryPushFreshWaterToVanillaSinks(
+                        maxPush,
+                        false,
+                        _freshTank.CurrentAmount,
+                        _freshTank.Capacity);
+                    if (pushed > 0.01f && _freshTank.TryConsume(pushed))
+                    {
+                        MaybeBroadcastWaterState(false);
+                    }
+                }
             }
         }
 
@@ -501,21 +572,21 @@ namespace IndustrialRaft.Machines
                 Color ledColor;
                 float emissionScale;
 
-                if (_isGridTripped)
+                if (_isGridTripped || _eStopEngaged)
                 {
                     bool flash = Mathf.Sin(time * 14f) > 0f;
                     ledColor = flash ? new Color(1.0f, 0.16f, 0.06f, 1f) : new Color(0.25f, 0.04f, 0.02f, 1f);
                     emissionScale = flash ? 2.2f : 0.2f;
                 }
-                else if (!_switchOn)
-                {
-                    ledColor = new Color(0.95f, 0.68f, 0.14f, 1f);
-                    emissionScale = 0.65f;
-                }
-                else if (!_isPowered)
+                else if (!_breakerClosed || !_isPowered)
                 {
                     ledColor = new Color(0.65f, 0.14f, 0.14f, 1f);
                     emissionScale = 0.35f;
+                }
+                else if (!_switchOn || _manualPaused)
+                {
+                    ledColor = new Color(0.95f, 0.68f, 0.14f, 1f);
+                    emissionScale = 0.65f;
                 }
                 else if (!_hasOceanAccess && _seawaterBuffer.CurrentAmount <= 0.01f)
                 {
@@ -547,6 +618,10 @@ namespace IndustrialRaft.Machines
         {
             EnsureTanks();
             data["on"] = StateCodec.FormatBool(_switchOn);
+            data["brk"] = StateCodec.FormatBool(_breakerClosed);
+            data["est"] = StateCodec.FormatBool(_eStopEngaged);
+            data["pau"] = StateCodec.FormatBool(_manualPaused);
+            data["mod"] = StateCodec.FormatInt(_operatingMode);
             data["water"] = StateCodec.FormatFloat(_freshTank.CurrentAmount);
             data["sea"] = StateCodec.FormatFloat(_seawaterBuffer.CurrentAmount);
         }
@@ -555,16 +630,28 @@ namespace IndustrialRaft.Machines
         {
             EnsureTanks();
             bool on = StateCodec.GetBool(data, "on", _switchOn);
+            bool brk = StateCodec.GetBool(data, "brk", _breakerClosed);
+            bool est = StateCodec.GetBool(data, "est", _eStopEngaged);
+            bool pau = StateCodec.GetBool(data, "pau", _manualPaused);
+            int mod = Mathf.Clamp(StateCodec.GetInt(data, "mod", _operatingMode), 0, 2);
             float water = StateCodec.GetFloat(data, "water", _freshTank.CurrentAmount);
             float sea = StateCodec.GetFloat(data, "sea", _seawaterBuffer.CurrentAmount);
 
-            bool switchChanged = (_switchOn != on);
+            bool controlChanged = (_switchOn != on)
+                || (_breakerClosed != brk)
+                || (_eStopEngaged != est)
+                || (_manualPaused != pau)
+                || (_operatingMode != mod);
             _switchOn = on;
+            _breakerClosed = brk;
+            _eStopEngaged = est;
+            _manualPaused = pau;
+            _operatingMode = mod;
             _freshTank.SetAmount(water);
             _seawaterBuffer.SetAmount(sea);
             _lastBroadcastWater = _freshTank.CurrentAmount;
 
-            if (switchChanged)
+            if (controlChanged)
             {
                 PowerGridManager.RecalculatePowerGrid(0f);
             }
@@ -578,11 +665,71 @@ namespace IndustrialRaft.Machines
 
             if (command == "toggle")
             {
-                _switchOn = !_switchOn;
-                if (!_switchOn)
+                if (_switchOn && !_manualPaused)
+                {
+                    _switchOn = false;
+                    _manualPaused = true;
+                    _isProducing = false;
+                }
+                else
+                {
+                    _switchOn = true;
+                    _manualPaused = false;
+                }
+                PowerGridManager.RecalculatePowerGrid(0f);
+                UpdateVisuals(Time.time, false);
+                return true;
+            }
+
+            if (command == "breaker")
+            {
+                _breakerClosed = !_breakerClosed;
+                if (!_breakerClosed)
                 {
                     _isProducing = false;
                 }
+                PowerGridManager.RecalculatePowerGrid(0f);
+                UpdateVisuals(Time.time, false);
+                return true;
+            }
+
+            if (command == "estop")
+            {
+                _eStopEngaged = !_eStopEngaged;
+                if (_eStopEngaged)
+                {
+                    _isProducing = false;
+                }
+                PowerGridManager.RecalculatePowerGrid(0f);
+                UpdateVisuals(Time.time, false);
+                return true;
+            }
+
+            if (command == "mode")
+            {
+                _operatingMode = (_operatingMode + 1) % 3;
+                PowerGridManager.RecalculatePowerGrid(0f);
+                UpdateVisuals(Time.time, false);
+                return true;
+            }
+
+            if (command == "start")
+            {
+                if (_eStopEngaged || !_breakerClosed)
+                {
+                    return false;
+                }
+                _switchOn = true;
+                _manualPaused = false;
+                PowerGridManager.RecalculatePowerGrid(0f);
+                UpdateVisuals(Time.time, false);
+                return true;
+            }
+
+            if (command == "stop")
+            {
+                _manualPaused = true;
+                _isProducing = false;
                 PowerGridManager.RecalculatePowerGrid(0f);
                 UpdateVisuals(Time.time, false);
                 return true;
@@ -613,6 +760,77 @@ namespace IndustrialRaft.Machines
             }
 
             return false;
+        }
+
+        // =========================================================================
+        // IControllableMachine 实现（模块化控制台仪表遥测与按钮交互）
+        // =========================================================================
+
+        public MachineTelemetry GetTelemetry()
+        {
+            EnsureTanks();
+            float load = 0f;
+            if (_isProducing)
+            {
+                load = Mathf.Clamp01(0.58f * ModePowerMultiplier);
+            }
+            else if (_isPowered && _breakerClosed && !_eStopEngaged && !_isGridTripped)
+            {
+                load = 0.08f;
+            }
+
+            MachineTelemetry t = new MachineTelemetry();
+            t.DisplayName = MachineDisplayName;
+            t.IsPlaced = _isPlaced;
+            t.IsPowered = _isPowered;
+            t.IsWorking = _isProducing;
+            t.IsTripped = _isGridTripped;
+            t.IsBreakerClosed = _breakerClosed;
+            t.IsEStopEngaged = _eStopEngaged;
+            t.IsManualPaused = _manualPaused || !_switchOn;
+            t.OperatingMode = _operatingMode;
+            t.OperatingModeName = OperatingModeName;
+            t.RatedPowerW = ActivePowerW;
+            t.CurrentPowerW = EffectiveDemandPowerW;
+            t.LoadRatio = load;
+            t.GaugeLabel = string.Empty;
+            t.GaugeReadingText = string.Format("{0}%", Mathf.RoundToInt(load * 100f));
+            return t;
+        }
+
+        public string ToggleBreaker()
+        {
+            string fb;
+            IndustrialNetworkSync.RequestMachineCommand(this, "breaker", null, out fb);
+            return fb;
+        }
+
+        public string ToggleEmergencyStop()
+        {
+            string fb;
+            IndustrialNetworkSync.RequestMachineCommand(this, "estop", null, out fb);
+            return fb;
+        }
+
+        public string CycleOperatingMode()
+        {
+            string fb;
+            IndustrialNetworkSync.RequestMachineCommand(this, "mode", null, out fb);
+            return fb;
+        }
+
+        public string TriggerStartButton()
+        {
+            string fb;
+            IndustrialNetworkSync.RequestMachineCommand(this, "start", null, out fb);
+            return fb;
+        }
+
+        public string TriggerStopButton()
+        {
+            string fb;
+            IndustrialNetworkSync.RequestMachineCommand(this, "stop", null, out fb);
+            return fb;
         }
 
         private void EnsureInteractTriggerLayer()
@@ -707,7 +925,7 @@ namespace IndustrialRaft.Machines
             }
             else
             {
-                string prompt = _switchOn
+                string prompt = (_switchOn && !_manualPaused)
                     ? LocalizationStore.T("hud.desalinator.prompt_off")
                     : LocalizationStore.T("hud.desalinator.prompt_on");
                 RaftGameFacade.ShowInteractPrompt(prompt, localPlayer);

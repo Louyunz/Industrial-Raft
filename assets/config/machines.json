@@ -148,6 +148,15 @@
     "freshWaterCapacity": 1200.0,
     "maxPipeTransferRatePerSec": 40.0
   },
+  "waterNetwork": {
+    "equalizationDeadbandRatio": 0.02,
+    "defaultConsumerPriority": 60,
+    "defaultBufferPriority": 20,
+    "sinkPriorities": {
+      "Placeable_Sprinkler": 100,
+      "Placeable_WaterTank": 20
+    }
+  },
   "inductionCooker": {
     "activePowerW": 120.0,
     "standbyPowerW": 10.0

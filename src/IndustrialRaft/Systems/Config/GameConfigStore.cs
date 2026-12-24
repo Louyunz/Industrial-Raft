@@ -468,6 +468,18 @@ namespace IndustrialRaft.Systems.Config
             return _machines.IndustrialWaterTank;
         }
 
+        public static WaterNetworkConfig GetWaterNetworkConfig()
+        {
+            EnsureLoaded();
+            if (_machines.WaterNetwork == null)
+            {
+                ReportErrorOnce(
+                    "missing_section:machines.waterNetwork",
+                    "machines.json 中缺少 'waterNetwork' 配置，淡水管网供水优先级参数将留空。");
+            }
+            return _machines.WaterNetwork;
+        }
+
         public static InductionCookerConfig GetInductionCookerConfig()
         {
             EnsureLoaded();
@@ -1083,6 +1095,31 @@ namespace IndustrialRaft.Systems.Config
                 TryGetRequiredFloat(sec, "freshWaterCapacity", "machines.json -> industrialWaterTank", out c.FreshWaterCapacity);
                 TryGetRequiredFloat(sec, "maxPipeTransferRatePerSec", "machines.json -> industrialWaterTank", out c.MaxPipeTransferRatePerSec);
                 root.IndustrialWaterTank = c;
+            }
+
+            if (TryGetRequiredObject(obj, "waterNetwork", "machines.json", out sec))
+            {
+                WaterNetworkConfig wn = new WaterNetworkConfig();
+                TryGetRequiredFloat(sec, "equalizationDeadbandRatio", "machines.json -> waterNetwork", out wn.EqualizationDeadbandRatio);
+                TryGetRequiredInt(sec, "defaultConsumerPriority", "machines.json -> waterNetwork", out wn.DefaultConsumerPriority);
+                TryGetRequiredInt(sec, "defaultBufferPriority", "machines.json -> waterNetwork", out wn.DefaultBufferPriority);
+                Dictionary<string, object> prios;
+                if (TryGetRequiredObject(sec, "sinkPriorities", "machines.json -> waterNetwork", out prios))
+                {
+                    foreach (KeyValuePair<string, object> kv in prios)
+                    {
+                        if (string.IsNullOrEmpty(kv.Key))
+                        {
+                            continue;
+                        }
+                        int pVal;
+                        if (TryGetRequiredInt(prios, kv.Key, "machines.json -> waterNetwork.sinkPriorities", out pVal))
+                        {
+                            wn.SinkPriorities[kv.Key] = pVal;
+                        }
+                    }
+                }
+                root.WaterNetwork = wn;
             }
 
             if (TryGetRequiredObject(obj, "inductionCooker", "machines.json", out sec))

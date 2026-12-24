@@ -246,6 +246,28 @@ namespace IndustrialRaft.Systems.Config
         public float MaxPipeTransferRatePerSec;
     }
 
+    public sealed class WaterNetworkConfig
+    {
+        public float EqualizationDeadbandRatio;
+        public int DefaultConsumerPriority;
+        public int DefaultBufferPriority;
+        public Dictionary<string, int> SinkPriorities =
+            new Dictionary<string, int>(System.StringComparer.OrdinalIgnoreCase);
+
+        public int ResolveSinkPriority(string itemUniqueName, bool isBuffer)
+        {
+            if (!string.IsNullOrEmpty(itemUniqueName) && SinkPriorities != null)
+            {
+                int configured;
+                if (SinkPriorities.TryGetValue(itemUniqueName, out configured))
+                {
+                    return configured;
+                }
+            }
+            return isBuffer ? DefaultBufferPriority : DefaultConsumerPriority;
+        }
+    }
+
     public sealed class InductionCookerConfig
     {
         public float ActivePowerW;
@@ -328,6 +350,7 @@ namespace IndustrialRaft.Systems.Config
         public SmallSprinklerConfig SmallSprinkler;
         public IndustrialDesalinatorConfig IndustrialDesalinator;
         public IndustrialWaterTankConfig IndustrialWaterTank;
+        public WaterNetworkConfig WaterNetwork;
         public InductionCookerConfig InductionCooker;
         public EjectionSeatConfig EjectionSeat;
         public GeneEditorConfig GeneEditor;

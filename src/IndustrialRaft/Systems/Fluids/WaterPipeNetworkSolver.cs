@@ -127,6 +127,82 @@ namespace IndustrialRaft.Systems.Fluids
     }
 
     /// <summary>
+    /// 淡水管网下游受水目标（Sink）供水优先级（数值越大越优先供水）：
+    /// CriticalConsumer（主动用水设备，如洒水器） > StandardConsumer（其他 Input_Water 用水机） > BufferTank（储水箱等缓冲罐）。
+    /// </summary>
+    public enum WaterSupplyPriority
+    {
+        BufferTank = 20,
+        StandardConsumer = 60,
+        CriticalConsumer = 100
+    }
+
+    /// <summary>
+    /// 零 Unity 依赖的下游受水目标需求快照，用于按优先级分配可推送水量。
+    /// </summary>
+    public struct WaterSinkDemand
+    {
+        public readonly int SinkIndex;
+        public readonly int Priority;
+        public readonly bool IsBuffer;
+        public readonly float CurrentAmount;
+        public readonly float Capacity;
+
+        public float RemainingCapacity
+        {
+            get
+            {
+                float rem = Capacity - CurrentAmount;
+                return rem > 0f ? rem : 0f;
+            }
+        }
+
+        public float FillRatio
+        {
+            get
+            {
+                if (Capacity <= 0.001f)
+                {
+                    return 1f;
+                }
+                float r = CurrentAmount / Capacity;
+                if (r < 0f) return 0f;
+                if (r > 1f) return 1f;
+                return r;
+            }
+        }
+
+        public WaterSinkDemand(int sinkIndex, int priority, bool isBuffer, float currentAmount, float capacity)
+        {
+            SinkIndex = sinkIndex;
+            Priority = priority;
+            IsBuffer = isBuffer;
+            CurrentAmount = currentAmount;
+            Capacity = capacity;
+        }
+
+        public WaterSinkDemand(int sinkIndex, WaterSupplyPriority priority, bool isBuffer, float currentAmount, float capacity)
+            : this(sinkIndex, (int)priority, isBuffer, currentAmount, capacity)
+        {
+        }
+    }
+
+    /// <summary>
+    /// 按优先级分配算法产出的单个目标供水额度。
+    /// </summary>
+    public struct WaterSinkAllocation
+    {
+        public readonly int SinkIndex;
+        public readonly float Amount;
+
+        public WaterSinkAllocation(int sinkIndex, float amount)
+        {
+            SinkIndex = sinkIndex;
+            Amount = amount;
+        }
+    }
+
+    /// <summary>
     /// 淡水源设备（原版储水箱、原版电动净水器、工业反渗透净水机或工业储水罐）的一个定向出水/连接端口。
     /// </summary>
     public struct WaterSourcePort
@@ -179,12 +255,14 @@ namespace IndustrialRaft.Systems.Fluids
         public int EntryPipeId;
         public int VisitedPipeCount;
         public readonly List<int> ReachableSourceIds;
+        public readonly List<int> ReachableSinkIds;
 
         public WaterPipeTopologyResult()
         {
             EntryPipeIndex = -1;
             EntryPipeId = -1;
             ReachableSourceIds = new List<int>();
+            ReachableSinkIds = new List<int>();
         }
     }
 
@@ -464,6 +542,30 @@ namespace IndustrialRaft.Systems.Fluids
             Func<int, bool> inletToPipeHasSight,
             Func<int, int, bool> pipeToSourceHasSight)
         {
+            return SolveInlet(
+                inlet,
+                pipes,
+                sourcePorts,
+                null,
+                pipeToPipeHasSight,
+                inletToPipeHasSight,
+                pipeToSourceHasSight,
+                null);
+        }
+
+        /// <summary>
+        /// 扩展求解入口：同一次 6 邻域 BFS 同时发现可达水源（sourcePorts）与可达原版受水目标（sinkPorts）。
+        /// </summary>
+        public static WaterPipeTopologyResult SolveInlet(
+            MachineWaterInletSpec inlet,
+            IList<WaterPipeNode> pipes,
+            IList<WaterSourcePort> sourcePorts,
+            IList<WaterSourcePort> sinkPorts,
+            Func<int, int, bool> pipeToPipeHasSight,
+            Func<int, bool> inletToPipeHasSight,
+            Func<int, int, bool> pipeToSourceHasSight,
+            Func<int, int, bool> pipeToSinkHasSight)
+        {
             WaterPipeTopologyResult result = new WaterPipeTopologyResult();
             if (pipes == null || pipes.Count == 0)
             {
@@ -501,6 +603,7 @@ namespace IndustrialRaft.Systems.Fluids
             bool[] visited = new bool[pipes.Count];
             Queue<int> queue = new Queue<int>();
             HashSet<int> seenSources = new HashSet<int>();
+            HashSet<int> seenSinks = new HashSet<int>();
             List<int> producerIds = new List<int>();
             List<int> bufferIds = new List<int>();
 
@@ -542,6 +645,28 @@ namespace IndustrialRaft.Systems.Fluids
                     }
                 }
 
+                if (sinkPorts != null && sinkPorts.Count > 0)
+                {
+                    for (int k = 0; k < sinkPorts.Count; k++)
+                    {
+                        WaterSourcePort port = sinkPorts[k];
+                        if (seenSinks.Contains(port.SourceId))
+                        {
+                            continue;
+                        }
+                        if (!IsPortConnectedToPipe(port.AnchorSnappedPos, port.OutDirX, port.OutDirZ, curPos))
+                        {
+                            continue;
+                        }
+                        if (pipeToSinkHasSight != null && !pipeToSinkHasSight(cur, k))
+                        {
+                            continue;
+                        }
+                        seenSinks.Add(port.SourceId);
+                        result.ReachableSinkIds.Add(port.SourceId);
+                    }
+                }
+
                 for (int next = 0; next < pipes.Count; next++)
                 {
                     if (visited[next])
@@ -572,6 +697,138 @@ namespace IndustrialRaft.Systems.Fluids
             }
 
             return result;
+        }
+
+        /// <summary>
+        /// 按优先级从高到低分配淡水推送额度（零 Unity 依赖，便于纯逻辑单元测试）：
+        /// 1. 严格按 Priority 降序分配（CriticalConsumer > StandardConsumer > BufferTank）；
+        /// 2. 同优先级内按当前液位比升序分配（越缺水越先补）；
+        /// 3. 产水端（sourceIsBuffer=false）对所有目标直接满额供水；
+        ///    缓冲端（sourceIsBuffer=true）对用水机（IsBuffer=false）直接供水，对同级缓冲罐（IsBuffer=true）采用防振荡均衡（2% 死区 + 50% 半差收敛）。
+        /// </summary>
+        public static List<WaterSinkAllocation> AllocateWaterByPriority(
+            float maxPushBudget,
+            IList<WaterSinkDemand> demands,
+            bool sourceIsBuffer,
+            float sourceCurrentAmount,
+            float sourceCapacity,
+            float equalizationDeadbandRatio = 0.02f)
+        {
+            List<WaterSinkAllocation> allocations = new List<WaterSinkAllocation>();
+            if (maxPushBudget <= 0.01f || demands == null || demands.Count == 0)
+            {
+                return allocations;
+            }
+
+            List<WaterSinkDemand> ordered = new List<WaterSinkDemand>(demands.Count);
+            for (int i = 0; i < demands.Count; i++)
+            {
+                if (demands[i].RemainingCapacity > 0.01f)
+                {
+                    ordered.Add(demands[i]);
+                }
+            }
+            if (ordered.Count == 0)
+            {
+                return allocations;
+            }
+
+            ordered.Sort(delegate(WaterSinkDemand a, WaterSinkDemand b)
+            {
+                int prioCmp = b.Priority.CompareTo(a.Priority);
+                if (prioCmp != 0)
+                {
+                    return prioCmp;
+                }
+                int ratioCmp = a.FillRatio.CompareTo(b.FillRatio);
+                if (ratioCmp != 0)
+                {
+                    return ratioCmp;
+                }
+                return a.SinkIndex.CompareTo(b.SinkIndex);
+            });
+
+            float remainingBudget = maxPushBudget;
+            float runningSourceAmount = sourceCurrentAmount;
+
+            for (int i = 0; i < ordered.Count && remainingBudget > 0.01f; i++)
+            {
+                WaterSinkDemand d = ordered[i];
+                float space = d.RemainingCapacity;
+                if (space <= 0.01f)
+                {
+                    continue;
+                }
+
+                float give;
+                if (sourceIsBuffer && d.IsBuffer)
+                {
+                    give = ComputeBufferEqualizationStep(
+                        runningSourceAmount,
+                        sourceCapacity,
+                        d.CurrentAmount,
+                        d.Capacity,
+                        remainingBudget,
+                        equalizationDeadbandRatio);
+                }
+                else
+                {
+                    give = remainingBudget < space ? remainingBudget : space;
+                    if (sourceIsBuffer && give > runningSourceAmount)
+                    {
+                        give = runningSourceAmount;
+                    }
+                }
+
+                if (give > 0.01f)
+                {
+                    allocations.Add(new WaterSinkAllocation(d.SinkIndex, give));
+                    remainingBudget -= give;
+                    runningSourceAmount -= give;
+                    if (runningSourceAmount < 0f)
+                    {
+                        runningSourceAmount = 0f;
+                    }
+                }
+            }
+
+            return allocations;
+        }
+
+        private static float ComputeBufferEqualizationStep(
+            float srcAmount,
+            float srcCapacity,
+            float dstAmount,
+            float dstCapacity,
+            float maxStepTransfer,
+            float deadbandRatio)
+        {
+            if (srcCapacity <= 0.001f || dstCapacity <= 0.001f || maxStepTransfer <= 0.001f || srcAmount <= 0.001f)
+            {
+                return 0f;
+            }
+
+            float srcRatio = srcAmount / srcCapacity;
+            float dstRatio = dstAmount / dstCapacity;
+            if (srcRatio <= dstRatio + deadbandRatio)
+            {
+                return 0f;
+            }
+
+            float totalCap = srcCapacity + dstCapacity;
+            float targetDstAmount = ((srcAmount + dstAmount) / totalCap) * dstCapacity;
+            float delta = targetDstAmount - dstAmount;
+            if (delta <= 0.001f)
+            {
+                return 0f;
+            }
+
+            float step = delta * 0.5f;
+            if (step > maxStepTransfer) step = maxStepTransfer;
+            float dstSpace = dstCapacity - dstAmount;
+            if (step > dstSpace) step = dstSpace;
+            if (step > srcAmount) step = srcAmount;
+            return step > 0.001f ? step : 0f;
         }
     }
 }

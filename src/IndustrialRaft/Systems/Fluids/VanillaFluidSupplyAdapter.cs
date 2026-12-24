@@ -4,6 +4,7 @@ using IndustrialRaft.Client.Presenters;
 using IndustrialRaft.Compat;
 using IndustrialRaft.Core;
 using IndustrialRaft.Machines;
+using IndustrialRaft.Systems.Config;
 using UnityEngine;
 
 namespace IndustrialRaft.Systems.Fluids
@@ -113,17 +114,63 @@ namespace IndustrialRaft.Systems.Fluids
         }
     }
 
+    internal struct VanillaWaterSinkHandle
+    {
+        public Tank VanillaTank;
+        public Transform OwnerTransform;
+        public int Priority;
+        public bool IsBuffer;
+
+        public bool IsValid
+        {
+            get { return VanillaTank != null && OwnerTransform != null; }
+        }
+
+        public float CurrentAmount
+        {
+            get { return VanillaTank != null ? VanillaTank.CurrentTankAmount : 0f; }
+        }
+
+        public float Capacity
+        {
+            get { return VanillaTank != null ? VanillaTank.maxCapacity : 0f; }
+        }
+
+        public float TryPushHost(float amount)
+        {
+            if (amount <= 0.01f || VanillaTank == null || !RaftGameFacade.IsHost)
+            {
+                return 0f;
+            }
+            float space = VanillaTank.maxCapacity - VanillaTank.CurrentTankAmount;
+            if (space <= 0.01f)
+            {
+                return 0f;
+            }
+            float give = Mathf.Min(space, amount);
+            if (give <= 0.01f)
+            {
+                return 0f;
+            }
+            VanillaTank.SetTankAmount(VanillaTank.CurrentTankAmount + give);
+            VanillaTank.SendTankSetValueMessage(null);
+            return give;
+        }
+    }
+
     /// <summary>
     /// 单台设备入水口的净室管网拓扑求解快照。
-    /// 包含连管状态、可达淡水源列表（优先产水端、后缓冲储罐），并提供房主权威抽水与缓冲均衡入口。
+    /// 包含连管状态、可达淡水源列表（优先产水端、后缓冲储罐）与可达原版受水目标列表，并提供房主权威抽水、缓冲均衡与按优先级推水入口。
     /// </summary>
     public sealed class WaterInletConnectionStatus
     {
         public bool IsPipeConnected;
         public bool HasWaterSource;
+        public bool HasVanillaWaterSink;
         public Vector3 ConnectedPipeWorldPos;
         public int ConnectedPipeCount;
         internal List<FluidSourceHandle> ReachableSources;
+        internal List<VanillaWaterSinkHandle> ReachableVanillaSinks;
         internal Block ConnectedPipeBlock;
         internal Mesh TargetPipeMesh;
         internal Vector3 TargetPipeLocalEuler;
@@ -132,6 +179,30 @@ namespace IndustrialRaft.Systems.Fluids
         internal Vector3 QueryAnchorTileLocalPos;
         internal Vector3 QueryOutwardDirLocal;
         internal Vector3 QueryFlangeProbeLocalPos;
+
+        /// <summary>
+        /// 房主权威：按优先级从高到低（用水设备 CriticalConsumer > StandardConsumer > 原版储水箱 BufferTank）向可达原版受水目标推送最多 maxPushBudget 单位淡水。
+        /// 若调用方为缓冲储罐（sourceIsBuffer=true），对原版储水箱采用防振荡均衡（2% 死区 + 半差收敛），对原版用水设备直接供水。
+        /// </summary>
+        public float TryPushFreshWaterToVanillaSinks(
+            float maxPushBudget,
+            bool sourceIsBuffer,
+            float sourceCurrentAmount,
+            float sourceCapacity)
+        {
+            if (maxPushBudget <= 0.01f || !RaftGameFacade.IsHost || ReachableVanillaSinks == null || ReachableVanillaSinks.Count == 0)
+            {
+                return 0f;
+            }
+
+            return VanillaFluidSupplyAdapter.PushToVanillaSinkListHost(
+                ReachableVanillaSinks,
+                QueryMachineTransform,
+                maxPushBudget,
+                sourceIsBuffer,
+                sourceCurrentAmount,
+                sourceCapacity);
+        }
 
         /// <summary>
         /// 房主权威：从与本设备入水口通过原版淡水管连通的所有淡水源（原版净水器/水箱 + 工业反渗透净水机/储水罐）中抽取最多 maxNeeded 单位淡水。
@@ -260,6 +331,10 @@ namespace IndustrialRaft.Systems.Fluids
             public readonly List<Transform> SourcePortTransforms = new List<Transform>();
             public readonly List<Vector3> SourcePortRayTargets = new List<Vector3>();
             public readonly List<FluidSourceHandle> SourcesById = new List<FluidSourceHandle>();
+            public readonly List<WaterSourcePort> SinkPorts = new List<WaterSourcePort>();
+            public readonly List<Transform> SinkPortTransforms = new List<Transform>();
+            public readonly List<Vector3> SinkPortRayTargets = new List<Vector3>();
+            public readonly List<VanillaWaterSinkHandle> SinksById = new List<VanillaWaterSinkHandle>();
             public readonly List<WaterSourcePort> VisualPorts = new List<WaterSourcePort>();
             public readonly List<Vector3> VisualPortRayTargets = new List<Vector3>();
             public readonly List<Transform> VisualPortIgnoreTransforms = new List<Transform>();
@@ -415,6 +490,7 @@ namespace IndustrialRaft.Systems.Fluids
             }
 
             bool buildVisualPorts = RuntimeServices.HasClient;
+            WaterNetworkConfig waterCfg = GameConfigStore.GetWaterNetworkConfig();
             RaftWaterNetworkSnapshot snap = new RaftWaterNetworkSnapshot();
             snap.Timestamp = Time.unscaledTime;
             snap.Pivot = pivot;
@@ -457,15 +533,25 @@ namespace IndustrialRaft.Systems.Fluids
                         Tank t = pt != null ? pt.tank : b.GetComponentInChildren<Tank>();
                         if (t != null)
                         {
+                            Vector3 upOffset = b.transform.up * PipeCenterlineHeight;
                             int sourceId = snap.SourcesById.Count;
                             FluidSourceHandle handle = new FluidSourceHandle();
                             handle.VanillaTank = t;
                             handle.OwnerTransform = b.transform;
                             handle.Role = FluidSourceRole.Buffer;
                             snap.SourcesById.Add(handle);
-                            Vector3 upOffset = b.transform.up * PipeCenterlineHeight;
                             AddSourcePort(snap, pivot, sourceId, FluidSourceRole.Buffer, b.transform, outputPortWorld, portDirWorld, outputPortWorld + upOffset);
                             AddSourcePort(snap, pivot, sourceId, FluidSourceRole.Buffer, b.transform, inputPortWorld, portDirWorld, inputPortWorld + upOffset);
+
+                            int sinkId = snap.SinksById.Count;
+                            VanillaWaterSinkHandle sinkHandle = new VanillaWaterSinkHandle();
+                            sinkHandle.VanillaTank = t;
+                            sinkHandle.OwnerTransform = b.transform;
+                            sinkHandle.Priority = waterCfg != null ? waterCfg.ResolveSinkPriority(uname, true) : 0;
+                            sinkHandle.IsBuffer = true;
+                            snap.SinksById.Add(sinkHandle);
+                            AddSinkPort(snap, pivot, sinkId, b.transform, inputPortWorld, portDirWorld, inputPortWorld + upOffset);
+                            AddSinkPort(snap, pivot, sinkId, b.transform, outputPortWorld, portDirWorld, outputPortWorld + upOffset);
                         }
                     }
                     else if (WaterPipeNetworkSolver.IsVanillaElectricPurifierItemName(uname))
@@ -494,14 +580,36 @@ namespace IndustrialRaft.Systems.Fluids
                             AddSourcePort(snap, pivot, sourceId, FluidSourceRole.Producer, b.transform, outputPortWorld, portDirWorld, outputPortWorld + upOffset);
                         }
                     }
-                    else if (buildVisualPorts && WaterPipeNetworkSolver.IsVanillaSprinklerItemName(uname))
+                    else if (WaterPipeNetworkSolver.IsVanillaSprinklerItemName(uname))
                     {
-                        // 原版洒水器入水口位于原点 (0, 0, 0) 朝 -Z (-transform.forward)，仅加入视觉端口，不作为水源
+                        // 原版洒水器入水口位于原点 (0, 0, 0) 朝 -Z (-transform.forward)：既是视觉端口，也是高优先级原版受水目标
                         Vector3 inputPortWorld = b.transform.position;
                         Vector3 portDirWorld = -b.transform.forward;
                         Vector3 upOffset = b.transform.up * PipeCenterlineHeight;
 
-                        AddVisualPort(snap, pivot, -1, inputPortWorld, portDirWorld, inputPortWorld + upOffset, b.transform);
+                        if (buildVisualPorts)
+                        {
+                            AddVisualPort(snap, pivot, -1, inputPortWorld, portDirWorld, inputPortWorld + upOffset, b.transform);
+                        }
+
+                        Sprinkler sp = b.GetComponent<Sprinkler>();
+                        Tank t = sp != null ? sp.waterTank : b.GetComponentInChildren<Tank>();
+                        if (t != null)
+                        {
+                            int sinkId = snap.SinksById.Count;
+                            VanillaWaterSinkHandle sinkHandle = new VanillaWaterSinkHandle();
+                            sinkHandle.VanillaTank = t;
+                            sinkHandle.OwnerTransform = b.transform;
+                            sinkHandle.Priority = waterCfg != null ? waterCfg.ResolveSinkPriority(uname, false) : 0;
+                            sinkHandle.IsBuffer = false;
+                            snap.SinksById.Add(sinkHandle);
+                            AddSinkPort(snap, pivot, sinkId, b.transform, inputPortWorld, portDirWorld, inputPortWorld + upOffset);
+                        }
+                    }
+                    else
+                    {
+                        // 兜底发现其他带 PipeSocketType.Input_Water 的原版/兼容用水设备
+                        AddGenericVanillaWaterSinkSockets(snap, pivot, b.transform, uname, waterCfg, buildVisualPorts);
                     }
                 }
             }
@@ -579,6 +687,230 @@ namespace IndustrialRaft.Systems.Fluids
             }
 
             return snap;
+        }
+
+        private static void AddSinkPort(
+            RaftWaterNetworkSnapshot snap,
+            Transform pivot,
+            int sinkId,
+            Transform sinkTransform,
+            Vector3 portWorldPos,
+            Vector3 portOutDirWorld,
+            Vector3 rayTargetWorld)
+        {
+            Vector3 localPos = pivot.InverseTransformPoint(portWorldPos);
+            Vector3 localDir = pivot.InverseTransformDirection(portOutDirWorld);
+            int outDirX;
+            int outDirZ;
+            if (!WaterPipeNetworkSolver.QuantizeCardinalXZ(localDir.x, localDir.z, out outDirX, out outDirZ))
+            {
+                return;
+            }
+
+            GridVec3 snapped = GridVec3.SnapToRaftPipeGrid(localPos.x, localPos.y, localPos.z);
+            snap.SinkPorts.Add(new WaterSourcePort(sinkId, snapped, outDirX, outDirZ));
+            snap.SinkPortTransforms.Add(sinkTransform);
+            snap.SinkPortRayTargets.Add(rayTargetWorld);
+        }
+
+        private static void AddGenericVanillaWaterSinkSockets(
+            RaftWaterNetworkSnapshot snap,
+            Transform pivot,
+            Transform ownerTransform,
+            string ownerUniqueName,
+            WaterNetworkConfig waterCfg,
+            bool buildVisualPorts)
+        {
+            PipeSocket_Tank[] sockets = ownerTransform.GetComponentsInChildren<PipeSocket_Tank>(true);
+            if (sockets == null || sockets.Length == 0)
+            {
+                return;
+            }
+
+            Vector3 upOffset = ownerTransform.up * PipeCenterlineHeight;
+            for (int s = 0; s < sockets.Length; s++)
+            {
+                PipeSocket_Tank sock = sockets[s];
+                if (sock == null || sock.transform == null || sock.connectedTank == null)
+                {
+                    continue;
+                }
+                if (sock.socketType != PipeSocketType.Input_Water)
+                {
+                    continue;
+                }
+
+                int sinkId = snap.SinksById.Count;
+                VanillaWaterSinkHandle sinkHandle = new VanillaWaterSinkHandle();
+                sinkHandle.VanillaTank = sock.connectedTank;
+                sinkHandle.OwnerTransform = ownerTransform;
+                sinkHandle.Priority = waterCfg != null ? waterCfg.ResolveSinkPriority(ownerUniqueName, false) : 0;
+                sinkHandle.IsBuffer = false;
+                snap.SinksById.Add(sinkHandle);
+
+                Vector3 portWorld = sock.transform.position;
+                Vector3 localPos = pivot.InverseTransformPoint(portWorld);
+                float nearestFloorY = Mathf.Round(localPos.y / GridVec3.VerticalStep) * GridVec3.VerticalStep;
+                Vector3 rayTarget = Mathf.Abs(localPos.y - nearestFloorY) < 0.05f
+                    ? (portWorld + upOffset)
+                    : portWorld;
+
+                BitmaskTile bt = sock.GetComponent<BitmaskTile>();
+                if (bt != null && bt.axisConnection != Axis.All && bt.axisConnection != Axis.None)
+                {
+                    Vector3 axisDir = Vector3.zero;
+                    bool hasHorizontalDir = true;
+                    switch (bt.axisConnection)
+                    {
+                        case Axis.X: axisDir = sock.transform.right; break;
+                        case Axis.NX: axisDir = -sock.transform.right; break;
+                        case Axis.Z: axisDir = sock.transform.forward; break;
+                        case Axis.NZ: axisDir = -sock.transform.forward; break;
+                        default: hasHorizontalDir = false; break;
+                    }
+                    if (hasHorizontalDir)
+                    {
+                        AddSinkPort(snap, pivot, sinkId, ownerTransform, portWorld, axisDir, rayTarget);
+                        if (buildVisualPorts)
+                        {
+                            AddVisualPort(snap, pivot, -1, portWorld, axisDir, rayTarget, ownerTransform);
+                        }
+                    }
+                }
+                else
+                {
+                    Vector3[] dirs = new Vector3[]
+                    {
+                        sock.transform.forward,
+                        -sock.transform.forward,
+                        sock.transform.right,
+                        -sock.transform.right
+                    };
+                    for (int d = 0; d < dirs.Length; d++)
+                    {
+                        AddSinkPort(snap, pivot, sinkId, ownerTransform, portWorld, dirs[d], rayTarget);
+                        if (buildVisualPorts)
+                        {
+                            AddVisualPort(snap, pivot, -1, portWorld, dirs[d], rayTarget, ownerTransform);
+                        }
+                    }
+                }
+            }
+        }
+
+        internal static float PushToVanillaSinkListHost(
+            List<VanillaWaterSinkHandle> sinks,
+            Transform excludingOwner,
+            float maxPushBudget,
+            bool sourceIsBuffer,
+            float sourceCurrentAmount,
+            float sourceCapacity)
+        {
+            if (maxPushBudget <= 0.01f || !RaftGameFacade.IsHost || sinks == null || sinks.Count == 0)
+            {
+                return 0f;
+            }
+
+            List<WaterSinkDemand> demands = new List<WaterSinkDemand>(sinks.Count);
+            for (int i = 0; i < sinks.Count; i++)
+            {
+                VanillaWaterSinkHandle sink = sinks[i];
+                if (!sink.IsValid || sink.OwnerTransform == excludingOwner)
+                {
+                    continue;
+                }
+                demands.Add(new WaterSinkDemand(
+                    i,
+                    sink.Priority,
+                    sink.IsBuffer,
+                    sink.CurrentAmount,
+                    sink.Capacity));
+            }
+
+            WaterNetworkConfig waterCfg = GameConfigStore.GetWaterNetworkConfig();
+            float deadband = waterCfg != null
+                ? waterCfg.EqualizationDeadbandRatio
+                : IndustrialWaterTankLogic.EqualizationDeadbandRatio;
+
+            List<WaterSinkAllocation> allocations = WaterPipeNetworkSolver.AllocateWaterByPriority(
+                maxPushBudget,
+                demands,
+                sourceIsBuffer,
+                sourceCurrentAmount,
+                sourceCapacity,
+                deadband);
+
+            float totalPushed = 0f;
+            for (int i = 0; i < allocations.Count; i++)
+            {
+                WaterSinkAllocation alloc = allocations[i];
+                if (alloc.SinkIndex < 0 || alloc.SinkIndex >= sinks.Count || alloc.Amount <= 0.01f)
+                {
+                    continue;
+                }
+                float pushed = sinks[alloc.SinkIndex].TryPushHost(alloc.Amount);
+                if (pushed > 0.01f)
+                {
+                    totalPushed += pushed;
+                }
+            }
+            return totalPushed;
+        }
+
+        /// <summary>
+        /// 房主权威（多端口合并版，专供工业储水罐等双口设备）：
+        /// 合并多个端口可达的原版受水目标并按 Tank 去重，在全局统一按优先级从高到低推水。
+        /// </summary>
+        public static float TryPushFreshWaterToVanillaSinksAcrossPorts(
+            WaterInletConnectionStatus statusA,
+            WaterInletConnectionStatus statusB,
+            Transform excludingOwner,
+            float maxPushBudget,
+            bool sourceIsBuffer,
+            float sourceCurrentAmount,
+            float sourceCapacity)
+        {
+            if (maxPushBudget <= 0.01f || !RaftGameFacade.IsHost)
+            {
+                return 0f;
+            }
+
+            List<VanillaWaterSinkHandle> merged = new List<VanillaWaterSinkHandle>();
+            HashSet<Tank> seenTanks = new HashSet<Tank>();
+            WaterInletConnectionStatus[] statuses = new WaterInletConnectionStatus[] { statusA, statusB };
+            for (int s = 0; s < statuses.Length; s++)
+            {
+                WaterInletConnectionStatus st = statuses[s];
+                if (st == null || st.ReachableVanillaSinks == null)
+                {
+                    continue;
+                }
+                for (int i = 0; i < st.ReachableVanillaSinks.Count; i++)
+                {
+                    VanillaWaterSinkHandle h = st.ReachableVanillaSinks[i];
+                    if (!h.IsValid || h.OwnerTransform == excludingOwner)
+                    {
+                        continue;
+                    }
+                    if (seenTanks.Add(h.VanillaTank))
+                    {
+                        merged.Add(h);
+                    }
+                }
+            }
+
+            if (merged.Count == 0)
+            {
+                return 0f;
+            }
+
+            return PushToVanillaSinkListHost(
+                merged,
+                excludingOwner,
+                maxPushBudget,
+                sourceIsBuffer,
+                sourceCurrentAmount,
+                sourceCapacity);
         }
 
         private static void AddSourcePort(
@@ -779,6 +1111,7 @@ namespace IndustrialRaft.Systems.Fluids
                 inletSpec,
                 snap.PipeNodes,
                 snap.SourcePorts,
+                snap.SinkPorts,
                 delegate(int aIdx, int bIdx)
                 {
                     Block ba = snap.PipeBlocks[aIdx];
@@ -808,6 +1141,16 @@ namespace IndustrialRaft.Systems.Fluids
                         return false;
                     }
                     return HasLineOfSight(bp.transform.position, snap.SourcePortRayTargets[portIdx], bp.transform, srcTf);
+                },
+                delegate(int pipeIdx, int sinkPortIdx)
+                {
+                    Block bp = snap.PipeBlocks[pipeIdx];
+                    Transform sinkTf = snap.SinkPortTransforms[sinkPortIdx];
+                    if (bp == null || sinkTf == null)
+                    {
+                        return false;
+                    }
+                    return HasLineOfSight(bp.transform.position, snap.SinkPortRayTargets[sinkPortIdx], bp.transform, sinkTf);
                 });
 
             if (!topo.IsPipeConnected || topo.EntryPipeIndex < 0 || topo.EntryPipeIndex >= snap.PipeBlocks.Count)
@@ -858,6 +1201,24 @@ namespace IndustrialRaft.Systems.Fluids
                     }
                 }
                 status.HasWaterSource = status.ReachableSources.Count > 0;
+            }
+
+            if (topo.ReachableSinkIds.Count > 0)
+            {
+                status.ReachableVanillaSinks = new List<VanillaWaterSinkHandle>(topo.ReachableSinkIds.Count);
+                for (int i = 0; i < topo.ReachableSinkIds.Count; i++)
+                {
+                    int kid = topo.ReachableSinkIds[i];
+                    if (kid >= 0 && kid < snap.SinksById.Count)
+                    {
+                        VanillaWaterSinkHandle handle = snap.SinksById[kid];
+                        if (handle.IsValid && handle.OwnerTransform != machineTransform)
+                        {
+                            status.ReachableVanillaSinks.Add(handle);
+                        }
+                    }
+                }
+                status.HasVanillaWaterSink = status.ReachableVanillaSinks.Count > 0;
             }
 
             return status;

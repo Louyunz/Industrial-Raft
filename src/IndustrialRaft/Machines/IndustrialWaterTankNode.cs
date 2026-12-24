@@ -226,34 +226,56 @@ namespace IndustrialRaft.Machines
             if (allowHostPull && RaftGameFacade.IsHost && !_waterTank.IsFull)
             {
                 float maxStep = Mathf.Min(_waterTank.RemainingSpace, MaxPipeTransferRatePerSec * PipeRefreshIntervalSeconds);
-                if (maxStep <= 0.01f)
+                if (maxStep > 0.01f)
                 {
-                    return;
-                }
+                    float totalPulled = 0f;
+                    if (_portNegZStatus != null && _portNegZStatus.HasWaterSource)
+                    {
+                        float pulled = _portNegZStatus.TryDrawFreshWaterForBuffer(
+                            maxStep - totalPulled,
+                            _waterTank.CurrentAmount + totalPulled,
+                            _waterTank.Capacity);
+                        totalPulled += pulled;
+                    }
 
-                float totalPulled = 0f;
-                if (_portNegZStatus != null && _portNegZStatus.HasWaterSource)
+                    if (totalPulled < maxStep - 0.01f && _portPosZStatus != null && _portPosZStatus.HasWaterSource)
+                    {
+                        float pulled = _portPosZStatus.TryDrawFreshWaterForBuffer(
+                            maxStep - totalPulled,
+                            _waterTank.CurrentAmount + totalPulled,
+                            _waterTank.Capacity);
+                        totalPulled += pulled;
+                    }
+
+                    if (totalPulled > 0.01f)
+                    {
+                        float added = _waterTank.TryAdd(FluidKind.FreshWater, totalPulled);
+                        if (added > 0.01f)
+                        {
+                            MaybeBroadcastWaterState(false);
+                        }
+                    }
+                }
+            }
+
+            if (allowHostPull
+                && RaftGameFacade.IsHost
+                && _waterTank.CurrentAmount > 0.01f
+                && ((_portNegZStatus != null && _portNegZStatus.HasVanillaWaterSink)
+                    || (_portPosZStatus != null && _portPosZStatus.HasVanillaWaterSink)))
+            {
+                float maxPush = Mathf.Min(_waterTank.CurrentAmount, MaxPipeTransferRatePerSec * PipeRefreshIntervalSeconds);
+                if (maxPush > 0.01f)
                 {
-                    float pulled = _portNegZStatus.TryDrawFreshWaterForBuffer(
-                        maxStep - totalPulled,
-                        _waterTank.CurrentAmount + totalPulled,
+                    float pushed = VanillaFluidSupplyAdapter.TryPushFreshWaterToVanillaSinksAcrossPorts(
+                        _portNegZStatus,
+                        _portPosZStatus,
+                        transform,
+                        maxPush,
+                        true,
+                        _waterTank.CurrentAmount,
                         _waterTank.Capacity);
-                    totalPulled += pulled;
-                }
-
-                if (totalPulled < maxStep - 0.01f && _portPosZStatus != null && _portPosZStatus.HasWaterSource)
-                {
-                    float pulled = _portPosZStatus.TryDrawFreshWaterForBuffer(
-                        maxStep - totalPulled,
-                        _waterTank.CurrentAmount + totalPulled,
-                        _waterTank.Capacity);
-                    totalPulled += pulled;
-                }
-
-                if (totalPulled > 0.01f)
-                {
-                    float added = _waterTank.TryAdd(FluidKind.FreshWater, totalPulled);
-                    if (added > 0.01f)
+                    if (pushed > 0.01f && _waterTank.TryConsume(pushed))
                     {
                         MaybeBroadcastWaterState(false);
                     }

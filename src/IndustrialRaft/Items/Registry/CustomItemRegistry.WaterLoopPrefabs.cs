@@ -62,18 +62,43 @@ namespace IndustrialRaft.Items
                 Axis.Y,
                 true);
 
-            BoxCollider mainCollider = AddSolidBoxCollider(
+            // 贴合 3D 轮廓的 5 块复合碰撞箱（底部留出 Y >= 0.14m 甲板走线净空，前部低矮区不再存在 2.18m 空气墙）
+            BoxCollider skidCol = AddSolidBoxCollider(
                 ctx.RootObj.transform,
-                "DesalinatorBodyCollider",
-                new Vector3(0f, 1.09f, 0f),
-                new Vector3(2.76f, 2.18f, 2.76f));
+                "DesalinatorSkidCol",
+                new Vector3(0f, 0.11f, 0f),
+                new Vector3(2.68f, 0.18f, 2.68f));
+
+            BoxCollider rackCol = AddSolidBoxCollider(
+                ctx.RootObj.transform,
+                "DesalinatorRackCol",
+                new Vector3(0f, 1.15f, -0.68f),
+                new Vector3(2.36f, 2.02f, 1.08f));
+
+            BoxCollider filterCol = AddSolidBoxCollider(
+                ctx.RootObj.transform,
+                "DesalinatorFilterCol",
+                new Vector3(-0.65f, 0.84f, 0.64f),
+                new Vector3(1.10f, 1.40f, 0.88f));
+
+            BoxCollider pumpCol = AddSolidBoxCollider(
+                ctx.RootObj.transform,
+                "DesalinatorPumpCol",
+                new Vector3(0.17f, 0.46f, 0.53f),
+                new Vector3(0.54f, 0.64f, 1.02f));
+
+            BoxCollider consoleSurgeCol = AddSolidBoxCollider(
+                ctx.RootObj.transform,
+                "DesalinatorConsoleSurgeCol",
+                new Vector3(0.82f, 0.79f, 0.57f),
+                new Vector3(0.72f, 1.30f, 1.42f));
 
             AddOverlapBox(
                 ctx.RootObj.transform,
                 "DesalinatorOverlapBox",
                 ctx.OverlapLayer,
-                new Vector3(0f, 1.04f, 0f),
-                new Vector3(2.68f, 2.04f, 2.68f));
+                new Vector3(0f, 1.08f, -0.04f),
+                new Vector3(2.68f, 1.96f, 2.64f));
 
             IndustrialDesalinatorNode desalNode = ctx.RootObj.AddComponent<IndustrialDesalinatorNode>();
 
@@ -92,10 +117,17 @@ namespace IndustrialRaft.Items
             {
                 interactObj.layer = interactLayer;
             }
-            BoxCollider interactCol = interactObj.AddComponent<BoxCollider>();
-            interactCol.isTrigger = true;
-            interactCol.center = new Vector3(0f, 1.12f, 0f);
-            interactCol.size = new Vector3(2.86f, 2.24f, 2.86f);
+            // 仅覆盖后部反渗透膜组与左前预过滤/视液镜区域，避开右前独立操作控制台（X > 0.36, Z > 0.35）以防遮挡面板零件射线
+            BoxCollider interactRearCol = interactObj.AddComponent<BoxCollider>();
+            interactRearCol.isTrigger = true;
+            interactRearCol.center = new Vector3(0f, 1.05f, -0.45f);
+            interactRearCol.size = new Vector3(2.46f, 1.90f, 1.48f);
+
+            BoxCollider interactFrontLeftCol = interactObj.AddComponent<BoxCollider>();
+            interactFrontLeftCol.isTrigger = true;
+            interactFrontLeftCol.center = new Vector3(-0.42f, 0.80f, 0.72f);
+            interactFrontLeftCol.size = new Vector3(1.56f, 1.42f, 0.98f);
+
             RaycastInteractable_Redirect redirect = interactObj.AddComponent<RaycastInteractable_Redirect>();
             redirect.SetRaycastInteractableTarget(raycast);
             desalNode.interactTriggerObject = interactObj;
@@ -104,8 +136,8 @@ namespace IndustrialRaft.Items
 
             FinalizePlaceableBlockPrefab(
                 ctx.Block,
-                new BoxCollider[] { mainCollider },
-                new Collider[] { mainCollider, interactCol });
+                new BoxCollider[] { skidCol, rackCol, filterCol, pumpCol, consoleSurgeCol },
+                new Collider[] { skidCol, rackCol, filterCol, pumpCol, consoleSurgeCol, interactRearCol, interactFrontLeftCol });
 
             return ctx.Block;
         }

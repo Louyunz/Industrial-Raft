@@ -72,6 +72,25 @@ namespace IndustrialRaft.Client.Decorators
                     "IR_Desal_Brass", new Color(0.80f, 0.62f, 0.24f, 1f), 0.86f, 0.70f,
                     ProceduralAssetFactory.WeatheringStyle.OxidizedCopper, 0.16f, 743, 1.30f),
                 aoOverlay);
+            Material matDial = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateSolidMaterial(
+                    "IR_Desal_Dial", new Color(0.90f, 0.88f, 0.82f, 1f), 0.05f, 0.62f, Color.black),
+                aoOverlay);
+            Material matPaintRed = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Desal_PaintRed", new Color(0.78f, 0.16f, 0.14f, 1f), 0.18f, 0.56f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.18f, 745, 1.20f),
+                aoOverlay);
+            Material matPaintGreen = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Desal_PaintGreen", new Color(0.18f, 0.58f, 0.26f, 1f), 0.18f, 0.56f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.18f, 747, 1.20f),
+                aoOverlay);
+            Material matPaintYellow = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_Desal_PaintYellow", new Color(0.86f, 0.66f, 0.14f, 1f), 0.16f, 0.54f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.22f, 749, 1.20f),
+                aoOverlay);
 
             Material matLed = ProceduralAssetFactory.CreateSolidMaterial(
                 "IR_Desal_StatusLed", new Color(0.55f, 0.14f, 0.14f, 1f), 0.08f, 0.86f, new Color(0.20f, 0.04f, 0.04f, 1f));
@@ -91,6 +110,10 @@ namespace IndustrialRaft.Client.Decorators
             matMap["Mat_WaterInletBlue"] = matPipeBlue;
             matMap["Mat_IntakeSteel"] = matIntakeSteel;
             matMap["Mat_Brass"] = matBrass;
+            matMap["Mat_Dial"] = matDial;
+            matMap["Mat_PaintRed"] = matPaintRed;
+            matMap["Mat_PaintGreen"] = matPaintGreen;
+            matMap["Mat_PaintYellow"] = matPaintYellow;
             matMap["Mat_StatusLed"] = matLed;
             matMap["Mat_WaterFill"] = matWater;
             matMap["Mat_SightGlass"] = matGlass;
@@ -119,6 +142,14 @@ namespace IndustrialRaft.Client.Decorators
                 RepivotMeshToBottomCenter(tmpRend);
                 desalNode.waterLevelTransform = tmpRend.transform;
             }
+
+            IndustrialInstrumentAnimator instAnim = rootObj.AddComponent<IndustrialInstrumentAnimator>();
+            instAnim.BindFromManifestResource(
+                "IndustrialRaft.Assets.industrial_desalinator_instruments.txt",
+                visualRoot,
+                parts,
+                desalNode);
+            desalNode.instrumentAnimator = instAnim;
         }
 
         private void DecorateWaterTank(GameObject rootObj)

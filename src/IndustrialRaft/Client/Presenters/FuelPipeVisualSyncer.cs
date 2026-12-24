@@ -257,21 +257,29 @@ namespace IndustrialRaft.Client.Presenters
                 return;
             }
 
-            UnityEngine.Object rawAsset = Resources.Load("TileBitmaskAssets/SO_TileBitmaskAsset_Pipe_Fuel");
+            SO_TileBitmask rawAsset = null;
+            SO_TileBitmask[] loadedAssets = Resources.LoadAll<SO_TileBitmask>("TileBitmaskAssets");
+            if (loadedAssets != null)
+            {
+                for (int i = 0; i < loadedAssets.Length; i++)
+                {
+                    if (loadedAssets[i] != null && loadedAssets[i].bitmaskType == TileBitmaskType.Pipe)
+                    {
+                        rawAsset = loadedAssets[i];
+                        break;
+                    }
+                }
+            }
             if (rawAsset == null)
             {
-                UnityEngine.Object[] allAssets = Resources.FindObjectsOfTypeAll(typeof(ScriptableObject));
+                SO_TileBitmask[] allAssets = Resources.FindObjectsOfTypeAll<SO_TileBitmask>();
                 if (allAssets != null)
                 {
                     for (int i = 0; i < allAssets.Length; i++)
                     {
-                        UnityEngine.Object candidate = allAssets[i];
-                        if (candidate != null
-                            && (string.Equals(candidate.name, "SO_TileBitmaskAsset_Pipe_Fuel", StringComparison.OrdinalIgnoreCase)
-                                || (candidate.name.IndexOf("Pipe_Fuel", StringComparison.OrdinalIgnoreCase) >= 0
-                                    && candidate.name.IndexOf("Bitmask", StringComparison.OrdinalIgnoreCase) >= 0)))
+                        if (allAssets[i] != null && allAssets[i].bitmaskType == TileBitmaskType.Pipe)
                         {
-                            rawAsset = candidate;
+                            rawAsset = allAssets[i];
                             break;
                         }
                     }

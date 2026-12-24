@@ -301,7 +301,7 @@ namespace IndustrialRaft.Systems.Fluids
                 for (int i = 0; i < placedBlocks.Count; i++)
                 {
                     Block b = placedBlocks[i];
-                    if (b == null || b.transform == null || b.buildableItem == null)
+                    if (b == null || b.transform == null || b.gameObject == null || !b.gameObject.activeInHierarchy || b.buildableItem == null)
                     {
                         continue;
                     }
@@ -434,19 +434,72 @@ namespace IndustrialRaft.Systems.Fluids
                 }
 
                 Vector3 portWorld = sock.transform.position;
-                Vector3 dirFwd = sock.transform.forward;
-                Vector3 dirBack = -sock.transform.forward;
-                Vector3 rayTarget = portWorld + upOffset;
+                Vector3 localPos = pivot.InverseTransformPoint(portWorld);
+                float nearestFloorY = Mathf.Round(localPos.y / GridVec3.VerticalStep) * GridVec3.VerticalStep;
+                Vector3 rayTarget = Mathf.Abs(localPos.y - nearestFloorY) < 0.05f
+                    ? (portWorld + upOffset)
+                    : portWorld;
 
-                if (sourceId >= 0 && (sock.socketType == PipeSocketType.Output_Fuel || sock.socketType == PipeSocketType.InputOutput_Fuel))
+                bool isSource = sourceId >= 0
+                    && (sock.socketType == PipeSocketType.Output_Fuel
+                        || sock.socketType == PipeSocketType.InputOutput_Fuel);
+
+                BitmaskTile bt = sock.GetComponent<BitmaskTile>();
+                if (bt != null && bt.axisConnection != Axis.All && bt.axisConnection != Axis.None)
                 {
-                    AddSourcePort(snap, pivot, sourceId, role, ownerTransform, portWorld, dirFwd, rayTarget);
-                    AddSourcePort(snap, pivot, sourceId, role, ownerTransform, portWorld, dirBack, rayTarget);
+                    Vector3 axisDir = Vector3.zero;
+                    bool hasHorizontalDir = true;
+                    switch (bt.axisConnection)
+                    {
+                        case Axis.X:
+                            axisDir = sock.transform.right;
+                            break;
+                        case Axis.NX:
+                            axisDir = -sock.transform.right;
+                            break;
+                        case Axis.Z:
+                            axisDir = sock.transform.forward;
+                            break;
+                        case Axis.NZ:
+                            axisDir = -sock.transform.forward;
+                            break;
+                        default:
+                            hasHorizontalDir = false;
+                            break;
+                    }
+
+                    if (hasHorizontalDir)
+                    {
+                        if (isSource)
+                        {
+                            AddSourcePort(snap, pivot, sourceId, role, ownerTransform, portWorld, axisDir, rayTarget);
+                        }
+                        if (buildVisualPorts)
+                        {
+                            AddVisualPort(snap, pivot, -1, portWorld, axisDir, rayTarget, ownerTransform);
+                        }
+                    }
                 }
-                if (buildVisualPorts)
+                else
                 {
-                    AddVisualPort(snap, pivot, -1, portWorld, dirFwd, rayTarget, ownerTransform);
-                    AddVisualPort(snap, pivot, -1, portWorld, dirBack, rayTarget, ownerTransform);
+                    Vector3[] dirs = new Vector3[]
+                    {
+                        sock.transform.forward,
+                        -sock.transform.forward,
+                        sock.transform.right,
+                        -sock.transform.right
+                    };
+                    for (int d = 0; d < dirs.Length; d++)
+                    {
+                        if (isSource)
+                        {
+                            AddSourcePort(snap, pivot, sourceId, role, ownerTransform, portWorld, dirs[d], rayTarget);
+                        }
+                        if (buildVisualPorts)
+                        {
+                            AddVisualPort(snap, pivot, -1, portWorld, dirs[d], rayTarget, ownerTransform);
+                        }
+                    }
                 }
             }
         }
@@ -572,7 +625,7 @@ namespace IndustrialRaft.Systems.Fluids
             {
                 return Vector3.zero;
             }
-            return pipeBlock.transform.position + pipeBlock.transform.up * PipeCenterlineHeight;
+            return pipeBlock.transform.position;
         }
 
         private static bool HasPipeToPipeLineOfSight(RaftFuelNetworkSnapshot snap, int pipeIdxA, int pipeIdxB)
@@ -618,12 +671,20 @@ namespace IndustrialRaft.Systems.Fluids
         {
             Vector3 diff = toWorld - fromWorld;
             float dist = diff.magnitude;
-            if (dist <= 0.05f)
+            if (dist < 0.05f)
             {
                 return true;
             }
 
-            RaycastHit[] hits = Physics.RaycastAll(fromWorld, diff / dist, dist, ~0, QueryTriggerInteraction.Ignore);
+            Block blockA = ignoreA != null ? ignoreA.GetComponentInParent<Block>() : null;
+            Block blockB = ignoreB != null ? ignoreB.GetComponentInParent<Block>() : null;
+
+            RaycastHit[] hits = Physics.RaycastAll(
+                fromWorld,
+                diff / dist,
+                dist * 0.98f,
+                LayerMasks.MASK_Block.value,
+                QueryTriggerInteraction.Ignore);
             if (hits == null || hits.Length == 0)
             {
                 return true;
@@ -641,15 +702,27 @@ namespace IndustrialRaft.Systems.Fluids
                 {
                     continue;
                 }
-                int layer = col.gameObject.layer;
-                if (layer == LayerMask.NameToLayer("Ignore Raycast")
-                    || layer == LayerMask.NameToLayer("RaycastInteractable")
-                    || layer == LayerMask.NameToLayer("Player"))
+
+                string hitTag = col.tag;
+                if (string.Equals(hitTag, "Pipe", StringComparison.Ordinal)
+                    || string.Equals(hitTag, "PipeSocket", StringComparison.Ordinal))
                 {
                     continue;
                 }
-                // 跳过其他原版管道碰撞体
-                Block hitBlock = hitTf.GetComponentInParent<Block>();
+
+                // 竖向跨层管路允许穿过木筏地板/地基甲板（与原版管道跨层布管一致）
+                if (Mathf.Abs(diff.y) > 0.5f
+                    && (string.Equals(hitTag, "Floor", StringComparison.Ordinal)
+                        || string.Equals(hitTag, "Foundation", StringComparison.Ordinal)))
+                {
+                    continue;
+                }
+
+                Block hitBlock = col.gameObject.GetComponentInParent<Block>();
+                if (hitBlock != null && (hitBlock == blockA || hitBlock == blockB))
+                {
+                    continue;
+                }
                 if (hitBlock != null && hitBlock.buildableItem != null
                     && WaterPipeNetworkSolver.IsVanillaFuelPipeItemName(hitBlock.buildableItem.UniqueName))
                 {

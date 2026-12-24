@@ -51,6 +51,7 @@ namespace IndustrialRaft.Tests
             Run("PowerExpansion_BiofuelTurbineGearsFuelBurnAndRefuel", TestPowerExpansionBiofuelTurbine);
             Run("WaterLoop_IndustrialDesalinatorProductionPowerAndOutlet", TestWaterLoopIndustrialDesalinator);
             Run("WaterLoop_IndustrialWaterTankBufferEqualizationAndPriority", TestWaterLoopIndustrialWaterTankAndPipePriority);
+            Run("WaterLoop_PrioritySupplyToConsumersAndVanillaBuffers", TestWaterLoopPrioritySupplyToConsumersAndVanillaBuffers);
             Run("DroneTrading_TrashCompactorPointsCyclePowerAndPersist", TestTrashCompactorLogicAndConfig);
             Run("DroneTrading_StationFlightDeliveryHitTestAndPersist", TestDroneTradingStationLogicAndConfig);
 
@@ -2285,6 +2286,136 @@ namespace IndustrialRaft.Tests
             }
             AssertNear(drawn, 15f, 0.01f, "consumer seamlessly draws 15 freshwater from Buffer when Producer is empty");
             AssertNear(bufferTank.CurrentAmount, 485f, 0.01f, "Buffer tank depleted cleanly from 500 to 485");
+        }
+
+        private static void TestWaterLoopPrioritySupplyToConsumersAndVanillaBuffers()
+        {
+            // 0. 校验 machines.json -> waterNetwork 供水优先级配置加载与解析
+            LoadRealConfigForTests();
+            WaterNetworkConfig wnCfg = GameConfigStore.GetWaterNetworkConfig();
+            AssertTrue(wnCfg != null, "machines.json -> waterNetwork config loaded");
+            AssertNear(wnCfg.EqualizationDeadbandRatio, 0.02f, 0.0001f, "waterNetwork.equalizationDeadbandRatio == 0.02");
+            AssertTrue(wnCfg.DefaultConsumerPriority == 60, "waterNetwork.defaultConsumerPriority == 60");
+            AssertTrue(wnCfg.DefaultBufferPriority == 20, "waterNetwork.defaultBufferPriority == 20");
+            AssertTrue(wnCfg.ResolveSinkPriority("Placeable_Sprinkler", false) == 100, "Placeable_Sprinkler priority == 100");
+            AssertTrue(wnCfg.ResolveSinkPriority("placeable_sprinkler", false) == 100, "sinkPriorities lookup is case-insensitive");
+            AssertTrue(wnCfg.ResolveSinkPriority("Placeable_WaterTank", true) == 20, "Placeable_WaterTank priority == 20");
+            AssertTrue(wnCfg.ResolveSinkPriority("Unknown_Consumer", false) == 60, "unknown consumer falls back to defaultConsumerPriority (60)");
+            AssertTrue(wnCfg.ResolveSinkPriority("Unknown_Buffer", true) == 20, "unknown buffer falls back to defaultBufferPriority (20)");
+
+            // 1. 严格优先级排序：使用配置解析出的整型优先级（Sprinkler 100 > Standard 60 > WaterTank 20）
+            //    在总预算稀缺（25单位）时，先喂满 Sprinkler，再给 Standard，Buffer 不应抢走高优先级用水
+            List<WaterSinkDemand> scarceDemands = new List<WaterSinkDemand>
+            {
+                new WaterSinkDemand(0, wnCfg.ResolveSinkPriority("Placeable_WaterTank", true), true, 0f, 100f),
+                new WaterSinkDemand(1, wnCfg.ResolveSinkPriority("Unknown_Consumer", false), false, 0f, 30f),
+                new WaterSinkDemand(2, wnCfg.ResolveSinkPriority("Placeable_Sprinkler", false), false, 5f, 20f) // needs 15
+            };
+            List<WaterSinkAllocation> scarceAlloc = WaterPipeNetworkSolver.AllocateWaterByPriority(
+                25f, scarceDemands, false, 120f, 120f, wnCfg.EqualizationDeadbandRatio);
+            AssertTrue(scarceAlloc.Count == 2, "scarce budget only reaches Critical + partial Standard (Buffer gets 0)");
+            AssertTrue(scarceAlloc[0].SinkIndex == 2, "CriticalConsumer (index 2) allocated first");
+            AssertNear(scarceAlloc[0].Amount, 15f, 0.01f, "CriticalConsumer filled completely with 15");
+            AssertTrue(scarceAlloc[1].SinkIndex == 1, "StandardConsumer (index 1) allocated second");
+            AssertNear(scarceAlloc[1].Amount, 10f, 0.01f, "StandardConsumer receives remaining 10");
+
+            // 1b. 自定义任意数值优先级覆盖（例如配置中将自定义机器设为 150 高于洒水器 100）
+            List<WaterSinkDemand> customPrioDemands = new List<WaterSinkDemand>
+            {
+                new WaterSinkDemand(0, 100, false, 0f, 20f),
+                new WaterSinkDemand(1, 150, false, 0f, 12f)
+            };
+            List<WaterSinkAllocation> customAlloc = WaterPipeNetworkSolver.AllocateWaterByPriority(
+                15f, customPrioDemands, false, 120f, 120f, wnCfg.EqualizationDeadbandRatio);
+            AssertTrue(customAlloc.Count == 2, "custom priority 150 served before 100");
+            AssertTrue(customAlloc[0].SinkIndex == 1 && Math.Abs(customAlloc[0].Amount - 12f) <= 0.01f, "priority 150 filled first with 12");
+            AssertTrue(customAlloc[1].SinkIndex == 0 && Math.Abs(customAlloc[1].Amount - 3f) <= 0.01f, "priority 100 gets remaining 3");
+
+            // 2. 同优先级内按液位比从低到高（越缺水越先补）
+            List<WaterSinkDemand> sameTierDemands = new List<WaterSinkDemand>
+            {
+                new WaterSinkDemand(10, WaterSupplyPriority.CriticalConsumer, false, 15f, 20f), // 75% full, needs 5
+                new WaterSinkDemand(11, WaterSupplyPriority.CriticalConsumer, false, 2f, 20f),  // 10% full, needs 18
+                new WaterSinkDemand(12, WaterSupplyPriority.CriticalConsumer, false, 10f, 20f)  // 50% full, needs 10
+            };
+            List<WaterSinkAllocation> sameTierAlloc = WaterPipeNetworkSolver.AllocateWaterByPriority(
+                20f, sameTierDemands, false, 120f, 120f);
+            AssertTrue(sameTierAlloc.Count == 2, "budget 20 covers emptiest (18) + 2 into second emptiest");
+            AssertTrue(sameTierAlloc[0].SinkIndex == 11, "10%-full sprinkler (11) served first");
+            AssertNear(sameTierAlloc[0].Amount, 18f, 0.01f, "sprinkler 11 filled by 18");
+            AssertTrue(sameTierAlloc[1].SinkIndex == 12, "50%-full sprinkler (12) served second");
+            AssertNear(sameTierAlloc[1].Amount, 2f, 0.01f, "sprinkler 12 receives remaining 2");
+
+            // 3. Producer（淡水站）可直接满额向原版储水箱（BufferTank）推水
+            List<WaterSinkDemand> producerToBuffer = new List<WaterSinkDemand>
+            {
+                new WaterSinkDemand(0, WaterSupplyPriority.BufferTank, true, 90f, 100f) // 90% full, needs 10
+            };
+            // 即使淡水站自身液位比低于原版储水箱（50/120 = 41.7% < 90%），产水机仍应直接满额推送
+            List<WaterSinkAllocation> prodBufAlloc = WaterPipeNetworkSolver.AllocateWaterByPriority(
+                12f, producerToBuffer, false, 50f, 120f);
+            AssertTrue(prodBufAlloc.Count == 1, "Producer pushes directly to BufferTank regardless of ratio");
+            AssertNear(prodBufAlloc[0].Amount, 10f, 0.01f, "BufferTank topped up by 10 to full");
+
+            // 4. Buffer（工业储水罐）向原版洒水器直接供水，向原版储水箱采用 2% 死区 + 50% 半差均衡
+            //    4a. Buffer 50% (600/1200) -> Sprinkler 0/20 (Critical) + VanillaWaterTank 49/100 (49%, within 2% deadband)
+            List<WaterSinkDemand> bufDeadbandDemands = new List<WaterSinkDemand>
+            {
+                new WaterSinkDemand(0, WaterSupplyPriority.BufferTank, true, 49f, 100f),      // 49% (diff 1% <= 2% deadband)
+                new WaterSinkDemand(1, WaterSupplyPriority.CriticalConsumer, false, 0f, 20f)  // needs 20
+            };
+            List<WaterSinkAllocation> bufDeadbandAlloc = WaterPipeNetworkSolver.AllocateWaterByPriority(
+                40f, bufDeadbandDemands, true, 600f, 1200f);
+            AssertTrue(bufDeadbandAlloc.Count == 1, "Buffer feeds CriticalConsumer directly and skips BufferTank within 2% deadband");
+            AssertTrue(bufDeadbandAlloc[0].SinkIndex == 1, "CriticalConsumer served by Buffer");
+            AssertNear(bufDeadbandAlloc[0].Amount, 20f, 0.01f, "CriticalConsumer receives full 20 from Buffer");
+
+            //    4b. Buffer 80% (960/1200) -> VanillaWaterTank 20% (20/100):
+            //        targetDst = (980 / 1300) * 100 = 75.3846, delta = 55.3846, 50% step = 27.6923, clamped to budget 20
+            List<WaterSinkDemand> bufEqDemands = new List<WaterSinkDemand>
+            {
+                new WaterSinkDemand(0, WaterSupplyPriority.BufferTank, true, 20f, 100f)
+            };
+            List<WaterSinkAllocation> bufEqAlloc = WaterPipeNetworkSolver.AllocateWaterByPriority(
+                20f, bufEqDemands, true, 960f, 1200f);
+            AssertTrue(bufEqAlloc.Count == 1, "higher-fill Buffer equalizes into lower-fill VanillaWaterTank");
+            AssertNear(bufEqAlloc[0].Amount, 20f, 0.01f, "equalization step clamped to budget 20");
+
+            //    4c. Buffer 30% (360/1200) -> VanillaWaterTank 60% (60/100): lower-fill Buffer must NOT push to higher-fill Buffer
+            List<WaterSinkDemand> bufReverseDemands = new List<WaterSinkDemand>
+            {
+                new WaterSinkDemand(0, WaterSupplyPriority.BufferTank, true, 60f, 100f)
+            };
+            List<WaterSinkAllocation> bufReverseAlloc = WaterPipeNetworkSolver.AllocateWaterByPriority(
+                20f, bufReverseDemands, true, 360f, 1200f);
+            AssertTrue(bufReverseAlloc.Count == 0, "lower-fill Buffer never pushes to higher-fill VanillaWaterTank (prevents ping-pong)");
+
+            // 5. BFS 8-arg SolveInlet 同步发现可达原版受水目标，并过滤被遮挡或未连通目标
+            List<WaterPipeNode> pipes = new List<WaterPipeNode>
+            {
+                new WaterPipeNode(1, new GridVec3(0f, 0f, 1.5f)),
+                new WaterPipeNode(2, new GridVec3(0f, 0f, 3.0f)),
+                new WaterPipeNode(3, new GridVec3(1.5f, 0f, 3.0f))
+            };
+            MachineWaterInletSpec outlet = new MachineWaterInletSpec(new GridVec3(0f, 0f, 0f), 0, 1);
+            List<WaterSourcePort> sinkPorts = new List<WaterSourcePort>
+            {
+                new WaterSourcePort(501, new GridVec3(0f, 0f, 4.5f), 0, -1),   // connected to pipe 2
+                new WaterSourcePort(502, new GridVec3(3.0f, 0f, 3.0f), -1, 0), // connected to pipe 3, will be occluded
+                new WaterSourcePort(503, new GridVec3(4.5f, 0f, 4.5f), -1, 0)  // disconnected
+            };
+            WaterPipeTopologyResult topo = WaterPipeNetworkSolver.SolveInlet(
+                outlet,
+                pipes,
+                null,
+                sinkPorts,
+                null,
+                null,
+                null,
+                delegate(int pipeIdx, int sinkPortIdx) { return sinkPorts[sinkPortIdx].SourceId != 502; });
+            AssertTrue(topo.IsPipeConnected, "outlet connected to pipe network");
+            AssertTrue(topo.ReachableSinkIds.Count == 1 && topo.ReachableSinkIds[0] == 501,
+                "BFS discovers connected unoccluded sink (501) and excludes occluded (502) & disconnected (503)");
         }
 
         private static void TestClientSyncedTripHonoredAndNonTrippedSuppressed()
