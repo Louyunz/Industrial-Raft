@@ -33,6 +33,7 @@ $refs = @(
     (Join-Path $managed 'com.rlabrecque.steamworks.net.dll'),
     (Join-Path $managed 'UnityEngine.dll'),
     (Join-Path $managed 'UnityEngine.CoreModule.dll'),
+    (Join-Path $managed 'UnityEngine.AssetBundleModule.dll'),
     (Join-Path $managed 'UnityEngine.ImageConversionModule.dll'),
     (Join-Path $managed 'UnityEngine.PhysicsModule.dll'),
     (Join-Path $managed 'UnityEngine.ParticleSystemModule.dll'),
@@ -112,6 +113,24 @@ function Collect-RuntimeAssets {
                 TargetName   = $iconFile.Name
                 ResourceName = "IndustrialRaft.Assets.$($iconFile.Name)"
                 Category     = 'icons'
+            })
+        }
+    }
+
+    $shadersRoot = Join-Path $repoRoot 'assets\shaders'
+    if (Test-Path -LiteralPath $shadersRoot) {
+        $discoveredBundles = Get-ChildItem -LiteralPath $shadersRoot -Filter '*.bundle' -File | Sort-Object FullName
+        foreach ($bundleFile in $discoveredBundles) {
+            if ($seenNames.ContainsKey($bundleFile.Name)) {
+                continue
+            }
+            $seenNames[$bundleFile.Name] = $true
+
+            $result.Add([PSCustomObject]@{
+                SourcePath   = $bundleFile.FullName
+                TargetName   = $bundleFile.Name
+                ResourceName = "IndustrialRaft.Assets.$($bundleFile.Name)"
+                Category     = 'shaders'
             })
         }
     }
