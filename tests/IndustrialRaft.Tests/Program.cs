@@ -6,6 +6,7 @@ using IndustrialRaft.Core;
 using IndustrialRaft.Machines;
 using IndustrialRaft.Machines.Assembler;
 using IndustrialRaft.Machines.DroneTrading;
+using IndustrialRaft.Machines.Farming;
 using IndustrialRaft.Machines.Logistics;
 using IndustrialRaft.Systems;
 using IndustrialRaft.Systems.Config;
@@ -58,6 +59,10 @@ namespace IndustrialRaft.Tests
             Run("DroneTrading_StationFlightDeliveryHitTestAndPersist", TestDroneTradingStationLogicAndConfig);
             Run("AutoAssembler_FourIngredientRecipesModesScreenHitAndPersist", TestAutoAssemblerLogicAndConfig);
             Run("NetExtractor_CoverageFilterBarrelBackpressureAndPersist", TestNetExtractorLogicAndConfig);
+            Run("Logistics_MetadataExclusiveStringPassthroughAndRoundTrip", TestLogisticsMetadataExclusiveStringPassthrough);
+            Run("Farming_FenceGeometryAabbConvexHullAndMargin", TestFarmFenceGeometry);
+            Run("Farming_BotPathfinderAStarAvoidsObstaclesAndFindsApproach", TestFarmBotPathfinder);
+            Run("Farming_StationLogicNoFenceStandbyTransgenicSelfLoopAndPersist", TestFarmBotStationLogicAndConfig);
 
             LoadRealConfigForTests();
 
@@ -929,7 +934,7 @@ namespace IndustrialRaft.Tests
             AssertTrue(GameConfigStore.Machines.IsLoaded, "machines.json loaded");
             AssertTrue(GameConfigStore.Recipes.IsLoaded, "recipes.json loaded");
             AssertTrue(GameConfigStore.TechTree.IsLoaded, "tech_tree.json loaded");
-            AssertTrue(GameConfigStore.TechTree.Nodes.Count == 18, "expected 18 tech nodes, got " + GameConfigStore.TechTree.Nodes.Count);
+            AssertTrue(GameConfigStore.TechTree.Nodes.Count == 19, "expected 19 tech nodes, got " + GameConfigStore.TechTree.Nodes.Count);
             AssertTrue(GameConfigStore.TrashCompactor.IsLoaded, "trash_compactor.json loaded");
             AssertTrue(GameConfigStore.TrashCompactor.Rules.Count >= 25, "trash_compactor.json rules loaded");
             AssertTrue(GameConfigStore.DroneTrading.IsLoaded, "drone_trading.json loaded");
@@ -938,7 +943,9 @@ namespace IndustrialRaft.Tests
             AssertTrue(GameConfigStore.AutoAssembler.Recipes.Count >= 9, "assembler_recipes.json recipes loaded");
             AssertTrue(GameConfigStore.GetNetExtractorConfig() != null, "machines.json -> netExtractor loaded");
 
-            AssertTrue(GameConfigStore.Items.Items.Count == 49, "expected 49 items, got " + GameConfigStore.Items.Items.Count);
+            AssertTrue(GameConfigStore.Items.Items.Count == 51, "expected 51 items, got " + GameConfigStore.Items.Items.Count);
+            AssertTrue(GameConfigStore.Items.Items.ContainsKey("IR_Placeable_FarmBotStation"), "IR_Placeable_FarmBotStation config exists");
+            AssertTrue(GameConfigStore.Items.Items.ContainsKey("IR_Placeable_FarmFenceBeacon"), "IR_Placeable_FarmFenceBeacon config exists");
             AssertTrue(GameConfigStore.Items.Items.ContainsKey("IR_Placeable_AutoAssembler"), "IR_Placeable_AutoAssembler config exists");
             AssertTrue(GameConfigStore.Items.Items.ContainsKey("IR_Placeable_NetExtractor"), "IR_Placeable_NetExtractor config exists");
             AssertTrue(GameConfigStore.Items.Items.ContainsKey("IR_Placeable_TrashCompactor"), "IR_Placeable_TrashCompactor config exists");
@@ -1766,7 +1773,7 @@ namespace IndustrialRaft.Tests
 
             // 1. Catalog integrity: 16 nodes loaded from tech_tree.json (including T2 tech_solar_power & T2-T3 transition tech_advanced_chip)
             TechNodeDefinition[] nodes = TechTreeCatalog.GetAllNodes();
-            AssertTrue(nodes.Length == 18, "18 tech nodes in catalog");
+            AssertTrue(nodes.Length == 19, "19 tech nodes in catalog");
             AssertTrue(string.Equals(TechTreeCatalog.AdvancedChipItemName, "IR_Item_AdvancedChip", StringComparison.OrdinalIgnoreCase),
                 "advancedChipItem == IR_Item_AdvancedChip");
             HashSet<string> allUnlockedItems = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -1799,7 +1806,9 @@ namespace IndustrialRaft.Tests
                     AssertTrue(allUnlockedItems.Add(n.UnlockedItemNames[k]), "no duplicate unlocked item: " + n.UnlockedItemNames[k]);
                 }
             }
-            AssertTrue(allUnlockedItems.Count == 37, "37 locked craftable items covered by tech tree");
+            AssertTrue(allUnlockedItems.Count == 39, "39 locked craftable items covered by tech tree");
+            AssertTrue(allUnlockedItems.Contains("IR_Placeable_FarmBotStation"), "FarmBotStation unlocked via tech tree");
+            AssertTrue(allUnlockedItems.Contains("IR_Placeable_FarmFenceBeacon"), "FarmFenceBeacon unlocked via tech tree");
             AssertTrue(allUnlockedItems.Contains("IR_Placeable_AutoAssembler"), "AutoAssembler unlocked via tech tree");
             AssertTrue(allUnlockedItems.Contains("IR_Placeable_NetExtractor"), "NetExtractor unlocked via tech tree");
             AssertTrue(allUnlockedItems.Contains("IR_Placeable_TrashCompactor"), "TrashCompactor unlocked via tech tree");
@@ -2707,6 +2716,177 @@ namespace IndustrialRaft.Tests
             restored.ApplyState(saved);
             AssertTrue(restored.FilterItemIndex == 42 && restored.SpeedTier == 2, "restored filter & speed");
             AssertTrue(restored.BufferCount == logic.BufferCount && restored.PeekOutputItem() == 101, "restored FIFO buffer");
+        }
+
+        private static void TestLogisticsMetadataExclusiveStringPassthrough()
+        {
+            const string genePayload = "IRG2|v=2;s=fast_growth:2,drought_free:1;u=0";
+
+            // 1. ConveyorLane preserves exclusiveString across insert, advance, compact serialization, and consume
+            ConveyorLane lane = new ConveyorLane(3.0f);
+            AssertTrue(lane.TryInsertAtStart(123, 0f, genePayload), "insert gene item at belt start");
+            lane.Advance(5.0f);
+            int peekIdx;
+            string peekMeta;
+            AssertTrue(lane.PeekReadyAtEnd(out peekIdx, out peekMeta) && peekIdx == 123 && peekMeta == genePayload, "peek ready returns exact gene payload");
+
+            string serialized = lane.SerializeCompact();
+            ConveyorLane restoredLane = new ConveyorLane(3.0f);
+            restoredLane.DeserializeCompact(serialized);
+            int consumedIdx;
+            string consumedMeta;
+            AssertTrue(restoredLane.TryConsumeAtEnd(out consumedIdx, out consumedMeta), "consume restored gene item");
+            AssertTrue(consumedIdx == 123 && consumedMeta == genePayload, "restored belt preserves exact exclusiveString");
+
+            // 2. DelegateItemPortHandler rejects non-empty metadata on legacy handler without metadata delegate
+            DelegateItemPortHandler legacyHandler = new DelegateItemPortHandler(idx => idx == 123, (idx, cnt) => cnt, null, null);
+            AssertTrue(legacyHandler.CanAccept(123, null), "legacy handler accepts plain item");
+            AssertFalse(legacyHandler.CanAccept(123, genePayload), "legacy handler rejects gene item to prevent metadata loss");
+            AssertTrue(legacyHandler.TryPush(123, 1, genePayload) == 0, "legacy TryPush refuses gene item");
+
+            // 3. StorageHopperLogic StepWithMetadata transfers exclusiveString losslessly
+            StorageHopperLogic hopper = new StorageHopperLogic();
+            hopper.Mode = HopperTransferMode.Extract;
+            int pulledFromChest = 0;
+            DelegateItemPortHandler chest = new DelegateItemPortHandler(
+                null, null,
+                filter => pulledFromChest == 0 ? 123 : 0,
+                null, null, null,
+                delegate(int filter, out int oIdx, out int oCnt, out string oMeta)
+                {
+                    if (pulledFromChest == 0)
+                    {
+                        pulledFromChest++;
+                        oIdx = 123;
+                        oCnt = 1;
+                        oMeta = genePayload;
+                        return true;
+                    }
+                    oIdx = 0; oCnt = 0; oMeta = null;
+                    return false;
+                });
+            string pushedMeta = null;
+            int pushedItem = 0;
+            bool chestMod;
+            hopper.StepWithMetadata(1.0f, true, chest, (idx, meta) => { pushedItem = idx; pushedMeta = meta; return true; }, null, out chestMod);
+            hopper.StepWithMetadata(1.0f, true, chest, (idx, meta) => { pushedItem = idx; pushedMeta = meta; return true; }, null, out chestMod);
+            AssertTrue(pushedItem == 123 && pushedMeta == genePayload, "hopper StepWithMetadata preserves gene payload end-to-end");
+        }
+
+        private static void TestFarmFenceGeometry()
+        {
+            List<FarmPoint2D> poly = new List<FarmPoint2D>();
+            // < 2 beacons -> invalid polygon
+            AssertFalse(FarmFenceGeometry.BuildFencePolygon(null, poly), "null beacons invalid");
+            AssertFalse(FarmFenceGeometry.BuildFencePolygon(new List<FarmPoint2D> { new FarmPoint2D(0f, 0f) }, poly), "1 beacon invalid");
+
+            // 2 beacons -> AABB rectangle (4 vertices)
+            AssertTrue(FarmFenceGeometry.BuildFencePolygon(new List<FarmPoint2D>
+            {
+                new FarmPoint2D(-3f, -2f),
+                new FarmPoint2D(3f, 2f)
+            }, poly), "2 beacons build AABB");
+            AssertTrue(poly.Count == 4, "2 beacons produce 4-corner AABB");
+            AssertTrue(FarmFenceGeometry.IsPointInsidePolygon(poly, 0f, 0f), "center inside AABB");
+            AssertTrue(FarmFenceGeometry.IsPointInsidePolygon(poly, 3.25f, 0f), "within 0.40m edge margin included");
+            AssertFalse(FarmFenceGeometry.IsPointInsidePolygon(poly, 5.0f, 0f), "far outside excluded");
+
+            // 5 beacons (4 corners + 1 interior point) -> 4-vertex convex hull
+            AssertTrue(FarmFenceGeometry.BuildFencePolygon(new List<FarmPoint2D>
+            {
+                new FarmPoint2D(0f, 0f),
+                new FarmPoint2D(6f, 0f),
+                new FarmPoint2D(6f, 6f),
+                new FarmPoint2D(0f, 6f),
+                new FarmPoint2D(3f, 3f)
+            }, poly), "5 beacons build convex hull");
+            AssertTrue(poly.Count == 4, "interior beacon pruned from convex hull");
+            AssertTrue(FarmFenceGeometry.IsPointInsidePolygon(poly, 2f, 4f), "point inside hull");
+            AssertFalse(FarmFenceGeometry.IsPointInsidePolygon(poly, -2f, 3f), "point outside hull");
+        }
+
+        private static void TestFarmBotPathfinder()
+        {
+            // 10x10 walkable grid with a vertical wall at x=5 (leaving gap at z=8)
+            FarmGridMap grid = new FarmGridMap(0f, 0f, 7.0f, 7.0f, 0.75f);
+            for (int z = 0; z < grid.Height; z++)
+            {
+                for (int x = 0; x < grid.Width; x++)
+                {
+                    grid.SetWalkable(x, z, true);
+                }
+            }
+            for (int z = 0; z < 8 && z < grid.Height; z++)
+            {
+                grid.SetWalkable(5, z, false);
+            }
+
+            FarmGridCell startCell = new FarmGridCell(2, 2);
+            FarmGridCell goalCell = new FarmGridCell(8, 2);
+            FarmPoint2D goalPt = grid.CellToCenter(goalCell.X, goalCell.Z);
+            List<FarmPoint2D> path = new List<FarmPoint2D>();
+            AssertTrue(FarmBotPathfinder.FindPath(grid, startCell, goalCell, path), "A* finds path around wall");
+            AssertTrue(path.Count >= 2, "path has >= 2 waypoints");
+            FarmPoint2D last = path[path.Count - 1];
+            AssertNear(last.X, goalPt.X, 0.01f, "path ends at goal X");
+            AssertNear(last.Z, goalPt.Z, 0.01f, "path ends at goal Z");
+
+            // Approach cell around blocked cropplot cell (5, 4)
+            FarmGridCell approach;
+            AssertTrue(FarmBotPathfinder.TryFindApproachCell(grid, grid.CellToCenter(5, 4), grid.CellToCenter(2, 2), 2.0f, out approach), "finds adjacent walkable approach cell");
+            AssertTrue(grid.IsWalkable(approach.X, approach.Z), "approach cell is walkable");
+
+            // Fully walled off -> no path
+            for (int z = 0; z < grid.Height; z++)
+            {
+                grid.SetWalkable(5, z, false);
+            }
+            AssertFalse(FarmBotPathfinder.FindPath(grid, startCell, goalCell, path), "completely blocked map returns false");
+        }
+
+        private static void TestFarmBotStationLogicAndConfig()
+        {
+            LoadRealConfigForTests();
+            FarmBotStationConfig cfg = GameConfigStore.GetFarmBotStationConfig();
+            AssertTrue(cfg != null, "machines.json -> farmBotStation loaded");
+            AssertNear(cfg.ActivePowerW, 120f, 0.01f, "farmBotStation activePowerW == 120");
+            AssertNear(cfg.StandbyPowerW, 15f, 0.01f, "farmBotStation standbyPowerW == 15");
+            AssertTrue(cfg.AllowTreeHarvest, "allowTreeHarvest enabled by default");
+
+            // Demand power: NoFenceStandby uses standbyPowerW, MovingToPlot uses activePowerW, switchOff -> 0W
+            AssertNear(FarmBotStationLogic.ComputeDemandPowerW(false, FarmBotPhase.MovingToPlot, 120f, 15f), 0f, 0.01f, "switch off -> 0W");
+            AssertNear(FarmBotStationLogic.ComputeDemandPowerW(true, FarmBotPhase.NoFenceStandby, 120f, 15f), 15f, 0.01f, "NoFenceStandby -> standbyW");
+            AssertNear(FarmBotStationLogic.ComputeDemandPowerW(true, FarmBotPhase.MovingToPlot, 120f, 15f), 120f, 0.01f, "MovingToPlot -> activeW");
+
+            // Transgenic seed self-loop & unload + Base64 serialization round-trip
+            const string geneSeedMeta = "IRG2|v=2;s=cluster_seed:2;u=0";
+            FarmBotStationLogic logic = new FarmBotStationLogic(8, 8, 8);
+            AssertTrue(logic.TryPushSeedInput(501, geneSeedMeta, true), "push transgenic seed into station");
+            AssertTrue(logic.LoadBotSeedsForDeparture() == 1, "bot loads 1 seed for departure");
+            AssertTrue(logic.SeedCount == 0 && logic.BotSeedCount == 1, "seed moved from station to bot");
+
+            // Bot consumes seed for matching plot -> exact exclusiveString preserved
+            FarmItemEntry plantedSeed;
+            AssertTrue(logic.TryConsumeBotSeedForPlot(idx => idx == 501, out plantedSeed), "bot consumes matching seed");
+            AssertTrue(plantedSeed.ItemIndex == 501 && plantedSeed.ExclusiveString == geneSeedMeta, "planted seed retains exact gene payload");
+
+            // Bot harvests offspring seed + non-seed fruit
+            AssertTrue(logic.TryAddBotHarvestedItem(501, geneSeedMeta, true), "bot harvests transgenic offspring seed");
+            AssertTrue(logic.TryAddBotHarvestedItem(601, null, false), "bot harvests plain fruit");
+            AssertTrue(logic.UnloadBotCargoToStation(idx => idx == 501) == 2, "bot unloads both items to station");
+            AssertTrue(logic.SeedCount == 1, "offspring seed routed back to station seed buffer for self-loop");
+            AssertTrue(logic.OutputCount == 1, "plain fruit routed to output buffer");
+
+            // Serialization round-trip preserves exclusiveString
+            string sb = logic.SerializeSeedBuffer();
+            string ob = logic.SerializeOutputBuffer();
+            FarmBotStationLogic restored = new FarmBotStationLogic(8, 8, 8);
+            restored.DeserializeSeedBuffer(sb);
+            restored.DeserializeOutputBuffer(ob);
+            FarmItemEntry takenSeed;
+            AssertTrue(restored.TryTakeSeedFromStation(out takenSeed) && takenSeed.ItemIndex == 501 && takenSeed.ExclusiveString == geneSeedMeta, "restored station seed retains gene payload");
+            FarmItemEntry takenOut;
+            AssertTrue(restored.TryPullOutput(0, out takenOut) && takenOut.ItemIndex == 601 && takenOut.ExclusiveString == null, "restored station output retains plain fruit");
         }
     }
 }

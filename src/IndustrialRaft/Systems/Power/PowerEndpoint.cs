@@ -30,7 +30,8 @@ namespace IndustrialRaft.Systems
         TrashCompactor = 22,
         DroneTradingStation = 23,
         AutoAssembler = 24,
-        NetExtractor = 25
+        NetExtractor = 25,
+        FarmBotStation = 26
     }
 
     public class PowerGridNetworkState

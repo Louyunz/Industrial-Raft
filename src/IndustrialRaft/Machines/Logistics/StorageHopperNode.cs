@@ -207,14 +207,14 @@ namespace IndustrialRaft.Machines
         {
             AutomationPortNode[] ports = GetComponentsInChildren<AutomationPortNode>(true);
             IItemPortHandler ioHandler = new DelegateItemPortHandler(
-                canAccept: delegate(int itemIdx)
+                canAcceptMeta: delegate(int itemIdx, string exclusive)
                 {
-                    return _isPlaced && _logic.CanAcceptExternalInput(itemIdx, _storageAdapter);
+                    return _isPlaced && _logic.CanAcceptExternalInput(itemIdx, exclusive, _storageAdapter);
                 },
-                tryPush: delegate(int itemIdx, int maxCount)
+                tryPushMeta: delegate(int itemIdx, int maxCount, string exclusive)
                 {
                     if (!RaftGameFacade.IsHost || !_isPlaced) return 0;
-                    int accepted = _logic.TryAcceptExternalInput(itemIdx, maxCount, _storageAdapter);
+                    int accepted = _logic.TryAcceptExternalInput(itemIdx, maxCount, exclusive, _storageAdapter);
                     if (accepted > 0)
                     {
                         SyncBufferedItemVisual();
@@ -226,12 +226,13 @@ namespace IndustrialRaft.Machines
                 {
                     return _isPlaced ? _logic.PeekExternalOutput(filter) : 0;
                 },
-                tryPull: delegate(int filter, out int outItem, out int outCount)
+                tryPullMeta: delegate(int filter, out int outItem, out int outCount, out string outExclusive)
                 {
                     outItem = 0;
                     outCount = 0;
+                    outExclusive = null;
                     if (!RaftGameFacade.IsHost || !_isPlaced) return false;
-                    if (_logic.TryPullExternalOutput(filter, out outItem, out outCount))
+                    if (_logic.TryPullExternalOutput(filter, out outItem, out outCount, out outExclusive))
                     {
                         SyncBufferedItemVisual();
                         IndustrialNetworkSync.BroadcastMachineState(this);
@@ -403,7 +404,7 @@ if (filterPreviewSlot != null && filterPreviewSlot.gameObject.activeSelf)
             }
 
             bool chestModified;
-            bool stateChanged = _logic.Step(
+            bool stateChanged = _logic.StepWithMetadata(
                 dt,
                 isHostAuthority,
                 _storageAdapter,
@@ -419,16 +420,16 @@ if (filterPreviewSlot != null && filterPreviewSlot.gameObject.activeSelf)
             SyncBufferedItemVisual();
         }
 
-        private bool TryPushDownstreamHost(int itemIndex)
+        private bool TryPushDownstreamHost(int itemIndex, string exclusiveString)
         {
-            if (_outgoingSpan != null && !_outgoingSpan.IsPaused && _outgoingSpan.TryPushItemAtStart(itemIndex))
+            if (_outgoingSpan != null && !_outgoingSpan.IsPaused && _outgoingSpan.TryPushItemAtStart(itemIndex, exclusiveString))
             {
                 IndustrialNetworkSync.BroadcastConveyorSpanState(_outgoingSpan);
                 return true;
             }
-            if (_adjacentInputPort != null && _adjacentInputPort.CanAccept(itemIndex))
+            if (_adjacentInputPort != null && _adjacentInputPort.CanAccept(itemIndex, exclusiveString))
             {
-                if (_adjacentInputPort.TryPush(itemIndex, 1) > 0)
+                if (_adjacentInputPort.TryPush(itemIndex, 1, exclusiveString) > 0)
                 {
                     return true;
                 }
@@ -527,8 +528,11 @@ if (filterPreviewSlot != null && filterPreviewSlot.gameObject.activeSelf)
                 Network_Player localPlayer = RaftGameFacade.LocalPlayer;
                 if (localPlayer != null && localPlayer.Inventory != null)
                 {
-                    Item_Base it = ItemManager.GetItemByIndex(_logic.BufferedItemIndex);
-                    if (it != null) localPlayer.Inventory.AddItem(it.UniqueName, 1);
+                    VanillaInventoryCompat.TryAddExact(
+                        localPlayer.Inventory,
+                        _logic.BufferedItemIndex,
+                        1,
+                        _logic.BufferedExclusiveString);
                 }
             }
             if (_ioPort != null) _ioPort.Deactivate();
@@ -543,6 +547,10 @@ if (filterPreviewSlot != null && filterPreviewSlot.gameObject.activeSelf)
             data["spd"] = StateCodec.FormatInt(_logic.SpeedTier);
             data["flt"] = StateCodec.FormatInt(_logic.FilterItemIndex);
             data["bi"] = StateCodec.FormatInt(_logic.BufferedItemIndex);
+            if (!string.IsNullOrEmpty(_logic.BufferedExclusiveString))
+            {
+                data["bm"] = _logic.BufferedExclusiveString;
+            }
             data["bp"] = StateCodec.FormatFloat(_logic.TransferProgress);
         }
 
@@ -553,6 +561,8 @@ if (filterPreviewSlot != null && filterPreviewSlot.gameObject.activeSelf)
             _logic.SpeedTier = StateCodec.GetInt(data, "spd", _logic.SpeedTier);
             _logic.FilterItemIndex = StateCodec.GetInt(data, "flt", _logic.FilterItemIndex);
             _logic.BufferedItemIndex = StateCodec.GetInt(data, "bi", _logic.BufferedItemIndex);
+            string bm;
+            _logic.BufferedExclusiveString = (data != null && data.TryGetValue("bm", out bm)) ? bm : null;
             _logic.TransferProgress = StateCodec.GetFloat(data, "bp", _logic.TransferProgress);
             RefreshLedVisuals();
             RefreshFilterPreviewSlot();

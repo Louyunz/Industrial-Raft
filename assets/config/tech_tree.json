@@ -190,6 +190,20 @@
       ]
     },
     {
+      "id": "tech_auto_farming",
+      "locKey": "tech.auto_farming",
+      "tier": 3,
+      "chipItem": "IR_Item_AdvancedChip",
+      "circuitBoardsRequired": 6,
+      "hashBlocksRequired": 600,
+      "waterRequired": 60,
+      "prerequisites": ["tech_logistics", "tech_advanced_chip"],
+      "unlockedItems": [
+        "IR_Placeable_FarmBotStation",
+        "IR_Placeable_FarmFenceBeacon"
+      ]
+    },
+    {
       "id": "tech_high_power",
       "locKey": "tech.high_power",
       "tier": 3,

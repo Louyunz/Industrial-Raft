@@ -58,6 +58,8 @@ namespace IndustrialRaft.Core
         public const int ItemIndexDroneTradingStation = 29048;
         public const int ItemIndexAutoAssembler = 29049;
         public const int ItemIndexNetExtractor = 29050;
+        public const int ItemIndexFarmBotStation = 29051;
+        public const int ItemIndexFarmFenceBeacon = 29052;
 
         public const string ItemNameWrench = "IR_IndustrialWrench";
         public const string ItemNamePrototypeGenerator = "IR_Placeable_PrototypeGenerator";
@@ -108,5 +110,7 @@ namespace IndustrialRaft.Core
         public const string ItemNameDroneTradingStation = "IR_Placeable_DroneTradingStation";
         public const string ItemNameAutoAssembler = "IR_Placeable_AutoAssembler";
         public const string ItemNameNetExtractor = "IR_Placeable_NetExtractor";
+        public const string ItemNameFarmBotStation = "IR_Placeable_FarmBotStation";
+        public const string ItemNameFarmFenceBeacon = "IR_Placeable_FarmFenceBeacon";
     }
 }

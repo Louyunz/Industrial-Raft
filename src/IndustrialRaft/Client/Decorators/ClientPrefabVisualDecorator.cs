@@ -119,6 +119,12 @@ namespace IndustrialRaft.Client.Decorators
                 case PluginInfo.ItemIndexNetExtractor:
                     DecorateNetExtractor(prefabRoot);
                     break;
+                case PluginInfo.ItemIndexFarmBotStation:
+                    DecorateFarmBotStation(prefabRoot);
+                    break;
+                case PluginInfo.ItemIndexFarmFenceBeacon:
+                    DecorateFarmFenceBeacon(prefabRoot);
+                    break;
             }
         }
 

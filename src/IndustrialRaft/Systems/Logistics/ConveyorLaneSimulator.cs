@@ -14,11 +14,13 @@ namespace IndustrialRaft.Systems.Logistics
     {
         public int ItemIndex;
         public float DistanceMeters;
+        public string ExclusiveString;
 
-        public ConveyorBeltItem(int itemIndex, float distanceMeters)
+        public ConveyorBeltItem(int itemIndex, float distanceMeters, string exclusiveString = null)
         {
             ItemIndex = itemIndex;
             DistanceMeters = distanceMeters;
+            ExclusiveString = exclusiveString;
         }
     }
 
@@ -114,7 +116,7 @@ namespace IndustrialRaft.Systems.Logistics
             return rearmost.DistanceMeters >= MinItemSpacingMeters - 0.005f;
         }
 
-        public bool TryInsertAtStart(int itemIndex, float initialDistanceMeters = 0f)
+        public bool TryInsertAtStart(int itemIndex, float initialDistanceMeters = 0f, string exclusiveString = null)
         {
             if (itemIndex == 0 || !CanAcceptAtStart())
             {
@@ -129,11 +131,11 @@ namespace IndustrialRaft.Systems.Logistics
                 if (d > maxAllowed) d = maxAllowed;
                 if (d < 0f) d = 0f;
             }
-            _items.Add(new ConveyorBeltItem(itemIndex, d));
+            _items.Add(new ConveyorBeltItem(itemIndex, d, exclusiveString));
             return true;
         }
 
-        public bool TryInsertAtDistance(int itemIndex, float targetDistMeters)
+        public bool TryInsertAtDistance(int itemIndex, float targetDistMeters, string exclusiveString = null)
         {
             if (itemIndex == 0 || _items.Count >= _maxSlots)
             {
@@ -145,7 +147,7 @@ namespace IndustrialRaft.Systems.Logistics
 
             if (_items.Count == 0)
             {
-                _items.Add(new ConveyorBeltItem(itemIndex, d));
+                _items.Add(new ConveyorBeltItem(itemIndex, d, exclusiveString));
                 return true;
             }
 
@@ -164,11 +166,11 @@ namespace IndustrialRaft.Systems.Logistics
             bool clearBehind = (insertIdx == _items.Count) || (d - _items[insertIdx].DistanceMeters >= MinItemSpacingMeters - 0.01f);
             if (clearAhead && clearBehind)
             {
-                _items.Insert(insertIdx, new ConveyorBeltItem(itemIndex, d));
+                _items.Insert(insertIdx, new ConveyorBeltItem(itemIndex, d, exclusiveString));
                 return true;
             }
 
-            return TryInsertAtStart(itemIndex, 0f);
+            return TryInsertAtStart(itemIndex, 0f, exclusiveString);
         }
 
         public bool Advance(float deltaMeters)
@@ -208,23 +210,52 @@ namespace IndustrialRaft.Systems.Logistics
                 : 0;
         }
 
-        public bool TryConsumeAtEnd(out int itemIndex)
+        public bool PeekReadyAtEnd(out int itemIndex, out string exclusiveString)
         {
             itemIndex = 0;
+            exclusiveString = null;
             if (_items.Count == 0 || _items[0].DistanceMeters < (_lengthMeters - ExitThresholdMarginMeters))
             {
                 return false;
             }
             itemIndex = _items[0].ItemIndex;
+            exclusiveString = _items[0].ExclusiveString;
+            return itemIndex != 0;
+        }
+
+        public bool TryConsumeAtEnd(out int itemIndex)
+        {
+            string ignored;
+            return TryConsumeAtEnd(out itemIndex, out ignored);
+        }
+
+        public bool TryConsumeAtEnd(out int itemIndex, out string exclusiveString)
+        {
+            itemIndex = 0;
+            exclusiveString = null;
+            if (_items.Count == 0 || _items[0].DistanceMeters < (_lengthMeters - ExitThresholdMarginMeters))
+            {
+                return false;
+            }
+            itemIndex = _items[0].ItemIndex;
+            exclusiveString = _items[0].ExclusiveString;
             _items.RemoveAt(0);
             return true;
         }
 
         public bool TryTakeFrontmost(out int itemIndex)
         {
+            string ignored;
+            return TryTakeFrontmost(out itemIndex, out ignored);
+        }
+
+        public bool TryTakeFrontmost(out int itemIndex, out string exclusiveString)
+        {
             itemIndex = 0;
+            exclusiveString = null;
             if (_items.Count == 0) return false;
             itemIndex = _items[0].ItemIndex;
+            exclusiveString = _items[0].ExclusiveString;
             _items.RemoveAt(0);
             return true;
         }
@@ -246,16 +277,38 @@ namespace IndustrialRaft.Systems.Logistics
             return taken;
         }
 
+        public int TakeAllItems(List<ConveyorBeltItem> outItems)
+        {
+            int taken = _items.Count;
+            if (outItems != null)
+            {
+                for (int i = 0; i < _items.Count; i++)
+                {
+                    if (_items[i].ItemIndex != 0)
+                    {
+                        outItems.Add(_items[i]);
+                    }
+                }
+            }
+            _items.Clear();
+            return taken;
+        }
+
         public string SerializeCompact()
         {
             if (_items.Count == 0) return string.Empty;
-            StringBuilder sb = new StringBuilder(_items.Count * 12);
+            StringBuilder sb = new StringBuilder(_items.Count * 16);
             for (int i = 0; i < _items.Count; i++)
             {
                 if (i > 0) sb.Append(',');
                 sb.Append(_items[i].ItemIndex.ToString(CultureInfo.InvariantCulture));
                 sb.Append(':');
                 sb.Append(_items[i].DistanceMeters.ToString("0.###", CultureInfo.InvariantCulture));
+                if (!string.IsNullOrEmpty(_items[i].ExclusiveString))
+                {
+                    sb.Append(':');
+                    sb.Append(Convert.ToBase64String(Encoding.UTF8.GetBytes(_items[i].ExclusiveString)));
+                }
             }
             return sb.ToString();
         }
@@ -270,18 +323,36 @@ namespace IndustrialRaft.Systems.Logistics
             {
                 string tok = tokens[i];
                 if (string.IsNullOrEmpty(tok)) continue;
-                int colon = tok.IndexOf(':');
-                if (colon <= 0 || colon >= tok.Length - 1) continue;
+                int firstColon = tok.IndexOf(':');
+                if (firstColon <= 0 || firstColon >= tok.Length - 1) continue;
+                int secondColon = tok.IndexOf(':', firstColon + 1);
+
+                string idxStr = tok.Substring(0, firstColon);
+                string distStr = secondColon > firstColon
+                    ? tok.Substring(firstColon + 1, secondColon - firstColon - 1)
+                    : tok.Substring(firstColon + 1);
+                string meta = null;
+                if (secondColon > firstColon && secondColon < tok.Length - 1)
+                {
+                    try
+                    {
+                        meta = Encoding.UTF8.GetString(Convert.FromBase64String(tok.Substring(secondColon + 1)));
+                    }
+                    catch
+                    {
+                        meta = null;
+                    }
+                }
 
                 int itemIdx;
                 float dist;
-                if (int.TryParse(tok.Substring(0, colon), NumberStyles.Integer, CultureInfo.InvariantCulture, out itemIdx)
-                    && float.TryParse(tok.Substring(colon + 1), NumberStyles.Float, CultureInfo.InvariantCulture, out dist)
+                if (int.TryParse(idxStr, NumberStyles.Integer, CultureInfo.InvariantCulture, out itemIdx)
+                    && float.TryParse(distStr, NumberStyles.Float, CultureInfo.InvariantCulture, out dist)
                     && itemIdx != 0)
                 {
                     if (dist < 0f) dist = 0f;
                     if (dist > _lengthMeters) dist = _lengthMeters;
-                    _items.Add(new ConveyorBeltItem(itemIdx, dist));
+                    _items.Add(new ConveyorBeltItem(itemIdx, dist, meta));
                 }
             }
 

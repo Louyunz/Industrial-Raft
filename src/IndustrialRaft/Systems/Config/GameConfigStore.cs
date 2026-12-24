@@ -260,6 +260,18 @@ namespace IndustrialRaft.Systems.Config
             return _machines.PowerGrid;
         }
 
+        public static FarmBotStationConfig GetFarmBotStationConfig()
+        {
+            EnsureLoaded();
+            if (_machines.FarmBotStation == null)
+            {
+                ReportErrorOnce(
+                    "missing_section:machines.farmBotStation",
+                    "machines.json 中缺少 'farmBotStation' 配置，农田机器人基站参数将使用默认值。");
+            }
+            return _machines.FarmBotStation;
+        }
+
         public static PrototypeGeneratorConfig GetPrototypeGeneratorConfig()
         {
             EnsureLoaded();
@@ -1261,6 +1273,23 @@ namespace IndustrialRaft.Systems.Config
                 TryGetRequiredInt(sec, "coverageHalfWidthCells", "machines.json -> netExtractor", out ne.CoverageHalfWidthCells);
                 TryGetRequiredFloat(sec, "rearOffsetMeters", "machines.json -> netExtractor", out ne.RearOffsetMeters);
                 root.NetExtractor = ne;
+            }
+
+            if (TryGetRequiredObject(obj, "farmBotStation", "machines.json", out sec))
+            {
+                FarmBotStationConfig fb = new FarmBotStationConfig();
+                TryGetRequiredFloat(sec, "activePowerW", "machines.json -> farmBotStation", out fb.ActivePowerW);
+                TryGetRequiredFloat(sec, "standbyPowerW", "machines.json -> farmBotStation", out fb.StandbyPowerW);
+                TryGetRequiredInt(sec, "seedBufferCapacity", "machines.json -> farmBotStation", out fb.SeedBufferCapacity);
+                TryGetRequiredInt(sec, "outputBufferCapacity", "machines.json -> farmBotStation", out fb.OutputBufferCapacity);
+                TryGetRequiredInt(sec, "botCargoCapacity", "machines.json -> farmBotStation", out fb.BotCargoCapacity);
+                TryGetRequiredInt(sec, "minFreeCargoForHarvest", "machines.json -> farmBotStation", out fb.MinFreeCargoForHarvest);
+                TryGetRequiredFloat(sec, "botMoveSpeed1xMps", "machines.json -> farmBotStation", out fb.BotMoveSpeed1xMps);
+                TryGetRequiredFloat(sec, "botMoveSpeed2xMps", "machines.json -> farmBotStation", out fb.BotMoveSpeed2xMps);
+                TryGetRequiredFloat(sec, "workDuration1xSec", "machines.json -> farmBotStation", out fb.WorkDuration1xSec);
+                TryGetRequiredFloat(sec, "workDuration2xSec", "machines.json -> farmBotStation", out fb.WorkDuration2xSec);
+                TryGetRequiredBool(sec, "allowTreeHarvest", "machines.json -> farmBotStation", out fb.AllowTreeHarvest);
+                root.FarmBotStation = fb;
             }
 
             root.IsLoaded = true;

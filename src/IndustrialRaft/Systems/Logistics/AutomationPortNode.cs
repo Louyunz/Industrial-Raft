@@ -106,6 +106,11 @@ namespace IndustrialRaft.Systems.Logistics
             return _isActive && AcceptsInput && _handler != null && _handler.CanAccept(itemIndex);
         }
 
+        public bool CanAccept(int itemIndex, string exclusiveString)
+        {
+            return _isActive && AcceptsInput && _handler != null && _handler.CanAccept(itemIndex, exclusiveString);
+        }
+
         public int TryPush(int itemIndex, int maxCount)
         {
             if (!_isActive || !AcceptsInput || _handler == null || maxCount <= 0)
@@ -113,6 +118,15 @@ namespace IndustrialRaft.Systems.Logistics
                 return 0;
             }
             return _handler.TryPush(itemIndex, maxCount);
+        }
+
+        public int TryPush(int itemIndex, int maxCount, string exclusiveString)
+        {
+            if (!_isActive || !AcceptsInput || _handler == null || maxCount <= 0)
+            {
+                return 0;
+            }
+            return _handler.TryPush(itemIndex, maxCount, exclusiveString);
         }
 
         public int PeekAvailableItem(int filterItemIndex = 0)
@@ -133,6 +147,18 @@ namespace IndustrialRaft.Systems.Logistics
                 return false;
             }
             return _handler.TryPull(filterItemIndex, out itemIndex, out count);
+        }
+
+        public bool TryPull(int filterItemIndex, out int itemIndex, out int count, out string exclusiveString)
+        {
+            itemIndex = 0;
+            count = 0;
+            exclusiveString = null;
+            if (!_isActive || !ProvidesOutput || _handler == null)
+            {
+                return false;
+            }
+            return _handler.TryPull(filterItemIndex, out itemIndex, out count, out exclusiveString);
         }
 
         private void OnDestroy()

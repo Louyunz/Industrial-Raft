@@ -342,6 +342,21 @@ namespace IndustrialRaft.Systems.Config
         public float RearOffsetMeters;
     }
 
+    public sealed class FarmBotStationConfig
+    {
+        public float ActivePowerW;
+        public float StandbyPowerW;
+        public int SeedBufferCapacity;
+        public int OutputBufferCapacity;
+        public int BotCargoCapacity;
+        public int MinFreeCargoForHarvest;
+        public float BotMoveSpeed1xMps;
+        public float BotMoveSpeed2xMps;
+        public float WorkDuration1xSec;
+        public float WorkDuration2xSec;
+        public bool AllowTreeHarvest;
+    }
+
     public sealed class MachinesConfigRoot
     {
         public bool IsLoaded;
@@ -369,6 +384,7 @@ namespace IndustrialRaft.Systems.Config
         public SupercomputerConfig Supercomputer;
         public LogisticsConfig Logistics;
         public NetExtractorConfig NetExtractor;
+        public FarmBotStationConfig FarmBotStation;
     }
 
     public sealed class ProcessingRecipeConfig

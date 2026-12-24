@@ -64,6 +64,7 @@ namespace IndustrialRaft.Systems.Logistics
         private int _speedTier = 1;
         private int _filterItemIndex;
         private int _bufferedItemIndex;
+        private string _bufferedExclusiveString;
         private float _transferProgress;
         private float _cooldownTimer;
 
@@ -99,9 +100,16 @@ namespace IndustrialRaft.Systems.Logistics
                 _bufferedItemIndex = value > 0 ? value : 0;
                 if (_bufferedItemIndex == 0)
                 {
+                    _bufferedExclusiveString = null;
                     _transferProgress = 0f;
                 }
             }
+        }
+
+        public string BufferedExclusiveString
+        {
+            get { return _bufferedExclusiveString; }
+            set { _bufferedExclusiveString = string.IsNullOrEmpty(value) ? null : value; }
         }
 
         public float TransferProgress
@@ -141,6 +149,11 @@ namespace IndustrialRaft.Systems.Logistics
 
         public bool CanAcceptExternalInput(int itemIndex, IItemPortHandler chestHandler)
         {
+            return CanAcceptExternalInput(itemIndex, null, chestHandler);
+        }
+
+        public bool CanAcceptExternalInput(int itemIndex, string exclusiveString, IItemPortHandler chestHandler)
+        {
             if (_mode != HopperTransferMode.Insert || _isPaused || _bufferedItemIndex != 0)
             {
                 return false;
@@ -149,16 +162,22 @@ namespace IndustrialRaft.Systems.Logistics
             {
                 return false;
             }
-            return chestHandler.CanAccept(itemIndex);
+            return chestHandler.CanAccept(itemIndex, exclusiveString);
         }
 
         public int TryAcceptExternalInput(int itemIndex, int maxCount, IItemPortHandler chestHandler)
         {
-            if (maxCount <= 0 || !CanAcceptExternalInput(itemIndex, chestHandler))
+            return TryAcceptExternalInput(itemIndex, maxCount, null, chestHandler);
+        }
+
+        public int TryAcceptExternalInput(int itemIndex, int maxCount, string exclusiveString, IItemPortHandler chestHandler)
+        {
+            if (maxCount <= 0 || !CanAcceptExternalInput(itemIndex, exclusiveString, chestHandler))
             {
                 return 0;
             }
             _bufferedItemIndex = itemIndex;
+            _bufferedExclusiveString = string.IsNullOrEmpty(exclusiveString) ? null : exclusiveString;
             _transferProgress = 0.02f;
             return 1;
         }
@@ -186,8 +205,15 @@ namespace IndustrialRaft.Systems.Logistics
 
         public bool TryPullExternalOutput(int filterItemIndex, out int itemIndex, out int count)
         {
+            string ignored;
+            return TryPullExternalOutput(filterItemIndex, out itemIndex, out count, out ignored);
+        }
+
+        public bool TryPullExternalOutput(int filterItemIndex, out int itemIndex, out int count, out string exclusiveString)
+        {
             itemIndex = 0;
             count = 0;
+            exclusiveString = null;
             int ready = PeekExternalOutput(filterItemIndex);
             if (ready == 0)
             {
@@ -195,7 +221,9 @@ namespace IndustrialRaft.Systems.Logistics
             }
             itemIndex = ready;
             count = 1;
+            exclusiveString = _bufferedExclusiveString;
             _bufferedItemIndex = 0;
+            _bufferedExclusiveString = null;
             _transferProgress = 0f;
             _cooldownTimer = GetPostTransferCooldown();
             return true;
@@ -205,6 +233,7 @@ namespace IndustrialRaft.Systems.Logistics
         {
             int taken = _bufferedItemIndex;
             _bufferedItemIndex = 0;
+            _bufferedExclusiveString = null;
             _transferProgress = 0f;
             _cooldownTimer = GetPostTransferCooldown();
             return taken;
@@ -220,9 +249,12 @@ namespace IndustrialRaft.Systems.Logistics
             {
                 return false;
             }
-            if (chestHandler != null && chestHandler.CanAccept(_bufferedItemIndex) && chestHandler.TryPush(_bufferedItemIndex, 1) > 0)
+            if (chestHandler != null
+                && chestHandler.CanAccept(_bufferedItemIndex, _bufferedExclusiveString)
+                && chestHandler.TryPush(_bufferedItemIndex, 1, _bufferedExclusiveString) > 0)
             {
                 _bufferedItemIndex = 0;
+                _bufferedExclusiveString = null;
                 _transferProgress = 0f;
                 _cooldownTimer = 0f;
                 return true;
@@ -230,14 +262,28 @@ namespace IndustrialRaft.Systems.Logistics
             return false;
         }
 
-        /// <summary>
-        /// 推进一帧仿真。返回 true 表示发生了离散物料移交事件（用于触发联机状态同步）。
-        /// </summary>
         public bool Step(
             float dt,
             bool isHostAuthority,
             IItemPortHandler chestHandler,
             Func<int, bool> tryPushDownstream,
+            IItemPortHandler upstreamExternalPort,
+            out bool chestModified)
+        {
+            Func<int, string, bool> wrapped = tryPushDownstream != null
+                ? (Func<int, string, bool>)delegate(int idx, string meta) { return tryPushDownstream(idx); }
+                : null;
+            return StepWithMetadata(dt, isHostAuthority, chestHandler, wrapped, upstreamExternalPort, out chestModified);
+        }
+
+        /// <summary>
+        /// 推进一帧仿真（支持 exclusiveString 元数据透传）。返回 true 表示发生了离散物料移交事件。
+        /// </summary>
+        public bool StepWithMetadata(
+            float dt,
+            bool isHostAuthority,
+            IItemPortHandler chestHandler,
+            Func<int, string, bool> tryPushDownstream,
             IItemPortHandler upstreamExternalPort,
             out bool chestModified)
         {
@@ -258,9 +304,11 @@ namespace IndustrialRaft.Systems.Logistics
             {
                 if (isHostAuthority && _bufferedItemIndex != 0 && chestHandler != null && _cooldownTimer <= 0f)
                 {
-                    if (chestHandler.CanAccept(_bufferedItemIndex) && chestHandler.TryPush(_bufferedItemIndex, 1) > 0)
+                    if (chestHandler.CanAccept(_bufferedItemIndex, _bufferedExclusiveString)
+                        && chestHandler.TryPush(_bufferedItemIndex, 1, _bufferedExclusiveString) > 0)
                     {
                         _bufferedItemIndex = 0;
+                        _bufferedExclusiveString = null;
                         _transferProgress = 0f;
                         chestModified = true;
                         return true;
@@ -310,9 +358,12 @@ namespace IndustrialRaft.Systems.Logistics
                 {
                     if (_mode == HopperTransferMode.Extract)
                     {
-                        if (MatchesFilter(_bufferedItemIndex) && tryPushDownstream != null && tryPushDownstream(_bufferedItemIndex))
+                        if (MatchesFilter(_bufferedItemIndex)
+                            && tryPushDownstream != null
+                            && tryPushDownstream(_bufferedItemIndex, _bufferedExclusiveString))
                         {
                             _bufferedItemIndex = 0;
+                            _bufferedExclusiveString = null;
                             _transferProgress = 0f;
                             _cooldownTimer = GetPostTransferCooldown();
                             stateChanged = true;
@@ -322,9 +373,11 @@ namespace IndustrialRaft.Systems.Logistics
                     {
                         if (chestHandler != null && _cooldownTimer <= 0f)
                         {
-                            if (chestHandler.CanAccept(_bufferedItemIndex) && chestHandler.TryPush(_bufferedItemIndex, 1) > 0)
+                            if (chestHandler.CanAccept(_bufferedItemIndex, _bufferedExclusiveString)
+                                && chestHandler.TryPush(_bufferedItemIndex, 1, _bufferedExclusiveString) > 0)
                             {
                                 _bufferedItemIndex = 0;
+                                _bufferedExclusiveString = null;
                                 _transferProgress = 0f;
                                 _cooldownTimer = GetPostTransferCooldown();
                                 chestModified = true;
@@ -347,9 +400,11 @@ namespace IndustrialRaft.Systems.Logistics
                     {
                         int pulledIdx;
                         int pulledCount;
-                        if (chestHandler.TryPull(_filterItemIndex, out pulledIdx, out pulledCount) && pulledIdx != 0)
+                        string pulledMeta;
+                        if (chestHandler.TryPull(_filterItemIndex, out pulledIdx, out pulledCount, out pulledMeta) && pulledIdx != 0)
                         {
                             _bufferedItemIndex = pulledIdx;
+                            _bufferedExclusiveString = string.IsNullOrEmpty(pulledMeta) ? null : pulledMeta;
                             _transferProgress = 0.02f;
                             chestModified = true;
                             stateChanged = true;
@@ -371,9 +426,11 @@ namespace IndustrialRaft.Systems.Logistics
                     {
                         int pulledIdx;
                         int pulledCount;
-                        if (upstreamExternalPort.TryPull(candidate, out pulledIdx, out pulledCount) && pulledIdx != 0)
+                        string pulledMeta;
+                        if (upstreamExternalPort.TryPull(candidate, out pulledIdx, out pulledCount, out pulledMeta) && pulledIdx != 0)
                         {
                             _bufferedItemIndex = pulledIdx;
+                            _bufferedExclusiveString = string.IsNullOrEmpty(pulledMeta) ? null : pulledMeta;
                             _transferProgress = 0.02f;
                             stateChanged = true;
                         }

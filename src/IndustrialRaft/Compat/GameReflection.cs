@@ -169,6 +169,20 @@ namespace IndustrialRaft.Compat
         public static readonly FieldInfo PlantationSlotHasWater =
             typeof(PlantationSlot).GetField("hasWater", InstanceAny);
 
+        // ==================== 汤伽罗瓦机器人模型复用（ButlerBot） ====================
+        public static readonly FieldInfo NetworkHostEntitiesPrefabs =
+            typeof(Network_Host_Entities).GetField("AINetworkBehaviourPrefabs", InstancePrivate);
+        public static readonly FieldInfo ButlerBotScreenNormal =
+            typeof(AI_StateMachine_ButlerBot).GetField("screen_Normal", InstancePrivate);
+        public static readonly FieldInfo ButlerBotScreenHelp =
+            typeof(AI_StateMachine_ButlerBot).GetField("screen_Help", InstancePrivate);
+        public static readonly FieldInfo ButlerBotScreenDamaged =
+            typeof(AI_StateMachine_ButlerBot).GetField("screen_Damaged", InstancePrivate);
+        public static readonly FieldInfo ButlerBotScreenStunned =
+            typeof(AI_StateMachine_ButlerBot).GetField("screen_Stunned", InstancePrivate);
+        public static readonly FieldInfo ButlerBotTracksRenderer =
+            typeof(AI_StateMachine_ButlerBot).GetField("tracksRenderer", InstancePrivate);
+
         /// <summary>
         /// 启动期一次性自检：验证全部原版反射绑定是否就绪，缺失时打印明确告警。
         /// </summary>
@@ -252,6 +266,11 @@ namespace IndustrialRaft.Compat
             CheckMember(EngineControlsSetAnchorState, "EngineControls.SetAnchorState", missing);
             CheckMember(SeagullTargetCropplot, "Seagull.targetCropplot", missing);
             CheckMember(PlantationSlotHasWater, "PlantationSlot.hasWater", missing);
+            CheckMember(NetworkHostEntitiesPrefabs, "Network_Host_Entities.AINetworkBehaviourPrefabs", missing);
+            CheckMember(ButlerBotScreenNormal, "AI_StateMachine_ButlerBot.screen_Normal", missing);
+            CheckMember(ButlerBotScreenHelp, "AI_StateMachine_ButlerBot.screen_Help", missing);
+            CheckMember(ButlerBotScreenStunned, "AI_StateMachine_ButlerBot.screen_Stunned", missing);
+            CheckMember(ButlerBotTracksRenderer, "AI_StateMachine_ButlerBot.tracksRenderer", missing);
 
             if (!ModLog.IsInitialized)
             {

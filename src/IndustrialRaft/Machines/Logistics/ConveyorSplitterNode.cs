@@ -55,6 +55,7 @@ namespace IndustrialRaft.Machines
         private int _speedTier = 1;
 
         private int _carriedItemIndex;
+        private string _carriedExclusiveString;
         private float _carriedProgress;
         private SplitterOutputChannel _activeChannel = SplitterOutputChannel.Straight;
 
@@ -174,11 +175,12 @@ namespace IndustrialRaft.Machines
         {
             AutomationPortNode[] ports = GetComponentsInChildren<AutomationPortNode>(true);
             IItemPortHandler inHandler = new DelegateItemPortHandler(
-                canAccept: delegate(int itemIdx) { return _isPlaced && !_isPaused && itemIdx != 0 && _carriedItemIndex == 0; },
-                tryPush: delegate(int itemIdx, int maxCount)
+                canAcceptMeta: delegate(int itemIdx, string exclusive) { return _isPlaced && !_isPaused && itemIdx != 0 && _carriedItemIndex == 0; },
+                tryPushMeta: delegate(int itemIdx, int maxCount, string exclusive)
                 {
                     if (!RaftGameFacade.IsHost || !_isPlaced || _isPaused || maxCount <= 0 || _carriedItemIndex != 0) return 0;
                     _carriedItemIndex = itemIdx;
+                    _carriedExclusiveString = string.IsNullOrEmpty(exclusive) ? null : exclusive;
                     _carriedProgress = 0.02f;
                     _activeChannel = SplitterOutputChannel.Straight;
                     SyncCarriedItemVisual();
@@ -220,8 +222,11 @@ namespace IndustrialRaft.Machines
                 Network_Player localPlayer = RaftGameFacade.LocalPlayer;
                 if (localPlayer != null && localPlayer.Inventory != null)
                 {
-                    Item_Base it = ItemManager.GetItemByIndex(_carriedItemIndex);
-                    if (it != null) localPlayer.Inventory.AddItem(it.UniqueName, 1);
+                    VanillaInventoryCompat.TryAddExact(
+                        localPlayer.Inventory,
+                        _carriedItemIndex,
+                        1,
+                        _carriedExclusiveString);
                 }
             }
             if (_inputPort != null) _inputPort.Deactivate();
@@ -287,9 +292,10 @@ float spin = 42f * dt;
                         else if (_activeChannel == SplitterOutputChannel.Left) targetSpan = _leftOutSpan;
                         else if (_activeChannel == SplitterOutputChannel.Right) targetSpan = _rightOutSpan;
 
-                        if (targetSpan != null && targetSpan.TryPushItemAtStart(_carriedItemIndex))
+                        if (targetSpan != null && targetSpan.TryPushItemAtStart(_carriedItemIndex, _carriedExclusiveString))
                         {
                             _carriedItemIndex = 0;
+                            _carriedExclusiveString = null;
                             _carriedProgress = 0f;
                             _targetGateAngle = 0f;
                             IndustrialNetworkSync.BroadcastMachineState(this);
@@ -396,6 +402,10 @@ float spin = 42f * dt;
             data["rf"] = StateCodec.FormatInt(_router.RightFilterItemIndex);
             data["rr"] = StateCodec.FormatInt(_router.RoundRobinCursor);
             data["ci"] = StateCodec.FormatInt(_carriedItemIndex);
+            if (!string.IsNullOrEmpty(_carriedExclusiveString))
+            {
+                data["cm"] = _carriedExclusiveString;
+            }
             data["cp"] = StateCodec.FormatFloat(_carriedProgress);
             data["ch"] = StateCodec.FormatInt((int)_activeChannel);
         }
@@ -408,6 +418,8 @@ float spin = 42f * dt;
             _router.RightFilterItemIndex = StateCodec.GetInt(data, "rf", _router.RightFilterItemIndex);
             _router.RoundRobinCursor = StateCodec.GetInt(data, "rr", _router.RoundRobinCursor);
             _carriedItemIndex = StateCodec.GetInt(data, "ci", _carriedItemIndex);
+            string cm;
+            _carriedExclusiveString = (data != null && data.TryGetValue("cm", out cm)) ? cm : null;
             _carriedProgress = Mathf.Clamp01(StateCodec.GetFloat(data, "cp", _carriedProgress));
             _activeChannel = (SplitterOutputChannel)StateCodec.GetInt(data, "ch", (int)_activeChannel);
             UpdateGateTargetAngle(_activeChannel);

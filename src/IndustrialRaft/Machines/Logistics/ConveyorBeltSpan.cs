@@ -331,11 +331,11 @@ namespace IndustrialRaft.Machines
                 0.50f);
 
             IItemPortHandler inHandler = new DelegateItemPortHandler(
-                canAccept: delegate(int itemIdx) { return !_isPaused && itemIdx != 0 && _lane.CanAcceptAtStart(); },
-                tryPush: delegate(int itemIdx, int maxCount)
+                canAcceptMeta: delegate(int itemIdx, string exclusive) { return !_isPaused && itemIdx != 0 && _lane.CanAcceptAtStart(); },
+                tryPushMeta: delegate(int itemIdx, int maxCount, string exclusive)
                 {
                     if (!RaftGameFacade.IsHost || _isPaused || maxCount <= 0) return 0;
-                    if (_lane.TryInsertAtStart(itemIdx, 0f))
+                    if (_lane.TryInsertAtStart(itemIdx, 0f, exclusive))
                     {
                         SyncItemVisuals();
                         return 1;
@@ -350,14 +350,15 @@ namespace IndustrialRaft.Machines
                     if (ready == 0) return 0;
                     return (filter == 0 || filter == ready) ? ready : 0;
                 },
-                tryPull: delegate(int filter, out int outItem, out int outCount)
+                tryPullMeta: delegate(int filter, out int outItem, out int outCount, out string outExclusive)
                 {
                     outItem = 0;
                     outCount = 0;
+                    outExclusive = null;
                     if (!RaftGameFacade.IsHost) return false;
                     int ready = _lane.PeekReadyAtEnd();
                     if (ready == 0 || (filter != 0 && filter != ready)) return false;
-                    if (_lane.TryConsumeAtEnd(out outItem))
+                    if (_lane.TryConsumeAtEnd(out outItem, out outExclusive))
                     {
                         outCount = 1;
                         SyncItemVisuals();
@@ -413,10 +414,10 @@ namespace IndustrialRaft.Machines
             }
         }
 
-        public bool TryPushItemAtStart(int itemIndex)
+        public bool TryPushItemAtStart(int itemIndex, string exclusiveString = null)
         {
             if (_isPaused || itemIndex == 0) return false;
-            if (!_lane.TryInsertAtStart(itemIndex, 0f)) return false;
+            if (!_lane.TryInsertAtStart(itemIndex, 0f, exclusiveString)) return false;
             SyncItemVisuals();
             return true;
         }
@@ -436,21 +437,22 @@ if (_isPaused)
             if (isHostAuthority)
             {
                 // 1. 终点输出交接（优先下游接力带 -> 机器输入端口 -> 原版储物箱）
-                int readyItem = _lane.PeekReadyAtEnd();
-                if (readyItem != 0)
+                int readyItem;
+                string readyMeta;
+                if (_lane.PeekReadyAtEnd(out readyItem, out readyMeta))
                 {
                     bool delivered = false;
-                    if (_downstreamSpan != null && !_downstreamSpan.IsPaused && _downstreamSpan.TryPushItemAtStart(readyItem))
+                    if (_downstreamSpan != null && !_downstreamSpan.IsPaused && _downstreamSpan.TryPushItemAtStart(readyItem, readyMeta))
                     {
                         delivered = true;
                     }
-                    else if (_targetMachinePort != null && _targetMachinePort.CanAccept(readyItem))
+                    else if (_targetMachinePort != null && _targetMachinePort.CanAccept(readyItem, readyMeta))
                     {
-                        if (_targetMachinePort.TryPush(readyItem, 1) > 0) delivered = true;
+                        if (_targetMachinePort.TryPush(readyItem, 1, readyMeta) > 0) delivered = true;
                     }
-                    else if (_targetStorageAdapter != null && _targetStorageAdapter.CanAccept(readyItem))
+                    else if (_targetStorageAdapter != null && _targetStorageAdapter.CanAccept(readyItem, readyMeta))
                     {
-                        if (_targetStorageAdapter.TryPush(readyItem, 1) > 0) delivered = true;
+                        if (_targetStorageAdapter.TryPush(readyItem, 1, readyMeta) > 0) delivered = true;
                     }
 
                     if (delivered)
@@ -468,9 +470,10 @@ if (_isPaused)
                     if (_sourceMachinePort != null)
                     {
                         int pulledItem, pulledCount;
-                        if (_sourceMachinePort.TryPull(0, out pulledItem, out pulledCount) && pulledItem != 0)
+                        string pulledMeta;
+                        if (_sourceMachinePort.TryPull(0, out pulledItem, out pulledCount, out pulledMeta) && pulledItem != 0)
                         {
-                            _lane.TryInsertAtStart(pulledItem, 0.0f);
+                            _lane.TryInsertAtStart(pulledItem, 0.0f, pulledMeta);
                             _pullCooldown = _speedTier >= 2 ? 0.22f : 0.42f;
                             stateChanged = true;
                         }
@@ -482,9 +485,10 @@ if (_isPaused)
                     else if (_sourceStorageAdapter != null)
                     {
                         int pulledItem, pulledCount;
-                        if (_sourceStorageAdapter.TryPull(0, out pulledItem, out pulledCount) && pulledItem != 0)
+                        string pulledMeta;
+                        if (_sourceStorageAdapter.TryPull(0, out pulledItem, out pulledCount, out pulledMeta) && pulledItem != 0)
                         {
-                            _lane.TryInsertAtStart(pulledItem, 0.0f);
+                            _lane.TryInsertAtStart(pulledItem, 0.0f, pulledMeta);
                             _pullCooldown = _speedTier >= 2 ? 0.32f : 0.65f;
                             stateChanged = true;
                         }

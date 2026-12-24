@@ -66,6 +66,8 @@ namespace IndustrialRaft.Items
         private static Item_Base _droneTradingStationItem;
         private static Item_Base _autoAssemblerItem;
         private static Item_Base _netExtractorItem;
+        private static Item_Base _farmBotStationItem;
+        private static Item_Base _farmFenceBeaconItem;
         private static bool _initialized;
 
         private static void RegisterPlacementTemplate(int uniqueIndex, Item_Base templateItem)
@@ -323,6 +325,16 @@ namespace IndustrialRaft.Items
             get { return _netExtractorItem; }
         }
 
+        public static Item_Base FarmBotStationItem
+        {
+            get { return _farmBotStationItem; }
+        }
+
+        public static Item_Base FarmFenceBeaconItem
+        {
+            get { return _farmFenceBeaconItem; }
+        }
+
         public static void EnsureRegistered()
         {
             GameConfigRuntime.EnsureInitialized();
@@ -400,7 +412,9 @@ namespace IndustrialRaft.Items
                 _trashCompactorItem,
                 _droneTradingStationItem,
                 _autoAssemblerItem,
-                _netExtractorItem
+                _netExtractorItem,
+                _farmBotStationItem,
+                _farmFenceBeaconItem
             };
         }
 
@@ -575,6 +589,8 @@ namespace IndustrialRaft.Items
             _droneTradingStationItem = BuildDroneTradingStationItem(allItems);
             _autoAssemblerItem = BuildAutoAssemblerItem(allItems);
             _netExtractorItem = BuildNetExtractorItem(allItems);
+            _farmBotStationItem = BuildFarmBotStationItem(allItems);
+            _farmFenceBeaconItem = BuildFarmFenceBeaconItem(allItems);
             Systems.Logistics.StorageHopperMountHelper.GetOrCreateHopperQuadType();
             totalSw.Stop();
 

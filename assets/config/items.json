@@ -849,6 +849,45 @@
           { "item": "Plastic", "amount": 8 }
         ]
       }
+    },
+    "IR_Placeable_FarmBotStation": {
+      "stackSize": 2,
+      "crafting": {
+        "craftable": true,
+        "category": "Other",
+        "subCategory": "IR_Logistics",
+        "subCategoryOrder": 8,
+        "learned": false,
+        "learnedFromBeginning": false,
+        "amountToCraft": 1,
+        "costs": [
+          { "item": "MetalIngot", "amount": 10 },
+          { "item": "CopperIngot", "amount": 8 },
+          { "item": "TitaniumIngot", "amount": 4 },
+          { "item": "CircuitBoard", "amount": 3 },
+          { "item": "IR_Item_AdvancedChip", "amount": 1 },
+          { "item": "Plastic", "amount": 8 },
+          { "item": "Hinge", "amount": 4 }
+        ]
+      }
+    },
+    "IR_Placeable_FarmFenceBeacon": {
+      "stackSize": 20,
+      "crafting": {
+        "craftable": true,
+        "category": "Other",
+        "subCategory": "IR_Logistics",
+        "subCategoryOrder": 9,
+        "learned": false,
+        "learnedFromBeginning": false,
+        "amountToCraft": 2,
+        "costs": [
+          { "item": "MetalIngot", "amount": 2 },
+          { "item": "CopperIngot", "amount": 2 },
+          { "item": "Plastic", "amount": 4 },
+          { "item": "CircuitBoard", "amount": 1 }
+        ]
+      }
     }
   }
 }

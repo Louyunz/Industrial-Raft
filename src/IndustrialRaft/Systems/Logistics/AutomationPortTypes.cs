@@ -18,7 +18,8 @@ namespace IndustrialRaft.Systems.Logistics
 
     /// <summary>
     /// 通用物品端口能力接口（组合式物流底座）：
-    /// 传送带、分拣器、提升机、装卸器只依赖此接口，不直接耦合任何具体机器或物品枚举。
+    /// 传送带、分拣器、提升机、装卸器只依赖此接口，不直接耦合任何具体机器或物品枚举；
+    /// 同步支持可选 exclusiveString 元数据透传（如转基因种子/作物的 IRG2| 基因载荷）。
     /// </summary>
     public interface IItemPortHandler
     {
@@ -28,9 +29,19 @@ namespace IndustrialRaft.Systems.Logistics
         bool CanAccept(int itemIndex);
 
         /// <summary>
+        /// 带元数据预检：支持校验携带 exclusiveString（如转基因载荷）的物品是否可接收。
+        /// </summary>
+        bool CanAccept(int itemIndex, string exclusiveString);
+
+        /// <summary>
         /// 推入物品：返回实际接收数量（0 表示拒收或已满，避免调用方误扣库存）。
         /// </summary>
         int TryPush(int itemIndex, int maxCount);
+
+        /// <summary>
+        /// 带元数据推入物品：返回实际接收数量并保留 exclusiveString。
+        /// </summary>
+        int TryPush(int itemIndex, int maxCount, string exclusiveString);
 
         /// <summary>
         /// 预览下一个可提取的物品索引（filterItemIndex == 0 表示任意物品，返回 0 表示当前无可提取物品）。
@@ -41,44 +52,91 @@ namespace IndustrialRaft.Systems.Logistics
         /// 拉取物品：filterItemIndex == 0 表示任意可用物品，非 0 表示按过滤提取（支持主产物、副产物与分拣器）。
         /// </summary>
         bool TryPull(int filterItemIndex, out int itemIndex, out int count);
+
+        /// <summary>
+        /// 带元数据拉取物品：同时返回该物品携带的 exclusiveString（无元数据时为 null 或空串）。
+        /// </summary>
+        bool TryPull(int filterItemIndex, out int itemIndex, out int count, out string exclusiveString);
     }
 
     /// <summary>
     /// 零样板委托适配器：允许任意机器通过组合回调绑定端口，无需为每种机器重写独立适配类。
+    /// 旧机器只传无元数据回调即可零改动工作；未提供元数据回调时默认拒收携带基因载荷（exclusiveString 非空）的物品以防丢数据。
     /// </summary>
     public sealed class DelegateItemPortHandler : IItemPortHandler
     {
         public delegate bool PullItemDelegate(int filterItemIndex, out int itemIndex, out int count);
+        public delegate bool PullItemWithMetadataDelegate(int filterItemIndex, out int itemIndex, out int count, out string exclusiveString);
 
         private readonly Func<int, bool> _canAccept;
         private readonly Func<int, int, int> _tryPush;
         private readonly Func<int, int> _peekAvailable;
         private readonly PullItemDelegate _tryPull;
 
+        private readonly Func<int, string, bool> _canAcceptMeta;
+        private readonly Func<int, int, string, int> _tryPushMeta;
+        private readonly PullItemWithMetadataDelegate _tryPullMeta;
+
         public DelegateItemPortHandler(
             Func<int, bool> canAccept = null,
             Func<int, int, int> tryPush = null,
             Func<int, int> peekAvailable = null,
-            PullItemDelegate tryPull = null)
+            PullItemDelegate tryPull = null,
+            Func<int, string, bool> canAcceptMeta = null,
+            Func<int, int, string, int> tryPushMeta = null,
+            PullItemWithMetadataDelegate tryPullMeta = null)
         {
             _canAccept = canAccept;
             _tryPush = tryPush;
             _peekAvailable = peekAvailable;
             _tryPull = tryPull;
+            _canAcceptMeta = canAcceptMeta;
+            _tryPushMeta = tryPushMeta;
+            _tryPullMeta = tryPullMeta;
         }
 
         public bool CanAccept(int itemIndex)
         {
-            return _canAccept != null && itemIndex != 0 && _canAccept(itemIndex);
+            return CanAccept(itemIndex, null);
+        }
+
+        public bool CanAccept(int itemIndex, string exclusiveString)
+        {
+            if (itemIndex == 0)
+            {
+                return false;
+            }
+            if (_canAcceptMeta != null)
+            {
+                return _canAcceptMeta(itemIndex, exclusiveString);
+            }
+            if (!string.IsNullOrEmpty(exclusiveString))
+            {
+                return false;
+            }
+            return _canAccept != null && _canAccept(itemIndex);
         }
 
         public int TryPush(int itemIndex, int maxCount)
         {
-            if (_tryPush == null || itemIndex == 0 || maxCount <= 0)
+            return TryPush(itemIndex, maxCount, null);
+        }
+
+        public int TryPush(int itemIndex, int maxCount, string exclusiveString)
+        {
+            if (itemIndex == 0 || maxCount <= 0)
             {
                 return 0;
             }
-            return _tryPush(itemIndex, maxCount);
+            if (_tryPushMeta != null)
+            {
+                return _tryPushMeta(itemIndex, maxCount, exclusiveString);
+            }
+            if (!string.IsNullOrEmpty(exclusiveString))
+            {
+                return 0;
+            }
+            return _tryPush != null ? _tryPush(itemIndex, maxCount) : 0;
         }
 
         public int PeekAvailableItem(int filterItemIndex)
@@ -88,8 +146,19 @@ namespace IndustrialRaft.Systems.Logistics
 
         public bool TryPull(int filterItemIndex, out int itemIndex, out int count)
         {
+            string ignored;
+            return TryPull(filterItemIndex, out itemIndex, out count, out ignored);
+        }
+
+        public bool TryPull(int filterItemIndex, out int itemIndex, out int count, out string exclusiveString)
+        {
             itemIndex = 0;
             count = 0;
+            exclusiveString = null;
+            if (_tryPullMeta != null)
+            {
+                return _tryPullMeta(filterItemIndex, out itemIndex, out count, out exclusiveString);
+            }
             if (_tryPull == null)
             {
                 return false;

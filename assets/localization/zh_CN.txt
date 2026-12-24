@@ -780,3 +780,21 @@ mfd.assembler.state.working=装配中 {0}%
 mfd.assembler.state.output_full=出料仓已满
 mfd.assembler.output=成品: {0}/{1}
 mfd.assembler.ingredients=原料库存
+
+# =========================================================================
+# 24. 农田自动机器人基站与电子围栏信标 (item.farm_bot_station.* / item.farm_fence_beacon.* / hud.farm_bot.* / tech.auto_farming.*)
+# =========================================================================
+tech.auto_farming.name=智能农田机器人
+tech.auto_farming.short=自动农田
+item.farm_bot_station.name=农田机器人基站
+item.farm_bot_station.desc=1×1 自动化农田机器人调度基站，需搭配至少 2 个同通道电子围栏信标划定作业区。接入电网后自动派遣汤伽罗瓦风格小机器人寻路收割普通作物与大种植箱乔木、就地补种并返航提交，全链路无损兼容转基因作物
+item.farm_fence_beacon.name=电子围栏信标
+item.farm_fence_beacon.desc=农田机器人作业区界标。放置 2 个同通道信标形成矩形区域，3 个及以上自动围合为多边形农田作业区；按 E 或扳手左键可切换 4 路颜色通道
+hud.farm_bot.power_on=开启
+hud.farm_bot.power_off=关闭
+hud.farm_bot.cycle_channel=切换通道
+hud.farm_bot.set_filter=筛选 {0}
+hud.farm_bot.clear_filter=清除筛选
+hud.farm_bot.insert_seed=放入 {0}
+hud.farm_bot.take_seed=取出种子
+hud.farm_bot.take_output=捡到 {0}

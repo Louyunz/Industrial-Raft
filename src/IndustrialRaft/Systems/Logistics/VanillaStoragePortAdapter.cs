@@ -4,7 +4,7 @@ namespace IndustrialRaft.Systems.Logistics
 {
     /// <summary>
     /// 原版 Raft 储物容器（Storage_Small / Inventory）组合适配器：
-    /// 零修改原版箱子代码，即可将其直接接入 IItemPortHandler，供装卸器/漏斗/传送带读写任意原版或模组物品。
+    /// 零修改原版箱子代码，即可将其直接接入 IItemPortHandler，供装卸器/漏斗/传送带无损读写任意原版、模组或转基因物品。
     /// 底层读写统一委托给 VanillaInventoryCompat。
     /// </summary>
     public sealed class VanillaStoragePortAdapter : IItemPortHandler
@@ -33,16 +33,26 @@ namespace IndustrialRaft.Systems.Logistics
 
         public bool CanAccept(int itemIndex)
         {
-            return VanillaInventoryCompat.CanAccept(_inventory, itemIndex);
+            return VanillaInventoryCompat.CanAccept(_inventory, itemIndex, null);
+        }
+
+        public bool CanAccept(int itemIndex, string exclusiveString)
+        {
+            return VanillaInventoryCompat.CanAccept(_inventory, itemIndex, exclusiveString);
         }
 
         public int TryPush(int itemIndex, int maxCount)
+        {
+            return TryPush(itemIndex, maxCount, null);
+        }
+
+        public int TryPush(int itemIndex, int maxCount, string exclusiveString)
         {
             if (!RaftGameFacade.IsHost)
             {
                 return 0;
             }
-            return VanillaInventoryCompat.TryAddExact(_inventory, itemIndex, maxCount, _storage);
+            return VanillaInventoryCompat.TryAddExact(_inventory, itemIndex, maxCount, exclusiveString, _storage);
         }
 
         public int PeekAvailableItem(int filterItemIndex)
@@ -52,24 +62,23 @@ namespace IndustrialRaft.Systems.Logistics
 
         public bool TryPull(int filterItemIndex, out int itemIndex, out int count)
         {
+            string ignored;
+            return TryPull(filterItemIndex, out itemIndex, out count, out ignored);
+        }
+
+        public bool TryPull(int filterItemIndex, out int itemIndex, out int count, out string exclusiveString)
+        {
             itemIndex = 0;
             count = 0;
+            exclusiveString = null;
             if (!RaftGameFacade.IsHost || _inventory == null)
             {
                 return false;
             }
 
-            int foundIdx = VanillaInventoryCompat.PeekFirstMatchingItem(_inventory, filterItemIndex);
-            if (foundIdx == 0)
+            if (VanillaInventoryCompat.TryRemoveOneMatching(_inventory, filterItemIndex, out itemIndex, out exclusiveString, _storage))
             {
-                return false;
-            }
-
-            int removed = VanillaInventoryCompat.TryRemoveExact(_inventory, foundIdx, 1, _storage);
-            if (removed > 0)
-            {
-                itemIndex = foundIdx;
-                count = removed;
+                count = 1;
                 return true;
             }
             return false;

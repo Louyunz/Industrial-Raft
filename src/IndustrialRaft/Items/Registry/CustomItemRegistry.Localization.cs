@@ -55,6 +55,8 @@ namespace IndustrialRaft.Items
             ApplyLocalizedItem(_droneTradingStationItem, "drone_trading_station");
             ApplyLocalizedItem(_autoAssemblerItem, "auto_assembler");
             ApplyLocalizedItem(_netExtractorItem, "net_extractor");
+            ApplyLocalizedItem(_farmBotStationItem, "farm_bot_station");
+            ApplyLocalizedItem(_farmFenceBeaconItem, "farm_fence_beacon");
         }
 
         private static void ApplyLocalizedItem(Item_Base item, string itemId)

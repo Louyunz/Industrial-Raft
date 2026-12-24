@@ -212,5 +212,18 @@
     "barrelMinFreeSlots": 6,
     "coverageHalfWidthCells": 1,
     "rearOffsetMeters": 1.50
+  },
+  "farmBotStation": {
+    "activePowerW": 120.0,
+    "standbyPowerW": 15.0,
+    "seedBufferCapacity": 32,
+    "outputBufferCapacity": 32,
+    "botCargoCapacity": 16,
+    "minFreeCargoForHarvest": 4,
+    "botMoveSpeed1xMps": 2.1,
+    "botMoveSpeed2xMps": 3.4,
+    "workDuration1xSec": 1.0,
+    "workDuration2xSec": 0.55,
+    "allowTreeHarvest": true
   }
 }
