@@ -333,8 +333,8 @@ namespace IndustrialRaft.Client.Presenters
                         ? LocalizationStore.T("mfd.supercomputer.state.tripped")
                         : LocalizationStore.T("mfd.supercomputer.state.nopower"));
                 Color32 offCol = _computer.IsGridTripped ? ColTextRed : ColTextAmber;
-                int tw = RadarTerminalMfdPresenter.MeasureTextWidth(offText, 2);
-                RadarTerminalMfdPresenter.DrawText(_mainPx, MainW, MainH, (MainW - tw) / 2, MainH / 2 - 12, offText, offCol, 2);
+                int tw = PixelCanvasRenderer.MeasureTextWidth(offText, 2);
+                PixelCanvasRenderer.DrawText(_mainPx, MainW, MainH, (MainW - tw) / 2, MainH / 2 - 12, offText, offCol, 2);
                 return;
             }
 
@@ -343,41 +343,41 @@ namespace IndustrialRaft.Client.Presenters
             // 背景细网格
             for (int gx = 16; gx < MainW; gx += 32)
             {
-                RadarTerminalMfdPresenter.FillRect(_mainPx, MainW, MainH, gx, 0, 1, MainH - SupercomputerLogic.TopHeaderH, ColGrid);
+                PixelCanvasRenderer.FillRect(_mainPx, MainW, MainH, gx, 0, 1, MainH - SupercomputerLogic.TopHeaderH, ColGrid);
             }
             for (int gy = 16; gy < MainH - SupercomputerLogic.TopHeaderH; gy += 32)
             {
-                RadarTerminalMfdPresenter.FillRect(_mainPx, MainW, MainH, 0, gy, MainW, 1, ColGrid);
+                PixelCanvasRenderer.FillRect(_mainPx, MainW, MainH, 0, gy, MainW, 1, ColGrid);
             }
 
             // 顶栏
             int hdrY = MainH - SupercomputerLogic.TopHeaderH;
-            RadarTerminalMfdPresenter.FillRect(_mainPx, MainW, MainH, 0, hdrY, MainW, SupercomputerLogic.TopHeaderH, ColHeaderBg);
-            RadarTerminalMfdPresenter.FillRect(_mainPx, MainW, MainH, 0, hdrY, MainW, 2, ColBorder);
+            PixelCanvasRenderer.FillRect(_mainPx, MainW, MainH, 0, hdrY, MainW, SupercomputerLogic.TopHeaderH, ColHeaderBg);
+            PixelCanvasRenderer.FillRect(_mainPx, MainW, MainH, 0, hdrY, MainW, 2, ColBorder);
 
             TechTreeState treeState = TechTreeRuntime.State;
             string title = LocalizationStore.T("mfd.supercomputer.title");
-            RadarTerminalMfdPresenter.DrawText(_mainPx, MainW, MainH, 8, hdrY + 13, title, ColTextCyan, 1);
+            PixelCanvasRenderer.DrawText(_mainPx, MainW, MainH, 8, hdrY + 13, title, ColTextCyan, 1);
 
             string progText = LocalizationStore.T(
                 "mfd.supercomputer.unlocked_count",
                 treeState.UnlockedCount,
                 TechTreeCatalog.Count);
-            RadarTerminalMfdPresenter.DrawText(_mainPx, MainW, MainH, 108, hdrY + 13, progText, ColTextGreen, 1);
+            PixelCanvasRenderer.DrawText(_mainPx, MainW, MainH, 108, hdrY + 13, progText, ColTextGreen, 1);
 
             string chipText = LocalizationStore.T(
                 "mfd.supercomputer.chips_short",
                 _computer.BufferedBoards,
                 _computer.BufferedAdvancedChips);
-            RadarTerminalMfdPresenter.DrawText(_mainPx, MainW, MainH, 214, hdrY + 13, chipText, ColTextAmber, 1);
+            PixelCanvasRenderer.DrawText(_mainPx, MainW, MainH, 214, hdrY + 13, chipText, ColTextAmber, 1);
 
             int waterPct = Mathf.RoundToInt(_computer.WaterFillRatio * 100f);
             string waterText = LocalizationStore.T("mfd.supercomputer.water_short", waterPct);
             Color32 waterCol = _computer.IsWaterPipeConnected ? ColTextCyan : ColTextDim;
-            RadarTerminalMfdPresenter.DrawText(_mainPx, MainW, MainH, 342, hdrY + 13, waterText, waterCol, 1);
+            PixelCanvasRenderer.DrawText(_mainPx, MainW, MainH, 342, hdrY + 13, waterText, waterCol, 1);
 
             string powerText = string.Format("{0:0}W", _computer.EffectiveDemandPowerW);
-            RadarTerminalMfdPresenter.DrawText(_mainPx, MainW, MainH, 450, hdrY + 13, powerText, ColTextMain, 1);
+            PixelCanvasRenderer.DrawText(_mainPx, MainW, MainH, 450, hdrY + 13, powerText, ColTextMain, 1);
 
             // 列阶梯标签（T1 / T2 / T2.5 芯片过渡 / T3 / T4）
             string[] tierKeys = new string[]
@@ -393,7 +393,7 @@ namespace IndustrialRaft.Client.Presenters
                 int cx = SupercomputerLogic.MarginLeft + col * SupercomputerLogic.ColStepX;
                 string label = LocalizationStore.T(tierKeys[col]);
                 Color32 tcol = col >= 3 ? ColTextCyan : (col == 2 ? ColTextAmber : ColTextDim);
-                RadarTerminalMfdPresenter.DrawText(_mainPx, MainW, MainH, cx + 2, hdrY - 14, label, tcol, 1);
+                PixelCanvasRenderer.DrawText(_mainPx, MainW, MainH, cx + 2, hdrY - 14, label, tcol, 1);
             }
 
             // 先绘制前置依赖连线（带跨行/跨列避障绕行，杜绝连线穿越无关节点造成视觉误连）
@@ -456,7 +456,7 @@ namespace IndustrialRaft.Client.Presenters
                     textCol = ColTextDim;
                 }
 
-                RadarTerminalMfdPresenter.FillRect(_mainPx, MainW, MainH, rx, ry, rw, rh, fillCol);
+                PixelCanvasRenderer.FillRect(_mainPx, MainW, MainH, rx, ry, rw, rh, fillCol);
                 DrawRectOutline(_mainPx, MainW, MainH, rx, ry, rw, rh, 1, edgeCol);
 
                 if (isSelected)
@@ -466,24 +466,24 @@ namespace IndustrialRaft.Client.Presenters
 
                 // 节点名称（顶部）
                 string name = LocalizationStore.T(node.LocKey + ".short");
-                string clipped = RadarTerminalMfdPresenter.TruncateTextToWidth(name, rw - 8, 1);
-                RadarTerminalMfdPresenter.DrawText(_mainPx, MainW, MainH, rx + 4, ry + rh - 16, clipped, textCol, 1);
+                string clipped = PixelCanvasRenderer.TruncateTextToWidth(name, rw - 8, 1);
+                PixelCanvasRenderer.DrawText(_mainPx, MainW, MainH, rx + 4, ry + rh - 16, clipped, textCol, 1);
 
                 // 底部信息条（状态 / 芯片数 / 水冷标识）
                 if (status == TechNodeStatus.Researching)
                 {
                     int barW = rw - 8;
                     int filledW = Mathf.Clamp(Mathf.RoundToInt(barW * activeProg), 0, barW);
-                    RadarTerminalMfdPresenter.FillRect(_mainPx, MainW, MainH, rx + 4, ry + 5, barW, 8, ColBg);
+                    PixelCanvasRenderer.FillRect(_mainPx, MainW, MainH, rx + 4, ry + 5, barW, 8, ColBg);
                     if (filledW > 0)
                     {
-                        RadarTerminalMfdPresenter.FillRect(_mainPx, MainW, MainH, rx + 4, ry + 5, filledW, 8, ColTextCyan);
+                        PixelCanvasRenderer.FillRect(_mainPx, MainW, MainH, rx + 4, ry + 5, filledW, 8, ColTextCyan);
                     }
                 }
                 else if (status == TechNodeStatus.Unlocked)
                 {
                     string ok = LocalizationStore.T("mfd.supercomputer.badge.done");
-                    RadarTerminalMfdPresenter.DrawText(_mainPx, MainW, MainH, rx + 4, ry + 5, ok, ColTextGreen, 1);
+                    PixelCanvasRenderer.DrawText(_mainPx, MainW, MainH, rx + 4, ry + 5, ok, ColTextGreen, 1);
                 }
                 else
                 {
@@ -491,7 +491,7 @@ namespace IndustrialRaft.Client.Presenters
                     string meta = node.RequiresWaterCooling
                         ? string.Format("{0}{1} {2}H*", node.CircuitBoardsRequired, chipTag, node.HashBlocksRequired)
                         : string.Format("{0}{1} {2}H", node.CircuitBoardsRequired, chipTag, node.HashBlocksRequired);
-                    RadarTerminalMfdPresenter.DrawText(_mainPx, MainW, MainH, rx + 4, ry + 5, meta,
+                    PixelCanvasRenderer.DrawText(_mainPx, MainW, MainH, rx + 4, ry + 5, meta,
                         node.RequiresWaterCooling ? ColTextCyan : ColTextDim, 1);
                 }
             }
@@ -509,9 +509,9 @@ namespace IndustrialRaft.Client.Presenters
 
             // 顶栏
             int hdrY = DetailH - 32;
-            RadarTerminalMfdPresenter.FillRect(_detailPx, DetailW, DetailH, 0, hdrY, DetailW, 32, ColHeaderBg);
-            RadarTerminalMfdPresenter.FillRect(_detailPx, DetailW, DetailH, 0, hdrY, DetailW, 2, ColBorder);
-            RadarTerminalMfdPresenter.DrawText(_detailPx, DetailW, DetailH, 8, hdrY + 10,
+            PixelCanvasRenderer.FillRect(_detailPx, DetailW, DetailH, 0, hdrY, DetailW, 32, ColHeaderBg);
+            PixelCanvasRenderer.FillRect(_detailPx, DetailW, DetailH, 0, hdrY, DetailW, 2, ColBorder);
+            PixelCanvasRenderer.DrawText(_detailPx, DetailW, DetailH, 8, hdrY + 10,
                 LocalizationStore.T("mfd.supercomputer.detail_title"), ColTextCyan, 1);
 
             TechNodeDefinition node;
@@ -526,8 +526,8 @@ namespace IndustrialRaft.Client.Presenters
             int y = hdrY - 20;
             // 科技名 + 阶梯
             string fullName = LocalizationStore.T(node.LocKey + ".name");
-            RadarTerminalMfdPresenter.DrawText(_detailPx, DetailW, DetailH, 8, y,
-                RadarTerminalMfdPresenter.TruncateTextToWidth(fullName, DetailW - 16, 1), ColTextMain, 1);
+            PixelCanvasRenderer.DrawText(_detailPx, DetailW, DetailH, 8, y,
+                PixelCanvasRenderer.TruncateTextToWidth(fullName, DetailW - 16, 1), ColTextMain, 1);
             y -= 18;
 
             string statusKey;
@@ -553,11 +553,11 @@ namespace IndustrialRaft.Client.Presenters
                 statusCol = ColTextRed;
             }
             string tierAndStatus = string.Format("T{0}  {1}", node.Tier, LocalizationStore.T(statusKey));
-            RadarTerminalMfdPresenter.DrawText(_detailPx, DetailW, DetailH, 8, y, tierAndStatus, statusCol, 1);
+            PixelCanvasRenderer.DrawText(_detailPx, DetailW, DetailH, 8, y, tierAndStatus, statusCol, 1);
             y -= 18;
 
             // 分割线
-            RadarTerminalMfdPresenter.FillRect(_detailPx, DetailW, DetailH, 8, y + 6, DetailW - 16, 1, ColBorder);
+            PixelCanvasRenderer.FillRect(_detailPx, DetailW, DetailH, 8, y + 6, DetailW - 16, 1, ColBorder);
 
             // 消耗参数
             int nodeBuffered = _computer.Logic.GetBufferedChipsForNode(node);
@@ -574,24 +574,24 @@ namespace IndustrialRaft.Client.Presenters
                     ? LocalizationStore.T("mfd.supercomputer.req.boards_prog", _computer.Logic.BoardsConsumed, node.CircuitBoardsRequired, nodeBuffered)
                     : LocalizationStore.T("mfd.supercomputer.req.boards", node.CircuitBoardsRequired, nodeBuffered);
             }
-            RadarTerminalMfdPresenter.DrawText(_detailPx, DetailW, DetailH, 8, y - 10, boardsLine,
+            PixelCanvasRenderer.DrawText(_detailPx, DetailW, DetailH, 8, y - 10, boardsLine,
                 node.RequiresAdvancedChip ? ColTextCyan : ColTextAmber, 1);
             y -= 28;
 
             string hashLine = status == TechNodeStatus.Researching
                 ? LocalizationStore.T("mfd.supercomputer.req.hash_prog", _computer.ComputedHashBlocks, node.HashBlocksRequired, _computer.HashBlocksPerSecond)
                 : LocalizationStore.T("mfd.supercomputer.req.hash", node.HashBlocksRequired, _computer.HashBlocksPerSecond);
-            RadarTerminalMfdPresenter.DrawText(_detailPx, DetailW, DetailH, 8, y, hashLine, ColTextMain, 1);
+            PixelCanvasRenderer.DrawText(_detailPx, DetailW, DetailH, 8, y, hashLine, ColTextMain, 1);
             y -= 16;
 
             string powerLine = LocalizationStore.T("mfd.supercomputer.req.power_const", _computer.ActivePowerW);
-            RadarTerminalMfdPresenter.DrawText(_detailPx, DetailW, DetailH, 8, y, powerLine, ColTextDim, 1);
+            PixelCanvasRenderer.DrawText(_detailPx, DetailW, DetailH, 8, y, powerLine, ColTextDim, 1);
             y -= 16;
 
             string waterReqLine = node.RequiresWaterCooling
                 ? LocalizationStore.T("mfd.supercomputer.req.water_need", node.WaterRequired)
                 : LocalizationStore.T("mfd.supercomputer.req.water_none");
-            RadarTerminalMfdPresenter.DrawText(_detailPx, DetailW, DetailH, 8, y, waterReqLine,
+            PixelCanvasRenderer.DrawText(_detailPx, DetailW, DetailH, 8, y, waterReqLine,
                 node.RequiresWaterCooling ? ColTextCyan : ColTextDim, 1);
             y -= 22;
 
@@ -602,16 +602,16 @@ namespace IndustrialRaft.Client.Presenters
                     : LocalizationStore.T("mfd.supercomputer.pipe.dry"))
                 : LocalizationStore.T("mfd.supercomputer.pipe.none");
             string tankLine = LocalizationStore.T("mfd.supercomputer.tank", _computer.WaterAmount, _computer.WaterCapacity, pipeLabel);
-            RadarTerminalMfdPresenter.DrawText(_detailPx, DetailW, DetailH, 8, y,
-                RadarTerminalMfdPresenter.TruncateTextToWidth(tankLine, DetailW - 16, 1), ColTextCyan, 1);
+            PixelCanvasRenderer.DrawText(_detailPx, DetailW, DetailH, 8, y,
+                PixelCanvasRenderer.TruncateTextToWidth(tankLine, DetailW - 16, 1), ColTextCyan, 1);
             y -= 12;
 
             int barW = DetailW - 16;
-            RadarTerminalMfdPresenter.FillRect(_detailPx, DetailW, DetailH, 8, y, barW, 8, ColLockedFill);
+            PixelCanvasRenderer.FillRect(_detailPx, DetailW, DetailH, 8, y, barW, 8, ColLockedFill);
             int wFill = Mathf.Clamp(Mathf.RoundToInt(barW * _computer.WaterFillRatio), 0, barW);
             if (wFill > 0)
             {
-                RadarTerminalMfdPresenter.FillRect(_detailPx, DetailW, DetailH, 8, y, wFill, 8, ColTextCyan);
+                PixelCanvasRenderer.FillRect(_detailPx, DetailW, DetailH, 8, y, wFill, 8, ColTextCyan);
             }
             DrawRectOutline(_detailPx, DetailW, DetailH, 8, y, barW, 8, 1, ColBorder);
             y -= 20;
@@ -643,22 +643,22 @@ namespace IndustrialRaft.Client.Presenters
                     progLabel = LocalizationStore.T("mfd.supercomputer.computing", pct);
                     progCol = ColTextGreen;
                 }
-                RadarTerminalMfdPresenter.DrawText(_detailPx, DetailW, DetailH, 8, y, progLabel, progCol, 1);
+                PixelCanvasRenderer.DrawText(_detailPx, DetailW, DetailH, 8, y, progLabel, progCol, 1);
                 y -= 12;
 
-                RadarTerminalMfdPresenter.FillRect(_detailPx, DetailW, DetailH, 8, y, barW, 10, ColLockedFill);
+                PixelCanvasRenderer.FillRect(_detailPx, DetailW, DetailH, 8, y, barW, 10, ColLockedFill);
                 int pFill = Mathf.Clamp(Mathf.RoundToInt(barW * _computer.ActiveProgress01), 0, barW);
                 if (pFill > 0)
                 {
-                    RadarTerminalMfdPresenter.FillRect(_detailPx, DetailW, DetailH, 8, y, pFill, 10, progCol);
+                    PixelCanvasRenderer.FillRect(_detailPx, DetailW, DetailH, 8, y, pFill, 10, progCol);
                 }
                 DrawRectOutline(_detailPx, DetailW, DetailH, 8, y, barW, 10, 1, ColBorder);
                 y -= 20;
             }
 
             // 解锁物品列表
-            RadarTerminalMfdPresenter.FillRect(_detailPx, DetailW, DetailH, 8, y + 6, DetailW - 16, 1, ColBorder);
-            RadarTerminalMfdPresenter.DrawText(_detailPx, DetailW, DetailH, 8, y - 10,
+            PixelCanvasRenderer.FillRect(_detailPx, DetailW, DetailH, 8, y + 6, DetailW - 16, 1, ColBorder);
+            PixelCanvasRenderer.DrawText(_detailPx, DetailW, DetailH, 8, y - 10,
                 LocalizationStore.T("mfd.supercomputer.unlocks_header"), ColTextDim, 1);
             y -= 26;
 
@@ -671,8 +671,8 @@ namespace IndustrialRaft.Client.Presenters
                     disp = node.UnlockedItemNames[i];
                 }
                 string line = "- " + disp;
-                RadarTerminalMfdPresenter.DrawText(_detailPx, DetailW, DetailH, 10, y,
-                    RadarTerminalMfdPresenter.TruncateTextToWidth(line, DetailW - 18, 1), ColTextMain, 1);
+                PixelCanvasRenderer.DrawText(_detailPx, DetailW, DetailH, 10, y,
+                    PixelCanvasRenderer.TruncateTextToWidth(line, DetailW - 18, 1), ColTextMain, 1);
                 y -= 16;
             }
         }
@@ -788,24 +788,24 @@ namespace IndustrialRaft.Client.Presenters
 
         private static void DrawRectOutline(Color32[] buf, int w, int h, int x, int y, int rw, int rh, int thickness, Color32 col)
         {
-            RadarTerminalMfdPresenter.FillRect(buf, w, h, x, y, rw, thickness, col);
-            RadarTerminalMfdPresenter.FillRect(buf, w, h, x, y + rh - thickness, rw, thickness, col);
-            RadarTerminalMfdPresenter.FillRect(buf, w, h, x, y, thickness, rh, col);
-            RadarTerminalMfdPresenter.FillRect(buf, w, h, x + rw - thickness, y, thickness, rh, col);
+            PixelCanvasRenderer.FillRect(buf, w, h, x, y, rw, thickness, col);
+            PixelCanvasRenderer.FillRect(buf, w, h, x, y + rh - thickness, rw, thickness, col);
+            PixelCanvasRenderer.FillRect(buf, w, h, x, y, thickness, rh, col);
+            PixelCanvasRenderer.FillRect(buf, w, h, x + rw - thickness, y, thickness, rh, col);
         }
 
         private static void DrawHLine(Color32[] buf, int w, int h, int x0, int x1, int y, Color32 col)
         {
             int minX = Mathf.Min(x0, x1);
             int len = Mathf.Abs(x1 - x0) + 1;
-            RadarTerminalMfdPresenter.FillRect(buf, w, h, minX, y, len, 2, col);
+            PixelCanvasRenderer.FillRect(buf, w, h, minX, y, len, 2, col);
         }
 
         private static void DrawVLine(Color32[] buf, int w, int h, int x, int y0, int y1, Color32 col)
         {
             int minY = Mathf.Min(y0, y1);
             int len = Mathf.Abs(y1 - y0) + 1;
-            RadarTerminalMfdPresenter.FillRect(buf, w, h, x, minY, 2, len, col);
+            PixelCanvasRenderer.FillRect(buf, w, h, x, minY, 2, len, col);
         }
     }
 }

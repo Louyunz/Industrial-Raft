@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using IndustrialRaft.Core;
 using UnityEngine;
+using IndustrialRaft.Compat;
 
 namespace IndustrialRaft.Utils
 {

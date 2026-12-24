@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using IndustrialRaft.Client.Presenters;
 using IndustrialRaft.Compat;
 using IndustrialRaft.Core;
 using IndustrialRaft.Systems;
@@ -961,7 +960,7 @@ namespace IndustrialRaft.Machines
             FillRect(0, 34, ScreenW, 1, border);
 
             string title = LocalizationStore.T("mfd.ejection.title");
-            RadarTerminalMfdPresenter.DrawText(_screenPx, ScreenW, ScreenH, 8, ScreenH - 19, title, cyan, 1);
+            PixelCanvasRenderer.DrawText(_screenPx, ScreenW, ScreenH, 8, ScreenH - 19, title, cyan, 1);
 
             string stateText;
             Color32 stateCol;
@@ -995,25 +994,25 @@ namespace IndustrialRaft.Machines
                 stateText = LocalizationStore.T("mfd.ejection.state.ready");
                 stateCol = green;
             }
-            RadarTerminalMfdPresenter.DrawTextRight(_screenPx, ScreenW, ScreenH, ScreenW - 8, ScreenH - 19, stateText, stateCol, 1);
+            PixelCanvasRenderer.DrawTextRight(_screenPx, ScreenW, ScreenH, ScreenW - 8, ScreenH - 19, stateText, stateCol, 1);
 
             // 中部四项弹道参数 + 估算高度/射程
             float apexH = EjectionSeatLogic.ComputeApexHeightMeters(_targetSpeedMps, _targetPitchDeg);
             float rangeM = EjectionSeatLogic.ComputeHorizontalRangeMeters(_targetSpeedMps, _targetPitchDeg);
 
-            RadarTerminalMfdPresenter.DrawText(_screenPx, ScreenW, ScreenH, 10, 128,
+            PixelCanvasRenderer.DrawText(_screenPx, ScreenW, ScreenH, 10, 128,
                 LocalizationStore.T("mfd.ejection.pitch", _targetPitchDeg), amber, 1);
-            RadarTerminalMfdPresenter.DrawTextRight(_screenPx, ScreenW, ScreenH, ScreenW - 10, 128,
+            PixelCanvasRenderer.DrawTextRight(_screenPx, ScreenW, ScreenH, ScreenW - 10, 128,
                 LocalizationStore.T("mfd.ejection.apex", apexH), dim, 1);
 
-            RadarTerminalMfdPresenter.DrawText(_screenPx, ScreenW, ScreenH, 10, 102,
+            PixelCanvasRenderer.DrawText(_screenPx, ScreenW, ScreenH, 10, 102,
                 LocalizationStore.T("mfd.ejection.yaw", _targetYawDeg), cyan, 1);
-            RadarTerminalMfdPresenter.DrawTextRight(_screenPx, ScreenW, ScreenH, ScreenW - 10, 102,
+            PixelCanvasRenderer.DrawTextRight(_screenPx, ScreenW, ScreenH, ScreenW - 10, 102,
                 LocalizationStore.T("mfd.ejection.range", rangeM), dim, 1);
 
-            RadarTerminalMfdPresenter.DrawText(_screenPx, ScreenW, ScreenH, 10, 76,
+            PixelCanvasRenderer.DrawText(_screenPx, ScreenW, ScreenH, 10, 76,
                 LocalizationStore.T("mfd.ejection.speed", _targetSpeedMps), amber, 1);
-            RadarTerminalMfdPresenter.DrawTextRight(_screenPx, ScreenW, ScreenH, ScreenW - 10, 76,
+            PixelCanvasRenderer.DrawTextRight(_screenPx, ScreenW, ScreenH, ScreenW - 10, 76,
                 LocalizationStore.T("mfd.ejection.timer", _countdownSec), cyan, 1);
 
             // 底部电容进度条与提示
@@ -1030,12 +1029,12 @@ namespace IndustrialRaft.Machines
             }
 
             string chgText = LocalizationStore.T("mfd.ejection.charge", _chargeFraction * 100f);
-            RadarTerminalMfdPresenter.DrawText(_screenPx, ScreenW, ScreenH, 10, 12, chgText, dim, 1);
+            PixelCanvasRenderer.DrawText(_screenPx, ScreenW, ScreenH, 10, 12, chgText, dim, 1);
 
             string hint = _isArmedCountdown
                 ? LocalizationStore.T("mfd.ejection.hint.armed")
                 : LocalizationStore.T("mfd.ejection.hint.ready");
-            RadarTerminalMfdPresenter.DrawTextRight(_screenPx, ScreenW, ScreenH, ScreenW - 10, 12, hint, _isArmedCountdown ? amber : green, 1);
+            PixelCanvasRenderer.DrawTextRight(_screenPx, ScreenW, ScreenH, ScreenW - 10, 12, hint, _isArmedCountdown ? amber : green, 1);
 
             _screenTex.SetPixels32(_screenPx);
             _screenTex.Apply(false, false);

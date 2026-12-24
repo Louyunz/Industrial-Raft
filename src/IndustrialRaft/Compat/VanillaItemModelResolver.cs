@@ -1,12 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
-using IndustrialRaft.Compat;
+using IndustrialRaft.Utils;
 using IndustrialRaft.Core;
 using UnityEngine;
 using UnityEngine.Rendering;
 
-namespace IndustrialRaft.Utils
+namespace IndustrialRaft.Compat
 {
     /// <summary>
     /// Raft 原版物品 3D 建模自动发现、净化、归一化与缓存器：

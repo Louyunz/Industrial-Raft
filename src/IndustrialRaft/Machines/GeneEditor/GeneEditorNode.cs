@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using IndustrialRaft.Client.Presenters;
 using IndustrialRaft.Compat;
 using IndustrialRaft.Core;
 using IndustrialRaft.Systems;
@@ -885,7 +884,7 @@ namespace IndustrialRaft.Machines
             // 顶部标题栏
             FillRect(0, ScreenH - 24, ScreenW, 24, barBg);
             FillRect(0, ScreenH - 25, ScreenW, 1, border);
-            RadarTerminalMfdPresenter.DrawText(_screenPx, ScreenW, ScreenH, 6, ScreenH - 18, LocalizationStore.T("mfd.gene.title"), green, 1);
+            PixelCanvasRenderer.DrawText(_screenPx, ScreenW, ScreenH, 6, ScreenH - 18, LocalizationStore.T("mfd.gene.title"), green, 1);
 
             string stateStr;
             Color32 stateCol;
@@ -919,7 +918,7 @@ namespace IndustrialRaft.Machines
                 stateStr = LocalizationStore.T("mfd.gene.state.ready");
                 stateCol = green;
             }
-            RadarTerminalMfdPresenter.DrawTextRight(_screenPx, ScreenW, ScreenH, ScreenW - 6, ScreenH - 18, stateStr, stateCol, 1);
+            PixelCanvasRenderer.DrawTextRight(_screenPx, ScreenW, ScreenH, ScreenW - 6, ScreenH - 18, stateStr, stateCol, 1);
 
             // 标本区（上半部：标本名、净复杂度/不稳定度、可切换提取基因列表）
             GenePayload spGenes = ParseSpecimenPayload();
@@ -929,9 +928,9 @@ namespace IndustrialRaft.Machines
             {
                 PlantGeneProfile prof = PlantGeneCatalog.GetPlantProfile(_specimenUniqueName);
                 string spTitle = prof != null ? prof.DisplayNameZh : _specimenUniqueName;
-                RadarTerminalMfdPresenter.DrawText(_screenPx, ScreenW, ScreenH, 6, 138,
+                PixelCanvasRenderer.DrawText(_screenPx, ScreenW, ScreenH, 6, 138,
                     LocalizationStore.T("mfd.gene.specimen", spTitle), cyan, 1);
-                RadarTerminalMfdPresenter.DrawTextRight(_screenPx, ScreenW, ScreenH, ScreenW - 6, 138,
+                PixelCanvasRenderer.DrawTextRight(_screenPx, ScreenW, ScreenH, ScreenW - 6, 138,
                     LocalizationStore.T("mfd.gene.specimen_stats", spGenes.ComputeNetComplexity(), spGenes.Instability), amber, 1);
 
                 List<GeneEntry> candidates = GeneEditorLogic.GetExtractableCandidates(_specimenUniqueName, spGenes);
@@ -952,17 +951,17 @@ namespace IndustrialRaft.Machines
                         deltaStr,
                         stackStr);
                     Color32 rowCol = (def != null && def.IsNegative) ? amber : green;
-                    RadarTerminalMfdPresenter.DrawText(_screenPx, ScreenW, ScreenH, 6, 120 - r * 14, line, rowCol, 1);
+                    PixelCanvasRenderer.DrawText(_screenPx, ScreenW, ScreenH, 6, 120 - r * 14, line, rowCol, 1);
                 }
             }
             else if (_lastSpliceFailed)
             {
-                RadarTerminalMfdPresenter.DrawText(_screenPx, ScreenW, ScreenH, 6, 120,
+                PixelCanvasRenderer.DrawText(_screenPx, ScreenW, ScreenH, 6, 120,
                     LocalizationStore.T("mfd.gene.splice_failed"), red, 1);
             }
             else
             {
-                RadarTerminalMfdPresenter.DrawText(_screenPx, ScreenW, ScreenH, 6, 120,
+                PixelCanvasRenderer.DrawText(_screenPx, ScreenW, ScreenH, 6, 120,
                     LocalizationStore.T("mfd.gene.specimen_empty"), dim, 1);
             }
 
@@ -979,7 +978,7 @@ namespace IndustrialRaft.Machines
                         ? (def.ComplexityDelta >= 0 ? ("+" + def.ComplexityDelta.ToString()) : def.ComplexityDelta.ToString())
                         : "0";
                     Color32 diskCol = def != null && def.IsNegative ? amber : green;
-                    RadarTerminalMfdPresenter.DrawText(_screenPx, ScreenW, ScreenH, 6, 54,
+                    PixelCanvasRenderer.DrawText(_screenPx, ScreenW, ScreenH, 6, 54,
                         LocalizationStore.T("mfd.gene.disk_loaded", def != null ? def.NameZh : e.TraitId.ToString(), deltaStr), diskCol, 1);
 
                     if (HasSpecimen)
@@ -987,19 +986,19 @@ namespace IndustrialRaft.Machines
                         float rate = GeneEditorLogic.ComputeSpliceSuccessRate(spGenes, e);
                         int pct = Mathf.RoundToInt(rate * 100f);
                         Color32 rateCol = pct >= 70 ? green : (pct >= 40 ? amber : red);
-                        RadarTerminalMfdPresenter.DrawText(_screenPx, ScreenW, ScreenH, 6, 36,
+                        PixelCanvasRenderer.DrawText(_screenPx, ScreenW, ScreenH, 6, 36,
                             LocalizationStore.T("mfd.gene.success_rate", pct), rateCol, 1);
                     }
                 }
                 else
                 {
-                    RadarTerminalMfdPresenter.DrawText(_screenPx, ScreenW, ScreenH, 6, 50,
+                    PixelCanvasRenderer.DrawText(_screenPx, ScreenW, ScreenH, 6, 50,
                         LocalizationStore.T("mfd.gene.disk_blank"), cyan, 1);
                 }
             }
             else
             {
-                RadarTerminalMfdPresenter.DrawText(_screenPx, ScreenW, ScreenH, 6, 50,
+                PixelCanvasRenderer.DrawText(_screenPx, ScreenW, ScreenH, 6, 50,
                     LocalizationStore.T("mfd.gene.disk_empty"), dim, 1);
             }
 

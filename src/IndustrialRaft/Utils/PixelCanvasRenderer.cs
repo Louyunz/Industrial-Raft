@@ -1,12 +1,14 @@
 using System;
 using System.Collections.Generic;
 using IndustrialRaft.Core;
-using IndustrialRaft.Utils;
 using UnityEngine;
 
-namespace IndustrialRaft.Client.Presenters
+namespace IndustrialRaft.Utils
 {
-    public sealed partial class RadarTerminalMfdPresenter
+    /// <summary>
+    /// Shared software pixel-canvas primitives and 12x12 GB2312 / 5x7 ASCII bitmap text renderer.
+    /// </summary>
+    public static class PixelCanvasRenderer
     {
         public const string CjkFontResource = "IndustrialRaft.Assets.cjk_font_12px.bin";
 
@@ -77,7 +79,7 @@ namespace IndustrialRaft.Client.Presenters
             }
         }
 
-        private static bool ContainsCjkGlyph(string text)
+        public static bool ContainsCjkGlyph(string text)
         {
             if (string.IsNullOrEmpty(text)) return false;
             EnsureCjkFontLoaded();
@@ -93,12 +95,12 @@ namespace IndustrialRaft.Client.Presenters
             return false;
         }
 
-        internal static void SetPxSafe(Color32[] buf, int w, int h, int x, int y, Color32 col)
+        public static void SetPxSafe(Color32[] buf, int w, int h, int x, int y, Color32 col)
         {
             if (x >= 0 && x < w && y >= 0 && y < h) buf[y * w + x] = col;
         }
 
-        internal static void FillRect(Color32[] buf, int w, int h, int rx, int ry, int rw, int rh, Color32 col)
+        public static void FillRect(Color32[] buf, int w, int h, int rx, int ry, int rw, int rh, Color32 col)
         {
             int x0 = Mathf.Max(0, rx);
             int y0 = Mathf.Max(0, ry);
@@ -111,7 +113,7 @@ namespace IndustrialRaft.Client.Presenters
             }
         }
 
-        private static void DrawDot(Color32[] buf, int w, int h, int cx, int cy, int r, Color32 col)
+        public static void DrawDot(Color32[] buf, int w, int h, int cx, int cy, int r, Color32 col)
         {
             int r2 = r * r;
             for (int dy = -r; dy <= r; dy++)
@@ -123,7 +125,7 @@ namespace IndustrialRaft.Client.Presenters
             }
         }
 
-        private static void DrawDiamond(Color32[] buf, int w, int h, int cx, int cy, int r, Color32 col)
+        public static void DrawDiamond(Color32[] buf, int w, int h, int cx, int cy, int r, Color32 col)
         {
             for (int dy = -r; dy <= r; dy++)
             {
@@ -133,7 +135,7 @@ namespace IndustrialRaft.Client.Presenters
             }
         }
 
-        private static void DrawReticle(Color32[] buf, int w, int h, int cx, int cy, int r, Color32 col)
+        public static void DrawReticle(Color32[] buf, int w, int h, int cx, int cy, int r, Color32 col)
         {
             for (int d = -r; d <= r; d++)
             {
@@ -149,7 +151,7 @@ namespace IndustrialRaft.Client.Presenters
             }
         }
 
-        internal static int MeasureTextWidth(string text, int scale)
+        public static int MeasureTextWidth(string text, int scale)
         {
             if (string.IsNullOrEmpty(text)) return 0;
             scale = Mathf.Max(1, scale);
@@ -183,13 +185,13 @@ namespace IndustrialRaft.Client.Presenters
             return width;
         }
 
-        internal static int MeasureTextHeight(string text, int scale)
+        public static int MeasureTextHeight(string text, int scale)
         {
             scale = Mathf.Max(1, scale);
             return (ContainsCjkGlyph(text) ? CjkGlyphH : 7) * scale;
         }
 
-        internal static string TruncateTextToWidth(string text, int maxWidthPx, int scale)
+        public static string TruncateTextToWidth(string text, int maxWidthPx, int scale)
         {
             if (string.IsNullOrEmpty(text) || maxWidthPx <= 0) return string.Empty;
             if (MeasureTextWidth(text, scale) <= maxWidthPx) return text;
@@ -205,7 +207,7 @@ namespace IndustrialRaft.Client.Presenters
         }
 
         // 混合 5x7 ASCII + 12x12 中文字库军用点阵渲染（在 3D 控制台 MFD 显示器上锐利清晰）
-        internal static void DrawText(Color32[] buf, int w, int h, int x, int y, string text, Color32 col, int scale)
+        public static void DrawText(Color32[] buf, int w, int h, int x, int y, string text, Color32 col, int scale)
         {
             if (string.IsNullOrEmpty(text)) return;
             scale = Mathf.Max(1, scale);
@@ -267,118 +269,18 @@ namespace IndustrialRaft.Client.Presenters
             }
         }
 
-        internal static void DrawTextCentered(Color32[] buf, int w, int h, int centerX, int y, string text, Color32 col, int scale)
+        public static void DrawTextCentered(Color32[] buf, int w, int h, int centerX, int y, string text, Color32 col, int scale)
         {
             if (string.IsNullOrEmpty(text)) return;
             int tw = MeasureTextWidth(text, scale);
             DrawText(buf, w, h, centerX - tw / 2, y, text, col, scale);
         }
 
-        internal static void DrawTextRight(Color32[] buf, int w, int h, int rightX, int y, string text, Color32 col, int scale)
+        public static void DrawTextRight(Color32[] buf, int w, int h, int rightX, int y, string text, Color32 col, int scale)
         {
             if (string.IsNullOrEmpty(text)) return;
             int tw = MeasureTextWidth(text, scale);
             DrawText(buf, w, h, rightX - tw, y, text, col, scale);
-        }
-
-        // =========================================================================
-        // 3D 控制台实体键帽汉化图例纹理生成（支持自动缩放居中）
-        // =========================================================================
-
-        private static bool TryGetDeskKeycapSpec(string ctrlId, out string label, out int texW, out int texH)
-        {
-            label = null;
-            texW = 72;
-            texH = 36;
-            switch (ctrlId)
-            {
-                case "TermPower":
-                    label = LocalizationStore.T("keycap.TermPower");
-                    texW = 72; texH = 36;
-                    return true;
-                case "FreqPreset":
-                    label = LocalizationStore.T("keycap.FreqPreset");
-                    texW = 80; texH = 36;
-                    return true;
-                case "TargetPrev":
-                    label = LocalizationStore.T("keycap.TargetPrev");
-                    texW = 36; texH = 36;
-                    return true;
-                case "TargetClear":
-                    label = LocalizationStore.T("keycap.TargetClear");
-                    texW = 64; texH = 36;
-                    return true;
-                case "TargetNext":
-                    label = LocalizationStore.T("keycap.TargetNext");
-                    texW = 36; texH = 36;
-                    return true;
-                case "CannonSelect":
-                    label = LocalizationStore.T("keycap.CannonSelect");
-                    texW = 72; texH = 36;
-                    return true;
-                case "FireSingle":
-                    label = LocalizationStore.T("keycap.FireSingle");
-                    texW = 72; texH = 44;
-                    return true;
-                case "FireSalvo":
-                    label = LocalizationStore.T("keycap.FireSalvo");
-                    texW = 72; texH = 44;
-                    return true;
-                default:
-                    return false;
-            }
-        }
-
-        private static Texture2D BuildKeycapLegendTexture(string ctrlId)
-        {
-            string label;
-            int w;
-            int h;
-            if (!TryGetDeskKeycapSpec(ctrlId, out label, out w, out h))
-            {
-                return null;
-            }
-
-            Texture2D cached;
-            if (KeycapLegendCache.TryGetValue(ctrlId, out cached) && cached != null)
-            {
-                return cached;
-            }
-
-            Color32[] px = new Color32[w * h];
-            Color32 rimCol = new Color32(190, 196, 200, 255);
-            Color32 innerShadow = new Color32(42, 46, 50, 255);
-            Color32 bgCol = new Color32(78, 84, 88, 255);
-            Color32 textCol = new Color32(255, 255, 255, 255);
-
-            // 深色背光扩散底面 + 细微双层军用键帽内框线
-            FillRect(px, w, h, 0, 0, w, h, innerShadow);
-            FillRect(px, w, h, 1, 1, w - 2, h - 2, rimCol);
-            FillRect(px, w, h, 3, 3, w - 6, h - 6, bgCol);
-            // 上下高光细槽模拟透光聚碳酸酯键帽质感
-            FillRect(px, w, h, 4, h - 5, w - 8, 1, new Color32(128, 134, 138, 255));
-            FillRect(px, w, h, 4, 4, w - 8, 1, new Color32(56, 60, 64, 255));
-
-            bool singleAscii = label.Length == 1 && !ContainsCjkGlyph(label);
-            int scale = singleAscii ? 3 : 2;
-            while (scale > 1 && (MeasureTextWidth(label, scale) > w - 8 || MeasureTextHeight(label, scale) > h - 8))
-            {
-                scale--;
-            }
-
-            int textW = MeasureTextWidth(label, scale);
-            int textH = MeasureTextHeight(label, scale);
-            int tx = (w - textW) / 2;
-            int ty = (h - textH) / 2;
-            DrawText(px, w, h, tx, ty, label, textCol, scale);
-
-            Texture2D tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
-            tex.filterMode = FilterMode.Point;
-            tex.wrapMode = TextureWrapMode.Clamp;
-            tex.SetPixels32(px);
-            tex.Apply(false, true);
-            KeycapLegendCache[ctrlId] = tex;
-            return tex;
         }
 
         private static byte[] GetGlyph5x7(char ch)
@@ -444,5 +346,5 @@ namespace IndustrialRaft.Client.Presenters
                 default: return null;
             }
         }
-    }
+        }
 }

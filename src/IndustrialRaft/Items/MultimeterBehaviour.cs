@@ -590,17 +590,17 @@ namespace IndustrialRaft.Items
             Color32 cyan = new Color32(82, 232, 255, 255);
             Color32 dim = new Color32(70, 140, 155, 255);
 
-            RadarTerminalMfdPresenter.FillRect(_lcdPx, LcdSize, LcdSize, 0, 0, LcdSize, LcdSize, border);
-            RadarTerminalMfdPresenter.FillRect(_lcdPx, LcdSize, LcdSize, 3, 3, LcdSize - 6, LcdSize - 6, bg);
-            RadarTerminalMfdPresenter.FillRect(_lcdPx, LcdSize, LcdSize, 6, 222, LcdSize - 12, 26, hdrBg);
+            PixelCanvasRenderer.FillRect(_lcdPx, LcdSize, LcdSize, 0, 0, LcdSize, LcdSize, border);
+            PixelCanvasRenderer.FillRect(_lcdPx, LcdSize, LcdSize, 3, 3, LcdSize - 6, LcdSize - 6, bg);
+            PixelCanvasRenderer.FillRect(_lcdPx, LcdSize, LcdSize, 6, 222, LcdSize - 12, 26, hdrBg);
 
-            RadarTerminalMfdPresenter.DrawText(
+            PixelCanvasRenderer.DrawText(
                 _lcdPx, LcdSize, LcdSize, 12, 229, LocalizationStore.T("meter.title"), cyan, 1);
 
-            RadarTerminalMfdPresenter.DrawTextCentered(
+            PixelCanvasRenderer.DrawTextCentered(
                 _lcdPx, LcdSize, LcdSize, LcdSize / 2, 134, "--- W", dim, 3);
 
-            RadarTerminalMfdPresenter.DrawTextCentered(
+            PixelCanvasRenderer.DrawTextCentered(
                 _lcdPx, LcdSize, LcdSize, LcdSize / 2, 86, LocalizationStore.T("meter.idle"), cyan, 1);
 
             _lcdTex.SetPixels32(_lcdPx);
@@ -659,9 +659,9 @@ namespace IndustrialRaft.Items
             Color32 dim = new Color32(105, 150, 165, 255);
             Color32 barBg = new Color32(16, 36, 44, 255);
 
-            RadarTerminalMfdPresenter.FillRect(_lcdPx, LcdSize, LcdSize, 0, 0, LcdSize, LcdSize, border);
-            RadarTerminalMfdPresenter.FillRect(_lcdPx, LcdSize, LcdSize, 3, 3, LcdSize - 6, LcdSize - 6, bg);
-            RadarTerminalMfdPresenter.FillRect(_lcdPx, LcdSize, LcdSize, 6, 222, LcdSize - 12, 26, hdrBg);
+            PixelCanvasRenderer.FillRect(_lcdPx, LcdSize, LcdSize, 0, 0, LcdSize, LcdSize, border);
+            PixelCanvasRenderer.FillRect(_lcdPx, LcdSize, LcdSize, 3, 3, LcdSize - 6, LcdSize - 6, bg);
+            PixelCanvasRenderer.FillRect(_lcdPx, LcdSize, LcdSize, 6, 222, LcdSize - 12, 26, hdrBg);
 
             string gridStatusText;
             Color32 gridStatusCol;
@@ -687,10 +687,10 @@ namespace IndustrialRaft.Items
 
             SetLedColor(gridLedBase, gridLedEmit);
 
-            RadarTerminalMfdPresenter.DrawText(
+            PixelCanvasRenderer.DrawText(
                 _lcdPx, LcdSize, LcdSize, 12, 229, LocalizationStore.T("meter.title"), cyan, 1);
 
-            RadarTerminalMfdPresenter.DrawTextRight(
+            PixelCanvasRenderer.DrawTextRight(
                 _lcdPx, LcdSize, LcdSize, LcdSize - 12, 229, gridStatusText, gridStatusCol, 1);
 
             float genW = state != null ? state.GenerationW : 0f;
@@ -702,29 +702,29 @@ namespace IndustrialRaft.Items
             float loadPct = Mathf.Clamp(loadRatio * 100f, 0f, 999f);
 
             // 发电功率大号卡片
-            RadarTerminalMfdPresenter.FillRect(_lcdPx, LcdSize, LcdSize, 8, 174, LcdSize - 16, 42, cardBg);
+            PixelCanvasRenderer.FillRect(_lcdPx, LcdSize, LcdSize, 8, 174, LcdSize - 16, 42, cardBg);
             string genLine = LocalizationStore.T("meter.gen", genW);
-            genLine = RadarTerminalMfdPresenter.TruncateTextToWidth(genLine, LcdSize - 28, 2);
-            RadarTerminalMfdPresenter.DrawText(_lcdPx, LcdSize, LcdSize, 14, 183, genLine, genW > 0.01f ? green : dim, 2);
+            genLine = PixelCanvasRenderer.TruncateTextToWidth(genLine, LcdSize - 28, 2);
+            PixelCanvasRenderer.DrawText(_lcdPx, LcdSize, LcdSize, 14, 183, genLine, genW > 0.01f ? green : dim, 2);
 
             // 负载功率大号卡片（跳闸时显示超载需求功率）
-            RadarTerminalMfdPresenter.FillRect(_lcdPx, LcdSize, LcdSize, 8, 126, LcdSize - 16, 42, cardBg);
+            PixelCanvasRenderer.FillRect(_lcdPx, LcdSize, LcdSize, 8, 126, LcdSize - 16, 42, cardBg);
             string loadKey = (state != null && state.IsTripped) ? "meter.demand" : "meter.load";
             string loadLine = LocalizationStore.T(loadKey, loadW);
-            loadLine = RadarTerminalMfdPresenter.TruncateTextToWidth(loadLine, LcdSize - 28, 2);
+            loadLine = PixelCanvasRenderer.TruncateTextToWidth(loadLine, LcdSize - 28, 2);
             Color32 loadCol = (state != null && state.IsTripped)
                 ? red
                 : (isBatteryDischarging
                     ? (supplyRatio >= 0.80f ? red : amber)
                     : (loadRatio >= 0.80f ? amber : cyan));
-            RadarTerminalMfdPresenter.DrawText(_lcdPx, LcdSize, LcdSize, 14, 135, loadLine, loadCol, 2);
+            PixelCanvasRenderer.DrawText(_lcdPx, LcdSize, LcdSize, 14, 135, loadLine, loadCol, 2);
 
             // 负载率与节点计数 + 16 段负载进度条
-            RadarTerminalMfdPresenter.FillRect(_lcdPx, LcdSize, LcdSize, 8, 86, LcdSize - 16, 34, cardBg);
+            PixelCanvasRenderer.FillRect(_lcdPx, LcdSize, LcdSize, 8, 86, LcdSize - 16, 34, cardBg);
             string ratioStr = (isBatteryDischarging && !hasGeneration)
                 ? LocalizationStore.T("meter.ratio_no_gen")
                 : LocalizationStore.T("meter.ratio", loadPct);
-            RadarTerminalMfdPresenter.DrawText(_lcdPx, LcdSize, LcdSize, 14, 105, ratioStr, loadCol, 1);
+            PixelCanvasRenderer.DrawText(_lcdPx, LcdSize, LcdSize, 14, 105, ratioStr, loadCol, 1);
 
             if (state != null)
             {
@@ -733,7 +733,7 @@ namespace IndustrialRaft.Items
                     state.ActiveGeneratorCount,
                     state.ActiveConsumerCount,
                     state.TotalConsumerCount);
-                RadarTerminalMfdPresenter.DrawTextRight(_lcdPx, LcdSize, LcdSize, LcdSize - 14, 105, nodesStr, dim, 1);
+                PixelCanvasRenderer.DrawTextRight(_lcdPx, LcdSize, LcdSize, LcdSize - 14, 105, nodesStr, dim, 1);
             }
 
             DrawLoadSegments(state, loadRatio, isBatteryDischarging, 14, 91, LcdSize - 28, 9, green, amber, red, barBg);
@@ -742,12 +742,12 @@ namespace IndustrialRaft.Items
             DrawGridStorageCard(state, isStandaloneGen, 46, 34, cardBg, cyan, green, amber, dim, barBg);
 
             // 底部测点标识
-            RadarTerminalMfdPresenter.FillRect(_lcdPx, LcdSize, LcdSize, 8, 8, LcdSize - 16, 32, cardBg);
+            PixelCanvasRenderer.FillRect(_lcdPx, LcdSize, LcdSize, 8, 8, LcdSize - 16, 32, cardBg);
             string targetText = LocalizationStore.T(
                 "meter.target_prefix",
                 string.IsNullOrEmpty(_measuredLabel) ? LocalizationStore.T("meter.target_cable") : _measuredLabel);
-            targetText = RadarTerminalMfdPresenter.TruncateTextToWidth(targetText, LcdSize - 28, 1);
-            RadarTerminalMfdPresenter.DrawText(_lcdPx, LcdSize, LcdSize, 14, 18, targetText, dim, 1);
+            targetText = PixelCanvasRenderer.TruncateTextToWidth(targetText, LcdSize - 28, 1);
+            PixelCanvasRenderer.DrawText(_lcdPx, LcdSize, LcdSize, 14, 18, targetText, dim, 1);
 
             _lcdTex.SetPixels32(_lcdPx);
             _lcdTex.Apply(false);
@@ -768,46 +768,46 @@ namespace IndustrialRaft.Items
             Color32 barBg)
         {
             // 顶部标题栏：左 = 设备名称，右 = 本机实时工作状态
-            string title = RadarTerminalMfdPresenter.TruncateTextToWidth(dev.Title, 142, 1);
-            RadarTerminalMfdPresenter.DrawText(_lcdPx, LcdSize, LcdSize, 12, 229, title, cyan, 1);
-            RadarTerminalMfdPresenter.DrawTextRight(_lcdPx, LcdSize, LcdSize, LcdSize - 12, 229, dev.StateText, dev.StateColor, 1);
+            string title = PixelCanvasRenderer.TruncateTextToWidth(dev.Title, 142, 1);
+            PixelCanvasRenderer.DrawText(_lcdPx, LcdSize, LcdSize, 12, 229, title, cyan, 1);
+            PixelCanvasRenderer.DrawTextRight(_lcdPx, LcdSize, LcdSize, LcdSize - 12, 229, dev.StateText, dev.StateColor, 1);
 
             // 卡片 1：本机模式/挡位、实时功率与核心指标进度条 (y=152..216, h=64)
-            RadarTerminalMfdPresenter.FillRect(_lcdPx, LcdSize, LcdSize, 8, 152, LcdSize - 16, 64, cardBg);
-            string modeLine = RadarTerminalMfdPresenter.TruncateTextToWidth(dev.ModeLine ?? string.Empty, 150, 1);
-            RadarTerminalMfdPresenter.DrawText(_lcdPx, LcdSize, LcdSize, 14, 198, modeLine, cyan, 1);
+            PixelCanvasRenderer.FillRect(_lcdPx, LcdSize, LcdSize, 8, 152, LcdSize - 16, 64, cardBg);
+            string modeLine = PixelCanvasRenderer.TruncateTextToWidth(dev.ModeLine ?? string.Empty, 150, 1);
+            PixelCanvasRenderer.DrawText(_lcdPx, LcdSize, LcdSize, 14, 198, modeLine, cyan, 1);
             if (!string.IsNullOrEmpty(dev.PowerText))
             {
-                RadarTerminalMfdPresenter.DrawTextRight(_lcdPx, LcdSize, LcdSize, LcdSize - 14, 198, dev.PowerText, dev.PowerColor, 1);
+                PixelCanvasRenderer.DrawTextRight(_lcdPx, LcdSize, LcdSize, LcdSize - 14, 198, dev.PowerText, dev.PowerColor, 1);
             }
 
             if (!string.IsNullOrEmpty(dev.DetailLeft))
             {
-                string leftText = RadarTerminalMfdPresenter.TruncateTextToWidth(dev.DetailLeft, 134, 1);
-                RadarTerminalMfdPresenter.DrawText(_lcdPx, LcdSize, LcdSize, 14, 176, leftText, dim, 1);
+                string leftText = PixelCanvasRenderer.TruncateTextToWidth(dev.DetailLeft, 134, 1);
+                PixelCanvasRenderer.DrawText(_lcdPx, LcdSize, LcdSize, 14, 176, leftText, dim, 1);
             }
             if (!string.IsNullOrEmpty(dev.DetailRight))
             {
-                string rightText = RadarTerminalMfdPresenter.TruncateTextToWidth(dev.DetailRight, 112, 1);
-                RadarTerminalMfdPresenter.DrawTextRight(_lcdPx, LcdSize, LcdSize, LcdSize - 14, 176, rightText, dim, 1);
+                string rightText = PixelCanvasRenderer.TruncateTextToWidth(dev.DetailRight, 112, 1);
+                PixelCanvasRenderer.DrawTextRight(_lcdPx, LcdSize, LcdSize, LcdSize - 14, 176, rightText, dim, 1);
             }
 
             if (dev.HasProgressBar)
             {
                 int barW = LcdSize - 28;
-                RadarTerminalMfdPresenter.FillRect(_lcdPx, LcdSize, LcdSize, 14, 159, barW, 8, barBg);
+                PixelCanvasRenderer.FillRect(_lcdPx, LcdSize, LcdSize, 14, 159, barW, 8, barBg);
                 int fillW = Mathf.RoundToInt(barW * Mathf.Clamp01(dev.ProgressRatio));
                 if (fillW > 0)
                 {
-                    RadarTerminalMfdPresenter.FillRect(_lcdPx, LcdSize, LcdSize, 14, 159, fillW, 8, dev.ProgressColor);
+                    PixelCanvasRenderer.FillRect(_lcdPx, LcdSize, LcdSize, 14, 159, fillW, 8, dev.ProgressColor);
                 }
             }
 
             // 卡片 2：所属子网工况摘要 (y=80..146, h=66)
-            RadarTerminalMfdPresenter.FillRect(_lcdPx, LcdSize, LcdSize, 8, 80, LcdSize - 16, 66, cardBg);
+            PixelCanvasRenderer.FillRect(_lcdPx, LcdSize, LcdSize, 8, 80, LcdSize - 16, 66, cardBg);
             string gridHeader = LocalizationStore.T("meter.grid_prefix", gridStatusText);
-            gridHeader = RadarTerminalMfdPresenter.TruncateTextToWidth(gridHeader, 134, 1);
-            RadarTerminalMfdPresenter.DrawText(_lcdPx, LcdSize, LcdSize, 14, 128, gridHeader, gridStatusCol, 1);
+            gridHeader = PixelCanvasRenderer.TruncateTextToWidth(gridHeader, 134, 1);
+            PixelCanvasRenderer.DrawText(_lcdPx, LcdSize, LcdSize, 14, 128, gridHeader, gridStatusCol, 1);
 
             if (state != null)
             {
@@ -816,7 +816,7 @@ namespace IndustrialRaft.Items
                     state.ActiveGeneratorCount,
                     state.ActiveConsumerCount,
                     state.TotalConsumerCount);
-                RadarTerminalMfdPresenter.DrawTextRight(_lcdPx, LcdSize, LcdSize, LcdSize - 14, 128, nodesStr, dim, 1);
+                PixelCanvasRenderer.DrawTextRight(_lcdPx, LcdSize, LcdSize, LcdSize - 14, 128, nodesStr, dim, 1);
             }
 
             float genW = state != null ? state.GenerationW : 0f;
@@ -834,8 +834,8 @@ namespace IndustrialRaft.Items
             string loadShort = LocalizationStore.T(
                 (state != null && state.IsTripped) ? "meter.demand_short" : "meter.load_short",
                 loadW);
-            RadarTerminalMfdPresenter.DrawText(_lcdPx, LcdSize, LcdSize, 14, 108, genShort, genW > 0.01f ? green : dim, 1);
-            RadarTerminalMfdPresenter.DrawTextRight(_lcdPx, LcdSize, LcdSize, LcdSize - 14, 108, loadShort, loadCol, 1);
+            PixelCanvasRenderer.DrawText(_lcdPx, LcdSize, LcdSize, 14, 108, genShort, genW > 0.01f ? green : dim, 1);
+            PixelCanvasRenderer.DrawTextRight(_lcdPx, LcdSize, LcdSize, LcdSize - 14, 108, loadShort, loadCol, 1);
 
             DrawLoadSegments(state, loadRatio, isBatteryDischarging, 14, 87, LcdSize - 28, 8, green, amber, red, barBg);
 
@@ -843,10 +843,10 @@ namespace IndustrialRaft.Items
             DrawGridStorageCard(state, isStandaloneGen, 40, 34, cardBg, cyan, green, amber, dim, barBg);
 
             // 底部测点标识 (y=8..34, h=26)
-            RadarTerminalMfdPresenter.FillRect(_lcdPx, LcdSize, LcdSize, 8, 8, LcdSize - 16, 26, cardBg);
+            PixelCanvasRenderer.FillRect(_lcdPx, LcdSize, LcdSize, 8, 8, LcdSize - 16, 26, cardBg);
             string targetText = LocalizationStore.T("meter.target_prefix", dev.Title);
-            targetText = RadarTerminalMfdPresenter.TruncateTextToWidth(targetText, LcdSize - 28, 1);
-            RadarTerminalMfdPresenter.DrawText(_lcdPx, LcdSize, LcdSize, 14, 15, targetText, dim, 1);
+            targetText = PixelCanvasRenderer.TruncateTextToWidth(targetText, LcdSize - 28, 1);
+            PixelCanvasRenderer.DrawText(_lcdPx, LcdSize, LcdSize, 14, 15, targetText, dim, 1);
         }
 
         private void DrawLoadSegments(
@@ -894,7 +894,7 @@ namespace IndustrialRaft.Items
                         segCol = green;
                     }
                 }
-                RadarTerminalMfdPresenter.FillRect(_lcdPx, LcdSize, LcdSize, barX + s * (segW + segGap), barY, segW, barH, segCol);
+                PixelCanvasRenderer.FillRect(_lcdPx, LcdSize, LcdSize, barX + s * (segW + segGap), barY, segW, barH, segCol);
             }
         }
 
@@ -910,12 +910,12 @@ namespace IndustrialRaft.Items
             Color32 dim,
             Color32 barBg)
         {
-            RadarTerminalMfdPresenter.FillRect(_lcdPx, LcdSize, LcdSize, 8, cardY, LcdSize - 16, cardH, cardBg);
+            PixelCanvasRenderer.FillRect(_lcdPx, LcdSize, LcdSize, 8, cardY, LcdSize - 16, cardH, cardBg);
             if (state != null && state.TotalCapacityWh > 0.01f)
             {
                 float batRatio = Mathf.Clamp01(state.TotalStoredWh / state.TotalCapacityWh);
                 string batPct = LocalizationStore.T("meter.bat", batRatio * 100f);
-                RadarTerminalMfdPresenter.DrawText(_lcdPx, LcdSize, LcdSize, 14, cardY + 18, batPct, cyan, 1);
+                PixelCanvasRenderer.DrawText(_lcdPx, LcdSize, LcdSize, 14, cardY + 18, batPct, cyan, 1);
 
                 string batFlow;
                 Color32 batFlowCol;
@@ -934,13 +934,13 @@ namespace IndustrialRaft.Items
                     batFlow = LocalizationStore.T("meter.bat_idle");
                     batFlowCol = dim;
                 }
-                RadarTerminalMfdPresenter.DrawTextRight(_lcdPx, LcdSize, LcdSize, LcdSize - 14, cardY + 18, batFlow, batFlowCol, 1);
+                PixelCanvasRenderer.DrawTextRight(_lcdPx, LcdSize, LcdSize, LcdSize - 14, cardY + 18, batFlow, batFlowCol, 1);
 
-                RadarTerminalMfdPresenter.FillRect(_lcdPx, LcdSize, LcdSize, 14, cardY + 5, LcdSize - 28, 7, barBg);
+                PixelCanvasRenderer.FillRect(_lcdPx, LcdSize, LcdSize, 14, cardY + 5, LcdSize - 28, 7, barBg);
                 int fillW = Mathf.RoundToInt((LcdSize - 28) * batRatio);
                 if (fillW > 0)
                 {
-                    RadarTerminalMfdPresenter.FillRect(
+                    PixelCanvasRenderer.FillRect(
                         _lcdPx, LcdSize, LcdSize, 14, cardY + 5, fillW, 7, batRatio < 0.20f ? amber : green);
                 }
             }
@@ -949,7 +949,7 @@ namespace IndustrialRaft.Items
                 string batNone = isStandaloneGen
                     ? LocalizationStore.T("meter.no_grid")
                     : LocalizationStore.T("meter.bat_none");
-                RadarTerminalMfdPresenter.DrawText(_lcdPx, LcdSize, LcdSize, 14, cardY + 11, batNone, dim, 1);
+                PixelCanvasRenderer.DrawText(_lcdPx, LcdSize, LcdSize, 14, cardY + 11, batNone, dim, 1);
             }
         }
 
