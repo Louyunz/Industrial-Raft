@@ -7,7 +7,7 @@
       "locKey": "tech.grid_basics",
       "tier": 1,
       "column": 0,
-      "row": 0,
+      "row": 1,
       "circuitBoardsRequired": 2,
       "hashBlocksRequired": 180,
       "waterRequired": 0,
@@ -24,7 +24,7 @@
       "locKey": "tech.energy_storage",
       "tier": 1,
       "column": 0,
-      "row": 1,
+      "row": 3,
       "circuitBoardsRequired": 3,
       "hashBlocksRequired": 250,
       "waterRequired": 0,
@@ -40,7 +40,7 @@
       "locKey": "tech.living_elec",
       "tier": 1,
       "column": 0,
-      "row": 2,
+      "row": 0,
       "circuitBoardsRequired": 3,
       "hashBlocksRequired": 250,
       "waterRequired": 0,
@@ -56,7 +56,7 @@
       "locKey": "tech.logistics",
       "tier": 2,
       "column": 1,
-      "row": 0,
+      "row": 1,
       "circuitBoardsRequired": 5,
       "hashBlocksRequired": 350,
       "waterRequired": 0,
@@ -72,7 +72,7 @@
       "locKey": "tech.drone_trading",
       "tier": 2,
       "column": 1,
-      "row": 1,
+      "row": 2,
       "circuitBoardsRequired": 4,
       "hashBlocksRequired": 720,
       "waterRequired": 0,
@@ -87,7 +87,7 @@
       "locKey": "tech.ore_2x",
       "tier": 2,
       "column": 1,
-      "row": 2,
+      "row": 3,
       "circuitBoardsRequired": 5,
       "hashBlocksRequired": 350,
       "waterRequired": 0,
@@ -95,20 +95,6 @@
       "unlockedItems": [
         "IR_Placeable_OreCrusher",
         "IR_Placeable_ElectricArcFurnace"
-      ]
-    },
-    {
-      "id": "tech_solar_power",
-      "locKey": "tech.solar_power",
-      "tier": 2,
-      "column": 1,
-      "row": 3,
-      "circuitBoardsRequired": 6,
-      "hashBlocksRequired": 400,
-      "waterRequired": 0,
-      "prerequisites": ["tech_energy_storage"],
-      "unlockedItems": [
-        "IR_Placeable_SolarPanel"
       ]
     },
     {
@@ -127,11 +113,25 @@
       ]
     },
     {
+      "id": "tech_solar_power",
+      "locKey": "tech.solar_power",
+      "tier": 2,
+      "column": 1,
+      "row": 5,
+      "circuitBoardsRequired": 6,
+      "hashBlocksRequired": 400,
+      "waterRequired": 0,
+      "prerequisites": ["tech_energy_storage"],
+      "unlockedItems": [
+        "IR_Placeable_SolarPanel"
+      ]
+    },
+    {
       "id": "tech_propulsion",
       "locKey": "tech.propulsion",
       "tier": 2,
       "column": 1,
-      "row": 5,
+      "row": 6,
       "circuitBoardsRequired": 6,
       "hashBlocksRequired": 450,
       "waterRequired": 0,
@@ -145,7 +145,7 @@
       "locKey": "tech.ejection",
       "tier": 2,
       "column": 1,
-      "row": 6,
+      "row": 7,
       "circuitBoardsRequired": 6,
       "hashBlocksRequired": 450,
       "waterRequired": 0,
@@ -159,7 +159,7 @@
       "locKey": "tech.advanced_chip",
       "tier": 2,
       "column": 2,
-      "row": 1,
+      "row": 2,
       "circuitBoardsRequired": 8,
       "hashBlocksRequired": 500,
       "waterRequired": 0,
@@ -170,11 +170,27 @@
       ]
     },
     {
+      "id": "tech_gene_lab",
+      "locKey": "tech.gene_lab",
+      "tier": 3,
+      "column": 3,
+      "row": 0,
+      "chipItem": "IR_Item_AdvancedChip",
+      "circuitBoardsRequired": 10,
+      "hashBlocksRequired": 750,
+      "waterRequired": 90,
+      "prerequisites": ["tech_living_elec", "tech_ore_4x"],
+      "unlockedItems": [
+        "IR_Placeable_GeneEditor",
+        "IR_Item_GeneDataDisk"
+      ]
+    },
+    {
       "id": "tech_ore_4x",
       "locKey": "tech.ore_4x",
       "tier": 3,
       "column": 3,
-      "row": 0,
+      "row": 1,
       "chipItem": "IR_Item_AdvancedChip",
       "circuitBoardsRequired": 6,
       "hashBlocksRequired": 600,
@@ -190,7 +206,7 @@
       "locKey": "tech.high_power",
       "tier": 3,
       "column": 3,
-      "row": 1,
+      "row": 2,
       "chipItem": "IR_Item_AdvancedChip",
       "circuitBoardsRequired": 6,
       "hashBlocksRequired": 600,
@@ -206,31 +222,15 @@
       "locKey": "tech.electric_weapons",
       "tier": 3,
       "column": 3,
-      "row": 2,
+      "row": 3,
       "chipItem": "IR_Item_AdvancedChip",
       "circuitBoardsRequired": 8,
       "hashBlocksRequired": 650,
       "waterRequired": 70,
-      "prerequisites": ["tech_electric_tools", "tech_advanced_chip"],
+      "prerequisites": ["tech_advanced_chip", "tech_electric_tools"],
       "unlockedItems": [
         "IR_Tool_ElectricKnife",
         "IR_Tool_ElectricBow"
-      ]
-    },
-    {
-      "id": "tech_gene_lab",
-      "locKey": "tech.gene_lab",
-      "tier": 3,
-      "column": 3,
-      "row": 3,
-      "chipItem": "IR_Item_AdvancedChip",
-      "circuitBoardsRequired": 10,
-      "hashBlocksRequired": 750,
-      "waterRequired": 90,
-      "prerequisites": ["tech_living_elec", "tech_ore_4x"],
-      "unlockedItems": [
-        "IR_Placeable_GeneEditor",
-        "IR_Item_GeneDataDisk"
       ]
     },
     {
@@ -238,7 +238,7 @@
       "locKey": "tech.radar",
       "tier": 4,
       "column": 4,
-      "row": 0,
+      "row": 2,
       "chipItem": "IR_Item_AdvancedChip",
       "circuitBoardsRequired": 12,
       "hashBlocksRequired": 1000,
@@ -254,7 +254,7 @@
       "locKey": "tech.cation_cannon",
       "tier": 4,
       "column": 4,
-      "row": 1,
+      "row": 3,
       "chipItem": "IR_Item_AdvancedChip",
       "circuitBoardsRequired": 16,
       "hashBlocksRequired": 1200,

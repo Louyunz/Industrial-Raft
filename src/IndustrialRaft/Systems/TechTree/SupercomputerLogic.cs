@@ -43,13 +43,13 @@ namespace IndustrialRaft.Systems.TechTree
         public const int NodeBoxW = 104;
         public const int NodeBoxH = 44;
         public const int MarginLeft = 12;
-        public const int ColStepX = 120;
+        public const int ColStepX = 132;
         public const int TopHeaderH = 38;
         public const int TierBarH = 18;
         public const int ViewportTopY = MainScreenH - TopHeaderH - TierBarH;
         public const int RowStepY = 64;
         public const int MarginTop = 62;
-        public const int PanStepX = 60;
+        public const int PanStepX = 66;
         public const int PanStepY = 64;
 
         private readonly int _maxBoardBuffer;
