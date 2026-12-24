@@ -18,6 +18,7 @@ namespace IndustrialRaft.Systems.Config
         public const string TechTreeConfigResource = "IndustrialRaft.Assets.tech_tree.json";
         public const string TrashCompactorConfigResource = "IndustrialRaft.Assets.trash_compactor.json";
         public const string DroneTradingConfigResource = "IndustrialRaft.Assets.drone_trading.json";
+        public const string AutoAssemblerConfigResource = "IndustrialRaft.Assets.assembler_recipes.json";
 
         private static readonly object SyncLock = new object();
         private static readonly HashSet<string> ReportedRuntimeErrors = new HashSet<string>(StringComparer.Ordinal);
@@ -34,6 +35,7 @@ namespace IndustrialRaft.Systems.Config
         private static TechTreeConfigRoot _techTree = new TechTreeConfigRoot();
         private static TrashCompactorConfigRoot _trashCompactor = new TrashCompactorConfigRoot();
         private static DroneTradingConfigRoot _droneTrading = new DroneTradingConfigRoot();
+        private static AutoAssemblerConfigRoot _autoAssembler = new AutoAssemblerConfigRoot();
 
         public static void ConfigureProviders(
             Func<string, string> textProvider,
@@ -102,6 +104,15 @@ namespace IndustrialRaft.Systems.Config
             }
         }
 
+        public static AutoAssemblerConfigRoot AutoAssembler
+        {
+            get
+            {
+                EnsureLoaded();
+                return _autoAssembler;
+            }
+        }
+
         public static int LoadVersion
         {
             get
@@ -122,18 +133,19 @@ namespace IndustrialRaft.Systems.Config
                 string techTreeJson = ReadConfigText(TechTreeConfigResource);
                 string trashCompactorJson = ReadConfigText(TrashCompactorConfigResource);
                 string droneTradingJson = ReadConfigText(DroneTradingConfigResource);
-                LoadFromRawJsonInternal(itemsJson, machinesJson, recipesJson, techTreeJson, trashCompactorJson, droneTradingJson);
+                string autoAssemblerJson = ReadConfigText(AutoAssemblerConfigResource);
+                LoadFromRawJsonInternal(itemsJson, machinesJson, recipesJson, techTreeJson, trashCompactorJson, droneTradingJson, autoAssemblerJson);
             }
         }
 
         public static void LoadFromRawJson(string itemsJson, string machinesJson, string recipesJson)
         {
-            LoadFromRawJson(itemsJson, machinesJson, recipesJson, null, null, null);
+            LoadFromRawJson(itemsJson, machinesJson, recipesJson, null, null, null, null);
         }
 
         public static void LoadFromRawJson(string itemsJson, string machinesJson, string recipesJson, string techTreeJson)
         {
-            LoadFromRawJson(itemsJson, machinesJson, recipesJson, techTreeJson, null, null);
+            LoadFromRawJson(itemsJson, machinesJson, recipesJson, techTreeJson, null, null, null);
         }
 
         public static void LoadFromRawJson(
@@ -144,10 +156,22 @@ namespace IndustrialRaft.Systems.Config
             string trashCompactorJson,
             string droneTradingJson)
         {
+            LoadFromRawJson(itemsJson, machinesJson, recipesJson, techTreeJson, trashCompactorJson, droneTradingJson, null);
+        }
+
+        public static void LoadFromRawJson(
+            string itemsJson,
+            string machinesJson,
+            string recipesJson,
+            string techTreeJson,
+            string trashCompactorJson,
+            string droneTradingJson,
+            string autoAssemblerJson)
+        {
             lock (SyncLock)
             {
                 ReportedRuntimeErrors.Clear();
-                LoadFromRawJsonInternal(itemsJson, machinesJson, recipesJson, techTreeJson, trashCompactorJson, droneTradingJson);
+                LoadFromRawJsonInternal(itemsJson, machinesJson, recipesJson, techTreeJson, trashCompactorJson, droneTradingJson, autoAssemblerJson);
             }
         }
 
@@ -164,6 +188,7 @@ namespace IndustrialRaft.Systems.Config
                 _techTree = new TechTreeConfigRoot();
                 _trashCompactor = new TrashCompactorConfigRoot();
                 _droneTrading = new DroneTradingConfigRoot();
+                _autoAssembler = new AutoAssemblerConfigRoot();
             }
         }
 
@@ -554,6 +579,31 @@ namespace IndustrialRaft.Systems.Config
             return _droneTrading;
         }
 
+        public static AutoAssemblerConfigRoot GetAutoAssemblerConfig()
+        {
+            EnsureLoaded();
+            if (_autoAssembler == null || !_autoAssembler.IsLoaded)
+            {
+                ReportErrorOnce(
+                    "missing_config:assembler_recipes",
+                    "assembler_recipes.json 未成功加载，工业自动组装机参数与配方将留空。");
+                return null;
+            }
+            return _autoAssembler;
+        }
+
+        public static NetExtractorConfig GetNetExtractorConfig()
+        {
+            EnsureLoaded();
+            if (_machines.NetExtractor == null)
+            {
+                ReportErrorOnce(
+                    "missing_section:machines.netExtractor",
+                    "machines.json 中缺少 'netExtractor' 配置，收集网自动抽料器参数将留空。");
+            }
+            return _machines.NetExtractor;
+        }
+
         public static ConveyorBeltConfig GetConveyorBeltConfig()
         {
             EnsureLoaded();
@@ -619,7 +669,8 @@ namespace IndustrialRaft.Systems.Config
             string recipesJson,
             string techTreeJson,
             string trashCompactorJson,
-            string droneTradingJson)
+            string droneTradingJson,
+            string autoAssemblerJson)
         {
             _items = ParseItemsConfig(itemsJson);
             _machines = ParseMachinesConfig(machinesJson);
@@ -627,13 +678,14 @@ namespace IndustrialRaft.Systems.Config
             _techTree = ParseTechTreeConfig(techTreeJson);
             _trashCompactor = ParseTrashCompactorConfig(trashCompactorJson);
             _droneTrading = ParseDroneTradingConfig(droneTradingJson);
+            _autoAssembler = ParseAutoAssemblerConfig(autoAssemblerJson);
             _loaded = true;
             _loadVersion++;
 
             if (_infoLogger != null)
             {
                 _infoLogger(string.Format(
-                    "[IndustrialRaft][Config] Config load finished: items={0} (ok={1}), machinesOk={2}, recipes={3} (ok={4}), techNodes={5} (ok={6}), compactorRules={7} (ok={8}), droneOffers={9} (ok={10})",
+                    "[IndustrialRaft][Config] Config load finished: items={0} (ok={1}), machinesOk={2}, recipes={3} (ok={4}), techNodes={5} (ok={6}), compactorRules={7} (ok={8}), droneOffers={9} (ok={10}), assemblerRecipes={11} (ok={12})",
                     _items.Items.Count,
                     _items.IsLoaded,
                     _machines.IsLoaded,
@@ -644,7 +696,9 @@ namespace IndustrialRaft.Systems.Config
                     _trashCompactor.Rules.Count,
                     _trashCompactor.IsLoaded,
                     _droneTrading.Offers.Count,
-                    _droneTrading.IsLoaded));
+                    _droneTrading.IsLoaded,
+                    _autoAssembler.Recipes.Count,
+                    _autoAssembler.IsLoaded));
             }
         }
 
@@ -1195,6 +1249,20 @@ namespace IndustrialRaft.Systems.Config
                 root.Logistics = lc;
             }
 
+            if (TryGetRequiredObject(obj, "netExtractor", "machines.json", out sec))
+            {
+                NetExtractorConfig ne = new NetExtractorConfig();
+                TryGetRequiredFloat(sec, "activePowerW", "machines.json -> netExtractor", out ne.ActivePowerW);
+                TryGetRequiredFloat(sec, "standbyPowerW", "machines.json -> netExtractor", out ne.StandbyPowerW);
+                TryGetRequiredFloat(sec, "interval1xSec", "machines.json -> netExtractor", out ne.Interval1xSec);
+                TryGetRequiredFloat(sec, "interval2xSec", "machines.json -> netExtractor", out ne.Interval2xSec);
+                TryGetRequiredInt(sec, "bufferCapacity", "machines.json -> netExtractor", out ne.BufferCapacity);
+                TryGetRequiredInt(sec, "barrelMinFreeSlots", "machines.json -> netExtractor", out ne.BarrelMinFreeSlots);
+                TryGetRequiredInt(sec, "coverageHalfWidthCells", "machines.json -> netExtractor", out ne.CoverageHalfWidthCells);
+                TryGetRequiredFloat(sec, "rearOffsetMeters", "machines.json -> netExtractor", out ne.RearOffsetMeters);
+                root.NetExtractor = ne;
+            }
+
             root.IsLoaded = true;
             return root;
         }
@@ -1559,6 +1627,93 @@ namespace IndustrialRaft.Systems.Config
                     }
 
                     root.Offers.Add(offer);
+                }
+            }
+
+            root.IsLoaded = true;
+            return root;
+        }
+
+        // =========================================================================
+        // 7. assembler_recipes.json 解析
+        // =========================================================================
+        private static AutoAssemblerConfigRoot ParseAutoAssemblerConfig(string rawJson)
+        {
+            AutoAssemblerConfigRoot root = new AutoAssemblerConfigRoot();
+            Dictionary<string, object> obj = ParseRootObject(rawJson, "assembler_recipes.json");
+            if (obj == null)
+            {
+                return root;
+            }
+
+            TryGetRequiredFloat(obj, "activePowerW", "assembler_recipes.json", out root.ActivePowerW);
+            TryGetRequiredFloat(obj, "standbyPowerW", "assembler_recipes.json", out root.StandbyPowerW);
+            TryGetRequiredInt(obj, "maxInputPerSlot", "assembler_recipes.json", out root.MaxInputPerSlot);
+            TryGetRequiredInt(obj, "maxOutputBuffer", "assembler_recipes.json", out root.MaxOutputBuffer);
+
+            List<object> recipeList;
+            if (TryGetRequiredArray(obj, "recipes", "assembler_recipes.json", out recipeList))
+            {
+                HashSet<string> seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                for (int i = 0; i < recipeList.Count; i++)
+                {
+                    string rCtx = "assembler_recipes.json -> recipes[" + i + "]";
+                    Dictionary<string, object> rd = recipeList[i] as Dictionary<string, object>;
+                    if (rd == null)
+                    {
+                        ReportError(rCtx + " 必须是 JSON 对象，已忽略。");
+                        continue;
+                    }
+
+                    AssemblerRecipeConfig rec = new AssemblerRecipeConfig();
+                    bool okId = TryGetRequiredString(rd, "id", rCtx, out rec.Id);
+                    bool okOut = TryGetRequiredString(rd, "outputItem", rCtx, out rec.OutputItem);
+                    bool okCnt = TryGetRequiredInt(rd, "outputCount", rCtx, out rec.OutputCount);
+                    bool okDur = TryGetRequiredFloat(rd, "durationSeconds", rCtx, out rec.DurationSeconds);
+
+                    List<object> ingList;
+                    bool okIngs = TryGetRequiredArray(rd, "ingredients", rCtx, out ingList);
+                    if (!okId || !okOut || !okCnt || !okDur || !okIngs)
+                    {
+                        continue;
+                    }
+                    if (rec.OutputCount <= 0 || rec.DurationSeconds <= 0f || ingList.Count == 0 || ingList.Count > 4)
+                    {
+                        ReportError(rCtx + " 数值非法或原料种类不在 1..4 之间，已忽略配方 '" + rec.Id + "'。");
+                        continue;
+                    }
+                    if (!seenIds.Add(rec.Id))
+                    {
+                        ReportError(rCtx + ".id '" + rec.Id + "' 重复定义，已忽略。");
+                        continue;
+                    }
+
+                    bool allIngsValid = true;
+                    for (int j = 0; j < ingList.Count; j++)
+                    {
+                        string iCtx = rCtx + ".ingredients[" + j + "]";
+                        Dictionary<string, object> idict = ingList[j] as Dictionary<string, object>;
+                        if (idict == null)
+                        {
+                            ReportError(iCtx + " 必须是 JSON 对象，已忽略该配方。");
+                            allIngsValid = false;
+                            break;
+                        }
+                        AssemblerIngredientConfig ing = new AssemblerIngredientConfig();
+                        bool okItem = TryGetRequiredString(idict, "item", iCtx, out ing.Item);
+                        bool okAmount = TryGetRequiredInt(idict, "count", iCtx, out ing.Count);
+                        if (!okItem || !okAmount || ing.Count <= 0)
+                        {
+                            allIngsValid = false;
+                            break;
+                        }
+                        rec.Ingredients.Add(ing);
+                    }
+
+                    if (allIngsValid && rec.Ingredients.Count > 0)
+                    {
+                        root.Recipes.Add(rec);
+                    }
                 }
             }
 

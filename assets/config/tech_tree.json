@@ -69,7 +69,8 @@
       "prerequisites": ["tech_logistics"],
       "unlockedItems": [
         "IR_Placeable_TrashCompactor",
-        "IR_Placeable_DroneTradingStation"
+        "IR_Placeable_DroneTradingStation",
+        "IR_Placeable_NetExtractor"
       ]
     },
     {
@@ -173,6 +174,19 @@
       "unlockedItems": [
         "IR_Placeable_OreWasher",
         "IR_Placeable_ChemicalElectrolyzer"
+      ]
+    },
+    {
+      "id": "tech_auto_assembly",
+      "locKey": "tech.auto_assembly",
+      "tier": 3,
+      "chipItem": "IR_Item_AdvancedChip",
+      "circuitBoardsRequired": 6,
+      "hashBlocksRequired": 650,
+      "waterRequired": 60,
+      "prerequisites": ["tech_logistics", "tech_advanced_chip"],
+      "unlockedItems": [
+        "IR_Placeable_AutoAssembler"
       ]
     },
     {

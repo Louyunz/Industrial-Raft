@@ -113,6 +113,12 @@ namespace IndustrialRaft.Client.Decorators
                 case PluginInfo.ItemIndexDroneTradingStation:
                     DecorateDroneTradingStation(prefabRoot);
                     break;
+                case PluginInfo.ItemIndexAutoAssembler:
+                    DecorateAutoAssembler(prefabRoot);
+                    break;
+                case PluginInfo.ItemIndexNetExtractor:
+                    DecorateNetExtractor(prefabRoot);
+                    break;
             }
         }
 

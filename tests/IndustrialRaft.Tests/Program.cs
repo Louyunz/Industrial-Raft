@@ -4,7 +4,9 @@ using System.IO;
 using System.Text;
 using IndustrialRaft.Core;
 using IndustrialRaft.Machines;
+using IndustrialRaft.Machines.Assembler;
 using IndustrialRaft.Machines.DroneTrading;
+using IndustrialRaft.Machines.Logistics;
 using IndustrialRaft.Systems;
 using IndustrialRaft.Systems.Config;
 using IndustrialRaft.Systems.Fluids;
@@ -54,6 +56,8 @@ namespace IndustrialRaft.Tests
             Run("WaterLoop_PrioritySupplyToConsumersAndVanillaBuffers", TestWaterLoopPrioritySupplyToConsumersAndVanillaBuffers);
             Run("DroneTrading_TrashCompactorPointsCyclePowerAndPersist", TestTrashCompactorLogicAndConfig);
             Run("DroneTrading_StationFlightDeliveryHitTestAndPersist", TestDroneTradingStationLogicAndConfig);
+            Run("AutoAssembler_FourIngredientRecipesModesScreenHitAndPersist", TestAutoAssemblerLogicAndConfig);
+            Run("NetExtractor_CoverageFilterBarrelBackpressureAndPersist", TestNetExtractorLogicAndConfig);
 
             LoadRealConfigForTests();
 
@@ -925,13 +929,18 @@ namespace IndustrialRaft.Tests
             AssertTrue(GameConfigStore.Machines.IsLoaded, "machines.json loaded");
             AssertTrue(GameConfigStore.Recipes.IsLoaded, "recipes.json loaded");
             AssertTrue(GameConfigStore.TechTree.IsLoaded, "tech_tree.json loaded");
-            AssertTrue(GameConfigStore.TechTree.Nodes.Count == 17, "expected 17 tech nodes, got " + GameConfigStore.TechTree.Nodes.Count);
+            AssertTrue(GameConfigStore.TechTree.Nodes.Count == 18, "expected 18 tech nodes, got " + GameConfigStore.TechTree.Nodes.Count);
             AssertTrue(GameConfigStore.TrashCompactor.IsLoaded, "trash_compactor.json loaded");
             AssertTrue(GameConfigStore.TrashCompactor.Rules.Count >= 25, "trash_compactor.json rules loaded");
             AssertTrue(GameConfigStore.DroneTrading.IsLoaded, "drone_trading.json loaded");
             AssertTrue(GameConfigStore.DroneTrading.Offers.Count >= 12, "drone_trading.json offers loaded");
+            AssertTrue(GameConfigStore.AutoAssembler.IsLoaded, "assembler_recipes.json loaded");
+            AssertTrue(GameConfigStore.AutoAssembler.Recipes.Count >= 9, "assembler_recipes.json recipes loaded");
+            AssertTrue(GameConfigStore.GetNetExtractorConfig() != null, "machines.json -> netExtractor loaded");
 
-            AssertTrue(GameConfigStore.Items.Items.Count == 47, "expected 47 items, got " + GameConfigStore.Items.Items.Count);
+            AssertTrue(GameConfigStore.Items.Items.Count == 49, "expected 49 items, got " + GameConfigStore.Items.Items.Count);
+            AssertTrue(GameConfigStore.Items.Items.ContainsKey("IR_Placeable_AutoAssembler"), "IR_Placeable_AutoAssembler config exists");
+            AssertTrue(GameConfigStore.Items.Items.ContainsKey("IR_Placeable_NetExtractor"), "IR_Placeable_NetExtractor config exists");
             AssertTrue(GameConfigStore.Items.Items.ContainsKey("IR_Placeable_TrashCompactor"), "IR_Placeable_TrashCompactor config exists");
             AssertTrue(GameConfigStore.Items.Items.ContainsKey("IR_Placeable_DroneTradingStation"), "IR_Placeable_DroneTradingStation config exists");
             AssertTrue(GameConfigStore.Items.Items.ContainsKey("IR_Item_AdvancedChip"), "IR_Item_AdvancedChip config exists");
@@ -1021,7 +1030,8 @@ namespace IndustrialRaft.Tests
             AssertFalse(GameConfigStore.Machines.IsLoaded, "malformed machines.json not loaded");
             AssertFalse(GameConfigStore.Recipes.IsLoaded, "malformed recipes.json not loaded");
             AssertFalse(GameConfigStore.TechTree.IsLoaded, "malformed tech_tree.json not loaded");
-            AssertTrue(errors.Count == 6, "logged 6 syntax errors, got " + errors.Count);
+            AssertFalse(GameConfigStore.AutoAssembler.IsLoaded, "malformed assembler_recipes.json not loaded");
+            AssertTrue(errors.Count == 7, "logged 7 syntax errors, got " + errors.Count);
             AssertTrue(errors[0].IndexOf("line 1", StringComparison.OrdinalIgnoreCase) >= 0, "error includes line info");
         }
 
@@ -1756,7 +1766,7 @@ namespace IndustrialRaft.Tests
 
             // 1. Catalog integrity: 16 nodes loaded from tech_tree.json (including T2 tech_solar_power & T2-T3 transition tech_advanced_chip)
             TechNodeDefinition[] nodes = TechTreeCatalog.GetAllNodes();
-            AssertTrue(nodes.Length == 17, "17 tech nodes in catalog");
+            AssertTrue(nodes.Length == 18, "18 tech nodes in catalog");
             AssertTrue(string.Equals(TechTreeCatalog.AdvancedChipItemName, "IR_Item_AdvancedChip", StringComparison.OrdinalIgnoreCase),
                 "advancedChipItem == IR_Item_AdvancedChip");
             HashSet<string> allUnlockedItems = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -1789,7 +1799,9 @@ namespace IndustrialRaft.Tests
                     AssertTrue(allUnlockedItems.Add(n.UnlockedItemNames[k]), "no duplicate unlocked item: " + n.UnlockedItemNames[k]);
                 }
             }
-            AssertTrue(allUnlockedItems.Count == 35, "35 locked craftable items covered by tech tree");
+            AssertTrue(allUnlockedItems.Count == 37, "37 locked craftable items covered by tech tree");
+            AssertTrue(allUnlockedItems.Contains("IR_Placeable_AutoAssembler"), "AutoAssembler unlocked via tech tree");
+            AssertTrue(allUnlockedItems.Contains("IR_Placeable_NetExtractor"), "NetExtractor unlocked via tech tree");
             AssertTrue(allUnlockedItems.Contains("IR_Placeable_TrashCompactor"), "TrashCompactor unlocked via tech tree");
             AssertTrue(allUnlockedItems.Contains("IR_Placeable_DroneTradingStation"), "DroneTradingStation unlocked via tech tree");
             AssertTrue(allUnlockedItems.Contains("IR_Item_AdvancedChip"), "AdvancedChip unlocked via tech tree");
@@ -2577,6 +2589,124 @@ namespace IndustrialRaft.Tests
             AssertTrue(restored.CurrencyCount == 7 && restored.IsFlightActive && restored.OutputCount == 4, "station persisted state restored");
             AssertTrue(restored.OrderQuantity == 5 && restored.IsExchangeRunning && restored.RemainingOrders == 3, "persisted order quantity & queue restored");
             AssertNear(restored.FlightElapsedSeconds, 10.5f, 0.01f, "flight elapsed restored");
+        }
+
+        private static void TestAutoAssemblerLogicAndConfig()
+        {
+            LoadRealConfigForTests();
+            AutoAssemblerConfigRoot cfg = GameConfigStore.GetAutoAssemblerConfig();
+            AssertTrue(cfg != null && cfg.IsLoaded && cfg.Recipes.Count >= 9, "assembler_recipes.json loaded with >= 9 recipes");
+
+            AutoAssemblerLogic logic = new AutoAssemblerLogic();
+            logic.EnsureValidSelection();
+            AssertTrue(logic.SelectRecipeById("advanced_chip"), "can select 4-ingredient advanced_chip recipe");
+            AssemblerRecipeConfig rec = logic.GetSelectedRecipe();
+            AssertTrue(rec != null && rec.Ingredients.Count >= 3, "advanced_chip has multi-ingredient recipe");
+
+            // Reject unrelated items; accept all required ingredients up to MaxInputPerSlot (20)
+            AssertFalse(logic.CanAcceptInput("Plank"), "unrelated item rejected for advanced_chip");
+            for (int i = 0; i < rec.Ingredients.Count; i++)
+            {
+                AssemblerIngredientConfig ing = rec.Ingredients[i];
+                AssertTrue(logic.CanAcceptInput(ing.Item), "accepts required ingredient " + ing.Item);
+                int added = logic.TryInsertInput(ing.Item, ing.Count);
+                AssertTrue(added == ing.Count, "inserted exact count for " + ing.Item);
+            }
+
+            // Standby vs active power & operating mode scaling
+            AssertNear(logic.ComputeDemandPowerW(true, false), 0f, 0.01f, "switch off -> 0W");
+            AssertNear(logic.ComputeDemandPowerW(true, true), cfg.ActivePowerW, 0.01f, "standard mode active power");
+            logic.SetOperatingMode(AutoAssemblerLogic.ModeOverclock);
+            AssertTrue(logic.ComputeDemandPowerW(true, true) > cfg.ActivePowerW, "overclock increases power demand");
+            logic.SetOperatingMode(AutoAssemblerLogic.ModeEco);
+            AssertTrue(logic.ComputeDemandPowerW(true, true) < cfg.ActivePowerW, "eco reduces power demand");
+            logic.SetOperatingMode(AutoAssemblerLogic.ModeStandard);
+
+            // Unpowered tick does not start crafting or consume ingredients
+            AssertFalse(logic.Tick(5f, false), "unpowered tick returns false");
+            AssertFalse(logic.IsCrafting, "not crafting while unpowered");
+
+            // Powered tick starts crafting, consumes ingredients, then finishes
+            AssertTrue(logic.Tick(rec.DurationSeconds * 0.5f, true), "starts crafting when powered");
+            AssertTrue(logic.IsCrafting && logic.ProgressNormalized > 0.4f && logic.ProgressNormalized < 0.6f, "progress ~50%");
+            AssertTrue(logic.Tick(rec.DurationSeconds * 0.6f, true), "completes craft");
+            AssertFalse(logic.IsCrafting, "returns to idle after craft");
+            AssertTrue(logic.OutputCount == rec.OutputCount && string.Equals(logic.OutputItemName, rec.OutputItem, StringComparison.OrdinalIgnoreCase), "output populated");
+            AssertNear(logic.ComputeDemandPowerW(true, true), cfg.StandbyPowerW, 0.01f, "drops to standby when inputs empty");
+
+            // Screen hit-test hits top row (v near topOfList)
+            int hitIdx;
+            AssertTrue(logic.TryHitTestScreen(0.5f, 0.72f, out hitIdx) && hitIdx >= 0, "screen hit test hits valid recipe row");
+            AssertFalse(logic.TryHitTestScreen(0.5f, 0.05f, out hitIdx), "footer area does not hit recipe row");
+
+            // KV state round-trip
+            Dictionary<string, string> saved = new Dictionary<string, string>();
+            logic.SetOperatingMode(AutoAssemblerLogic.ModeOverclock);
+            logic.TryInsertInput(rec.Ingredients[0].Item, 3);
+            logic.WriteState(saved);
+
+            AutoAssemblerLogic restored = new AutoAssemblerLogic();
+            restored.ApplyState(saved);
+            AssertTrue(restored.SelectedRecipeId == "advanced_chip", "restored recipe id");
+            AssertTrue(restored.OperatingMode == AutoAssemblerLogic.ModeOverclock, "restored operating mode");
+            AssertTrue(restored.OutputCount == rec.OutputCount, "restored output count");
+            AssertTrue(restored.GetInputCount(rec.Ingredients[0].Item) == 3, "restored input buffer count");
+        }
+
+        private static void TestNetExtractorLogicAndConfig()
+        {
+            LoadRealConfigForTests();
+            NetExtractorConfig cfg = GameConfigStore.GetNetExtractorConfig();
+            AssertTrue(cfg != null, "machines.json -> netExtractor loaded");
+            AssertNear(cfg.ActivePowerW, 45f, 0.01f, "netExtractor activePowerW == 45");
+            AssertNear(cfg.StandbyPowerW, 5f, 0.01f, "netExtractor standbyPowerW == 5");
+            AssertTrue(cfg.BufferCapacity == 16 && cfg.BarrelMinFreeSlots == 6, "buffer=16, barrelMinFreeSlots=6");
+
+            NetExtractorLogic logic = new NetExtractorLogic();
+
+            // 1x3 rear coverage: (-1.5, 0, -1.5), (0, 0, -1.5), (+1.5, 0, -1.5) covered; front or 2nd row or +/-3.0m excluded
+            AssertTrue(logic.IsCollectorInConfiguredCoverage(0f, 0f, -1.5f), "center rear net covered");
+            AssertTrue(logic.IsCollectorInConfiguredCoverage(-1.5f, 0f, -1.5f), "left rear net covered");
+            AssertTrue(logic.IsCollectorInConfiguredCoverage(1.5f, 0f, -1.5f), "right rear net covered");
+            AssertFalse(logic.IsCollectorInConfiguredCoverage(0f, 0f, 1.5f), "front tile excluded");
+            AssertFalse(logic.IsCollectorInConfiguredCoverage(0f, 0f, -3.0f), "2nd row rear excluded");
+            AssertFalse(logic.IsCollectorInConfiguredCoverage(3.0f, 0f, -1.5f), "far right 2nd column excluded");
+
+            // Barrel backpressure: allowed when freeSlots >= 6, blocked when < 6 or filter is active
+            AssertTrue(logic.CanExtractBarrel(), "barrel allowed when empty (16 free >= 6)");
+            for (int i = 0; i < 11; i++)
+            {
+                AssertTrue(logic.TryEnqueueItem(100 + i), "enqueue item " + i);
+            }
+            AssertTrue(logic.FreeSlots == 5, "5 free slots remaining");
+            AssertFalse(logic.CanExtractBarrel(), "barrel blocked when freeSlots == 5 < 6");
+
+            int dequeued;
+            AssertTrue(logic.TryDequeueOutput(out dequeued) == 1 && dequeued == 100, "FIFO dequeue returns first item");
+            AssertTrue(logic.FreeSlots == 6 && logic.CanExtractBarrel(), "barrel allowed again at exactly 6 free slots");
+
+            // Filter blocks unknown barrels and non-matching items
+            logic.SetFilter(42);
+            AssertFalse(logic.CanExtractBarrel(), "barrel skipped when single-item filter active");
+            AssertTrue(logic.MatchesFilter(42), "filter matches 42");
+            AssertFalse(logic.MatchesFilter(43), "filter rejects 43");
+
+            // Speed tier & power demand
+            AssertTrue(logic.SpeedTier == 1, "starts at 1x speed");
+            float t1 = logic.ExtractIntervalSeconds;
+            AssertTrue(logic.CycleSpeedTier() == 2, "cycles to 2x speed");
+            AssertTrue(logic.ExtractIntervalSeconds < t1, "2x speed has shorter interval");
+            AssertNear(logic.ComputeDemandPowerW(true, true, true), 45f, 0.01f, "active power 45W");
+            AssertNear(logic.ComputeDemandPowerW(true, true, false), 5f, 0.01f, "standby power 5W");
+            AssertNear(logic.ComputeDemandPowerW(true, false, true), 0f, 0.01f, "switch off 0W");
+
+            // KV round-trip
+            Dictionary<string, string> saved = new Dictionary<string, string>();
+            logic.WriteState(saved);
+            NetExtractorLogic restored = new NetExtractorLogic();
+            restored.ApplyState(saved);
+            AssertTrue(restored.FilterItemIndex == 42 && restored.SpeedTier == 2, "restored filter & speed");
+            AssertTrue(restored.BufferCount == logic.BufferCount && restored.PeekOutputItem() == 101, "restored FIFO buffer");
         }
     }
 }

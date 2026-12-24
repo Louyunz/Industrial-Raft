@@ -64,6 +64,8 @@ namespace IndustrialRaft.Items
         private static Item_Base _waterTankItem;
         private static Item_Base _trashCompactorItem;
         private static Item_Base _droneTradingStationItem;
+        private static Item_Base _autoAssemblerItem;
+        private static Item_Base _netExtractorItem;
         private static bool _initialized;
 
         private static void RegisterPlacementTemplate(int uniqueIndex, Item_Base templateItem)
@@ -311,6 +313,16 @@ namespace IndustrialRaft.Items
             get { return _droneTradingStationItem; }
         }
 
+        public static Item_Base AutoAssemblerItem
+        {
+            get { return _autoAssemblerItem; }
+        }
+
+        public static Item_Base NetExtractorItem
+        {
+            get { return _netExtractorItem; }
+        }
+
         public static void EnsureRegistered()
         {
             GameConfigRuntime.EnsureInitialized();
@@ -386,7 +398,9 @@ namespace IndustrialRaft.Items
                 _industrialDesalinatorItem,
                 _waterTankItem,
                 _trashCompactorItem,
-                _droneTradingStationItem
+                _droneTradingStationItem,
+                _autoAssemblerItem,
+                _netExtractorItem
             };
         }
 
@@ -559,6 +573,8 @@ namespace IndustrialRaft.Items
             _waterTankItem = BuildWaterTankItem(allItems);
             _trashCompactorItem = BuildTrashCompactorItem(allItems);
             _droneTradingStationItem = BuildDroneTradingStationItem(allItems);
+            _autoAssemblerItem = BuildAutoAssemblerItem(allItems);
+            _netExtractorItem = BuildNetExtractorItem(allItems);
             Systems.Logistics.StorageHopperMountHelper.GetOrCreateHopperQuadType();
             totalSw.Stop();
 

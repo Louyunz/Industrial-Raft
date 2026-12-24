@@ -330,6 +330,18 @@ namespace IndustrialRaft.Systems.Config
         public StorageHopperConfig StorageHopper;
     }
 
+    public sealed class NetExtractorConfig
+    {
+        public float ActivePowerW;
+        public float StandbyPowerW;
+        public float Interval1xSec;
+        public float Interval2xSec;
+        public int BufferCapacity;
+        public int BarrelMinFreeSlots;
+        public int CoverageHalfWidthCells;
+        public float RearOffsetMeters;
+    }
+
     public sealed class MachinesConfigRoot
     {
         public bool IsLoaded;
@@ -356,6 +368,7 @@ namespace IndustrialRaft.Systems.Config
         public GeneEditorConfig GeneEditor;
         public SupercomputerConfig Supercomputer;
         public LogisticsConfig Logistics;
+        public NetExtractorConfig NetExtractor;
     }
 
     public sealed class ProcessingRecipeConfig
@@ -442,5 +455,30 @@ namespace IndustrialRaft.Systems.Config
         public float ActivePowerW;
         public float StandbyPowerW;
         public List<DroneTradeOfferConfig> Offers = new List<DroneTradeOfferConfig>();
+    }
+
+    public sealed class AssemblerIngredientConfig
+    {
+        public string Item;
+        public int Count;
+    }
+
+    public sealed class AssemblerRecipeConfig
+    {
+        public string Id;
+        public string OutputItem;
+        public int OutputCount;
+        public float DurationSeconds;
+        public List<AssemblerIngredientConfig> Ingredients = new List<AssemblerIngredientConfig>();
+    }
+
+    public sealed class AutoAssemblerConfigRoot
+    {
+        public bool IsLoaded;
+        public float ActivePowerW;
+        public float StandbyPowerW;
+        public int MaxInputPerSlot;
+        public int MaxOutputBuffer;
+        public List<AssemblerRecipeConfig> Recipes = new List<AssemblerRecipeConfig>();
     }
 }

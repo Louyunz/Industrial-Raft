@@ -1,0 +1,101 @@
+{
+  "activePowerW": 240.0,
+  "standbyPowerW": 20.0,
+  "maxInputPerSlot": 20,
+  "maxOutputBuffer": 20,
+  "recipes": [
+    {
+      "id": "bolt",
+      "outputItem": "Bolt",
+      "outputCount": 2,
+      "durationSeconds": 4.0,
+      "ingredients": [
+        { "item": "MetalIngot", "count": 1 }
+      ]
+    },
+    {
+      "id": "hinge",
+      "outputItem": "Hinge",
+      "outputCount": 2,
+      "durationSeconds": 4.0,
+      "ingredients": [
+        { "item": "MetalIngot", "count": 1 }
+      ]
+    },
+    {
+      "id": "nail",
+      "outputItem": "Nail",
+      "outputCount": 2,
+      "durationSeconds": 3.0,
+      "ingredients": [
+        { "item": "Scrap", "count": 1 }
+      ]
+    },
+    {
+      "id": "rope",
+      "outputItem": "Rope",
+      "outputCount": 1,
+      "durationSeconds": 3.0,
+      "ingredients": [
+        { "item": "Thatch", "count": 2 }
+      ]
+    },
+    {
+      "id": "circuit_board",
+      "outputItem": "CircuitBoard",
+      "outputCount": 1,
+      "durationSeconds": 8.0,
+      "ingredients": [
+        { "item": "Plastic", "count": 2 },
+        { "item": "CopperIngot", "count": 1 },
+        { "item": "VineGoo", "count": 1 }
+      ]
+    },
+    {
+      "id": "advanced_chip",
+      "outputItem": "IR_Item_AdvancedChip",
+      "outputCount": 1,
+      "durationSeconds": 12.0,
+      "ingredients": [
+        { "item": "CircuitBoard", "count": 2 },
+        { "item": "CopperIngot", "count": 2 },
+        { "item": "TitaniumIngot", "count": 1 },
+        { "item": "Glass", "count": 1 }
+      ]
+    },
+    {
+      "id": "battery",
+      "outputItem": "Battery",
+      "outputCount": 1,
+      "durationSeconds": 8.0,
+      "ingredients": [
+        { "item": "Plastic", "count": 6 },
+        { "item": "Scrap", "count": 3 },
+        { "item": "CopperIngot", "count": 1 }
+      ]
+    },
+    {
+      "id": "power_cable",
+      "outputItem": "IR_Placeable_PowerCable",
+      "outputCount": 2,
+      "durationSeconds": 5.0,
+      "ingredients": [
+        { "item": "Thatch", "count": 3 },
+        { "item": "Plastic", "count": 2 },
+        { "item": "CopperIngot", "count": 1 }
+      ]
+    },
+    {
+      "id": "conveyor_belt",
+      "outputItem": "IR_Placeable_ConveyorBelt",
+      "outputCount": 1,
+      "durationSeconds": 6.0,
+      "ingredients": [
+        { "item": "Scrap", "count": 4 },
+        { "item": "Plastic", "count": 4 },
+        { "item": "Plank", "count": 2 },
+        { "item": "CopperIngot", "count": 2 }
+      ]
+    }
+  ]
+}

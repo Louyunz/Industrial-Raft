@@ -28,7 +28,9 @@ namespace IndustrialRaft.Systems
         BiofuelTurbine = 20,
         IndustrialDesalinator = 21,
         TrashCompactor = 22,
-        DroneTradingStation = 23
+        DroneTradingStation = 23,
+        AutoAssembler = 24,
+        NetExtractor = 25
     }
 
     public class PowerGridNetworkState

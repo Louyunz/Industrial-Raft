@@ -746,3 +746,37 @@ mfd.drone_trading.order_summary={0}份 ({1}块→{2})
 mfd.drone_trading.order_qty=数量:{0}
 mfd.drone_trading.btn_start=启动交换
 mfd.drone_trading.btn_stop=停止交换
+
+# =========================================================================
+# 23. 工业自动组装机与收集网自动抽料器 (item.auto_assembler.* / item.net_extractor.* / hud.* / mfd.assembler.* / tech.auto_assembly.*)
+# =========================================================================
+tech.auto_assembly.name=精密自动装配
+tech.auto_assembly.short=自动装配
+item.auto_assembler.name=工业自动组装机
+item.auto_assembler.desc=3×2 多原料自动装配机组，后排配备 4 路独立传送带进料口与右侧成品出料口，支持 3D 终端选定配方与三档控速，可自动批量装配紧固件、电路板与高级芯片
+item.net_extractor.name=收集网自动抽料器
+item.net_extractor.desc=1×1 甲板前端自动抽料机组，可同时覆盖后方及左右相邻共 3 格原版收集网，自动抓取漂浮物与木桶掉落并推上传送带，支持单物品过滤与 1x/2x 调速
+hud.assembler.power_on=开启
+hud.assembler.power_off=关闭
+hud.assembler.mode_cycle=切换模式
+hud.assembler.recipe_prev=上一配方
+hud.assembler.recipe_next=下一配方
+hud.assembler.select_recipe=选择配方
+hud.assembler.insert_item=放入 {0}
+hud.assembler.take_output=捡到 {0}
+hud.net_extractor.power_on=开启
+hud.net_extractor.power_off=关闭
+hud.net_extractor.set_filter=筛选 {0}
+hud.net_extractor.clear_filter=清除筛选
+hud.net_extractor.take_output=捡到 {0}
+mfd.assembler.title=自动装配配方
+mfd.assembler.mode_eco=节能0.6x
+mfd.assembler.mode_std=标准1.0x
+mfd.assembler.mode_oc=超频1.5x
+mfd.assembler.state.tripped=电网跳闸
+mfd.assembler.state.nopower=无供电
+mfd.assembler.state.idle=待料
+mfd.assembler.state.working=装配中 {0}%
+mfd.assembler.state.output_full=出料仓已满
+mfd.assembler.output=成品: {0}/{1}
+mfd.assembler.ingredients=原料库存

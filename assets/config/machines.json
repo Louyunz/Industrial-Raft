@@ -202,5 +202,15 @@
       "postTransferCooldown1xSec": 0.08,
       "postTransferCooldown2xSec": 0.04
     }
+  },
+  "netExtractor": {
+    "activePowerW": 45.0,
+    "standbyPowerW": 5.0,
+    "interval1xSec": 1.20,
+    "interval2xSec": 0.60,
+    "bufferCapacity": 16,
+    "barrelMinFreeSlots": 6,
+    "coverageHalfWidthCells": 1,
+    "rearOffsetMeters": 1.50
   }
 }
