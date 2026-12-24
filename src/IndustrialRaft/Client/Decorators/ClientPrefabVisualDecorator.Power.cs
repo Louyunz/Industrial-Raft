@@ -1208,7 +1208,7 @@ namespace IndustrialRaft.Client.Decorators
                 matIron,
                 true);
 
-            Vector3 rotorCenter = new Vector3(0f, 1.04f, 0.08f);
+            Vector3 rotorCenter = new Vector3(0f, 2.05f, 0.18f);
             GameObject rotorPivot = new GameObject("TurbineRotorPivot");
             rotorPivot.transform.SetParent(visualRoot, false);
             rotorPivot.transform.localPosition = rotorCenter;

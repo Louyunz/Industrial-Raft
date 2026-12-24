@@ -754,9 +754,9 @@ namespace IndustrialRaft.Systems
             if (Kind == PowerEndpointKind.BiofuelTurbine && BiofuelTurbine != null)
             {
                 Transform t = BiofuelTurbine.transform;
-                Vector3 baseOrigin = t.position + t.up * 0.28f + t.forward * 1.40f;
-                posRed = baseOrigin - t.right * 0.12f;
-                posBlue = baseOrigin + t.right * 0.12f;
+                Vector3 baseOrigin = t.position + t.up * 0.34f + t.forward * 2.14f;
+                posRed = baseOrigin - t.right * 0.14f;
+                posBlue = baseOrigin + t.right * 0.14f;
                 posJunction = baseOrigin + t.forward * 0.12f - t.up * 0.03f;
                 exitDir = (t.forward - t.up * 0.20f).normalized;
                 return;

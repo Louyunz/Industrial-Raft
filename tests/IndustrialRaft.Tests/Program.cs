@@ -2064,11 +2064,11 @@ namespace IndustrialRaft.Tests
             AssertNear(logic.FuelUnits, 600f, 0.01f, "tank full at 600 units");
             AssertNear(logic.GetFuelRatio(cfg), 1.0f, 0.001f, "fuel ratio == 1.0 when full");
 
-            // 3x2 rear-center fuel pipe flange (0, 0.14, -1.50) & adjacent pipe tile (0, 0.14, -2.25)
-            AssertTrue(BiofuelTurbineLogic.IsPipeAtBiofuelInlet(0f, 0.14f, -1.50f), "3x2 rear flange (-Z=-1.50) accepted");
-            AssertTrue(BiofuelTurbineLogic.IsPipeAtBiofuelInlet(0f, 0.14f, -2.25f), "3x2 adjacent pipe tile (-Z=-2.25) accepted");
-            AssertFalse(BiofuelTurbineLogic.IsPipeAtBiofuelInlet(0f, 0.14f, 1.50f), "front (+Z) rejected");
-            AssertFalse(BiofuelTurbineLogic.IsPipeAtBiofuelInlet(1.50f, 0.14f, -2.25f), "off-center X rejected");
+            // 5x3 real-scale rear-center fuel pipe flange (0, 0.14, -2.25) & adjacent pipe tile (0, 0.14, -3.00)
+            AssertTrue(BiofuelTurbineLogic.IsPipeAtBiofuelInlet(0f, 0.14f, -2.25f), "5x3 rear flange (-Z=-2.25) accepted");
+            AssertTrue(BiofuelTurbineLogic.IsPipeAtBiofuelInlet(0f, 0.14f, -3.00f), "5x3 adjacent pipe tile (-Z=-3.00) accepted");
+            AssertFalse(BiofuelTurbineLogic.IsPipeAtBiofuelInlet(0f, 0.14f, 2.25f), "front (+Z) rejected");
+            AssertFalse(BiofuelTurbineLogic.IsPipeAtBiofuelInlet(1.50f, 0.14f, -3.00f), "off-center X rejected");
 
             // Vanilla fuel pipe / fuel tank strict allow-list checks (distinct from water pipes/tanks)
             AssertTrue(WaterPipeNetworkSolver.IsVanillaFuelPipeItemName("Placeable_Pipe_Fuel"), "Placeable_Pipe_Fuel recognized");

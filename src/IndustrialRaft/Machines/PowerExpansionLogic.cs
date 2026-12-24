@@ -354,14 +354,14 @@ namespace IndustrialRaft.Machines
         }
 
         /// <summary>
-        /// 校验外部原版燃油管（Placeable_Pipe_Fuel）是否对准 3×2 生物燃料涡轮机后方中央（-Z）法兰口 (0, 0.14, -1.50) 及相邻管格 (0, 0.14, -2.25)。
+        /// 校验外部原版燃油管（Placeable_Pipe_Fuel）是否对准 5×3 真实比例生物燃料涡轮机后方中央（-Z）法兰口 (0, 0.14, -2.25) 及相邻管格 (0, 0.14, -3.00)。
         /// </summary>
         public static bool IsPipeAtBiofuelInlet(float localX, float localY, float localZ)
         {
             return Math.Abs(localX) <= 0.50f
                 && Math.Abs(localY - 0.14f) <= 0.40f
-                && localZ <= -1.45f
-                && localZ >= -2.60f;
+                && localZ <= -2.20f
+                && localZ >= -3.35f;
         }
     }
 }

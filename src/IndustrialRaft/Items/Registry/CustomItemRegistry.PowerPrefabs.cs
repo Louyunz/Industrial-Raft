@@ -963,15 +963,15 @@ namespace IndustrialRaft.Items
             BoxCollider mainCollider = AddSolidBoxCollider(
                 rootObj.transform,
                 "BiofuelTurbineBodyCollider",
-                new Vector3(0f, 0.86f, 0f),
-                new Vector3(4.24f, 1.72f, 2.74f));
+                new Vector3(0f, 1.85f, 0f),
+                new Vector3(7.10f, 3.70f, 4.16f));
 
             AddOverlapBox(
                 rootObj.transform,
                 "BiofuelTurbineOverlapBox",
                 ctx.OverlapLayer,
-                new Vector3(0f, 1.15f, 0f),
-                new Vector3(4.28f, 2.30f, 2.78f));
+                new Vector3(0f, 2.50f, 0f),
+                new Vector3(7.20f, 5.00f, 4.24f));
 
             BiofuelTurbineNode btNode = rootObj.AddComponent<BiofuelTurbineNode>();
 
@@ -981,7 +981,7 @@ namespace IndustrialRaft.Items
                 "fuel_in",
                 AutomationPortDirection.Input,
                 AutomationTransportMedium.SolidBelt,
-                new Vector3(-1.50f, IndustrialItemVisuals.StandardConveyorSurfaceY, -1.36f),
+                new Vector3(-1.50f, IndustrialItemVisuals.StandardConveyorSurfaceY, -2.10f),
                 Vector3.back);
 
             AutomationPortNode.AttachTo(
@@ -990,7 +990,7 @@ namespace IndustrialRaft.Items
                 "biofuel_pipe_in",
                 AutomationPortDirection.Input,
                 AutomationTransportMedium.FluidPipe,
-                new Vector3(0f, 0.14f, -1.50f),
+                new Vector3(0f, 0.14f, -2.25f),
                 Vector3.back);
 
             RaycastInteractable raycast = rootObj.GetComponent<RaycastInteractable>();
@@ -1010,8 +1010,8 @@ namespace IndustrialRaft.Items
             }
             BoxCollider interactCol = interactObj.AddComponent<BoxCollider>();
             interactCol.isTrigger = true;
-            interactCol.center = new Vector3(0f, 0.90f, 0.10f);
-            interactCol.size = new Vector3(4.30f, 1.85f, 2.86f);
+            interactCol.center = new Vector3(0f, 1.90f, 0.10f);
+            interactCol.size = new Vector3(7.20f, 3.85f, 4.36f);
             RaycastInteractable_Redirect redirect = interactObj.AddComponent<RaycastInteractable_Redirect>();
             redirect.SetRaycastInteractableTarget(raycast);
             btNode.interactTriggerObject = interactObj;

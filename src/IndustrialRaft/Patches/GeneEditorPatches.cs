@@ -28,10 +28,12 @@ namespace IndustrialRaft.Patches
         private static string _activeAddExclusiveString;
         private static readonly FieldInfo FiSeagullTargetCropplot = AccessTools.Field(typeof(Seagull), "targetCropplot");
 
-        // 0. 收获转基因作物期间，拦截原版按名称发放的同种新种子/块茎，使其完整继承亲本基因且清空不稳定度
-        [HarmonyPatch(typeof(Inventory), "AddItem", new Type[] { typeof(string), typeof(int) })]
+        // 0. 收获转基因作物期间，直接拦截 PlayerInventory.AddItem(string, int) 发放的同种新种子/块茎，
+        //    使其完整继承亲本基因且清空不稳定度；严禁拦截基类 Inventory.AddItem 后再虚调 __instance.AddItem(ItemInstance)，
+        //    否则外层 PlayerInventory.AddItem(string, int) 会重复触发 inventoryPickup.ShowItem() 导致右侧栏提示翻倍。
+        [HarmonyPatch(typeof(PlayerInventory), "AddItem", new Type[] { typeof(string), typeof(int) })]
         [HarmonyPrefix]
-        private static bool Inventory_AddItemByName_Prefix(Inventory __instance, string uniqueItemName, int amount)
+        private static bool PlayerInventory_AddItemByName_Prefix(PlayerInventory __instance, string uniqueItemName, int amount, ref int __result)
         {
             if (__instance == null || amount <= 0 || string.IsNullOrEmpty(_activeHarvestOffspringEncoded) || string.IsNullOrEmpty(_activeHarvestHostName))
             {
@@ -46,9 +48,32 @@ namespace IndustrialRaft.Patches
             {
                 return true;
             }
-            ItemInstance offspring = new ItemInstance(itemBase, amount, itemBase.MaxUses, _activeHarvestOffspringEncoded);
-            __instance.AddItem(offspring, true);
+            __result = AddGeneEncodedItem(__instance, itemBase, amount, _activeHarvestOffspringEncoded);
             return false;
+        }
+
+        private static int AddGeneEncodedItem(Inventory inventory, Item_Base itemBase, int amount, string encodedPayload)
+        {
+            if (inventory == null || itemBase == null || amount <= 0)
+            {
+                return 0;
+            }
+            int maxUses = itemBase.MaxUses > 0 ? itemBase.MaxUses : 1;
+            int stackSize = (itemBase.settings_Inventory != null && itemBase.settings_Inventory.Stackable && itemBase.settings_Inventory.StackSize > 0)
+                ? itemBase.settings_Inventory.StackSize
+                : 1;
+
+            int remaining = amount;
+            int leftover = 0;
+            while (remaining > 0)
+            {
+                int chunk = remaining > stackSize ? stackSize : remaining;
+                ItemInstance offspring = new ItemInstance(itemBase, chunk, maxUses, encodedPayload);
+                inventory.AddItem(offspring, true);
+                leftover += offspring.Amount;
+                remaining -= chunk;
+            }
+            return leftover;
         }
 
         private static bool InventoryContainsGeneItem(Inventory inv, int uniqueItemIndex)
@@ -314,7 +339,7 @@ namespace IndustrialRaft.Patches
         // 4. 收获普通转基因植物时：让原版返还的种子/块茎继承亲本基因并清空不稳定度，同时发放额外基因掉落
         [HarmonyPatch(typeof(PlantManager), "Harvest")]
         [HarmonyPrefix]
-        private static void PlantManager_Harvest_Prefix(Plant plant, bool giveYield)
+        private static void PlantManager_Harvest_Prefix(PlantManager __instance, Plant plant, bool giveYield)
         {
             _activeHarvestHostName = null;
             _activeHarvestOffspringEncoded = null;
@@ -332,24 +357,29 @@ namespace IndustrialRaft.Patches
                 return;
             }
 
+            Network_Player harvestPlayer = __instance != null ? __instance.GetComponentInParent<Network_Player>() : null;
+            bool isLocalHarvest = harvestPlayer == null || harvestPlayer.IsLocalPlayer;
+
             string hostName = plant.item != null ? plant.item.UniqueName : string.Empty;
             string offspringEncoded = payload.CloneClearedForOffspring().Encode();
-            if (giveYield)
+            if (giveYield && isLocalHarvest)
             {
                 _activeHarvestHostName = hostName;
                 _activeHarvestOffspringEncoded = offspringEncoded;
-                Network_Player localPlayer = RaftGameFacade.LocalPlayer;
-                if (localPlayer != null && localPlayer.Inventory != null)
+                PlayerInventory targetInv = (harvestPlayer != null && harvestPlayer.Inventory != null)
+                    ? harvestPlayer.Inventory
+                    : (RaftGameFacade.LocalPlayer != null ? RaftGameFacade.LocalPlayer.Inventory : null);
+                if (targetInv != null)
                 {
-                    GrantGeneBonusDrops(localPlayer.Inventory, hostName, offspringEncoded, payload);
+                    GrantGeneBonusDrops(targetInv, hostName, offspringEncoded, payload);
                 }
             }
             TransgenicPlantRegistry.UnregisterPlant(objIdx);
         }
 
         [HarmonyPatch(typeof(PlantManager), "Harvest")]
-        [HarmonyPostfix]
-        private static void PlantManager_Harvest_Postfix()
+        [HarmonyFinalizer]
+        private static void PlantManager_Harvest_Finalizer()
         {
             _activeHarvestHostName = null;
             _activeHarvestOffspringEncoded = null;
@@ -440,8 +470,7 @@ namespace IndustrialRaft.Patches
                     Item_Base itemBase = ItemManager.GetItemByName(drop.ItemUniqueName);
                     if (itemBase != null)
                     {
-                        ItemInstance inst = new ItemInstance(itemBase, drop.Amount, itemBase.MaxUses, offspringEncoded);
-                        inventory.AddItem(inst, true);
+                        AddGeneEncodedItem(inventory, itemBase, drop.Amount, offspringEncoded);
                     }
                 }
                 else

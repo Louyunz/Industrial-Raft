@@ -23,10 +23,10 @@ namespace IndustrialRaft.Machines
     {
         public const string TypeId = "BIOTURB";
 
-        // 3×2 奇数宽×偶数深底座：后方中央地基格中心 (0, 0, -0.75) 朝向 -Z，后置燃油法兰口位于 (0, 0.14, -1.50)
-        private static readonly Vector3 FuelInletAnchorTileLocal = new Vector3(0f, 0f, -0.75f);
+        // 5×3 奇数×奇数真实比例底座：后方中央地基格中心 (0, 0, -1.50) 朝向 -Z，后置燃油法兰口位于 (0, 0.14, -2.25)
+        private static readonly Vector3 FuelInletAnchorTileLocal = new Vector3(0f, 0f, -1.50f);
         private static readonly Vector3 FuelInletOutwardDirLocal = Vector3.back;
-        private static readonly Vector3 FuelInletFlangeProbeLocal = new Vector3(0f, 0.14f, -1.50f);
+        private static readonly Vector3 FuelInletFlangeProbeLocal = new Vector3(0f, 0.14f, -2.25f);
         private const float FuelPipePollIntervalSeconds = 0.25f;
         private const float FuelPipeMaxDrawRatePerSec = 25f;
 
@@ -101,7 +101,7 @@ namespace IndustrialRaft.Machines
 
         public Vector3 GetCableBaseWorldPosition()
         {
-            return transform.TransformPoint(new Vector3(0f, DeckCableNode.CableCenterHeight, 1.40f));
+            return transform.TransformPoint(new Vector3(0f, DeckCableNode.CableCenterHeight, 2.14f));
         }
 
         public void SetGridLoadTelemetry(bool connectedToGrid, float assignedOutputW, float loadRatio, bool isTripped)
