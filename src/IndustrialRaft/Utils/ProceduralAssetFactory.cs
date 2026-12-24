@@ -108,7 +108,113 @@ namespace IndustrialRaft.Utils
             new System.Collections.Generic.Dictionary<string, Material>(System.StringComparer.OrdinalIgnoreCase);
 
         private const uint WeatheredCacheMagic = 0x54414D52u; // "RMAT"
-        private const int WeatheredCacheVersion = 1;
+        private const int WeatheredCacheVersion = 2;
+        private const string WeatheredCacheStampFileName = "weathered_cache.stamp";
+        private const string WeatheredCacheStampValue = "weathered_mat_v2_normal512";
+
+        private static readonly object WeatheredCacheStampLock = new object();
+        private static bool _weatheredCacheStampChecked;
+
+        private static void EnsureWeatheredCacheFresh(string cacheDir)
+        {
+            if (_weatheredCacheStampChecked || string.IsNullOrEmpty(cacheDir))
+            {
+                return;
+            }
+
+            lock (WeatheredCacheStampLock)
+            {
+                if (_weatheredCacheStampChecked)
+                {
+                    return;
+                }
+                _weatheredCacheStampChecked = true;
+
+                try
+                {
+                    string stampPath = System.IO.Path.Combine(cacheDir, WeatheredCacheStampFileName);
+                    string existing = null;
+                    if (System.IO.File.Exists(stampPath))
+                    {
+                        existing = System.IO.File.ReadAllText(stampPath).Trim();
+                    }
+
+                    if (!string.Equals(existing, WeatheredCacheStampValue, System.StringComparison.Ordinal))
+                    {
+                        int removed = 0;
+                        if (System.IO.Directory.Exists(cacheDir))
+                        {
+                            string[] staleFiles = System.IO.Directory.GetFiles(cacheDir, "mat_*.irmat*");
+                            for (int i = 0; i < staleFiles.Length; i++)
+                            {
+                                try
+                                {
+                                    System.IO.File.Delete(staleFiles[i]);
+                                    removed++;
+                                }
+                                catch
+                                {
+                                }
+                            }
+                        }
+
+                        System.IO.File.WriteAllText(stampPath, WeatheredCacheStampValue);
+                        ModLog.Info("[IndustrialRaft] Weathered material cache stamp updated ('"
+                            + (existing ?? "<missing>") + "' -> '" + WeatheredCacheStampValue
+                            + "'), purged " + removed + " stale .irmat file(s).");
+                    }
+                }
+                catch (System.Exception ex)
+                {
+                    ModLog.Warning("[IndustrialRaft] Failed to verify weathered cache stamp: " + ex.Message);
+                }
+            }
+        }
+
+        private static float GetWeatheredNormalStrength(WeatheringStyle style)
+        {
+            switch (style)
+            {
+                case WeatheringStyle.WeatheredMetal:
+                    return 11.0f;
+                case WeatheringStyle.ChemicalTank:
+                    return 10.0f;
+                case WeatheringStyle.HazardStripes:
+                    return 9.5f;
+                case WeatheringStyle.OxidizedCopper:
+                    return 9.5f;
+                case WeatheringStyle.DarkConsole:
+                    return 8.0f;
+                case WeatheringStyle.WeatheredCeramic:
+                    return 4.5f;
+                case WeatheringStyle.RefractoryBrick:
+                    return 3.2f;
+                case WeatheringStyle.WeatheredWood:
+                    return 2.8f;
+                default:
+                    return 8.0f;
+            }
+        }
+
+        private static float ComputeEffectiveBumpScale(WeatheringStyle style, float requestedBumpScale)
+        {
+            if (requestedBumpScale <= 0.001f)
+            {
+                return 0f;
+            }
+
+            switch (style)
+            {
+                case WeatheringStyle.RefractoryBrick:
+                case WeatheringStyle.WeatheredWood:
+                    return Mathf.Clamp(requestedBumpScale, 0.75f, 1.35f);
+                case WeatheringStyle.WeatheredCeramic:
+                    return Mathf.Clamp(0.32f + requestedBumpScale * 0.90f, 0.35f, 0.80f);
+                default:
+                    // 保留各部件相对强弱差异，同时将偏低的 0.12~0.48 区间抬升至 0.57~1.02，避免在 Deferred G-Buffer 中被 8-bit 量化抹平
+                    return Mathf.Clamp(0.42f + requestedBumpScale * 1.25f, 0.50f, 1.25f);
+            }
+        }
 
         public static long WeatheredMaterialTotalMs;
         public static int WeatheredMaterialCacheHits;
@@ -349,6 +455,7 @@ namespace IndustrialRaft.Utils
             const int size = 512;
             const int total = size * size;
             string cacheDir = AssetResourceLoader.GetCacheDirectory();
+            EnsureWeatheredCacheFresh(cacheDir);
             ulong cacheHash = ComputeWeatheredMaterialHash(size, style, seed, baseColor, metallic, smoothness);
             string cachePath = !string.IsNullOrEmpty(cacheDir)
                 ? System.IO.Path.Combine(cacheDir, "mat_" + cacheHash.ToString("x16") + ".irmat")
@@ -410,10 +517,11 @@ namespace IndustrialRaft.Utils
                         float nLow = TileableFbm(u * 4f, v * 4f, 4, seed);
                         float nMid = TileableFbm(u * 10f, v * 10f, 10, seed + 17);
                         float nFine = TileableFbm(u * 24f, v * 24f, 24, seed + 53);
+                        float nMicro = TileableFbm(u * 56f, v * 56f, 56, seed + 131);
                         float streak = TileableFbm(u * 16f, v * 3f, 16, seed + 91);
 
                         Color col = baseColor;
-                        float h = 0.50f + (nLow - 0.5f) * 0.14f + (nMid - 0.5f) * 0.14f + (nFine - 0.5f) * 0.06f;
+                        float h = 0.50f + (nLow - 0.5f) * 0.14f + (nMid - 0.5f) * 0.14f + (nFine - 0.5f) * 0.08f;
                         float met = metallic;
                         float smo = smoothness + (nMid - 0.5f) * 0.08f;
                         float ao = 0.96f + (nLow - 0.5f) * 0.06f;
@@ -423,9 +531,10 @@ namespace IndustrialRaft.Utils
                             bool isChem = (style == WeatheringStyle.ChemicalTank);
                             bool isDark = (style == WeatheringStyle.DarkConsole);
 
-                            // 1. 柔和表面锤击与风化色斑（保持电弧熔炉同档干净块面感）
+                            // 1. 柔和表面锤击与风化色斑 + 512px 高频微颗粒凹凸（提供真实金属表面法线起伏）
                             float mottle = (nLow - 0.5f) * 0.16f + (nMid - 0.5f) * 0.08f;
                             col = OffsetColor(col, mottle);
+                            h += (nMicro - 0.5f) * (isDark ? 0.06f : 0.095f);
 
                             // 2. 适度海盐氧化锈斑（柔和渐变过渡 + 哑光粗糙微凸起）
                             float rustMask = Smooth01((nLow * 0.65f + nMid * 0.35f - 0.60f) * 3.4f);
@@ -434,7 +543,7 @@ namespace IndustrialRaft.Utils
                             {
                                 Color rustCol = new Color(0.38f, 0.19f, 0.09f, 1f);
                                 col = Color.Lerp(col, rustCol, rustMask * 0.62f);
-                                h += rustMask * 0.14f;
+                                h += rustMask * (0.18f + (nMicro - 0.5f) * 0.08f);
                                 met = Mathf.Lerp(met, 0.12f, rustMask * 0.72f);
                                 smo = Mathf.Lerp(smo, 0.16f, rustMask * 0.72f);
                                 ao = Mathf.Lerp(ao, 0.80f, rustMask * 0.30f);
@@ -445,7 +554,7 @@ namespace IndustrialRaft.Utils
                             if (grimeMask > 0.01f)
                             {
                                 col = Color.Lerp(col, new Color(0.06f, 0.06f, 0.07f, 1f), grimeMask * 0.48f);
-                                h -= grimeMask * 0.05f;
+                                h -= grimeMask * 0.06f;
                                 met = Mathf.Lerp(met, 0.22f, grimeMask * 0.50f);
                                 ao = Mathf.Lerp(ao, 0.76f, grimeMask * 0.35f);
                             }
@@ -457,7 +566,7 @@ namespace IndustrialRaft.Utils
                                 if (saltMask > 0.01f)
                                 {
                                     col = Color.Lerp(col, new Color(0.70f, 0.76f, 0.76f, 1f), saltMask * 0.22f);
-                                    h += saltMask * 0.05f;
+                                    h += saltMask * 0.07f;
                                     smo = Mathf.Lerp(smo, 0.16f, saltMask * 0.55f);
                                 }
                             }
@@ -468,17 +577,18 @@ namespace IndustrialRaft.Utils
                             {
                                 Color bareSteel = new Color(0.56f, 0.59f, 0.63f, 1f);
                                 col = Color.Lerp(col, bareSteel, chipMask * 0.36f);
-                                h -= chipMask * 0.10f;
+                                h -= chipMask * 0.14f;
                                 met = Mathf.Lerp(met, 0.86f, chipMask * 0.65f);
                                 smo = Mathf.Lerp(smo, 0.62f, chipMask * 0.55f);
                             }
                         }
                         else if (style == WeatheringStyle.OxidizedCopper)
                         {
-                            // 干净拉丝工业铜排/黄铜（参照电弧熔炉鲜明铜色，仅留极轻氧化暗纹与细微铜绿）
+                            // 干净拉丝工业铜排/黄铜（细拉丝方向性微凹凸 + 轻度氧化暗纹与铜绿）
                             float brush = TileableFbm(u * 26f, v * 4f, 26, seed + 41);
+                            float fineBrush = TileableFbm(u * 64f, v * 10f, 64, seed + 137);
                             col = OffsetColor(col, (brush - 0.5f) * 0.09f + (nLow - 0.5f) * 0.08f);
-                            h += (brush - 0.5f) * 0.06f;
+                            h += (brush - 0.5f) * 0.08f + (fineBrush - 0.5f) * 0.09f;
 
                             float tarnish = Smooth01((nLow * 0.65f + nMid * 0.35f - 0.64f) * 3.0f);
                             col = Color.Lerp(col, new Color(0.36f, 0.22f, 0.12f, 1f), tarnish * 0.24f);
@@ -488,14 +598,16 @@ namespace IndustrialRaft.Utils
                             if (patina > 0.01f)
                             {
                                 col = Color.Lerp(col, new Color(0.24f, 0.54f, 0.46f, 1f), patina * 0.22f);
+                                h += patina * 0.09f;
                                 met = Mathf.Lerp(met, 0.28f, patina * 0.45f);
                                 smo = Mathf.Lerp(smo, 0.28f, patina * 0.45f);
                             }
                         }
                         else if (style == WeatheringStyle.WeatheredCeramic)
                         {
-                            // 清爽高压绝缘瓷瓶（参照电弧熔炉米白瓷瓶，仅留极轻釉色变化与轻微阴影）
+                            // 清爽高压绝缘瓷瓶（保留轻微釉面波动与微细起伏）
                             col = OffsetColor(col, (nLow - 0.5f) * 0.05f);
+                            h += (nMicro - 0.5f) * 0.035f;
                             float grime = Smooth01((streak * 0.6f + nMid * 0.4f - 0.72f) * 3.2f);
                             col = Color.Lerp(col, new Color(0.56f, 0.52f, 0.46f, 1f), grime * 0.18f);
                             smo = Mathf.Lerp(smo, 0.46f, grime * 0.35f);
@@ -572,11 +684,12 @@ namespace IndustrialRaft.Utils
                         }
                         else if (style == WeatheringStyle.HazardStripes)
                         {
-                            // 工业黑黄斜警示条纹 + 轻度掉漆与油渍
+                            // 工业黑黄斜警示条纹 + 轻度掉漆与油渍 + 漆层微厚度起伏
                             float stripePhase = (u * 4f + v * 4f);
                             float stripeFrac = stripePhase - Mathf.Floor(stripePhase);
                             bool isBlack = stripeFrac < 0.46f;
                             col = isBlack ? new Color(0.13f, 0.13f, 0.14f, 1f) : baseColor;
+                            h += (nMicro - 0.5f) * 0.075f + (isBlack ? -0.025f : 0.025f);
                             float grime = Smooth01((nLow * 0.6f + nMid * 0.4f - 0.58f) * 2.8f);
                             col = Color.Lerp(col, new Color(0.18f, 0.14f, 0.10f, 1f), grime * 0.50f);
                             smo = Mathf.Lerp(smo, 0.18f, grime * 0.55f);
@@ -584,7 +697,7 @@ namespace IndustrialRaft.Utils
                             if (chip > 0.01f)
                             {
                                 col = Color.Lerp(col, new Color(0.46f, 0.48f, 0.52f, 1f), chip * 0.50f);
-                                h -= chip * 0.12f;
+                                h -= chip * 0.15f;
                                 met = Mathf.Lerp(met, 0.80f, chip * 0.65f);
                                 smo = Mathf.Lerp(smo, 0.58f, chip * 0.60f);
                             }
@@ -620,15 +733,8 @@ namespace IndustrialRaft.Utils
                     }
                 });
 
-                // 对金属与警示条高度图做一次轻量 3x3 柔化滤波，使法线过渡更圆润自然
-                if (style == WeatheringStyle.WeatheredMetal || style == WeatheringStyle.DarkConsole
-                    || style == WeatheringStyle.HazardStripes || style == WeatheringStyle.ChemicalTank
-                    || style == WeatheringStyle.OxidizedCopper)
-                {
-                    height = SmoothHeightField(height, size);
-                }
-
-                float normalStrength = (style == WeatheringStyle.RefractoryBrick) ? 2.75f : 1.75f;
+                // 512px 分辨率下单像素差分步长减半，取消二次 3x3 模糊并按风格标定法线强度
+                float normalStrength = GetWeatheredNormalStrength(style);
                 normalPixels = BuildNormalPixelsFromHeight(height, size, normalStrength);
 
                 SaveWeatheredMaterialCache(
@@ -679,7 +785,7 @@ namespace IndustrialRaft.Utils
             }
             if (mat.HasProperty("_BumpScale"))
             {
-                mat.SetFloat("_BumpScale", bumpScale);
+                mat.SetFloat("_BumpScale", ComputeEffectiveBumpScale(style, bumpScale));
             }
             if (mat.HasProperty("_MetallicGlossMap"))
             {
