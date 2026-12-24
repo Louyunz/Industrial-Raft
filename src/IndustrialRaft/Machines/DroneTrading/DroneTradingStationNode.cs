@@ -46,9 +46,11 @@ namespace IndustrialRaft.Machines
         public Renderer screenRenderer;
         public Renderer statusLedRenderer;
         public Renderer beaconLedRenderer;
+        public Renderer padBeaconRenderer;
         public Transform droneTransform;
         public Transform[] droneRotorTransforms;
         public Transform cargoCrateTransform;
+        public Transform droneCargoTransform;
 
         private DroneTradingStationLogic _logic;
         private bool _isPlaced;
@@ -63,6 +65,7 @@ namespace IndustrialRaft.Machines
         private DroneTradingScreenPresenter _screenPresenter;
         private Material _statusLedMat;
         private Material _beaconLedMat;
+        private Material _padBeaconMat;
         private Vector3 _dronePadLocalPos;
         private bool _dronePadCaptured;
 
@@ -131,6 +134,10 @@ namespace IndustrialRaft.Machines
                 if (beaconLedRenderer != null)
                 {
                     _beaconLedMat = beaconLedRenderer.material;
+                }
+                if (padBeaconRenderer != null)
+                {
+                    _padBeaconMat = padBeaconRenderer.material;
                 }
                 if (droneTransform != null && !_dronePadCaptured)
                 {
@@ -375,7 +382,7 @@ namespace IndustrialRaft.Machines
                 }
             }
 
-            // 占位四旋翼无人机起降动画：0..20% 垂直起飞升空，20..80% 高空巡航隐身，80..100% 降落回停机坪
+            // 四旋翼货运无人机起降动画：0..22% 垂直起飞升空，22..78% 高空巡航隐身，78..100% 携货降落回停机坪
             if (droneTransform != null && _dronePadCaptured)
             {
                 if (Logic.IsFlightActive && _switchOn && _isPowered && !_isGridTripped)
@@ -385,6 +392,14 @@ namespace IndustrialRaft.Machines
                     if (droneTransform.gameObject.activeSelf != visible)
                     {
                         droneTransform.gameObject.SetActive(visible);
+                    }
+                    if (droneCargoTransform != null)
+                    {
+                        bool carryingReward = p > 0.50f;
+                        if (droneCargoTransform.gameObject.activeSelf != carryingReward)
+                        {
+                            droneCargoTransform.gameObject.SetActive(carryingReward);
+                        }
                     }
                     if (visible)
                     {
@@ -409,6 +424,10 @@ namespace IndustrialRaft.Machines
                     if (!droneTransform.gameObject.activeSelf)
                     {
                         droneTransform.gameObject.SetActive(true);
+                    }
+                    if (droneCargoTransform != null && droneCargoTransform.gameObject.activeSelf)
+                    {
+                        droneCargoTransform.gameObject.SetActive(false);
                     }
                     droneTransform.localPosition = _dronePadLocalPos;
                 }
@@ -453,16 +472,29 @@ namespace IndustrialRaft.Machines
                 }
             }
 
-            if (_beaconLedMat != null)
+            if (_beaconLedMat != null || _padBeaconMat != null)
             {
                 bool active = _switchOn && _isPowered && !_isGridTripped;
                 bool pulse = active && (Mathf.Sin(time * (Logic.IsFlightActive ? 8f : 2.5f)) > 0f);
                 Color col = pulse ? new Color(1.0f, 0.56f, 0.08f, 1f) : new Color(0.22f, 0.10f, 0.02f, 1f);
-                _beaconLedMat.color = col;
-                if (_beaconLedMat.HasProperty("_EmissionColor"))
+                Color emissive = col * (pulse ? 2.4f : 0.15f);
+                if (_beaconLedMat != null)
                 {
-                    _beaconLedMat.EnableKeyword("_EMISSION");
-                    _beaconLedMat.SetColor("_EmissionColor", col * (pulse ? 2.4f : 0.15f));
+                    _beaconLedMat.color = col;
+                    if (_beaconLedMat.HasProperty("_EmissionColor"))
+                    {
+                        _beaconLedMat.EnableKeyword("_EMISSION");
+                        _beaconLedMat.SetColor("_EmissionColor", emissive);
+                    }
+                }
+                if (_padBeaconMat != null)
+                {
+                    _padBeaconMat.color = col;
+                    if (_padBeaconMat.HasProperty("_EmissionColor"))
+                    {
+                        _padBeaconMat.EnableKeyword("_EMISSION");
+                        _padBeaconMat.SetColor("_EmissionColor", emissive);
+                    }
                 }
             }
         }
@@ -477,7 +509,8 @@ namespace IndustrialRaft.Machines
             {
                 if (droneRotorTransforms[i] != null)
                 {
-                    droneRotorTransforms[i].Rotate(0f, angleDeg, 0f, Space.Self);
+                    float dir = (i % 2 == 0) ? 1f : -1f;
+                    droneRotorTransforms[i].Rotate(0f, angleDeg * dir, 0f, Space.Self);
                 }
             }
         }

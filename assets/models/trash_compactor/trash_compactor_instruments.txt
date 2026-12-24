@@ -1,0 +1,6 @@
+# IndustrialRaft Instrument Animation Manifest (Unity local space)
+# format: kind|partNames|pivotX,pivotY,pivotZ|axisX,axisY,axisZ
+RoundNeedle|Compactor_HydGauge_RoundGauge_Needle|-0.86000,0.78000,-1.07197|-0.00000,0.00000,1.00000
+StartButton|Compactor_PowerButtons_PushPair_StartGreen|1.07997,1.26850,2.17865|-0.00000,0.00000,-1.00000
+StopButton|Compactor_PowerButtons_PushPair_StopRed|1.08003,1.21150,2.18150|-0.00000,0.00000,-1.00000
+KnifeBreaker|Compactor_SideBreaker_Breaker_ThrowArms,Compactor_SideBreaker_Breaker_RedGrip|1.25740,0.91100,1.93996|-0.00000,0.00420,-0.99999

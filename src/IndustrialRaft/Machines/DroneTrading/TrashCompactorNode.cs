@@ -33,9 +33,9 @@ namespace IndustrialRaft.Machines
         public void GetPowerTerminalPositions(Vector3 towardWorldPoint, out Vector3 posRed, out Vector3 posBlue, out Vector3 posJunction, out Vector3 exitDir)
         {
             Transform t = transform;
-            posRed = t.TransformPoint(new Vector3(1.18f, 0.34f, 1.82f));
-            posBlue = t.TransformPoint(new Vector3(1.18f, 0.34f, 2.02f));
-            posJunction = t.TransformPoint(new Vector3(1.30f, 0.24f, 1.92f));
+            posRed = t.TransformPoint(new Vector3(1.233f, 0.338f, 2.025f));
+            posBlue = t.TransformPoint(new Vector3(1.233f, 0.338f, 1.815f));
+            posJunction = t.TransformPoint(new Vector3(1.32f, 0.24f, 1.92f));
             exitDir = (t.right - t.up * 0.20f).normalized;
         }
 
@@ -86,7 +86,7 @@ namespace IndustrialRaft.Machines
 
         public Vector3 GetCableBaseWorldPosition()
         {
-            return transform.TransformPoint(new Vector3(1.20f, DeckCableNode.CableCenterHeight, 1.92f));
+            return transform.TransformPoint(new Vector3(1.26f, DeckCableNode.CableCenterHeight, 1.92f));
         }
 
         private void Start()
