@@ -770,6 +770,44 @@
           { "item": "Bolt", "amount": 6 }
         ]
       }
+    },
+    "IR_Placeable_TrashCompactor": {
+      "stackSize": 2,
+      "crafting": {
+        "craftable": true,
+        "category": "Other",
+        "subCategory": "IR_Logistics",
+        "subCategoryOrder": 4,
+        "learned": false,
+        "learnedFromBeginning": false,
+        "amountToCraft": 1,
+        "costs": [
+          { "item": "MetalIngot", "amount": 10 },
+          { "item": "Plastic", "amount": 10 },
+          { "item": "Bolt", "amount": 6 },
+          { "item": "Hinge", "amount": 4 },
+          { "item": "CircuitBoard", "amount": 2 }
+        ]
+      }
+    },
+    "IR_Placeable_DroneTradingStation": {
+      "stackSize": 2,
+      "crafting": {
+        "craftable": true,
+        "category": "Other",
+        "subCategory": "IR_Logistics",
+        "subCategoryOrder": 5,
+        "learned": false,
+        "learnedFromBeginning": false,
+        "amountToCraft": 1,
+        "costs": [
+          { "item": "MetalIngot", "amount": 10 },
+          { "item": "CopperIngot", "amount": 8 },
+          { "item": "Plastic", "amount": 8 },
+          { "item": "Glass", "amount": 4 },
+          { "item": "CircuitBoard", "amount": 4 }
+        ]
+      }
     }
   }
 }

@@ -16,6 +16,8 @@ namespace IndustrialRaft.Systems.Config
         public const string MachinesConfigResource = "IndustrialRaft.Assets.machines.json";
         public const string RecipesConfigResource = "IndustrialRaft.Assets.recipes.json";
         public const string TechTreeConfigResource = "IndustrialRaft.Assets.tech_tree.json";
+        public const string TrashCompactorConfigResource = "IndustrialRaft.Assets.trash_compactor.json";
+        public const string DroneTradingConfigResource = "IndustrialRaft.Assets.drone_trading.json";
 
         private static readonly object SyncLock = new object();
         private static readonly HashSet<string> ReportedRuntimeErrors = new HashSet<string>(StringComparer.Ordinal);
@@ -30,6 +32,8 @@ namespace IndustrialRaft.Systems.Config
         private static MachinesConfigRoot _machines = new MachinesConfigRoot();
         private static RecipesConfigRoot _recipes = new RecipesConfigRoot();
         private static TechTreeConfigRoot _techTree = new TechTreeConfigRoot();
+        private static TrashCompactorConfigRoot _trashCompactor = new TrashCompactorConfigRoot();
+        private static DroneTradingConfigRoot _droneTrading = new DroneTradingConfigRoot();
 
         public static void ConfigureProviders(
             Func<string, string> textProvider,
@@ -80,6 +84,24 @@ namespace IndustrialRaft.Systems.Config
             }
         }
 
+        public static TrashCompactorConfigRoot TrashCompactor
+        {
+            get
+            {
+                EnsureLoaded();
+                return _trashCompactor;
+            }
+        }
+
+        public static DroneTradingConfigRoot DroneTrading
+        {
+            get
+            {
+                EnsureLoaded();
+                return _droneTrading;
+            }
+        }
+
         public static int LoadVersion
         {
             get
@@ -98,21 +120,34 @@ namespace IndustrialRaft.Systems.Config
                 string machinesJson = ReadConfigText(MachinesConfigResource);
                 string recipesJson = ReadConfigText(RecipesConfigResource);
                 string techTreeJson = ReadConfigText(TechTreeConfigResource);
-                LoadFromRawJsonInternal(itemsJson, machinesJson, recipesJson, techTreeJson);
+                string trashCompactorJson = ReadConfigText(TrashCompactorConfigResource);
+                string droneTradingJson = ReadConfigText(DroneTradingConfigResource);
+                LoadFromRawJsonInternal(itemsJson, machinesJson, recipesJson, techTreeJson, trashCompactorJson, droneTradingJson);
             }
         }
 
         public static void LoadFromRawJson(string itemsJson, string machinesJson, string recipesJson)
         {
-            LoadFromRawJson(itemsJson, machinesJson, recipesJson, null);
+            LoadFromRawJson(itemsJson, machinesJson, recipesJson, null, null, null);
         }
 
         public static void LoadFromRawJson(string itemsJson, string machinesJson, string recipesJson, string techTreeJson)
         {
+            LoadFromRawJson(itemsJson, machinesJson, recipesJson, techTreeJson, null, null);
+        }
+
+        public static void LoadFromRawJson(
+            string itemsJson,
+            string machinesJson,
+            string recipesJson,
+            string techTreeJson,
+            string trashCompactorJson,
+            string droneTradingJson)
+        {
             lock (SyncLock)
             {
                 ReportedRuntimeErrors.Clear();
-                LoadFromRawJsonInternal(itemsJson, machinesJson, recipesJson, techTreeJson);
+                LoadFromRawJsonInternal(itemsJson, machinesJson, recipesJson, techTreeJson, trashCompactorJson, droneTradingJson);
             }
         }
 
@@ -127,6 +162,8 @@ namespace IndustrialRaft.Systems.Config
                 _machines = new MachinesConfigRoot();
                 _recipes = new RecipesConfigRoot();
                 _techTree = new TechTreeConfigRoot();
+                _trashCompactor = new TrashCompactorConfigRoot();
+                _droneTrading = new DroneTradingConfigRoot();
             }
         }
 
@@ -479,6 +516,32 @@ namespace IndustrialRaft.Systems.Config
             return _machines.Supercomputer;
         }
 
+        public static TrashCompactorConfigRoot GetTrashCompactorConfig()
+        {
+            EnsureLoaded();
+            if (_trashCompactor == null || !_trashCompactor.IsLoaded)
+            {
+                ReportErrorOnce(
+                    "missing_config:trash_compactor",
+                    "trash_compactor.json 未成功加载，工业垃圾压缩机参数与回收规则将留空。");
+                return null;
+            }
+            return _trashCompactor;
+        }
+
+        public static DroneTradingConfigRoot GetDroneTradingConfig()
+        {
+            EnsureLoaded();
+            if (_droneTrading == null || !_droneTrading.IsLoaded)
+            {
+                ReportErrorOnce(
+                    "missing_config:drone_trading",
+                    "drone_trading.json 未成功加载，无人机交易站参数与商品清单将留空。");
+                return null;
+            }
+            return _droneTrading;
+        }
+
         public static ConveyorBeltConfig GetConveyorBeltConfig()
         {
             EnsureLoaded();
@@ -538,26 +601,38 @@ namespace IndustrialRaft.Systems.Config
             }
         }
 
-        private static void LoadFromRawJsonInternal(string itemsJson, string machinesJson, string recipesJson, string techTreeJson)
+        private static void LoadFromRawJsonInternal(
+            string itemsJson,
+            string machinesJson,
+            string recipesJson,
+            string techTreeJson,
+            string trashCompactorJson,
+            string droneTradingJson)
         {
             _items = ParseItemsConfig(itemsJson);
             _machines = ParseMachinesConfig(machinesJson);
             _recipes = ParseRecipesConfig(recipesJson);
             _techTree = ParseTechTreeConfig(techTreeJson);
+            _trashCompactor = ParseTrashCompactorConfig(trashCompactorJson);
+            _droneTrading = ParseDroneTradingConfig(droneTradingJson);
             _loaded = true;
             _loadVersion++;
 
             if (_infoLogger != null)
             {
                 _infoLogger(string.Format(
-                    "[IndustrialRaft][Config] Config load finished: items={0} (ok={1}), machinesOk={2}, recipes={3} (ok={4}), techNodes={5} (ok={6})",
+                    "[IndustrialRaft][Config] Config load finished: items={0} (ok={1}), machinesOk={2}, recipes={3} (ok={4}), techNodes={5} (ok={6}), compactorRules={7} (ok={8}), droneOffers={9} (ok={10})",
                     _items.Items.Count,
                     _items.IsLoaded,
                     _machines.IsLoaded,
                     _recipes.Recipes.Count,
                     _recipes.IsLoaded,
                     _techTree.Nodes.Count,
-                    _techTree.IsLoaded));
+                    _techTree.IsLoaded,
+                    _trashCompactor.Rules.Count,
+                    _trashCompactor.IsLoaded,
+                    _droneTrading.Offers.Count,
+                    _droneTrading.IsLoaded));
             }
         }
 
@@ -1290,6 +1365,150 @@ namespace IndustrialRaft.Systems.Config
                             ReportError("tech_tree.json -> 节点 '" + n.Id + "' 引用了不存在的前置科技 '" + n.Prerequisites[p] + "'。");
                         }
                     }
+                }
+            }
+
+            root.IsLoaded = true;
+            return root;
+        }
+
+        // =========================================================================
+        // 5. trash_compactor.json 解析
+        // =========================================================================
+        private static TrashCompactorConfigRoot ParseTrashCompactorConfig(string rawJson)
+        {
+            TrashCompactorConfigRoot root = new TrashCompactorConfigRoot();
+            Dictionary<string, object> obj = ParseRootObject(rawJson, "trash_compactor.json");
+            if (obj == null)
+            {
+                return root;
+            }
+
+            TryGetRequiredString(obj, "outputItem", "trash_compactor.json", out root.OutputItem);
+            TryGetRequiredInt(obj, "pointsPerCube", "trash_compactor.json", out root.PointsPerCube);
+            TryGetRequiredInt(obj, "maxInputPoints", "trash_compactor.json", out root.MaxInputPoints);
+            TryGetRequiredInt(obj, "maxOutputCubes", "trash_compactor.json", out root.MaxOutputCubes);
+            TryGetRequiredFloat(obj, "cycleDurationSeconds", "trash_compactor.json", out root.CycleDurationSeconds);
+            TryGetRequiredFloat(obj, "activePowerW", "trash_compactor.json", out root.ActivePowerW);
+            TryGetRequiredFloat(obj, "standbyPowerW", "trash_compactor.json", out root.StandbyPowerW);
+
+            List<object> rulesList;
+            if (TryGetRequiredArray(obj, "rules", "trash_compactor.json", out rulesList))
+            {
+                for (int i = 0; i < rulesList.Count; i++)
+                {
+                    string rCtx = "trash_compactor.json -> rules[" + i + "]";
+                    Dictionary<string, object> rd = rulesList[i] as Dictionary<string, object>;
+                    if (rd == null)
+                    {
+                        ReportError(rCtx + " 必须是 JSON 对象，已忽略。");
+                        continue;
+                    }
+
+                    string item;
+                    int points;
+                    bool okItem = TryGetRequiredString(rd, "item", rCtx, out item);
+                    bool okPts = TryGetRequiredInt(rd, "points", rCtx, out points);
+                    if (!okItem || !okPts)
+                    {
+                        continue;
+                    }
+                    if (points <= 0)
+                    {
+                        ReportError(rCtx + ".points 必须大于 0，已忽略规则 '" + item + "'。");
+                        continue;
+                    }
+                    if (root.PointsByItem.ContainsKey(item))
+                    {
+                        ReportError(rCtx + ".item '" + item + "' 重复定义，已忽略重复规则。");
+                        continue;
+                    }
+
+                    TrashCompactorRuleConfig rule = new TrashCompactorRuleConfig();
+                    rule.Item = item;
+                    rule.Points = points;
+                    root.Rules.Add(rule);
+                    root.PointsByItem[item] = points;
+                }
+            }
+
+            root.IsLoaded = true;
+            return root;
+        }
+
+        // =========================================================================
+        // 6. drone_trading.json 解析
+        // =========================================================================
+        private static DroneTradingConfigRoot ParseDroneTradingConfig(string rawJson)
+        {
+            DroneTradingConfigRoot root = new DroneTradingConfigRoot();
+            Dictionary<string, object> obj = ParseRootObject(rawJson, "drone_trading.json");
+            if (obj == null)
+            {
+                return root;
+            }
+
+            TryGetRequiredString(obj, "currencyItem", "drone_trading.json", out root.CurrencyItem);
+            TryGetRequiredInt(obj, "maxCurrencyBuffer", "drone_trading.json", out root.MaxCurrencyBuffer);
+            TryGetRequiredInt(obj, "maxOutputBuffer", "drone_trading.json", out root.MaxOutputBuffer);
+            TryGetRequiredFloat(obj, "defaultFlightDurationSeconds", "drone_trading.json", out root.DefaultFlightDurationSeconds);
+            TryGetRequiredFloat(obj, "activePowerW", "drone_trading.json", out root.ActivePowerW);
+            TryGetRequiredFloat(obj, "standbyPowerW", "drone_trading.json", out root.StandbyPowerW);
+
+            List<object> offersList;
+            if (TryGetRequiredArray(obj, "offers", "drone_trading.json", out offersList))
+            {
+                HashSet<string> seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                for (int i = 0; i < offersList.Count; i++)
+                {
+                    string oCtx = "drone_trading.json -> offers[" + i + "]";
+                    Dictionary<string, object> od = offersList[i] as Dictionary<string, object>;
+                    if (od == null)
+                    {
+                        ReportError(oCtx + " 必须是 JSON 对象，已忽略。");
+                        continue;
+                    }
+
+                    DroneTradeOfferConfig offer = new DroneTradeOfferConfig();
+                    bool okId = TryGetRequiredString(od, "id", oCtx, out offer.Id);
+                    bool okReward = TryGetRequiredString(od, "rewardItem", oCtx, out offer.RewardItem);
+                    bool okRewardCnt = TryGetRequiredInt(od, "rewardCount", oCtx, out offer.RewardCount);
+                    bool okCost = TryGetRequiredInt(od, "costCubes", oCtx, out offer.CostCubes);
+                    float flightSec;
+                    if (TryGetOptionalFloat(od, "flightSeconds", oCtx, out flightSec) && flightSec > 0f)
+                    {
+                        offer.FlightSeconds = flightSec;
+                    }
+                    else
+                    {
+                        offer.FlightSeconds = root.DefaultFlightDurationSeconds;
+                    }
+                    int tier;
+                    if (TryGetOptionalInt(od, "tier", oCtx, out tier) && tier >= 1)
+                    {
+                        offer.Tier = tier;
+                    }
+                    else
+                    {
+                        offer.Tier = 1;
+                    }
+
+                    if (!okId || !okReward || !okRewardCnt || !okCost)
+                    {
+                        continue;
+                    }
+                    if (offer.RewardCount <= 0 || offer.CostCubes <= 0 || offer.FlightSeconds <= 0f)
+                    {
+                        ReportError(oCtx + " 数值非法（rewardCount/costCubes/flightSeconds 须 > 0），已忽略商品 '" + offer.Id + "'。");
+                        continue;
+                    }
+                    if (!seenIds.Add(offer.Id))
+                    {
+                        ReportError(oCtx + ".id '" + offer.Id + "' 重复定义，已忽略重复商品。");
+                        continue;
+                    }
+
+                    root.Offers.Add(offer);
                 }
             }
 

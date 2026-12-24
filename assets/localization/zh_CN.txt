@@ -700,3 +700,37 @@ hud.desalinator.prompt_on=开启
 hud.desalinator.prompt_off=关闭
 hud.fluid.prompt_pour=加水
 hud.fluid.prompt_take=取水
+
+# =========================================================================
+# 22. 工业垃圾压缩机与无人机交易站 (item.trash_compactor.* / item.drone_trading_station.* / hud.* / mfd.drone_trading.* / tech.drone_trading.*)
+# =========================================================================
+tech.drone_trading.name=工业回收与无人机贸易
+tech.drone_trading.short=回收贸易
+item.trash_compactor.name=工业垃圾压缩机
+item.trash_compactor.desc=2×3 重型电动垃圾压缩设备，参照原版回收积分规则将多余材料高效压制为垃圾块，前后双传送带端口支持全自动物流对接
+item.drone_trading_station.name=无人机交易站
+item.drone_trading_station.desc=2×2 自动化货运无人机贸易平台，投入垃圾块并选定清单材料后自动派遣无人机往返贸易站兑换物资，左右传送带端口支持产线直连
+hud.compactor.power_on=开启
+hud.compactor.power_off=关闭
+hud.compactor.insert_item=放入 {0}
+hud.compactor.take_output=捡到 {0}
+hud.drone_trading.power_on=开启
+hud.drone_trading.power_off=关闭
+hud.drone_trading.offer_prev=上一商品
+hud.drone_trading.offer_next=下一商品
+hud.drone_trading.select_offer=选择商品
+hud.drone_trading.insert_currency=放入 {0}
+hud.drone_trading.take_currency=取出 {0}
+hud.drone_trading.take_output=捡到 {0}
+mfd.drone_trading.title=无人机贸易清单
+mfd.drone_trading.state.tripped=电网跳闸
+mfd.drone_trading.state.nopower=无供电
+mfd.drone_trading.state.idle=待命
+mfd.drone_trading.state.flying=飞行兑换中 {0}%
+mfd.drone_trading.state.no_cubes=缺垃圾块
+mfd.drone_trading.state.output_full=货舱已满
+mfd.drone_trading.state.output_mismatch=请先清空货舱
+mfd.drone_trading.currency=垃圾块: {0}/{1}
+mfd.drone_trading.cargo=货舱: {0}
+mfd.drone_trading.cargo_empty=货舱: 空
+mfd.drone_trading.offer_cost={0}块→{1}×{2}

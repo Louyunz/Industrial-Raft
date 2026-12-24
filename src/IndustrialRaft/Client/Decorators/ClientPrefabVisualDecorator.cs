@@ -107,6 +107,12 @@ namespace IndustrialRaft.Client.Decorators
                 case PluginInfo.ItemIndexBiofuelTurbine:
                     DecorateBiofuelTurbine(prefabRoot);
                     break;
+                case PluginInfo.ItemIndexTrashCompactor:
+                    DecorateTrashCompactor(prefabRoot);
+                    break;
+                case PluginInfo.ItemIndexDroneTradingStation:
+                    DecorateDroneTradingStation(prefabRoot);
+                    break;
             }
         }
 

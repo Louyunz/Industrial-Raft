@@ -249,6 +249,21 @@
       "unlockedItems": [
         "IR_Placeable_EjectionSeat"
       ]
+    },
+    {
+      "id": "tech_drone_trading",
+      "locKey": "tech.drone_trading",
+      "tier": 2,
+      "column": 2,
+      "row": 2,
+      "circuitBoardsRequired": 4,
+      "hashBlocksRequired": 720,
+      "waterRequired": 0,
+      "prerequisites": ["tech_logistics"],
+      "unlockedItems": [
+        "IR_Placeable_TrashCompactor",
+        "IR_Placeable_DroneTradingStation"
+      ]
     }
   ]
 }

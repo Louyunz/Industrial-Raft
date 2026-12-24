@@ -72,9 +72,11 @@ namespace IndustrialRaft.Patches
             bool isEvenByEven = idx == PluginInfo.ItemIndexPhasedArrayRadar
                 || idx == PluginInfo.ItemIndexCationCannon
                 || idx == PluginInfo.ItemIndexSupercomputer
-                || idx == PluginInfo.ItemIndexIndustrialDesalinator;
+                || idx == PluginInfo.ItemIndexIndustrialDesalinator
+                || idx == PluginInfo.ItemIndexDroneTradingStation;
             bool isOddByEven3x2 = idx == PluginInfo.ItemIndexSolarPanel;
-            if (!isEvenByEven && !isOddByEven3x2)
+            bool isEvenByOdd2x3 = idx == PluginInfo.ItemIndexTrashCompactor;
+            if (!isEvenByEven && !isOddByEven3x2 && !isEvenByOdd2x3)
             {
                 return;
             }
@@ -100,9 +102,22 @@ namespace IndustrialRaft.Patches
                     : (Mathf.Round((localPos.z - 0.75f) / 1.5f) * 1.5f + 0.75f);
                 snappedLocal = new Vector3(snappedX, localPos.y, snappedZ);
             }
+            else if (isEvenByOdd2x3)
+            {
+                // 2×3 偶数宽×奇数深：2 格轴(local right)对齐地基缝隙 n * 1.5m，3 格轴(local forward)对齐地基中心 (n + 0.5) * 1.5m
+                Vector3 localRight = pivot.InverseTransformDirection(selected.transform.right);
+                bool widthAlongX = Mathf.Abs(localRight.x) >= Mathf.Abs(localRight.z);
+                float snappedX = widthAlongX
+                    ? WaterInletGeometry.SnapEvenFootprintCoord(localPos.x)
+                    : (Mathf.Round((localPos.x - 0.75f) / 1.5f) * 1.5f + 0.75f);
+                float snappedZ = widthAlongX
+                    ? (Mathf.Round((localPos.z - 0.75f) / 1.5f) * 1.5f + 0.75f)
+                    : WaterInletGeometry.SnapEvenFootprintCoord(localPos.z);
+                snappedLocal = new Vector3(snappedX, localPos.y, snappedZ);
+            }
             else
             {
-                // 4x4 与 4x6 均为偶数格宽/深：严格吸附到 n * 1.5m 地基缝隙交点
+                // 2x2 / 4x4 / 4x6 均为偶数格宽/深：严格吸附到 n * 1.5m 地基缝隙交点
                 snappedLocal = new Vector3(
                     WaterInletGeometry.SnapEvenFootprintCoord(localPos.x),
                     localPos.y,

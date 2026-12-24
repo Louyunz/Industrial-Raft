@@ -1,0 +1,26 @@
+{
+  "currencyItem": "Trashcube",
+  "maxCurrencyBuffer": 64,
+  "maxOutputBuffer": 64,
+  "defaultFlightDurationSeconds": 40.0,
+  "activePowerW": 240.0,
+  "standbyPowerW": 20.0,
+  "offers": [
+    { "id": "metal_ore", "rewardItem": "MetalOre", "rewardCount": 4, "costCubes": 1, "flightSeconds": 35.0, "tier": 1 },
+    { "id": "copper_ore", "rewardItem": "CopperOre", "rewardCount": 4, "costCubes": 1, "flightSeconds": 35.0, "tier": 1 },
+    { "id": "scrap", "rewardItem": "Scrap", "rewardCount": 6, "costCubes": 1, "flightSeconds": 30.0, "tier": 1 },
+    { "id": "clay", "rewardItem": "Clay", "rewardCount": 6, "costCubes": 1, "flightSeconds": 30.0, "tier": 1 },
+    { "id": "sand", "rewardItem": "Sand", "rewardCount": 6, "costCubes": 1, "flightSeconds": 30.0, "tier": 1 },
+    { "id": "sea_vine", "rewardItem": "SeaVine", "rewardCount": 6, "costCubes": 1, "flightSeconds": 30.0, "tier": 1 },
+    { "id": "bolt", "rewardItem": "Bolt", "rewardCount": 4, "costCubes": 1, "flightSeconds": 35.0, "tier": 1 },
+    { "id": "hinge", "rewardItem": "Hinge", "rewardCount": 4, "costCubes": 1, "flightSeconds": 35.0, "tier": 1 },
+    { "id": "glass", "rewardItem": "Glass", "rewardCount": 4, "costCubes": 1, "flightSeconds": 35.0, "tier": 1 },
+    { "id": "dirt", "rewardItem": "Dirt", "rewardCount": 4, "costCubes": 2, "flightSeconds": 40.0, "tier": 2 },
+    { "id": "leather", "rewardItem": "Leather", "rewardCount": 4, "costCubes": 2, "flightSeconds": 40.0, "tier": 2 },
+    { "id": "wool", "rewardItem": "Wool", "rewardCount": 4, "costCubes": 2, "flightSeconds": 40.0, "tier": 2 },
+    { "id": "honeycomb", "rewardItem": "HoneyComb", "rewardCount": 4, "costCubes": 2, "flightSeconds": 40.0, "tier": 2 },
+    { "id": "explosive_goo", "rewardItem": "ExplosiveGoo", "rewardCount": 3, "costCubes": 2, "flightSeconds": 45.0, "tier": 2 },
+    { "id": "circuit_board", "rewardItem": "CircuitBoard", "rewardCount": 2, "costCubes": 3, "flightSeconds": 50.0, "tier": 3 },
+    { "id": "titanium_ore", "rewardItem": "TitaniumOre", "rewardCount": 3, "costCubes": 3, "flightSeconds": 55.0, "tier": 3 }
+  ]
+}

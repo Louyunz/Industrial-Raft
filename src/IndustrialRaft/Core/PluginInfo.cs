@@ -54,6 +54,8 @@ namespace IndustrialRaft.Core
         public const int ItemIndexWindTurbine = 29041;
         public const int ItemIndexSolarPanel = 29042;
         public const int ItemIndexBiofuelTurbine = 29043;
+        public const int ItemIndexTrashCompactor = 29047;
+        public const int ItemIndexDroneTradingStation = 29048;
 
         public const string ItemNameWrench = "IR_IndustrialWrench";
         public const string ItemNamePrototypeGenerator = "IR_Placeable_PrototypeGenerator";
@@ -100,5 +102,7 @@ namespace IndustrialRaft.Core
         public const string ItemNameWindTurbine = "IR_Placeable_WindTurbine";
         public const string ItemNameSolarPanel = "IR_Placeable_SolarPanel";
         public const string ItemNameBiofuelTurbine = "IR_Placeable_BiofuelTurbine";
+        public const string ItemNameTrashCompactor = "IR_Placeable_TrashCompactor";
+        public const string ItemNameDroneTradingStation = "IR_Placeable_DroneTradingStation";
     }
 }

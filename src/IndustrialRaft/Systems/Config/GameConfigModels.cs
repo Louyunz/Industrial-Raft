@@ -378,4 +378,46 @@ namespace IndustrialRaft.Systems.Config
         public string AdvancedChipItem = string.Empty;
         public List<TechTreeNodeConfig> Nodes = new List<TechTreeNodeConfig>();
     }
+
+    public sealed class TrashCompactorRuleConfig
+    {
+        public string Item;
+        public int Points;
+    }
+
+    public sealed class TrashCompactorConfigRoot
+    {
+        public bool IsLoaded;
+        public string OutputItem = string.Empty;
+        public int PointsPerCube;
+        public int MaxInputPoints;
+        public int MaxOutputCubes;
+        public float CycleDurationSeconds;
+        public float ActivePowerW;
+        public float StandbyPowerW;
+        public List<TrashCompactorRuleConfig> Rules = new List<TrashCompactorRuleConfig>();
+        public Dictionary<string, int> PointsByItem = new Dictionary<string, int>(System.StringComparer.OrdinalIgnoreCase);
+    }
+
+    public sealed class DroneTradeOfferConfig
+    {
+        public string Id;
+        public string RewardItem;
+        public int RewardCount;
+        public int CostCubes;
+        public float FlightSeconds;
+        public int Tier;
+    }
+
+    public sealed class DroneTradingConfigRoot
+    {
+        public bool IsLoaded;
+        public string CurrencyItem = string.Empty;
+        public int MaxCurrencyBuffer;
+        public int MaxOutputBuffer;
+        public float DefaultFlightDurationSeconds;
+        public float ActivePowerW;
+        public float StandbyPowerW;
+        public List<DroneTradeOfferConfig> Offers = new List<DroneTradeOfferConfig>();
+    }
 }

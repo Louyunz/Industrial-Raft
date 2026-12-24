@@ -62,6 +62,8 @@ namespace IndustrialRaft.Items
         private static Item_Base _biofuelTurbineItem;
         private static Item_Base _industrialDesalinatorItem;
         private static Item_Base _waterTankItem;
+        private static Item_Base _trashCompactorItem;
+        private static Item_Base _droneTradingStationItem;
         private static bool _initialized;
 
         private static void RegisterPlacementTemplate(int uniqueIndex, Item_Base templateItem)
@@ -299,6 +301,16 @@ namespace IndustrialRaft.Items
             get { return _biofuelTurbineItem; }
         }
 
+        public static Item_Base TrashCompactorItem
+        {
+            get { return _trashCompactorItem; }
+        }
+
+        public static Item_Base DroneTradingStationItem
+        {
+            get { return _droneTradingStationItem; }
+        }
+
         public static void EnsureRegistered()
         {
             GameConfigRuntime.EnsureInitialized();
@@ -372,7 +384,9 @@ namespace IndustrialRaft.Items
                 _solarPanelItem,
                 _biofuelTurbineItem,
                 _industrialDesalinatorItem,
-                _waterTankItem
+                _waterTankItem,
+                _trashCompactorItem,
+                _droneTradingStationItem
             };
         }
 
@@ -543,6 +557,8 @@ namespace IndustrialRaft.Items
             _biofuelTurbineItem = BuildBiofuelTurbineItem(allItems);
             _industrialDesalinatorItem = BuildIndustrialDesalinatorItem(allItems);
             _waterTankItem = BuildWaterTankItem(allItems);
+            _trashCompactorItem = BuildTrashCompactorItem(allItems);
+            _droneTradingStationItem = BuildDroneTradingStationItem(allItems);
             Systems.Logistics.StorageHopperMountHelper.GetOrCreateHopperQuadType();
             totalSw.Stop();
 

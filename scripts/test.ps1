@@ -36,6 +36,8 @@ $sources = @(
     (Join-Path $repoRoot 'src\IndustrialRaft\Systems\TechTree\TechTreeCatalog.cs'),
     (Join-Path $repoRoot 'src\IndustrialRaft\Systems\TechTree\TechTreeState.cs'),
     (Join-Path $repoRoot 'src\IndustrialRaft\Systems\TechTree\SupercomputerLogic.cs'),
+    (Join-Path $repoRoot 'src\IndustrialRaft\Machines\DroneTrading\TrashCompactorLogic.cs'),
+    (Join-Path $repoRoot 'src\IndustrialRaft\Machines\DroneTrading\DroneTradingStationLogic.cs'),
     (Join-Path $repoRoot 'tests\IndustrialRaft.Tests\Program.cs')
 )
 

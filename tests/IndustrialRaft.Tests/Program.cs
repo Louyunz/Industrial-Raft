@@ -4,6 +4,7 @@ using System.IO;
 using System.Text;
 using IndustrialRaft.Core;
 using IndustrialRaft.Machines;
+using IndustrialRaft.Machines.DroneTrading;
 using IndustrialRaft.Systems;
 using IndustrialRaft.Systems.Config;
 using IndustrialRaft.Systems.Fluids;
@@ -50,6 +51,8 @@ namespace IndustrialRaft.Tests
             Run("PowerExpansion_BiofuelTurbineGearsFuelBurnAndRefuel", TestPowerExpansionBiofuelTurbine);
             Run("WaterLoop_IndustrialDesalinatorProductionPowerAndOutlet", TestWaterLoopIndustrialDesalinator);
             Run("WaterLoop_IndustrialWaterTankBufferEqualizationAndPriority", TestWaterLoopIndustrialWaterTankAndPipePriority);
+            Run("DroneTrading_TrashCompactorPointsCyclePowerAndPersist", TestTrashCompactorLogicAndConfig);
+            Run("DroneTrading_StationFlightDeliveryHitTestAndPersist", TestDroneTradingStationLogicAndConfig);
 
             LoadRealConfigForTests();
 
@@ -898,9 +901,15 @@ namespace IndustrialRaft.Tests
             AssertTrue(GameConfigStore.Machines.IsLoaded, "machines.json loaded");
             AssertTrue(GameConfigStore.Recipes.IsLoaded, "recipes.json loaded");
             AssertTrue(GameConfigStore.TechTree.IsLoaded, "tech_tree.json loaded");
-            AssertTrue(GameConfigStore.TechTree.Nodes.Count == 16, "expected 16 tech nodes, got " + GameConfigStore.TechTree.Nodes.Count);
+            AssertTrue(GameConfigStore.TechTree.Nodes.Count == 17, "expected 17 tech nodes, got " + GameConfigStore.TechTree.Nodes.Count);
+            AssertTrue(GameConfigStore.TrashCompactor.IsLoaded, "trash_compactor.json loaded");
+            AssertTrue(GameConfigStore.TrashCompactor.Rules.Count >= 25, "trash_compactor.json rules loaded");
+            AssertTrue(GameConfigStore.DroneTrading.IsLoaded, "drone_trading.json loaded");
+            AssertTrue(GameConfigStore.DroneTrading.Offers.Count >= 12, "drone_trading.json offers loaded");
 
-            AssertTrue(GameConfigStore.Items.Items.Count == 45, "expected 45 items, got " + GameConfigStore.Items.Items.Count);
+            AssertTrue(GameConfigStore.Items.Items.Count == 47, "expected 47 items, got " + GameConfigStore.Items.Items.Count);
+            AssertTrue(GameConfigStore.Items.Items.ContainsKey("IR_Placeable_TrashCompactor"), "IR_Placeable_TrashCompactor config exists");
+            AssertTrue(GameConfigStore.Items.Items.ContainsKey("IR_Placeable_DroneTradingStation"), "IR_Placeable_DroneTradingStation config exists");
             AssertTrue(GameConfigStore.Items.Items.ContainsKey("IR_Item_AdvancedChip"), "IR_Item_AdvancedChip config exists");
             AssertTrue(GameConfigStore.Items.Items.ContainsKey("IR_Placeable_WindTurbine"), "IR_Placeable_WindTurbine config exists");
             AssertTrue(GameConfigStore.Items.Items.ContainsKey("IR_Placeable_SolarPanel"), "IR_Placeable_SolarPanel config exists");
@@ -988,7 +997,7 @@ namespace IndustrialRaft.Tests
             AssertFalse(GameConfigStore.Machines.IsLoaded, "malformed machines.json not loaded");
             AssertFalse(GameConfigStore.Recipes.IsLoaded, "malformed recipes.json not loaded");
             AssertFalse(GameConfigStore.TechTree.IsLoaded, "malformed tech_tree.json not loaded");
-            AssertTrue(errors.Count == 4, "logged 4 syntax errors, got " + errors.Count);
+            AssertTrue(errors.Count == 6, "logged 6 syntax errors, got " + errors.Count);
             AssertTrue(errors[0].IndexOf("line 1", StringComparison.OrdinalIgnoreCase) >= 0, "error includes line info");
         }
 
@@ -1723,7 +1732,7 @@ namespace IndustrialRaft.Tests
 
             // 1. Catalog integrity: 16 nodes loaded from tech_tree.json (including T2 tech_solar_power & T2-T3 transition tech_advanced_chip)
             TechNodeDefinition[] nodes = TechTreeCatalog.GetAllNodes();
-            AssertTrue(nodes.Length == 16, "16 tech nodes in catalog");
+            AssertTrue(nodes.Length == 17, "17 tech nodes in catalog");
             AssertTrue(string.Equals(TechTreeCatalog.AdvancedChipItemName, "IR_Item_AdvancedChip", StringComparison.OrdinalIgnoreCase),
                 "advancedChipItem == IR_Item_AdvancedChip");
             HashSet<string> allUnlockedItems = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -1756,7 +1765,9 @@ namespace IndustrialRaft.Tests
                     AssertTrue(allUnlockedItems.Add(n.UnlockedItemNames[k]), "no duplicate unlocked item: " + n.UnlockedItemNames[k]);
                 }
             }
-            AssertTrue(allUnlockedItems.Count == 33, "33 locked craftable items covered by tech tree");
+            AssertTrue(allUnlockedItems.Count == 35, "35 locked craftable items covered by tech tree");
+            AssertTrue(allUnlockedItems.Contains("IR_Placeable_TrashCompactor"), "TrashCompactor unlocked via tech tree");
+            AssertTrue(allUnlockedItems.Contains("IR_Placeable_DroneTradingStation"), "DroneTradingStation unlocked via tech tree");
             AssertTrue(allUnlockedItems.Contains("IR_Item_AdvancedChip"), "AdvancedChip unlocked via tech tree");
             AssertTrue(allUnlockedItems.Contains("IR_Placeable_WindTurbine"), "WindTurbine unlocked via tech tree");
             AssertTrue(allUnlockedItems.Contains("IR_Placeable_SolarPanel"), "SolarPanel unlocked via tech tree");
@@ -2269,6 +2280,100 @@ namespace IndustrialRaft.Tests
             PowerBalanceResult r3 = PowerBalanceSolver.Solve(afterReset);
             AssertFalse(r3.IsTripped, "Grid clears trip after breaker reset");
             AssertTrue(r3.IsPowered, "Grid restores power cleanly after breaker reset");
+        }
+
+        private static void TestTrashCompactorLogicAndConfig()
+        {
+            LoadRealConfigForTests();
+            TrashCompactorLogic logic = new TrashCompactorLogic();
+            AssertTrue(string.Equals(logic.OutputItemName, "Trashcube", StringComparison.OrdinalIgnoreCase), "outputItem is vanilla Trashcube");
+            AssertTrue(logic.PointsPerCube == 150, "pointsPerCube matches vanilla 150");
+
+            int plasticPts;
+            AssertTrue(logic.TryGetItemPoints("Plastic", out plasticPts) && plasticPts == 5, "Plastic = 5 pts");
+            int woolPts;
+            AssertTrue(logic.TryGetItemPoints("Wool", out woolPts) && woolPts == 75, "Wool = 75 pts");
+            int invalidPts;
+            AssertFalse(logic.TryGetItemPoints("NonExistentItem_XYZ", out invalidPts), "unknown item rejected");
+
+            // 2x Wool = 150 pts -> 1 Trashcube
+            int inserted = logic.TryInsertItem("Wool", 2);
+            AssertTrue(inserted == 2 && logic.InputPoints == 150, "2 wool inserts 150 points");
+            AssertNear(logic.ComputeDemandPowerW(true, true), logic.ActivePowerW, 0.01f, "active demand when ready");
+            AssertNear(logic.ComputeDemandPowerW(true, false), 0f, 0.01f, "zero demand when switch off");
+
+            // Unpowered tick pauses without consuming
+            TrashCompactorTickResult offTick = logic.Tick(20f, true, false, false);
+            AssertFalse(offTick.IsWorking, "not working without power");
+            AssertTrue(offTick.CubesProduced == 0 && logic.InputPoints == 150, "points preserved without power");
+
+            // Powered half cycle then completion
+            float dur = logic.CycleDurationSeconds;
+            TrashCompactorTickResult mid = logic.Tick(dur * 0.5f, true, true, false);
+            AssertTrue(mid.IsWorking && mid.CubesProduced == 0, "working at 50% cycle");
+            TrashCompactorTickResult done = logic.Tick(dur * 0.6f, true, true, false);
+            AssertTrue(done.CubesProduced == 1 && logic.OutputCubes == 1 && logic.InputPoints == 0, "1 cube produced and 150 pts consumed");
+            AssertNear(logic.ComputeDemandPowerW(true, true), logic.StandbyPowerW, 0.01f, "falls back to standby when hopper empty");
+
+            // Persist & restore
+            TrashCompactorLogic restored = new TrashCompactorLogic();
+            restored.LoadPersistedState(300, 3, 12.5f);
+            AssertTrue(restored.InputPoints == 300 && restored.OutputCubes == 3, "persisted points & cubes restored");
+            AssertNear(restored.ProgressSeconds, 12.5f, 0.01f, "persisted progress restored");
+            AssertTrue(restored.TryTakeOutput(2) == 2 && restored.OutputCubes == 1, "TryTakeOutput pops requested count");
+        }
+
+        private static void TestDroneTradingStationLogicAndConfig()
+        {
+            LoadRealConfigForTests();
+            DroneTradingStationLogic logic = new DroneTradingStationLogic();
+            AssertTrue(string.Equals(logic.CurrencyItemName, "Trashcube", StringComparison.OrdinalIgnoreCase), "currency is vanilla Trashcube");
+            AssertTrue(logic.OfferCount >= 12, "offers loaded from drone_trading.json");
+
+            AssertTrue(logic.SelectOffer("titanium_ore"), "can select titanium_ore offer");
+            DroneTradeOfferConfig titOffer = logic.GetSelectedOffer();
+            AssertTrue(titOffer != null && titOffer.RewardItem == "TitaniumOre" && titOffer.CostCubes == 3, "titanium offer config matches");
+
+            // Reject non-currency items
+            AssertFalse(logic.CanAcceptCurrency("Plastic", 1), "non-currency rejected");
+            AssertTrue(logic.TryInsertCurrency("Trashcube", 5) == 5 && logic.CurrencyCount == 5, "inserted 5 trash cubes");
+
+            // Launch flight (deducts 3 cubes -> 2 left)
+            DroneTradingTickResult launch = logic.Tick(1f, true, true, false);
+            AssertTrue(launch.LaunchedFlight && logic.IsFlightActive, "drone launched automatically");
+            AssertTrue(logic.CurrencyCount == 2, "costCubes deducted on launch");
+            AssertNear(logic.ComputeDemandPowerW(true, true), logic.ActivePowerW, 0.01f, "active power during flight");
+
+            // Power outage pauses flight without losing order
+            float beforePause = logic.FlightElapsedSeconds;
+            DroneTradingTickResult paused = logic.Tick(10f, true, false, false);
+            AssertTrue(paused.Status == DroneTradingStatus.NoPower && logic.IsFlightActive, "flight pauses safely on power loss");
+            AssertNear(logic.FlightElapsedSeconds, beforePause, 0.001f, "elapsed frozen during power loss");
+
+            // Complete flight -> delivers TitaniumOre
+            DroneTradingTickResult delivered = logic.Tick(titOffer.FlightSeconds + 1f, true, true, false);
+            AssertTrue(delivered.DeliveredCargo && delivered.DeliveredItemName == "TitaniumOre" && delivered.DeliveredCount == titOffer.RewardCount, "cargo delivered on arrival");
+            AssertTrue(logic.OutputCount == titOffer.RewardCount && logic.OutputItemName == "TitaniumOre", "output buffer populated");
+
+            // Mismatch protection when switching offer while output holds TitaniumOre
+            AssertTrue(logic.SelectOffer("metal_ore"), "switch to metal_ore");
+            DroneTradingTickResult mismatch = logic.Tick(1f, true, true, false);
+            AssertTrue(mismatch.Status == DroneTradingStatus.OutputMismatch && !logic.IsFlightActive, "blocks launch when cargo bay holds different item");
+
+            // Drain cargo bay
+            string takenName;
+            int taken = logic.TryTakeOutput(10, out takenName);
+            AssertTrue(taken == titOffer.RewardCount && takenName == "TitaniumOre" && logic.OutputCount == 0, "cargo bay drained cleanly");
+
+            // Screen hit-test matches first visible row
+            DroneTradeOfferConfig hitOffer;
+            AssertTrue(logic.TryHitTestOffer(0.5f, 0.80f, out hitOffer) && hitOffer != null, "screen hit test hits offer row");
+
+            // Persist & restore
+            DroneTradingStationLogic restored = new DroneTradingStationLogic();
+            restored.LoadPersistedState(7, "metal_ore", true, "metal_ore", 10.5f, "MetalOre", 4);
+            AssertTrue(restored.CurrencyCount == 7 && restored.IsFlightActive && restored.OutputCount == 4, "station persisted state restored");
+            AssertNear(restored.FlightElapsedSeconds, 10.5f, 0.01f, "flight elapsed restored");
         }
     }
 }

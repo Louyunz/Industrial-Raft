@@ -51,6 +51,8 @@ namespace IndustrialRaft.Items
             ApplyLocalizedItem(_windTurbineItem, "wind_turbine");
             ApplyLocalizedItem(_solarPanelItem, "solar_panel");
             ApplyLocalizedItem(_biofuelTurbineItem, "biofuel_turbine");
+            ApplyLocalizedItem(_trashCompactorItem, "trash_compactor");
+            ApplyLocalizedItem(_droneTradingStationItem, "drone_trading_station");
         }
 
         private static void ApplyLocalizedItem(Item_Base item, string itemId)
