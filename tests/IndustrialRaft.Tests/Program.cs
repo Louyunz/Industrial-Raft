@@ -2359,12 +2359,21 @@ namespace IndustrialRaft.Tests
 
             // Reject non-currency items
             AssertFalse(logic.CanAcceptCurrency("Plastic", 1), "non-currency rejected");
-            AssertTrue(logic.TryInsertCurrency("Trashcube", 5) == 5 && logic.CurrencyCount == 5, "inserted 5 trash cubes");
+            AssertTrue(logic.TryInsertCurrency("Trashcube", 8) == 8 && logic.CurrencyCount == 8, "inserted 8 trash cubes");
 
-            // Launch flight (deducts 3 cubes -> 2 left)
+            // Must NOT auto-launch when conditions are met until player presses Start Exchange
+            DroneTradingTickResult idleTick = logic.Tick(5f, true, true, false);
+            AssertFalse(idleTick.LaunchedFlight || logic.IsFlightActive || logic.IsExchangeRunning, "must stay idle before player starts exchange");
+            AssertTrue(logic.CurrencyCount == 8, "no trash cubes consumed before start");
+            AssertNear(logic.ComputeDemandPowerW(true, true), logic.StandbyPowerW, 0.01f, "standby power before start");
+
+            // Set quantity = 2 and start exchange -> launches batch 1 (deducts 3 cubes -> 5 left, 1 remaining)
+            AssertTrue(logic.SetOrderQuantity(2) == 2 && logic.OrderQuantity == 2, "set order quantity to 2");
+            AssertTrue(logic.TryStartExchange() && logic.IsExchangeRunning && logic.RemainingOrders == 2, "start exchange arms 2 orders");
+
             DroneTradingTickResult launch = logic.Tick(1f, true, true, false);
-            AssertTrue(launch.LaunchedFlight && logic.IsFlightActive, "drone launched automatically");
-            AssertTrue(logic.CurrencyCount == 2, "costCubes deducted on launch");
+            AssertTrue(launch.LaunchedFlight && logic.IsFlightActive, "drone launched after player start");
+            AssertTrue(logic.CurrencyCount == 5 && logic.RemainingOrders == 1, "costCubes & remaining orders deducted on launch");
             AssertNear(logic.ComputeDemandPowerW(true, true), logic.ActivePowerW, 0.01f, "active power during flight");
 
             // Power outage pauses flight without losing order
@@ -2373,29 +2382,41 @@ namespace IndustrialRaft.Tests
             AssertTrue(paused.Status == DroneTradingStatus.NoPower && logic.IsFlightActive, "flight pauses safely on power loss");
             AssertNear(logic.FlightElapsedSeconds, beforePause, 0.001f, "elapsed frozen during power loss");
 
-            // Complete flight -> delivers TitaniumOre
+            // Complete batch 1 -> delivers TitaniumOre; batch 2 launches on next tick -> 2 cubes left, 0 remaining
             DroneTradingTickResult delivered = logic.Tick(titOffer.FlightSeconds + 1f, true, true, false);
-            AssertTrue(delivered.DeliveredCargo && delivered.DeliveredItemName == "TitaniumOre" && delivered.DeliveredCount == titOffer.RewardCount, "cargo delivered on arrival");
+            AssertTrue(delivered.DeliveredCargo && delivered.DeliveredItemName == "TitaniumOre" && delivered.DeliveredCount == titOffer.RewardCount, "batch 1 cargo delivered on arrival");
             AssertTrue(logic.OutputCount == titOffer.RewardCount && logic.OutputItemName == "TitaniumOre", "output buffer populated");
+            AssertTrue(logic.IsExchangeRunning && logic.RemainingOrders == 1, "exchange continues for batch 2");
 
-            // Mismatch protection when switching offer while output holds TitaniumOre
+            DroneTradingTickResult launch2 = logic.Tick(1f, true, true, false);
+            AssertTrue(launch2.LaunchedFlight && logic.IsFlightActive && logic.RemainingOrders == 0 && logic.CurrencyCount == 2, "batch 2 launched cleanly");
+            DroneTradingTickResult delivered2 = logic.Tick(titOffer.FlightSeconds + 1f, true, true, false);
+            AssertTrue(delivered2.DeliveredCargo && logic.OutputCount == titOffer.RewardCount * 2, "batch 2 delivered");
+            AssertFalse(logic.IsExchangeRunning, "exchange auto-stops once requested quantity is fulfilled");
+
+            // Mismatch protection when switching offer & attempting to start while output holds TitaniumOre
             AssertTrue(logic.SelectOffer("metal_ore"), "switch to metal_ore");
-            DroneTradingTickResult mismatch = logic.Tick(1f, true, true, false);
-            AssertTrue(mismatch.Status == DroneTradingStatus.OutputMismatch && !logic.IsFlightActive, "blocks launch when cargo bay holds different item");
+            AssertFalse(logic.TryStartExchange(), "blocks start when cargo bay holds different item");
+            AssertTrue(logic.LastStatus == DroneTradingStatus.OutputMismatch && !logic.IsFlightActive, "reports OutputMismatch on blocked start");
 
             // Drain cargo bay
             string takenName;
-            int taken = logic.TryTakeOutput(10, out takenName);
-            AssertTrue(taken == titOffer.RewardCount && takenName == "TitaniumOre" && logic.OutputCount == 0, "cargo bay drained cleanly");
+            int taken = logic.TryTakeOutput(20, out takenName);
+            AssertTrue(taken == titOffer.RewardCount * 2 && takenName == "TitaniumOre" && logic.OutputCount == 0, "cargo bay drained cleanly");
 
-            // Screen hit-test matches first visible row
+            // Screen hit-test matches offer row, qty -/+, and start/stop button
             DroneTradeOfferConfig hitOffer;
             AssertTrue(logic.TryHitTestOffer(0.5f, 0.80f, out hitOffer) && hitOffer != null, "screen hit test hits offer row");
+            DroneTradingScreenHitKind hitKind;
+            AssertTrue(logic.TryHitTestScreen(0.08f, 0.28f, out hitKind, out hitOffer) && hitKind == DroneTradingScreenHitKind.QtyDec, "hits QtyDec button");
+            AssertTrue(logic.TryHitTestScreen(0.66f, 0.28f, out hitKind, out hitOffer) && hitKind == DroneTradingScreenHitKind.QtyInc, "hits QtyInc button");
+            AssertTrue(logic.TryHitTestScreen(0.86f, 0.28f, out hitKind, out hitOffer) && hitKind == DroneTradingScreenHitKind.StartStop, "hits StartStop button");
 
-            // Persist & restore
+            // Persist & restore (including orderQuantity, isExchangeRunning, remainingOrders)
             DroneTradingStationLogic restored = new DroneTradingStationLogic();
-            restored.LoadPersistedState(7, "metal_ore", true, "metal_ore", 10.5f, "MetalOre", 4);
+            restored.LoadPersistedState(7, "metal_ore", true, "metal_ore", 10.5f, "MetalOre", 4, 5, true, 3);
             AssertTrue(restored.CurrencyCount == 7 && restored.IsFlightActive && restored.OutputCount == 4, "station persisted state restored");
+            AssertTrue(restored.OrderQuantity == 5 && restored.IsExchangeRunning && restored.RemainingOrders == 3, "persisted order quantity & queue restored");
             AssertNear(restored.FlightElapsedSeconds, 10.5f, 0.01f, "flight elapsed restored");
         }
     }

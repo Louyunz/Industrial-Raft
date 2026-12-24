@@ -36,6 +36,11 @@ namespace IndustrialRaft.Client.Presenters
         private static readonly Color32 ColRowFill = new Color32(16, 26, 34, 255);
         private static readonly Color32 ColRowSelFill = new Color32(16, 54, 72, 255);
         private static readonly Color32 ColRowSelEdge = new Color32(64, 220, 255, 255);
+        private static readonly Color32 ColBtnFill = new Color32(22, 42, 54, 255);
+        private static readonly Color32 ColStartFill = new Color32(16, 78, 48, 255);
+        private static readonly Color32 ColStartEdge = new Color32(72, 236, 148, 255);
+        private static readonly Color32 ColStopFill = new Color32(88, 28, 24, 255);
+        private static readonly Color32 ColStopEdge = new Color32(246, 98, 86, 255);
         private static readonly Color32 ColBarBg = new Color32(18, 30, 38, 255);
         private static readonly Color32 ColBarFill = new Color32(56, 218, 255, 255);
 
@@ -200,6 +205,49 @@ namespace IndustrialRaft.Client.Presenters
                 Color32 rowTextCol = isSelected ? ColTextMain : ColTextDim;
                 PixelCanvasRenderer.DrawText(_px, ScreenW, ScreenH, rx + 8, ry + 5, clipped, rowTextCol, 1);
             }
+
+            // 中下部订单操作条：[-] 数量与总计 [+]  [启动 / 停止]
+            int decX, decY, decW, decH;
+            DroneTradingStationLogic.GetQtyDecButtonRect(out decX, out decY, out decW, out decH);
+            PixelCanvasRenderer.FillRect(_px, ScreenW, ScreenH, decX, decY, decW, decH, ColBtnFill);
+            DrawRectOutline(decX, decY, decW, decH, ColRowSelEdge);
+            PixelCanvasRenderer.DrawTextCentered(_px, ScreenW, ScreenH, decX + decW / 2, decY + 8, "-", ColTextMain, 2);
+
+            int incX, incY, incW, incH;
+            DroneTradingStationLogic.GetQtyIncButtonRect(out incX, out incY, out incW, out incH);
+            PixelCanvasRenderer.FillRect(_px, ScreenW, ScreenH, incX, incY, incW, incH, ColBtnFill);
+            DrawRectOutline(incX, incY, incW, incH, ColRowSelEdge);
+            PixelCanvasRenderer.DrawTextCentered(_px, ScreenW, ScreenH, incX + incW / 2, incY + 8, "+", ColTextMain, 2);
+
+            int infoX = decX + decW + 4;
+            int infoW = incX - infoX - 4;
+            PixelCanvasRenderer.FillRect(_px, ScreenW, ScreenH, infoX, decY, infoW, decH, ColRowFill);
+            DrawRectOutline(infoX, decY, infoW, decH, ColBorder);
+
+            DroneTradeOfferConfig selOffer = logic.GetSelectedOffer();
+            int qty = logic.OrderQuantity;
+            string qtyLine;
+            if (selOffer != null)
+            {
+                int totalCubes = selOffer.CostCubes * qty;
+                int totalReward = selOffer.RewardCount * qty;
+                qtyLine = LocalizationStore.T("mfd.drone_trading.order_summary", qty, totalCubes, totalReward);
+            }
+            else
+            {
+                qtyLine = LocalizationStore.T("mfd.drone_trading.order_qty", qty);
+            }
+            string clippedQty = PixelCanvasRenderer.TruncateTextToWidth(qtyLine, infoW - 8, 1);
+            PixelCanvasRenderer.DrawTextCentered(_px, ScreenW, ScreenH, infoX + infoW / 2, decY + 9, clippedQty, ColTextAmber, 1);
+
+            int btnX, btnY, btnW, btnH;
+            DroneTradingStationLogic.GetStartStopButtonRect(out btnX, out btnY, out btnW, out btnH);
+            bool running = logic.IsExchangeRunning;
+            PixelCanvasRenderer.FillRect(_px, ScreenW, ScreenH, btnX, btnY, btnW, btnH, running ? ColStopFill : ColStartFill);
+            DrawRectOutline(btnX, btnY, btnW, btnH, running ? ColStopEdge : ColStartEdge);
+            string btnText = LocalizationStore.T(running ? "mfd.drone_trading.btn_stop" : "mfd.drone_trading.btn_start");
+            PixelCanvasRenderer.DrawTextCentered(_px, ScreenW, ScreenH, btnX + btnW / 2, btnY + 9, btnText,
+                running ? ColTextRed : ColTextGreen, 1);
 
             // 底部状态与进度条
             PixelCanvasRenderer.FillRect(_px, ScreenW, ScreenH, 0, 0, ScreenW, 48, ColHeaderBg);

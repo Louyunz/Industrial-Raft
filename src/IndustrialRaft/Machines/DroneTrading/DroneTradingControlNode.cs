@@ -1,5 +1,6 @@
 using IndustrialRaft.Compat;
 using IndustrialRaft.Core;
+using IndustrialRaft.Machines.DroneTrading;
 using IndustrialRaft.Systems.Config;
 using IndustrialRaft.Utils;
 using UnityEngine;
@@ -54,10 +55,26 @@ namespace IndustrialRaft.Machines
                 bool shiftHeld = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
                 if (controlId == "TradeScreen")
                 {
+                    DroneTradingScreenHitKind hitKind;
                     DroneTradeOfferConfig hitOffer;
-                    if (TryRaycastOffer(owner, out hitOffer) && hitOffer != null)
+                    if (TryRaycastScreen(owner, out hitKind, out hitOffer))
                     {
-                        owner.HandleScreenOfferClick(hitOffer.Id);
+                        if (hitKind == DroneTradingScreenHitKind.OfferRow && hitOffer != null)
+                        {
+                            owner.HandleScreenOfferClick(hitOffer.Id);
+                        }
+                        else if (hitKind == DroneTradingScreenHitKind.QtyDec)
+                        {
+                            owner.HandleScreenQuantityStep(shiftHeld ? -5 : -1);
+                        }
+                        else if (hitKind == DroneTradingScreenHitKind.QtyInc)
+                        {
+                            owner.HandleScreenQuantityStep(shiftHeld ? 5 : 1);
+                        }
+                        else if (hitKind == DroneTradingScreenHitKind.StartStop)
+                        {
+                            owner.HandleScreenToggleExchange();
+                        }
                     }
                 }
                 else if (controlId == "CurrencyBay")
@@ -135,23 +152,47 @@ namespace IndustrialRaft.Machines
 
             if (controlId == "TradeScreen")
             {
+                DroneTradingScreenHitKind hitKind;
                 DroneTradeOfferConfig hovered;
-                if (TryRaycastOffer(owner, out hovered) && hovered != null)
+                if (TryRaycastScreen(owner, out hitKind, out hovered))
                 {
-                    RaftGameFacade.ShowInteractPrompt(LocalizationStore.T("hud.drone_trading.select_offer"), localPlayer);
+                    if (hitKind == DroneTradingScreenHitKind.OfferRow && hovered != null)
+                    {
+                        RaftGameFacade.ShowInteractPrompt(LocalizationStore.T("hud.drone_trading.select_offer"), localPlayer);
+                        return;
+                    }
+                    if (hitKind == DroneTradingScreenHitKind.QtyDec)
+                    {
+                        RaftGameFacade.ShowInteractPrompt(LocalizationStore.T("hud.drone_trading.qty_dec"), localPlayer);
+                        return;
+                    }
+                    if (hitKind == DroneTradingScreenHitKind.QtyInc)
+                    {
+                        RaftGameFacade.ShowInteractPrompt(LocalizationStore.T("hud.drone_trading.qty_inc"), localPlayer);
+                        return;
+                    }
+                    if (hitKind == DroneTradingScreenHitKind.StartStop)
+                    {
+                        string key = owner.Logic.IsExchangeRunning
+                            ? "hud.drone_trading.stop_exchange"
+                            : "hud.drone_trading.start_exchange";
+                        RaftGameFacade.ShowInteractPrompt(LocalizationStore.T(key), localPlayer);
+                        return;
+                    }
                 }
-                else
-                {
-                    RaftGameFacade.HideHud(localPlayer);
-                }
+                RaftGameFacade.HideHud(localPlayer);
                 return;
             }
 
             RaftGameFacade.HideHud(localPlayer);
         }
 
-        private bool TryRaycastOffer(DroneTradingStationNode owner, out DroneTradeOfferConfig hitOffer)
+        private bool TryRaycastScreen(
+            DroneTradingStationNode owner,
+            out DroneTradingScreenHitKind hitKind,
+            out DroneTradeOfferConfig hitOffer)
         {
+            hitKind = DroneTradingScreenHitKind.None;
             hitOffer = null;
             Camera cam = Helper.MainCamera;
             BoxCollider box = GetComponent<BoxCollider>();
@@ -172,7 +213,7 @@ namespace IndustrialRaft.Machines
             float halfH = Mathf.Max(0.05f, box.size.y * 0.5f);
             float normX = Mathf.Clamp01(0.5f - (localHit.x / (halfW * 2f)));
             float normY = Mathf.Clamp01(0.5f + (localHit.y / (halfH * 2f)));
-            return owner.Logic.TryHitTestOffer(normX, normY, out hitOffer);
+            return owner.Logic.TryHitTestScreen(normX, normY, out hitKind, out hitOffer);
         }
 
         public void OnRayEnter()

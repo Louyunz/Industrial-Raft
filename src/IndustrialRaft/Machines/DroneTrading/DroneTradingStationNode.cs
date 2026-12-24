@@ -548,6 +548,28 @@ namespace IndustrialRaft.Machines
             IndustrialNetworkSync.RequestMachineCommand(this, "select_offer", args, out fb);
         }
 
+        public void HandleScreenQuantityStep(int delta)
+        {
+            if (!IsScreenInteractive || delta == 0)
+            {
+                return;
+            }
+            Dictionary<string, string> args = new Dictionary<string, string>();
+            args["delta"] = delta.ToString();
+            string fb;
+            IndustrialNetworkSync.RequestMachineCommand(this, "step_qty", args, out fb);
+        }
+
+        public void HandleScreenToggleExchange()
+        {
+            if (!IsScreenInteractive)
+            {
+                return;
+            }
+            string fb;
+            IndustrialNetworkSync.RequestMachineCommand(this, "toggle_exchange", null, out fb);
+        }
+
         public void HandleCurrencyBayInteract(Network_Player localPlayer, bool shiftHeld)
         {
             if (localPlayer == null || localPlayer.Inventory == null)
@@ -620,6 +642,9 @@ namespace IndustrialRaft.Machines
             data["on"] = StateCodec.FormatBool(_switchOn);
             data["cur"] = Logic.CurrencyCount.ToString();
             data["sel"] = Logic.SelectedOfferId ?? string.Empty;
+            data["qty"] = Logic.OrderQuantity.ToString();
+            data["run"] = StateCodec.FormatBool(Logic.IsExchangeRunning);
+            data["rem"] = Logic.RemainingOrders.ToString();
             data["fly"] = StateCodec.FormatBool(Logic.IsFlightActive);
             data["act"] = Logic.ActiveOfferId ?? string.Empty;
             data["elap"] = StateCodec.FormatFloat(Logic.FlightElapsedSeconds);
@@ -632,6 +657,9 @@ namespace IndustrialRaft.Machines
             bool on = StateCodec.GetBool(data, "on", _switchOn);
             int cur = StateCodec.GetInt(data, "cur", Logic.CurrencyCount);
             string sel = StateCodec.GetString(data, "sel", Logic.SelectedOfferId);
+            int qty = StateCodec.GetInt(data, "qty", Logic.OrderQuantity);
+            bool run = StateCodec.GetBool(data, "run", Logic.IsExchangeRunning);
+            int rem = StateCodec.GetInt(data, "rem", Logic.RemainingOrders);
             bool fly = StateCodec.GetBool(data, "fly", Logic.IsFlightActive);
             string act = StateCodec.GetString(data, "act", Logic.ActiveOfferId);
             float elap = StateCodec.GetFloat(data, "elap", Logic.FlightElapsedSeconds);
@@ -640,7 +668,7 @@ namespace IndustrialRaft.Machines
 
             bool changed = (_switchOn != on);
             _switchOn = on;
-            Logic.LoadPersistedState(cur, sel, fly, act, elap, oi, oc);
+            Logic.LoadPersistedState(cur, sel, fly, act, elap, oi, oc, qty, run, rem);
 
             if (changed)
             {
@@ -675,6 +703,27 @@ namespace IndustrialRaft.Machines
                 if (!Logic.SelectOffer(offerId))
                 {
                     return false;
+                }
+                NotifyDemandMaybeChanged();
+                MarkScreenDirty();
+                return true;
+            }
+            if (command == "step_qty")
+            {
+                int delta = args != null ? StateCodec.GetInt(args, "delta", 1) : 1;
+                Logic.StepOrderQuantity(delta);
+                MarkScreenDirty();
+                return true;
+            }
+            if (command == "toggle_exchange")
+            {
+                if (Logic.IsExchangeRunning)
+                {
+                    Logic.StopExchange();
+                }
+                else
+                {
+                    Logic.TryStartExchange();
                 }
                 NotifyDemandMaybeChanged();
                 MarkScreenDirty();

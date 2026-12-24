@@ -16,6 +16,15 @@ namespace IndustrialRaft.Machines.DroneTrading
         OutputMismatch = 7
     }
 
+    public enum DroneTradingScreenHitKind
+    {
+        None = 0,
+        OfferRow = 1,
+        QtyDec = 2,
+        QtyInc = 3,
+        StartStop = 4
+    }
+
     public struct DroneTradingTickResult
     {
         public bool LaunchedFlight;
@@ -28,23 +37,27 @@ namespace IndustrialRaft.Machines.DroneTrading
     /// <summary>
     /// 无人机交易站纯逻辑核心（零 Unity 依赖，纳入 tests/ 单元测试）：
     /// 1. 交易货币（默认原版 Trashcube）与商品清单完全由 assets/config/drone_trading.json 驱动；
-    /// 2. 通电开机且满足垃圾块数量与货舱空间时自动扣除垃圾块并派遣无人机执行往返兑换；
+    /// 2. 必须由玩家选中商品、设置兑换数量并手动按下“启动交换”后才开始派遣无人机，不满足条件或未启动时绝不自动消耗垃圾块；
     /// 3. 飞行途中若断电/关机/跳闸则安全暂停计时，恢复供电后继续完成交付，绝不吞单；
-    /// 4. 提供 320×256 终端屏列表几何与点击命中测试（前后端共用同一套像素坐标）。
+    /// 4. 提供 320×256 终端屏列表、数量加减与启停按钮几何及点击命中测试（前后端共用同一套像素坐标）。
     /// </summary>
     public sealed class DroneTradingStationLogic
     {
         public const int ScreenW = 320;
         public const int ScreenH = 256;
-        public const int ListTopMargin = 42;
-        public const int ListBottomMargin = 54;
-        public const int VisibleRows = 6;
-        public const int RowHeight = 25;
+        public const int ListTopMargin = 40;
+        public const int ListBottomMargin = 96;
+        public const int VisibleRows = 5;
+        public const int RowHeight = 24;
+        public const int MaxOrderQuantity = 64;
 
         private readonly DroneTradingConfigRoot _overrideConfig;
 
         private int _currencyCount;
         private string _selectedOfferId = string.Empty;
+        private int _orderQuantity = 1;
+        private bool _isExchangeRunning;
+        private int _remainingOrders;
         private bool _isFlightActive;
         private string _activeOfferId = string.Empty;
         private float _flightElapsedSeconds;
@@ -119,6 +132,9 @@ namespace IndustrialRaft.Machines.DroneTrading
 
         public int CurrencyCount { get { return _currencyCount; } }
         public string SelectedOfferId { get { EnsureValidSelection(); return _selectedOfferId; } }
+        public int OrderQuantity { get { return _orderQuantity; } }
+        public bool IsExchangeRunning { get { return _isExchangeRunning; } }
+        public int RemainingOrders { get { return _remainingOrders; } }
         public bool IsFlightActive { get { return _isFlightActive; } }
         public string ActiveOfferId { get { return _activeOfferId; } }
         public float FlightElapsedSeconds { get { return _flightElapsedSeconds; } }
@@ -217,7 +233,13 @@ namespace IndustrialRaft.Machines.DroneTrading
             {
                 return false;
             }
-            _selectedOfferId = offer.Id;
+            if (!string.Equals(_selectedOfferId, offer.Id, StringComparison.OrdinalIgnoreCase))
+            {
+                _selectedOfferId = offer.Id;
+                // 切换商品时取消未起飞的旧批量队列，已起飞航次不受影响
+                _isExchangeRunning = false;
+                _remainingOrders = 0;
+            }
             return true;
         }
 
@@ -236,9 +258,61 @@ namespace IndustrialRaft.Machines.DroneTrading
             DroneTradeOfferConfig offer = GetOfferAt(next);
             if (offer != null)
             {
-                _selectedOfferId = offer.Id;
+                SelectOffer(offer.Id);
             }
             return _selectedOfferId;
+        }
+
+        public int SetOrderQuantity(int quantity)
+        {
+            if (quantity < 1) quantity = 1;
+            if (quantity > MaxOrderQuantity) quantity = MaxOrderQuantity;
+            _orderQuantity = quantity;
+            return _orderQuantity;
+        }
+
+        public int StepOrderQuantity(int delta)
+        {
+            return SetOrderQuantity(_orderQuantity + delta);
+        }
+
+        public bool TryStartExchange()
+        {
+            EnsureValidSelection();
+            DroneTradeOfferConfig selected = GetSelectedOffer();
+            if (selected == null || _orderQuantity <= 0)
+            {
+                return false;
+            }
+            if (_outputCount > 0 && !string.Equals(_outputItemName, selected.RewardItem, StringComparison.OrdinalIgnoreCase))
+            {
+                _lastStatus = DroneTradingStatus.OutputMismatch;
+                return false;
+            }
+            if (_outputCount + selected.RewardCount > MaxOutputBuffer)
+            {
+                _lastStatus = DroneTradingStatus.OutputFull;
+                return false;
+            }
+            if (_currencyCount < selected.CostCubes)
+            {
+                _lastStatus = DroneTradingStatus.NeedCurrency;
+                return false;
+            }
+
+            _isExchangeRunning = true;
+            _remainingOrders = _orderQuantity;
+            return true;
+        }
+
+        public void StopExchange()
+        {
+            _isExchangeRunning = false;
+            _remainingOrders = 0;
+            if (!_isFlightActive)
+            {
+                _lastStatus = DroneTradingStatus.Idle;
+            }
         }
 
         public bool IsCurrencyItem(string itemUniqueName)
@@ -315,7 +389,7 @@ namespace IndustrialRaft.Machines.DroneTrading
             {
                 return ActivePowerW;
             }
-            return CanStartSelectedFlight() ? ActivePowerW : StandbyPowerW;
+            return (_isExchangeRunning && _remainingOrders > 0 && CanStartSelectedFlight()) ? ActivePowerW : StandbyPowerW;
         }
 
         public bool CanStartSelectedFlight()
@@ -370,12 +444,29 @@ namespace IndustrialRaft.Machines.DroneTrading
                 return res;
             }
 
-            // 1. 若无人机未出动，尝试按当前选中商品自动派遣
+            // 1. 仅在玩家手动启动交换且仍有剩余批次时才派遣无人机（未按启动绝不自动消耗垃圾块）
             if (!_isFlightActive)
             {
+                if (!_isExchangeRunning || _remainingOrders <= 0)
+                {
+                    _isExchangeRunning = false;
+                    _remainingOrders = 0;
+                    if (_lastStatus == DroneTradingStatus.Flying
+                        || _lastStatus == DroneTradingStatus.SwitchOff
+                        || _lastStatus == DroneTradingStatus.GridTripped
+                        || _lastStatus == DroneTradingStatus.NoPower)
+                    {
+                        _lastStatus = DroneTradingStatus.Idle;
+                    }
+                    res.Status = _lastStatus;
+                    return res;
+                }
+
                 DroneTradeOfferConfig selected = GetSelectedOffer();
                 if (selected == null)
                 {
+                    _isExchangeRunning = false;
+                    _remainingOrders = 0;
                     _lastStatus = DroneTradingStatus.Idle;
                     res.Status = _lastStatus;
                     return res;
@@ -400,6 +491,7 @@ namespace IndustrialRaft.Machines.DroneTrading
                 }
 
                 _currencyCount -= selected.CostCubes;
+                _remainingOrders--;
                 _isFlightActive = true;
                 _activeOfferId = selected.Id;
                 _flightElapsedSeconds = 0f;
@@ -415,6 +507,10 @@ namespace IndustrialRaft.Machines.DroneTrading
                 _activeOfferId = string.Empty;
                 _flightElapsedSeconds = 0f;
                 _flightDurationSeconds = 0f;
+                if (_remainingOrders <= 0)
+                {
+                    _isExchangeRunning = false;
+                }
                 _lastStatus = DroneTradingStatus.Idle;
                 res.Status = _lastStatus;
                 return res;
@@ -439,6 +535,10 @@ namespace IndustrialRaft.Machines.DroneTrading
                     _activeOfferId = string.Empty;
                     _flightElapsedSeconds = 0f;
                     _flightDurationSeconds = 0f;
+                    if (_remainingOrders <= 0)
+                    {
+                        _isExchangeRunning = false;
+                    }
                     _lastStatus = DroneTradingStatus.Idle;
                     res.Status = _lastStatus;
                     return res;
@@ -489,19 +589,77 @@ namespace IndustrialRaft.Machines.DroneTrading
             y = topY - h;
         }
 
-        /// <summary>
-        /// 将 3D 终端屏归一化坐标 (normX in [0..1] 左→右, normY in [0..1] 下→上) 映射到命中的商品索引。
-        /// </summary>
-        public bool TryHitTestOffer(float normX, float normY, out DroneTradeOfferConfig hitOffer)
+        public static void GetQtyDecButtonRect(out int x, out int y, out int w, out int h)
         {
+            x = 10;
+            y = 56;
+            w = 34;
+            h = 30;
+        }
+
+        public static void GetQtyIncButtonRect(out int x, out int y, out int w, out int h)
+        {
+            x = 196;
+            y = 56;
+            w = 34;
+            h = 30;
+        }
+
+        public static void GetStartStopButtonRect(out int x, out int y, out int w, out int h)
+        {
+            x = 238;
+            y = 56;
+            w = 72;
+            h = 30;
+        }
+
+        private static bool HitRect(int px, int py, int rx, int ry, int rw, int rh)
+        {
+            return px >= rx && px <= rx + rw && py >= ry && py <= ry + rh;
+        }
+
+        /// <summary>
+        /// 将 3D 终端屏归一化坐标 (normX in [0..1] 左→右, normY in [0..1] 下→上) 映射到命中的控件（商品行 / 数量减 / 数量加 / 启动停止）。
+        /// </summary>
+        public bool TryHitTestScreen(
+            float normX,
+            float normY,
+            out DroneTradingScreenHitKind hitKind,
+            out DroneTradeOfferConfig hitOffer)
+        {
+            hitKind = DroneTradingScreenHitKind.None;
             hitOffer = null;
+
+            int px = (int)Math.Round(normX * (ScreenW - 1));
+            int py = (int)Math.Round(normY * (ScreenH - 1));
+
+            int bx, by, bw, bh;
+            GetQtyDecButtonRect(out bx, out by, out bw, out bh);
+            if (HitRect(px, py, bx, by, bw, bh))
+            {
+                hitKind = DroneTradingScreenHitKind.QtyDec;
+                return true;
+            }
+
+            GetQtyIncButtonRect(out bx, out by, out bw, out bh);
+            if (HitRect(px, py, bx, by, bw, bh))
+            {
+                hitKind = DroneTradingScreenHitKind.QtyInc;
+                return true;
+            }
+
+            GetStartStopButtonRect(out bx, out by, out bw, out bh);
+            if (HitRect(px, py, bx, by, bw, bh))
+            {
+                hitKind = DroneTradingScreenHitKind.StartStop;
+                return true;
+            }
+
             int count = OfferCount;
             if (count <= 0)
             {
                 return false;
             }
-            int px = (int)Math.Round(normX * (ScreenW - 1));
-            int py = (int)Math.Round(normY * (ScreenH - 1));
             int start = GetScrollStartIndex();
             int visible = count - start;
             if (visible > VisibleRows) visible = VisibleRows;
@@ -510,12 +668,30 @@ namespace IndustrialRaft.Machines.DroneTrading
             {
                 int rx, ry, rw, rh;
                 GetOfferRowRect(slot, out rx, out ry, out rw, out rh);
-                if (px >= rx && px <= rx + rw && py >= ry && py <= ry + rh)
+                if (HitRect(px, py, rx, ry, rw, rh))
                 {
                     hitOffer = GetOfferAt(start + slot);
-                    return hitOffer != null;
+                    if (hitOffer != null)
+                    {
+                        hitKind = DroneTradingScreenHitKind.OfferRow;
+                        return true;
+                    }
                 }
             }
+            return false;
+        }
+
+        /// <summary>
+        /// 兼容旧调用：仅测试是否命中商品行。
+        /// </summary>
+        public bool TryHitTestOffer(float normX, float normY, out DroneTradeOfferConfig hitOffer)
+        {
+            DroneTradingScreenHitKind kind;
+            if (TryHitTestScreen(normX, normY, out kind, out hitOffer) && kind == DroneTradingScreenHitKind.OfferRow)
+            {
+                return hitOffer != null;
+            }
+            hitOffer = null;
             return false;
         }
 
@@ -528,6 +704,31 @@ namespace IndustrialRaft.Machines.DroneTrading
             string outputItemName,
             int outputCount)
         {
+            LoadPersistedState(
+                currencyCount,
+                selectedOfferId,
+                isFlightActive,
+                activeOfferId,
+                flightElapsedSeconds,
+                outputItemName,
+                outputCount,
+                1,
+                false,
+                0);
+        }
+
+        public void LoadPersistedState(
+            int currencyCount,
+            string selectedOfferId,
+            bool isFlightActive,
+            string activeOfferId,
+            float flightElapsedSeconds,
+            string outputItemName,
+            int outputCount,
+            int orderQuantity,
+            bool isExchangeRunning,
+            int remainingOrders)
+        {
             int maxCur = MaxCurrencyBuffer;
             if (currencyCount < 0) currencyCount = 0;
             if (maxCur > 0 && currencyCount > maxCur) currencyCount = maxCur;
@@ -538,6 +739,10 @@ namespace IndustrialRaft.Machines.DroneTrading
                 _selectedOfferId = selectedOfferId;
             }
             EnsureValidSelection();
+
+            SetOrderQuantity(orderQuantity);
+            _remainingOrders = remainingOrders > 0 ? (remainingOrders > MaxOrderQuantity ? MaxOrderQuantity : remainingOrders) : 0;
+            _isExchangeRunning = isExchangeRunning && _remainingOrders > 0;
 
             DroneTradeOfferConfig activeOffer;
             if (isFlightActive && TryGetOffer(activeOfferId, out activeOffer))
