@@ -225,5 +225,24 @@
     "workDuration1xSec": 1.0,
     "workDuration2xSec": 0.55,
     "allowTreeHarvest": true
+  },
+  "shallowMiningPlatform": {
+    "activePowerW": 200.0,
+    "standbyPowerW": 15.0,
+    "scanRadiusMeters": 36.0,
+    "harvestDurationSeconds": 3.2,
+    "maxOutputBuffer": 32
+  },
+  "deepMiningPlatform": {
+    "activePowerW": 540.0,
+    "standbyPowerW": 30.0,
+    "freshWaterCapacity": 240.0,
+    "freshWaterPerCycle": 18.0,
+    "deployDurationSeconds": 2.5,
+    "cycleDurationSeconds": 5.0,
+    "chargesPerDrillBit": 24,
+    "maxBufferedDrillBits": 10,
+    "maxOutputBuffer": 32,
+    "sonarGridRadius": 2
   }
 }

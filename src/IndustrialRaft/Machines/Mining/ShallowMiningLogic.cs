@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using IndustrialRaft.Systems.Config;
 
 namespace IndustrialRaft.Machines.Mining
 {
@@ -35,11 +36,20 @@ namespace IndustrialRaft.Machines.Mining
         public const int ScreenW = 320;
         public const int ScreenH = 256;
 
-        public const float ActivePowerW = 200f;
-        public const float StandbyPowerW = 15f;
-        public const float ScanRadiusMeters = 36f;
-        public const float HarvestDurationSeconds = 3.2f;
-        public const int MaxOutputBuffer = 32;
+        private static ShallowMiningPlatformConfig Cfg
+        {
+            get
+            {
+                MachinesConfigRoot r = GameConfigStore.Machines;
+                return (r != null && r.IsLoaded) ? r.ShallowMiningPlatform : null;
+            }
+        }
+
+        public static float ActivePowerW { get { ShallowMiningPlatformConfig c = Cfg; return (c != null && c.ActivePowerW > 0f) ? c.ActivePowerW : 200f; } }
+        public static float StandbyPowerW { get { ShallowMiningPlatformConfig c = Cfg; return (c != null && c.StandbyPowerW >= 0f) ? c.StandbyPowerW : 15f; } }
+        public static float ScanRadiusMeters { get { ShallowMiningPlatformConfig c = Cfg; return (c != null && c.ScanRadiusMeters > 0f) ? c.ScanRadiusMeters : 36f; } }
+        public static float HarvestDurationSeconds { get { ShallowMiningPlatformConfig c = Cfg; return (c != null && c.HarvestDurationSeconds > 0f) ? c.HarvestDurationSeconds : 3.2f; } }
+        public static int MaxOutputBuffer { get { ShallowMiningPlatformConfig c = Cfg; return (c != null && c.MaxOutputBuffer > 0) ? c.MaxOutputBuffer : 32; } }
 
         public static readonly string[] FilterItemNames = new string[]
         {

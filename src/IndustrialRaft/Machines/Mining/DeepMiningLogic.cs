@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
+using IndustrialRaft.Systems.Config;
 
 namespace IndustrialRaft.Machines.Mining
 {
@@ -51,12 +52,26 @@ namespace IndustrialRaft.Machines.Mining
     /// </summary>
     public static class DeepSeabedVeinModel
     {
-        public const float CellSizeMeters = 120f;
+        public const float DefaultCellSizeMeters = 120f;
+
+        public static float CellSizeMeters
+        {
+            get
+            {
+                MiningConfigRoot root = GameConfigStore.Mining;
+                if (root != null && root.IsLoaded && root.CellSizeMeters > 1f)
+                {
+                    return root.CellSizeMeters;
+                }
+                return DefaultCellSizeMeters;
+            }
+        }
 
         public static void WorldToCell(float worldX, float worldZ, out int cellX, out int cellZ)
         {
-            cellX = (int)Math.Floor(worldX / CellSizeMeters);
-            cellZ = (int)Math.Floor(worldZ / CellSizeMeters);
+            float size = CellSizeMeters;
+            cellX = (int)Math.Floor(worldX / size);
+            cellZ = (int)Math.Floor(worldZ / size);
         }
 
         public static string MakeCellKey(int cellX, int cellZ)
@@ -78,15 +93,63 @@ namespace IndustrialRaft.Machines.Mining
             }
         }
 
+        private static bool TryParseVeinKind(string kindName, out DeepVeinKind kind)
+        {
+            kind = DeepVeinKind.None;
+            if (string.IsNullOrEmpty(kindName)) return false;
+            if (string.Equals(kindName, "None", StringComparison.OrdinalIgnoreCase)) { kind = DeepVeinKind.None; return true; }
+            if (string.Equals(kindName, "Polymetallic", StringComparison.OrdinalIgnoreCase)) { kind = DeepVeinKind.Polymetallic; return true; }
+            if (string.Equals(kindName, "IronCopperRich", StringComparison.OrdinalIgnoreCase)) { kind = DeepVeinKind.IronCopperRich; return true; }
+            if (string.Equals(kindName, "TitaniumHydrothermal", StringComparison.OrdinalIgnoreCase)) { kind = DeepVeinKind.TitaniumHydrothermal; return true; }
+            return false;
+        }
+
         public static DeepSeabedCellInfo EvaluateCell(int cellX, int cellZ)
         {
-            uint hKind = HashCell(cellX, cellZ, 0x13579BDFu) % 100u;
             uint hRes = HashCell(cellX, cellZ, 0x2468ACE1u);
-
             DeepSeabedCellInfo info = new DeepSeabedCellInfo();
             info.CellX = cellX;
             info.CellZ = cellZ;
 
+            MiningConfigRoot root = GameConfigStore.Mining;
+            if (root != null && root.IsLoaded && root.Veins != null && root.Veins.Count > 0)
+            {
+                List<DeepVeinRuleConfig> veins = root.Veins;
+                int totalWeight = 0;
+                for (int i = 0; i < veins.Count; i++)
+                {
+                    if (veins[i].SpawnWeight > 0) totalWeight += veins[i].SpawnWeight;
+                }
+                if (totalWeight > 0)
+                {
+                    int roll = (int)(HashCell(cellX, cellZ, 0x13579BDFu) % (uint)totalWeight);
+                    int acc = 0;
+                    for (int i = 0; i < veins.Count; i++)
+                    {
+                        DeepVeinRuleConfig rule = veins[i];
+                        if (rule.SpawnWeight <= 0) continue;
+                        acc += rule.SpawnWeight;
+                        if (roll < acc)
+                        {
+                            DeepVeinKind parsedKind;
+                            if (!TryParseVeinKind(rule.Kind, out parsedKind)) parsedKind = DeepVeinKind.None;
+                            info.Kind = parsedKind;
+                            if (parsedKind == DeepVeinKind.None || rule.MaxReserve <= 0)
+                            {
+                                info.InitialReserve = 0;
+                            }
+                            else
+                            {
+                                int span = Math.Max(1, rule.MaxReserve - rule.MinReserve + 1);
+                                info.InitialReserve = rule.MinReserve + (int)(hRes % (uint)span);
+                            }
+                            return info;
+                        }
+                    }
+                }
+            }
+
+            uint hKind = HashCell(cellX, cellZ, 0x13579BDFu) % 100u;
             if (hKind < 25u)
             {
                 info.Kind = DeepVeinKind.None;
@@ -112,7 +175,52 @@ namespace IndustrialRaft.Machines.Mining
 
         public static string RollOreDrop(DeepVeinKind kind, int cellX, int cellZ, int extractionSeq)
         {
-            uint r = HashCell(cellX * 31 + extractionSeq, cellZ * 17 - extractionSeq, 0x9E3779B9u) % 100u;
+            if (kind == DeepVeinKind.None)
+            {
+                return string.Empty;
+            }
+
+            uint hash = HashCell(cellX * 31 + extractionSeq, cellZ * 17 - extractionSeq, 0x9E3779B9u);
+
+            MiningConfigRoot root = GameConfigStore.Mining;
+            if (root != null && root.IsLoaded && root.Veins != null)
+            {
+                List<DeepVeinRuleConfig> veins = root.Veins;
+                for (int i = 0; i < veins.Count; i++)
+                {
+                    DeepVeinKind parsedKind;
+                    if (!TryParseVeinKind(veins[i].Kind, out parsedKind) || parsedKind != kind)
+                    {
+                        continue;
+                    }
+                    List<MiningDropWeightConfig> drops = veins[i].Drops;
+                    if (drops != null && drops.Count > 0)
+                    {
+                        int totalW = 0;
+                        for (int j = 0; j < drops.Count; j++)
+                        {
+                            if (drops[j].Weight > 0) totalW += drops[j].Weight;
+                        }
+                        if (totalW > 0)
+                        {
+                            int roll = (int)(hash % (uint)totalW);
+                            int acc = 0;
+                            for (int j = 0; j < drops.Count; j++)
+                            {
+                                if (drops[j].Weight <= 0) continue;
+                                acc += drops[j].Weight;
+                                if (roll < acc)
+                                {
+                                    return drops[j].Item;
+                                }
+                            }
+                        }
+                    }
+                    break;
+                }
+            }
+
+            uint r = hash % 100u;
             if (kind == DeepVeinKind.TitaniumHydrothermal)
             {
                 if (r < 36u) return "TitaniumOre";
@@ -241,16 +349,25 @@ namespace IndustrialRaft.Machines.Mining
         public const int ScreenW = 320;
         public const int ScreenH = 256;
 
-        public const float ActivePowerW = 540f;
-        public const float StandbyPowerW = 30f;
-        public const float FreshWaterCapacity = 240f;
-        public const float FreshWaterPerCycle = 18f;
-        public const float DeployDurationSeconds = 2.5f;
-        public const float CycleDurationSeconds = 5.0f;
-        public const int ChargesPerDrillBit = 24;
-        public const int MaxBufferedDrillBits = 10;
-        public const int MaxOutputBuffer = 32;
-        public const int SonarGridRadius = 2; // 5x5 grid
+        private static DeepMiningPlatformConfig Cfg
+        {
+            get
+            {
+                MachinesConfigRoot r = GameConfigStore.Machines;
+                return (r != null && r.IsLoaded) ? r.DeepMiningPlatform : null;
+            }
+        }
+
+        public static float ActivePowerW { get { DeepMiningPlatformConfig c = Cfg; return (c != null && c.ActivePowerW > 0f) ? c.ActivePowerW : 540f; } }
+        public static float StandbyPowerW { get { DeepMiningPlatformConfig c = Cfg; return (c != null && c.StandbyPowerW >= 0f) ? c.StandbyPowerW : 30f; } }
+        public static float FreshWaterCapacity { get { DeepMiningPlatformConfig c = Cfg; return (c != null && c.FreshWaterCapacity > 0f) ? c.FreshWaterCapacity : 240f; } }
+        public static float FreshWaterPerCycle { get { DeepMiningPlatformConfig c = Cfg; return (c != null && c.FreshWaterPerCycle > 0f) ? c.FreshWaterPerCycle : 18f; } }
+        public static float DeployDurationSeconds { get { DeepMiningPlatformConfig c = Cfg; return (c != null && c.DeployDurationSeconds > 0f) ? c.DeployDurationSeconds : 2.5f; } }
+        public static float CycleDurationSeconds { get { DeepMiningPlatformConfig c = Cfg; return (c != null && c.CycleDurationSeconds > 0f) ? c.CycleDurationSeconds : 5.0f; } }
+        public static int ChargesPerDrillBit { get { DeepMiningPlatformConfig c = Cfg; return (c != null && c.ChargesPerDrillBit > 0) ? c.ChargesPerDrillBit : 24; } }
+        public static int MaxBufferedDrillBits { get { DeepMiningPlatformConfig c = Cfg; return (c != null && c.MaxBufferedDrillBits > 0) ? c.MaxBufferedDrillBits : 10; } }
+        public static int MaxOutputBuffer { get { DeepMiningPlatformConfig c = Cfg; return (c != null && c.MaxOutputBuffer > 0) ? c.MaxOutputBuffer : 32; } }
+        public static int SonarGridRadius { get { DeepMiningPlatformConfig c = Cfg; return (c != null && c.SonarGridRadius > 0) ? c.SonarGridRadius : 2; } }
 
         private readonly List<string> _outputQueue = new List<string>(MaxOutputBuffer);
         private bool _isMiningEnabled = true;

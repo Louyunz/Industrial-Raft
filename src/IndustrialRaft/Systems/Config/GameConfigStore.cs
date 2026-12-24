@@ -19,6 +19,7 @@ namespace IndustrialRaft.Systems.Config
         public const string TrashCompactorConfigResource = "IndustrialRaft.Assets.trash_compactor.json";
         public const string DroneTradingConfigResource = "IndustrialRaft.Assets.drone_trading.json";
         public const string AutoAssemblerConfigResource = "IndustrialRaft.Assets.assembler_recipes.json";
+        public const string MiningConfigResource = "IndustrialRaft.Assets.mining.json";
 
         private static readonly object SyncLock = new object();
         private static readonly HashSet<string> ReportedRuntimeErrors = new HashSet<string>(StringComparer.Ordinal);
@@ -36,6 +37,7 @@ namespace IndustrialRaft.Systems.Config
         private static TrashCompactorConfigRoot _trashCompactor = new TrashCompactorConfigRoot();
         private static DroneTradingConfigRoot _droneTrading = new DroneTradingConfigRoot();
         private static AutoAssemblerConfigRoot _autoAssembler = new AutoAssemblerConfigRoot();
+        private static MiningConfigRoot _mining = new MiningConfigRoot();
 
         public static void ConfigureProviders(
             Func<string, string> textProvider,
@@ -113,6 +115,15 @@ namespace IndustrialRaft.Systems.Config
             }
         }
 
+        public static MiningConfigRoot Mining
+        {
+            get
+            {
+                EnsureLoaded();
+                return _mining;
+            }
+        }
+
         public static int LoadVersion
         {
             get
@@ -134,18 +145,19 @@ namespace IndustrialRaft.Systems.Config
                 string trashCompactorJson = ReadConfigText(TrashCompactorConfigResource);
                 string droneTradingJson = ReadConfigText(DroneTradingConfigResource);
                 string autoAssemblerJson = ReadConfigText(AutoAssemblerConfigResource);
-                LoadFromRawJsonInternal(itemsJson, machinesJson, recipesJson, techTreeJson, trashCompactorJson, droneTradingJson, autoAssemblerJson);
+                string miningJson = ReadConfigText(MiningConfigResource);
+                LoadFromRawJsonInternal(itemsJson, machinesJson, recipesJson, techTreeJson, trashCompactorJson, droneTradingJson, autoAssemblerJson, miningJson);
             }
         }
 
         public static void LoadFromRawJson(string itemsJson, string machinesJson, string recipesJson)
         {
-            LoadFromRawJson(itemsJson, machinesJson, recipesJson, null, null, null, null);
+            LoadFromRawJson(itemsJson, machinesJson, recipesJson, null, null, null, null, null);
         }
 
         public static void LoadFromRawJson(string itemsJson, string machinesJson, string recipesJson, string techTreeJson)
         {
-            LoadFromRawJson(itemsJson, machinesJson, recipesJson, techTreeJson, null, null, null);
+            LoadFromRawJson(itemsJson, machinesJson, recipesJson, techTreeJson, null, null, null, null);
         }
 
         public static void LoadFromRawJson(
@@ -156,7 +168,7 @@ namespace IndustrialRaft.Systems.Config
             string trashCompactorJson,
             string droneTradingJson)
         {
-            LoadFromRawJson(itemsJson, machinesJson, recipesJson, techTreeJson, trashCompactorJson, droneTradingJson, null);
+            LoadFromRawJson(itemsJson, machinesJson, recipesJson, techTreeJson, trashCompactorJson, droneTradingJson, null, null);
         }
 
         public static void LoadFromRawJson(
@@ -168,10 +180,23 @@ namespace IndustrialRaft.Systems.Config
             string droneTradingJson,
             string autoAssemblerJson)
         {
+            LoadFromRawJson(itemsJson, machinesJson, recipesJson, techTreeJson, trashCompactorJson, droneTradingJson, autoAssemblerJson, null);
+        }
+
+        public static void LoadFromRawJson(
+            string itemsJson,
+            string machinesJson,
+            string recipesJson,
+            string techTreeJson,
+            string trashCompactorJson,
+            string droneTradingJson,
+            string autoAssemblerJson,
+            string miningJson)
+        {
             lock (SyncLock)
             {
                 ReportedRuntimeErrors.Clear();
-                LoadFromRawJsonInternal(itemsJson, machinesJson, recipesJson, techTreeJson, trashCompactorJson, droneTradingJson, autoAssemblerJson);
+                LoadFromRawJsonInternal(itemsJson, machinesJson, recipesJson, techTreeJson, trashCompactorJson, droneTradingJson, autoAssemblerJson, miningJson);
             }
         }
 
@@ -189,6 +214,7 @@ namespace IndustrialRaft.Systems.Config
                 _trashCompactor = new TrashCompactorConfigRoot();
                 _droneTrading = new DroneTradingConfigRoot();
                 _autoAssembler = new AutoAssemblerConfigRoot();
+                _mining = new MiningConfigRoot();
             }
         }
 
@@ -270,6 +296,30 @@ namespace IndustrialRaft.Systems.Config
                     "machines.json 中缺少 'farmBotStation' 配置，农田机器人基站参数将使用默认值。");
             }
             return _machines.FarmBotStation;
+        }
+
+        public static ShallowMiningPlatformConfig GetShallowMiningPlatformConfig()
+        {
+            EnsureLoaded();
+            if (_machines.ShallowMiningPlatform == null)
+            {
+                ReportErrorOnce(
+                    "missing_section:machines.shallowMiningPlatform",
+                    "machines.json 中缺少 'shallowMiningPlatform' 配置，浅海采矿平台参数将使用默认值。");
+            }
+            return _machines.ShallowMiningPlatform;
+        }
+
+        public static DeepMiningPlatformConfig GetDeepMiningPlatformConfig()
+        {
+            EnsureLoaded();
+            if (_machines.DeepMiningPlatform == null)
+            {
+                ReportErrorOnce(
+                    "missing_section:machines.deepMiningPlatform",
+                    "machines.json 中缺少 'deepMiningPlatform' 配置，深海采矿平台参数将使用默认值。");
+            }
+            return _machines.DeepMiningPlatform;
         }
 
         public static PrototypeGeneratorConfig GetPrototypeGeneratorConfig()
@@ -682,7 +732,8 @@ namespace IndustrialRaft.Systems.Config
             string techTreeJson,
             string trashCompactorJson,
             string droneTradingJson,
-            string autoAssemblerJson)
+            string autoAssemblerJson,
+            string miningJson)
         {
             _items = ParseItemsConfig(itemsJson);
             _machines = ParseMachinesConfig(machinesJson);
@@ -691,13 +742,14 @@ namespace IndustrialRaft.Systems.Config
             _trashCompactor = ParseTrashCompactorConfig(trashCompactorJson);
             _droneTrading = ParseDroneTradingConfig(droneTradingJson);
             _autoAssembler = ParseAutoAssemblerConfig(autoAssemblerJson);
+            _mining = ParseMiningConfig(miningJson);
             _loaded = true;
             _loadVersion++;
 
             if (_infoLogger != null)
             {
                 _infoLogger(string.Format(
-                    "[IndustrialRaft][Config] Config load finished: items={0} (ok={1}), machinesOk={2}, recipes={3} (ok={4}), techNodes={5} (ok={6}), compactorRules={7} (ok={8}), droneOffers={9} (ok={10}), assemblerRecipes={11} (ok={12})",
+                    "[IndustrialRaft][Config] Config load finished: items={0} (ok={1}), machinesOk={2}, recipes={3} (ok={4}), techNodes={5} (ok={6}), compactorRules={7} (ok={8}), droneOffers={9} (ok={10}), assemblerRecipes={11} (ok={12}), miningOk={13}",
                     _items.Items.Count,
                     _items.IsLoaded,
                     _machines.IsLoaded,
@@ -710,7 +762,8 @@ namespace IndustrialRaft.Systems.Config
                     _droneTrading.Offers.Count,
                     _droneTrading.IsLoaded,
                     _autoAssembler.Recipes.Count,
-                    _autoAssembler.IsLoaded));
+                    _autoAssembler.IsLoaded,
+                    _mining.IsLoaded));
             }
         }
 
@@ -1292,6 +1345,33 @@ namespace IndustrialRaft.Systems.Config
                 root.FarmBotStation = fb;
             }
 
+            if (TryGetRequiredObject(obj, "shallowMiningPlatform", "machines.json", out sec))
+            {
+                ShallowMiningPlatformConfig sh = new ShallowMiningPlatformConfig();
+                TryGetRequiredFloat(sec, "activePowerW", "machines.json -> shallowMiningPlatform", out sh.ActivePowerW);
+                TryGetRequiredFloat(sec, "standbyPowerW", "machines.json -> shallowMiningPlatform", out sh.StandbyPowerW);
+                TryGetRequiredFloat(sec, "scanRadiusMeters", "machines.json -> shallowMiningPlatform", out sh.ScanRadiusMeters);
+                TryGetRequiredFloat(sec, "harvestDurationSeconds", "machines.json -> shallowMiningPlatform", out sh.HarvestDurationSeconds);
+                TryGetRequiredInt(sec, "maxOutputBuffer", "machines.json -> shallowMiningPlatform", out sh.MaxOutputBuffer);
+                root.ShallowMiningPlatform = sh;
+            }
+
+            if (TryGetRequiredObject(obj, "deepMiningPlatform", "machines.json", out sec))
+            {
+                DeepMiningPlatformConfig dp = new DeepMiningPlatformConfig();
+                TryGetRequiredFloat(sec, "activePowerW", "machines.json -> deepMiningPlatform", out dp.ActivePowerW);
+                TryGetRequiredFloat(sec, "standbyPowerW", "machines.json -> deepMiningPlatform", out dp.StandbyPowerW);
+                TryGetRequiredFloat(sec, "freshWaterCapacity", "machines.json -> deepMiningPlatform", out dp.FreshWaterCapacity);
+                TryGetRequiredFloat(sec, "freshWaterPerCycle", "machines.json -> deepMiningPlatform", out dp.FreshWaterPerCycle);
+                TryGetRequiredFloat(sec, "deployDurationSeconds", "machines.json -> deepMiningPlatform", out dp.DeployDurationSeconds);
+                TryGetRequiredFloat(sec, "cycleDurationSeconds", "machines.json -> deepMiningPlatform", out dp.CycleDurationSeconds);
+                TryGetRequiredInt(sec, "chargesPerDrillBit", "machines.json -> deepMiningPlatform", out dp.ChargesPerDrillBit);
+                TryGetRequiredInt(sec, "maxBufferedDrillBits", "machines.json -> deepMiningPlatform", out dp.MaxBufferedDrillBits);
+                TryGetRequiredInt(sec, "maxOutputBuffer", "machines.json -> deepMiningPlatform", out dp.MaxOutputBuffer);
+                TryGetRequiredInt(sec, "sonarGridRadius", "machines.json -> deepMiningPlatform", out dp.SonarGridRadius);
+                root.DeepMiningPlatform = dp;
+            }
+
             root.IsLoaded = true;
             return root;
         }
@@ -1747,6 +1827,69 @@ namespace IndustrialRaft.Systems.Config
             }
 
             root.IsLoaded = true;
+            return root;
+        }
+
+        // =========================================================================
+        // 8. mining.json 解析（海底矿脉网格、刷新权重、储量与掉落表）
+        // =========================================================================
+        private static MiningConfigRoot ParseMiningConfig(string rawJson)
+        {
+            MiningConfigRoot root = new MiningConfigRoot();
+            Dictionary<string, object> obj = ParseRootObject(rawJson, "mining.json");
+            if (obj == null)
+            {
+                return root;
+            }
+
+            TryGetRequiredFloat(obj, "cellSizeMeters", "mining.json", out root.CellSizeMeters);
+
+            List<object> veinList;
+            if (TryGetRequiredArray(obj, "veins", "mining.json", out veinList))
+            {
+                for (int i = 0; i < veinList.Count; i++)
+                {
+                    string vCtx = "mining.json -> veins[" + i + "]";
+                    Dictionary<string, object> vd = veinList[i] as Dictionary<string, object>;
+                    if (vd == null)
+                    {
+                        ReportError(vCtx + " 必须是 JSON 对象，已忽略。");
+                        continue;
+                    }
+                    DeepVeinRuleConfig rule = new DeepVeinRuleConfig();
+                    bool okKind = TryGetRequiredString(vd, "kind", vCtx, out rule.Kind);
+                    bool okWeight = TryGetRequiredInt(vd, "spawnWeight", vCtx, out rule.SpawnWeight);
+                    bool okMin = TryGetRequiredInt(vd, "minReserve", vCtx, out rule.MinReserve);
+                    bool okMax = TryGetRequiredInt(vd, "maxReserve", vCtx, out rule.MaxReserve);
+                    if (!okKind || !okWeight || !okMin || !okMax || rule.SpawnWeight < 0 || rule.MinReserve < 0 || rule.MaxReserve < rule.MinReserve)
+                    {
+                        ReportError(vCtx + " 矿脉规则字段非法，已忽略。");
+                        continue;
+                    }
+
+                    List<object> dropList;
+                    if (TryGetRequiredArray(vd, "drops", vCtx, out dropList))
+                    {
+                        for (int j = 0; j < dropList.Count; j++)
+                        {
+                            string dCtx = vCtx + ".drops[" + j + "]";
+                            Dictionary<string, object> dd = dropList[j] as Dictionary<string, object>;
+                            if (dd == null) continue;
+                            MiningDropWeightConfig dw = new MiningDropWeightConfig();
+                            bool okItem = TryGetRequiredString(dd, "item", dCtx, out dw.Item);
+                            bool okW = TryGetRequiredInt(dd, "weight", dCtx, out dw.Weight);
+                            if (okItem && okW && dw.Weight > 0)
+                            {
+                                rule.Drops.Add(dw);
+                            }
+                        }
+                    }
+
+                    root.Veins.Add(rule);
+                }
+            }
+
+            root.IsLoaded = (root.CellSizeMeters > 0f && root.Veins.Count > 0);
             return root;
         }
 

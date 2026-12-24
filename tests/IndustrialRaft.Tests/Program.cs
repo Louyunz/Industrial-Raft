@@ -944,6 +944,11 @@ namespace IndustrialRaft.Tests
             AssertTrue(GameConfigStore.DroneTrading.Offers.Count >= 12, "drone_trading.json offers loaded");
             AssertTrue(GameConfigStore.AutoAssembler.IsLoaded, "assembler_recipes.json loaded");
             AssertTrue(GameConfigStore.AutoAssembler.Recipes.Count >= 9, "assembler_recipes.json recipes loaded");
+            AssertTrue(GameConfigStore.Mining.IsLoaded, "mining.json loaded");
+            AssertTrue(GameConfigStore.Mining.CellSizeMeters > 0f, "mining.json cellSizeMeters > 0");
+            AssertTrue(GameConfigStore.Mining.Veins.Count == 4, "mining.json defines 4 vein rules");
+            AssertTrue(GameConfigStore.GetShallowMiningPlatformConfig() != null, "machines.json -> shallowMiningPlatform loaded");
+            AssertTrue(GameConfigStore.GetDeepMiningPlatformConfig() != null, "machines.json -> deepMiningPlatform loaded");
             AssertTrue(GameConfigStore.GetNetExtractorConfig() != null, "machines.json -> netExtractor loaded");
 
             AssertTrue(GameConfigStore.Items.Items.Count == 54, "expected 54 items, got " + GameConfigStore.Items.Items.Count);
@@ -1044,7 +1049,8 @@ namespace IndustrialRaft.Tests
             AssertFalse(GameConfigStore.Recipes.IsLoaded, "malformed recipes.json not loaded");
             AssertFalse(GameConfigStore.TechTree.IsLoaded, "malformed tech_tree.json not loaded");
             AssertFalse(GameConfigStore.AutoAssembler.IsLoaded, "malformed assembler_recipes.json not loaded");
-            AssertTrue(errors.Count == 7, "logged 7 syntax errors, got " + errors.Count);
+            AssertFalse(GameConfigStore.Mining.IsLoaded, "malformed mining.json not loaded");
+            AssertTrue(errors.Count == 8, "logged 8 syntax errors, got " + errors.Count);
             AssertTrue(errors[0].IndexOf("line 1", StringComparison.OrdinalIgnoreCase) >= 0, "error includes line info");
         }
 

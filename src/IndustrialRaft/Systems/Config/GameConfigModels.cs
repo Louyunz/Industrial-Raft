@@ -385,6 +385,8 @@ namespace IndustrialRaft.Systems.Config
         public LogisticsConfig Logistics;
         public NetExtractorConfig NetExtractor;
         public FarmBotStationConfig FarmBotStation;
+        public ShallowMiningPlatformConfig ShallowMiningPlatform;
+        public DeepMiningPlatformConfig DeepMiningPlatform;
     }
 
     public sealed class ProcessingRecipeConfig
@@ -496,5 +498,50 @@ namespace IndustrialRaft.Systems.Config
         public int MaxInputPerSlot;
         public int MaxOutputBuffer;
         public List<AssemblerRecipeConfig> Recipes = new List<AssemblerRecipeConfig>();
+    }
+
+    public sealed class ShallowMiningPlatformConfig
+    {
+        public float ActivePowerW;
+        public float StandbyPowerW;
+        public float ScanRadiusMeters;
+        public float HarvestDurationSeconds;
+        public int MaxOutputBuffer;
+    }
+
+    public sealed class DeepMiningPlatformConfig
+    {
+        public float ActivePowerW;
+        public float StandbyPowerW;
+        public float FreshWaterCapacity;
+        public float FreshWaterPerCycle;
+        public float DeployDurationSeconds;
+        public float CycleDurationSeconds;
+        public int ChargesPerDrillBit;
+        public int MaxBufferedDrillBits;
+        public int MaxOutputBuffer;
+        public int SonarGridRadius;
+    }
+
+    public sealed class MiningDropWeightConfig
+    {
+        public string Item;
+        public int Weight;
+    }
+
+    public sealed class DeepVeinRuleConfig
+    {
+        public string Kind;
+        public int SpawnWeight;
+        public int MinReserve;
+        public int MaxReserve;
+        public List<MiningDropWeightConfig> Drops = new List<MiningDropWeightConfig>();
+    }
+
+    public sealed class MiningConfigRoot
+    {
+        public bool IsLoaded;
+        public float CellSizeMeters;
+        public List<DeepVeinRuleConfig> Veins = new List<DeepVeinRuleConfig>();
     }
 }

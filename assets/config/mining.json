@@ -1,0 +1,51 @@
+{
+  "cellSizeMeters": 120.0,
+  "veins": [
+    {
+      "kind": "None",
+      "spawnWeight": 25,
+      "minReserve": 0,
+      "maxReserve": 0,
+      "drops": []
+    },
+    {
+      "kind": "Polymetallic",
+      "spawnWeight": 35,
+      "minReserve": 90,
+      "maxReserve": 140,
+      "drops": [
+        { "item": "MetalOre", "weight": 26 },
+        { "item": "CopperOre", "weight": 24 },
+        { "item": "Sand", "weight": 20 },
+        { "item": "Clay", "weight": 16 },
+        { "item": "Stone", "weight": 14 }
+      ]
+    },
+    {
+      "kind": "IronCopperRich",
+      "spawnWeight": 22,
+      "minReserve": 100,
+      "maxReserve": 160,
+      "drops": [
+        { "item": "MetalOre", "weight": 38 },
+        { "item": "CopperOre", "weight": 34 },
+        { "item": "TitaniumOre", "weight": 8 },
+        { "item": "Scrap", "weight": 12 },
+        { "item": "Stone", "weight": 8 }
+      ]
+    },
+    {
+      "kind": "TitaniumHydrothermal",
+      "spawnWeight": 18,
+      "minReserve": 60,
+      "maxReserve": 110,
+      "drops": [
+        { "item": "TitaniumOre", "weight": 36 },
+        { "item": "MetalOre", "weight": 24 },
+        { "item": "CopperOre", "weight": 20 },
+        { "item": "Clay", "weight": 12 },
+        { "item": "Stone", "weight": 8 }
+      ]
+    }
+  ]
+}
