@@ -1273,8 +1273,26 @@ namespace IndustrialRaft.Systems.Config
                     bool okId = TryGetRequiredString(nd, "id", nCtx, out node.Id);
                     bool okLoc = TryGetRequiredString(nd, "locKey", nCtx, out node.LocKey);
                     bool okTier = TryGetRequiredInt(nd, "tier", nCtx, out node.Tier);
-                    bool okCol = TryGetRequiredInt(nd, "column", nCtx, out node.Column);
-                    bool okRow = TryGetRequiredInt(nd, "row", nCtx, out node.Row);
+                    bool okCol = true;
+                    if (nd.ContainsKey("column"))
+                    {
+                        okCol = TryGetRequiredInt(nd, "column", nCtx, out node.Column);
+                        if (okCol && node.Column < 0)
+                        {
+                            ReportError(nCtx + " column 不能为负数，已忽略节点 '" + node.Id + "'。");
+                            okCol = false;
+                        }
+                    }
+                    bool okRow = true;
+                    if (nd.ContainsKey("row"))
+                    {
+                        okRow = TryGetRequiredInt(nd, "row", nCtx, out node.Row);
+                        if (okRow && node.Row < 0)
+                        {
+                            ReportError(nCtx + " row 不能为负数，已忽略节点 '" + node.Id + "'。");
+                            okRow = false;
+                        }
+                    }
                     TryGetOptionalString(nd, "chipItem", nCtx, out node.ChipItem);
                     bool okBoards = TryGetRequiredInt(nd, "circuitBoardsRequired", nCtx, out node.CircuitBoardsRequired);
                     bool okHash = TryGetRequiredInt(nd, "hashBlocksRequired", nCtx, out node.HashBlocksRequired);
@@ -1297,11 +1315,6 @@ namespace IndustrialRaft.Systems.Config
                     if (node.Tier < 1 || node.Tier > 4)
                     {
                         ReportError(nCtx + ".tier 必须在 1..4 之间，已忽略节点 '" + node.Id + "'。");
-                        continue;
-                    }
-                    if (node.Column < 0 || node.Row < 0)
-                    {
-                        ReportError(nCtx + " column/row 不能为负数，已忽略节点 '" + node.Id + "'。");
                         continue;
                     }
                     if (node.CircuitBoardsRequired <= 0 || node.HashBlocksRequired <= 0 || node.WaterRequired < 0f)

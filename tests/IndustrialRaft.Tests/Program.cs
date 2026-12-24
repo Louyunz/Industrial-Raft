@@ -1915,12 +1915,16 @@ namespace IndustrialRaft.Tests
             AssertTrue(comp.TryStartResearch("tech_radar", state), "start T4 tech_radar");
             AssertNear(comp.ComputeDemandPowerW(true, true, scCfg.ActivePowerW, scCfg.StandbyPowerW), 320f, 0.001f, "T4 research -> same constant 320W");
 
-            // 6. Screen panning (up/down/left/right) & hit-test round-trip for every node
+            // 6. Auto-layout collision check, panning (up/down/left/right) & hit-test round-trip for every node
             AssertTrue(SupercomputerLogic.GetMaxPanX() > 0 && SupercomputerLogic.GetMaxPanY() > 0,
                 "tech tree supports both horizontal and vertical panning");
+            HashSet<string> occupiedCells = new HashSet<string>(StringComparer.Ordinal);
             int col2Count = 0;
             for (int i = 0; i < nodes.Length; i++)
             {
+                AssertTrue(nodes[i].Column >= 0 && nodes[i].Row >= 0, "auto-layout assigns non-negative (col,row) to " + nodes[i].Id);
+                AssertTrue(occupiedCells.Add(nodes[i].Column + "," + nodes[i].Row),
+                    "auto-layout has no overlapping (col,row) for " + nodes[i].Id);
                 if (nodes[i].Column == 2) col2Count++;
                 comp.SetPan(0, 0);
                 comp.EnsureNodeVisible(nodes[i].Id);

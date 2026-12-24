@@ -361,8 +361,8 @@ namespace IndustrialRaft.Systems.Config
         public string Id;
         public string LocKey;
         public int Tier;
-        public int Column;
-        public int Row;
+        public int Column = -1; // -1 = 未指定，由 TechTreeCatalog 自动分列
+        public int Row = -1;    // -1 = 未指定，由 TechTreeCatalog 自动排版
         public string ChipItem;
         public int CircuitBoardsRequired;
         public int HashBlocksRequired;
