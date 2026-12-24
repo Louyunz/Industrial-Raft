@@ -170,6 +170,8 @@ namespace IndustrialRaft.Machines
         public string SelectedTechId { get { return Logic.SelectedTechId; } }
         public string ActiveTechId { get { return Logic.ActiveTechId; } }
         public float ActiveProgress01 { get { return Logic.ActiveProgress01; } }
+        public int PanX { get { return Logic.PanX; } }
+        public int PanY { get { return Logic.PanY; } }
         public float WaterFillRatio { get { return Logic.WaterTank.FillRatio; } }
         public float WaterAmount { get { return Logic.WaterTank.CurrentAmount; } }
         public float WaterCapacity { get { return Logic.WaterTank.Capacity; } }
@@ -542,9 +544,39 @@ namespace IndustrialRaft.Machines
             }
 
             string cmd = null;
+            Dictionary<string, string> cmdArgs = null;
+            int panMult = shiftHeld ? 2 : 1;
             if (controlId == "PowerToggle")
             {
                 cmd = "power_toggle";
+            }
+            else if (controlId == "PanUp")
+            {
+                cmd = "pan";
+                cmdArgs = new Dictionary<string, string>(StringComparer.Ordinal);
+                cmdArgs["dx"] = "0";
+                cmdArgs["dy"] = StateCodec.FormatInt(-SupercomputerLogic.PanStepY * panMult);
+            }
+            else if (controlId == "PanDown")
+            {
+                cmd = "pan";
+                cmdArgs = new Dictionary<string, string>(StringComparer.Ordinal);
+                cmdArgs["dx"] = "0";
+                cmdArgs["dy"] = StateCodec.FormatInt(SupercomputerLogic.PanStepY * panMult);
+            }
+            else if (controlId == "PanLeft")
+            {
+                cmd = "pan";
+                cmdArgs = new Dictionary<string, string>(StringComparer.Ordinal);
+                cmdArgs["dx"] = StateCodec.FormatInt(-SupercomputerLogic.PanStepX * panMult);
+                cmdArgs["dy"] = "0";
+            }
+            else if (controlId == "PanRight")
+            {
+                cmd = "pan";
+                cmdArgs = new Dictionary<string, string>(StringComparer.Ordinal);
+                cmdArgs["dx"] = StateCodec.FormatInt(SupercomputerLogic.PanStepX * panMult);
+                cmdArgs["dy"] = "0";
             }
             else if (controlId == "NodePrev")
             {
@@ -562,7 +594,7 @@ namespace IndustrialRaft.Machines
             if (!string.IsNullOrEmpty(cmd))
             {
                 string feedback;
-                if (IndustrialNetworkSync.RequestMachineCommand(this, cmd, null, out feedback))
+                if (IndustrialNetworkSync.RequestMachineCommand(this, cmd, cmdArgs, out feedback))
                 {
                     RuntimeServices.Audio.PlayOneShot3D(
                         "shared_rotary_click.wav", transform.position, 0.65f, 1.5f, 12.0f, 0.04f);
@@ -774,6 +806,8 @@ namespace IndustrialRaft.Machines
             data["abuf"] = StateCodec.FormatInt(_logic.BufferedAdvancedChips);
             data["wat"] = StateCodec.FormatFloat(_logic.WaterTank.CurrentAmount);
             data["stl"] = StateCodec.FormatInt((int)_logic.LastStallReason);
+            data["px"] = StateCodec.FormatInt(_logic.PanX);
+            data["py"] = StateCodec.FormatInt(_logic.PanY);
         }
 
         public void ApplyState(Dictionary<string, string> data)
@@ -788,10 +822,12 @@ namespace IndustrialRaft.Machines
             int abuf = StateCodec.GetInt(data, "abuf", _logic.BufferedAdvancedChips);
             float wat = StateCodec.GetFloat(data, "wat", _logic.WaterTank.CurrentAmount);
             SupercomputerStallReason stl = (SupercomputerStallReason)StateCodec.GetInt(data, "stl", (int)_logic.LastStallReason);
+            int px = StateCodec.GetInt(data, "px", _logic.PanX);
+            int py = StateCodec.GetInt(data, "py", _logic.PanY);
 
             bool switchChanged = (_switchOn != on);
             _switchOn = on;
-            _logic.LoadPersistedState(sel, act, hash, bc, buf, wat, stl, abuf);
+            _logic.LoadPersistedState(sel, act, hash, bc, buf, wat, stl, abuf, px, py);
 
             if (switchChanged)
             {
@@ -813,9 +849,22 @@ namespace IndustrialRaft.Machines
                 return true;
             }
 
+            if (command == "pan")
+            {
+                int dx = args != null ? StateCodec.GetInt(args, "dx", 0) : 0;
+                int dy = args != null ? StateCodec.GetInt(args, "dy", 0) : 0;
+                if (_logic.PanBy(dx, dy))
+                {
+                    MarkScreensDirty();
+                    return true;
+                }
+                return false;
+            }
+
             if (command == "node_prev")
             {
                 _logic.StepSelection(-1);
+                _logic.EnsureNodeVisible(_logic.SelectedTechId);
                 MarkScreensDirty();
                 return true;
             }
@@ -823,6 +872,7 @@ namespace IndustrialRaft.Machines
             if (command == "node_next")
             {
                 _logic.StepSelection(1);
+                _logic.EnsureNodeVisible(_logic.SelectedTechId);
                 MarkScreensDirty();
                 return true;
             }

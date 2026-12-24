@@ -1915,17 +1915,40 @@ namespace IndustrialRaft.Tests
             AssertTrue(comp.TryStartResearch("tech_radar", state), "start T4 tech_radar");
             AssertNear(comp.ComputeDemandPowerW(true, true, scCfg.ActivePowerW, scCfg.StandbyPowerW), 320f, 0.001f, "T4 research -> same constant 320W");
 
-            // 6. Screen hit-test round-trip for every node
+            // 6. Screen panning (up/down/left/right) & hit-test round-trip for every node
+            AssertTrue(SupercomputerLogic.GetMaxPanX() > 0 && SupercomputerLogic.GetMaxPanY() > 0,
+                "tech tree supports both horizontal and vertical panning");
+            int col2Count = 0;
             for (int i = 0; i < nodes.Length; i++)
             {
+                if (nodes[i].Column == 2) col2Count++;
+                comp.SetPan(0, 0);
+                comp.EnsureNodeVisible(nodes[i].Id);
                 int rx, ry, rw, rh;
-                SupercomputerLogic.GetNodeScreenRect(nodes[i], out rx, out ry, out rw, out rh);
+                SupercomputerLogic.GetNodeScreenRect(nodes[i], comp.PanX, comp.PanY, out rx, out ry, out rw, out rh);
+                AssertTrue(rx >= 0 && rx + rw <= SupercomputerLogic.MainScreenW && ry >= 0 && ry + rh <= SupercomputerLogic.ViewportTopY,
+                    "node becomes fully visible inside viewport after pan: " + nodes[i].Id);
                 float normX = (rx + rw * 0.5f) / SupercomputerLogic.MainScreenW;
                 float normY = (ry + rh * 0.5f) / SupercomputerLogic.MainScreenH;
                 TechNodeDefinition hit;
-                AssertTrue(SupercomputerLogic.TryHitTestNode(normX, normY, out hit) && hit.Id == nodes[i].Id,
-                    "screen hit-test hits " + nodes[i].Id);
+                AssertTrue(SupercomputerLogic.TryHitTestNode(normX, normY, comp.PanX, comp.PanY, out hit) && hit.Id == nodes[i].Id,
+                    "screen hit-test hits panned node " + nodes[i].Id);
             }
+            // Verify pan clamping & header click rejection
+            comp.SetPan(0, 0);
+            AssertTrue(comp.PanBy(SupercomputerLogic.PanStepX, SupercomputerLogic.PanStepY), "pan right & down works");
+            AssertTrue(comp.PanX > 0 && comp.PanY > 0, "pan offsets positive after pan right/down");
+            AssertTrue(comp.PanBy(-9999, -9999) && comp.PanX == 0 && comp.PanY == 0, "pan clamps cleanly to 0,0");
+            TechNodeDefinition headerHit;
+            AssertFalse(SupercomputerLogic.TryHitTestNode(0.15f, 0.95f, 0, 128, out headerHit), "clicks inside top header/tier bar rejected");
+            AssertTrue(col2Count == 1, "T2.5 column contains only tech_advanced_chip");
+            TechNodeDefinition ejectionNode, solarNode, droneNode;
+            AssertTrue(TechTreeCatalog.TryGetNode("tech_ejection", out ejectionNode) && ejectionNode.Tier == 2 && ejectionNode.Column == 1 && !ejectionNode.RequiresAdvancedChip && !ejectionNode.RequiresWaterCooling,
+                "tech_ejection moved to T2 (column 1, basic circuit board, no water)");
+            AssertTrue(TechTreeCatalog.TryGetNode("tech_solar_power", out solarNode) && solarNode.Tier == 2 && solarNode.Column == 1,
+                "tech_solar_power moved to T2 (column 1)");
+            AssertTrue(TechTreeCatalog.TryGetNode("tech_drone_trading", out droneNode) && droneNode.Tier == 2 && droneNode.Column == 1,
+                "tech_drone_trading moved to T2 (column 1)");
 
             // 7. Supercomputer water pipe inlet geometry
             AssertTrue(WaterInletGeometry.IsPipeAtSupercomputerInlet(0.75f, 0.14f, -2.25f),

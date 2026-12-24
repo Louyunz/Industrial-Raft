@@ -208,10 +208,14 @@ namespace IndustrialRaft.Client.Decorators
             // 3. 实体控制按钮与电路板料仓
             CreatePrimitivePart(visualRoot, PrimitiveType.Cube, "Btn_PowerToggle",
                 new Vector3(0.92f, 0.96f, 0.96f), new Vector3(0.14f, 0.08f, 0.14f), matBtnPower);
-            CreatePrimitivePart(visualRoot, PrimitiveType.Cube, "Btn_NodePrev",
-                new Vector3(0.56f, 0.96f, 0.96f), new Vector3(0.14f, 0.08f, 0.14f), matBtnNav);
-            CreatePrimitivePart(visualRoot, PrimitiveType.Cube, "Btn_NodeNext",
-                new Vector3(0.30f, 0.96f, 0.96f), new Vector3(0.14f, 0.08f, 0.14f), matBtnNav);
+            CreatePrimitivePart(visualRoot, PrimitiveType.Cube, "Btn_PanUp",
+                new Vector3(0.48f, 0.96f, 0.78f), new Vector3(0.10f, 0.06f, 0.09f), matBtnNav);
+            CreatePrimitivePart(visualRoot, PrimitiveType.Cube, "Btn_PanDown",
+                new Vector3(0.48f, 0.96f, 1.02f), new Vector3(0.10f, 0.06f, 0.09f), matBtnNav);
+            CreatePrimitivePart(visualRoot, PrimitiveType.Cube, "Btn_PanLeft",
+                new Vector3(0.62f, 0.96f, 0.90f), new Vector3(0.10f, 0.06f, 0.09f), matBtnNav);
+            CreatePrimitivePart(visualRoot, PrimitiveType.Cube, "Btn_PanRight",
+                new Vector3(0.34f, 0.96f, 0.90f), new Vector3(0.10f, 0.06f, 0.09f), matBtnNav);
             CreatePrimitivePart(visualRoot, PrimitiveType.Cube, "Btn_StartCancel",
                 new Vector3(-0.02f, 0.96f, 0.96f), new Vector3(0.24f, 0.09f, 0.16f), matBtnStart);
             CreatePrimitivePart(visualRoot, PrimitiveType.Cube, "Chip_FeederBay",

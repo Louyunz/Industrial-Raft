@@ -68,11 +68,26 @@
       ]
     },
     {
+      "id": "tech_drone_trading",
+      "locKey": "tech.drone_trading",
+      "tier": 2,
+      "column": 1,
+      "row": 1,
+      "circuitBoardsRequired": 4,
+      "hashBlocksRequired": 720,
+      "waterRequired": 0,
+      "prerequisites": ["tech_logistics"],
+      "unlockedItems": [
+        "IR_Placeable_TrashCompactor",
+        "IR_Placeable_DroneTradingStation"
+      ]
+    },
+    {
       "id": "tech_ore_2x",
       "locKey": "tech.ore_2x",
       "tier": 2,
       "column": 1,
-      "row": 1,
+      "row": 2,
       "circuitBoardsRequired": 5,
       "hashBlocksRequired": 350,
       "waterRequired": 0,
@@ -83,11 +98,25 @@
       ]
     },
     {
+      "id": "tech_solar_power",
+      "locKey": "tech.solar_power",
+      "tier": 2,
+      "column": 1,
+      "row": 3,
+      "circuitBoardsRequired": 6,
+      "hashBlocksRequired": 400,
+      "waterRequired": 0,
+      "prerequisites": ["tech_energy_storage"],
+      "unlockedItems": [
+        "IR_Placeable_SolarPanel"
+      ]
+    },
+    {
       "id": "tech_electric_tools",
       "locKey": "tech.electric_tools",
       "tier": 2,
       "column": 1,
-      "row": 2,
+      "row": 4,
       "circuitBoardsRequired": 6,
       "hashBlocksRequired": 400,
       "waterRequired": 0,
@@ -102,7 +131,7 @@
       "locKey": "tech.propulsion",
       "tier": 2,
       "column": 1,
-      "row": 3,
+      "row": 5,
       "circuitBoardsRequired": 6,
       "hashBlocksRequired": 450,
       "waterRequired": 0,
@@ -112,17 +141,17 @@
       ]
     },
     {
-      "id": "tech_solar_power",
-      "locKey": "tech.solar_power",
+      "id": "tech_ejection",
+      "locKey": "tech.ejection",
       "tier": 2,
-      "column": 2,
-      "row": 0,
+      "column": 1,
+      "row": 6,
       "circuitBoardsRequired": 6,
-      "hashBlocksRequired": 400,
+      "hashBlocksRequired": 450,
       "waterRequired": 0,
-      "prerequisites": ["tech_energy_storage"],
+      "prerequisites": ["tech_propulsion"],
       "unlockedItems": [
-        "IR_Placeable_SolarPanel"
+        "IR_Placeable_EjectionSeat"
       ]
     },
     {
@@ -233,36 +262,6 @@
       "prerequisites": ["tech_radar", "tech_electric_weapons"],
       "unlockedItems": [
         "IR_Placeable_CationCannon"
-      ]
-    },
-    {
-      "id": "tech_ejection",
-      "locKey": "tech.ejection",
-      "tier": 4,
-      "column": 4,
-      "row": 2,
-      "chipItem": "IR_Item_AdvancedChip",
-      "circuitBoardsRequired": 10,
-      "hashBlocksRequired": 900,
-      "waterRequired": 120,
-      "prerequisites": ["tech_propulsion", "tech_high_power"],
-      "unlockedItems": [
-        "IR_Placeable_EjectionSeat"
-      ]
-    },
-    {
-      "id": "tech_drone_trading",
-      "locKey": "tech.drone_trading",
-      "tier": 2,
-      "column": 2,
-      "row": 2,
-      "circuitBoardsRequired": 4,
-      "hashBlocksRequired": 720,
-      "waterRequired": 0,
-      "prerequisites": ["tech_logistics"],
-      "unlockedItems": [
-        "IR_Placeable_TrashCompactor",
-        "IR_Placeable_DroneTradingStation"
       ]
     }
   ]

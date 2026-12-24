@@ -123,7 +123,7 @@ namespace IndustrialRaft.Machines
             if (controlId == "TechTreeScreen")
             {
                 TechNodeDefinition hovered;
-                if (TryRaycastTechNode(out hovered) && hovered != null)
+                if (TryRaycastTechNode(owner, out hovered) && hovered != null)
                 {
                     RaftGameFacade.ShowInteractPrompt(LocalizationStore.T("hud.supercomputer.select_node"), localPlayer);
                 }
@@ -131,6 +131,30 @@ namespace IndustrialRaft.Machines
                 {
                     RaftGameFacade.HideHud(localPlayer);
                 }
+                return;
+            }
+
+            if (controlId == "PanUp")
+            {
+                RaftGameFacade.ShowInteractPrompt(LocalizationStore.T("hud.supercomputer.pan_up"), localPlayer);
+                return;
+            }
+
+            if (controlId == "PanDown")
+            {
+                RaftGameFacade.ShowInteractPrompt(LocalizationStore.T("hud.supercomputer.pan_down"), localPlayer);
+                return;
+            }
+
+            if (controlId == "PanLeft")
+            {
+                RaftGameFacade.ShowInteractPrompt(LocalizationStore.T("hud.supercomputer.pan_left"), localPlayer);
+                return;
+            }
+
+            if (controlId == "PanRight")
+            {
+                RaftGameFacade.ShowInteractPrompt(LocalizationStore.T("hud.supercomputer.pan_right"), localPlayer);
                 return;
             }
 
@@ -166,12 +190,12 @@ namespace IndustrialRaft.Machines
             RaftGameFacade.HideHud(localPlayer);
         }
 
-        private bool TryRaycastTechNode(out TechNodeDefinition hitNode)
+        private bool TryRaycastTechNode(SupercomputerNode owner, out TechNodeDefinition hitNode)
         {
             hitNode = null;
             Camera cam = Helper.MainCamera;
             BoxCollider box = GetComponent<BoxCollider>();
-            if (cam == null || box == null)
+            if (cam == null || box == null || owner == null)
             {
                 return false;
             }
@@ -189,13 +213,13 @@ namespace IndustrialRaft.Machines
             float halfH = Mathf.Max(0.05f, box.size.y * 0.5f);
             float normX = Mathf.Clamp01(0.5f - (localHit.x / (halfW * 2f)));
             float normY = Mathf.Clamp01(0.5f + (localHit.y / (halfH * 2f)));
-            return SupercomputerLogic.TryHitTestNode(normX, normY, out hitNode);
+            return SupercomputerLogic.TryHitTestNode(normX, normY, owner.PanX, owner.PanY, out hitNode);
         }
 
         private void HandleTechTreeScreenClick(SupercomputerNode owner, bool shiftHeld)
         {
             TechNodeDefinition hitNode;
-            if (TryRaycastTechNode(out hitNode) && hitNode != null)
+            if (TryRaycastTechNode(owner, out hitNode) && hitNode != null)
             {
                 owner.HandleScreenNodeClick(hitNode.Id, shiftHeld);
             }

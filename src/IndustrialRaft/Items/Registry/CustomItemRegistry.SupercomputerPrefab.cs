@@ -135,13 +135,22 @@ namespace IndustrialRaft.Items
                 rootObj.transform, node, "PowerToggle", "Zone_PowerToggle",
                 new Vector3(0.92f, 0.98f, 0.96f), new Vector3(0.20f, 0.14f, 0.22f), onOffCols);
 
+            // 四向十字导航按键模块（中心 (+0.48, 0.98, +0.90)，控制主屏科技树上下左右平移）
             AddSupercomputerControlZone(
-                rootObj.transform, node, "NodePrev", "Zone_NodePrev",
-                new Vector3(0.56f, 0.98f, 0.96f), new Vector3(0.20f, 0.14f, 0.22f), onOffCols);
+                rootObj.transform, node, "PanUp", "Zone_PanUp",
+                new Vector3(0.48f, 0.98f, 0.78f), new Vector3(0.13f, 0.12f, 0.11f), onOffCols);
 
             AddSupercomputerControlZone(
-                rootObj.transform, node, "NodeNext", "Zone_NodeNext",
-                new Vector3(0.30f, 0.98f, 0.96f), new Vector3(0.20f, 0.14f, 0.22f), onOffCols);
+                rootObj.transform, node, "PanDown", "Zone_PanDown",
+                new Vector3(0.48f, 0.98f, 1.02f), new Vector3(0.13f, 0.12f, 0.11f), onOffCols);
+
+            AddSupercomputerControlZone(
+                rootObj.transform, node, "PanLeft", "Zone_PanLeft",
+                new Vector3(0.62f, 0.98f, 0.90f), new Vector3(0.13f, 0.12f, 0.11f), onOffCols);
+
+            AddSupercomputerControlZone(
+                rootObj.transform, node, "PanRight", "Zone_PanRight",
+                new Vector3(0.34f, 0.98f, 0.90f), new Vector3(0.13f, 0.12f, 0.11f), onOffCols);
 
             AddSupercomputerControlZone(
                 rootObj.transform, node, "StartCancel", "Zone_StartCancel",

@@ -37,16 +37,20 @@ namespace IndustrialRaft.Systems.TechTree
         public const float DefaultWaterCapacity = 240f;
         public const int DefaultMaxBoardBuffer = 64;
 
-        // 512×320 科技树主屏布局常量（供 MFD 渲染与射线点击命中测试共用，5 列：T1 / T2 / T2.5 / T3 / T4）
+        // 512×320 科技树主屏布局常量（供 MFD 渲染与射线点击命中测试共用，支持上下左右平移视口）
         public const int MainScreenW = 512;
         public const int MainScreenH = 320;
-        public const int NodeBoxW = 88;
+        public const int NodeBoxW = 104;
         public const int NodeBoxH = 44;
-        public const int MarginLeft = 10;
-        public const int ColStepX = 100;
+        public const int MarginLeft = 12;
+        public const int ColStepX = 120;
         public const int TopHeaderH = 38;
-        public const int RowStepY = 66;
-        public const int MarginTop = 52;
+        public const int TierBarH = 18;
+        public const int ViewportTopY = MainScreenH - TopHeaderH - TierBarH;
+        public const int RowStepY = 64;
+        public const int MarginTop = 62;
+        public const int PanStepX = 60;
+        public const int PanStepY = 64;
 
         private readonly int _maxBoardBuffer;
         private int _bufferedBoards;
@@ -58,6 +62,8 @@ namespace IndustrialRaft.Systems.TechTree
         private float _computedHashBlocks;
         private int _boardsConsumed;
         private SupercomputerStallReason _lastStallReason = SupercomputerStallReason.None;
+        private int _panX;
+        private int _panY;
 
         public SupercomputerLogic(float waterCapacity, int maxBoardBuffer)
         {
@@ -489,31 +495,146 @@ namespace IndustrialRaft.Systems.TechTree
             return req;
         }
 
+        public int PanX
+        {
+            get { return _panX; }
+        }
+
+        public int PanY
+        {
+            get { return _panY; }
+        }
+
+        public static int GetMaxPanX()
+        {
+            TechNodeDefinition[] all = TechTreeCatalog.GetAllNodes();
+            int maxCol = 0;
+            for (int i = 0; i < all.Length; i++)
+            {
+                if (all[i].Column > maxCol) maxCol = all[i].Column;
+            }
+            int contentW = MarginLeft + maxCol * ColStepX + NodeBoxW + 12;
+            return contentW > MainScreenW ? (contentW - MainScreenW) : 0;
+        }
+
+        public static int GetMaxPanY()
+        {
+            TechNodeDefinition[] all = TechTreeCatalog.GetAllNodes();
+            int maxRow = 0;
+            for (int i = 0; i < all.Length; i++)
+            {
+                if (all[i].Row > maxRow) maxRow = all[i].Row;
+            }
+            int contentH = MarginTop + maxRow * RowStepY + NodeBoxH + 12;
+            return contentH > MainScreenH ? (contentH - MainScreenH) : 0;
+        }
+
+        public bool PanBy(int dx, int dy)
+        {
+            int maxX = GetMaxPanX();
+            int maxY = GetMaxPanY();
+            int nx = _panX + dx;
+            int ny = _panY + dy;
+            if (nx < 0) nx = 0;
+            if (nx > maxX) nx = maxX;
+            if (ny < 0) ny = 0;
+            if (ny > maxY) ny = maxY;
+            if (nx == _panX && ny == _panY)
+            {
+                return false;
+            }
+            _panX = nx;
+            _panY = ny;
+            return true;
+        }
+
+        public void SetPan(int panX, int panY)
+        {
+            int maxX = GetMaxPanX();
+            int maxY = GetMaxPanY();
+            if (panX < 0) panX = 0;
+            if (panX > maxX) panX = maxX;
+            if (panY < 0) panY = 0;
+            if (panY > maxY) panY = maxY;
+            _panX = panX;
+            _panY = panY;
+        }
+
+        public bool EnsureNodeVisible(string techId)
+        {
+            TechNodeDefinition node;
+            if (!TechTreeCatalog.TryGetNode(techId, out node) || node == null)
+            {
+                return false;
+            }
+            int rx, ry, rw, rh;
+            GetNodeScreenRect(node, _panX, _panY, out rx, out ry, out rw, out rh);
+            int dx = 0;
+            int dy = 0;
+            if (rx < 8)
+            {
+                dx = rx - 12;
+            }
+            else if (rx + rw > MainScreenW - 8)
+            {
+                dx = (rx + rw) - (MainScreenW - 12);
+            }
+            if (ry < 10)
+            {
+                dy = 12 - ry;
+            }
+            else if (ry + rh > ViewportTopY - 4)
+            {
+                dy = -((ry + rh) - (ViewportTopY - 6));
+            }
+            return (dx != 0 || dy != 0) && PanBy(dx, dy);
+        }
+
         /// <summary>
-        /// 计算节点在 512×320 主屏上的像素矩形（原点在左下角，与 Texture2D.SetPixels32 坐标系一致）。
+        /// 计算节点在 512×320 主屏上的像素矩形（默认零平移重载）。
         /// </summary>
         public static void GetNodeScreenRect(TechNodeDefinition node, out int x, out int y, out int w, out int h)
         {
+            GetNodeScreenRect(node, 0, 0, out x, out y, out w, out h);
+        }
+
+        /// <summary>
+        /// 计算节点在 512×320 主屏上的像素矩形（含视口平移偏移 panX / panY，原点在左下角）。
+        /// </summary>
+        public static void GetNodeScreenRect(TechNodeDefinition node, int panX, int panY, out int x, out int y, out int w, out int h)
+        {
             w = NodeBoxW;
             h = NodeBoxH;
-            x = MarginLeft + node.Column * ColStepX;
-            // Row 0 位于屏幕上方，Row 3 位于屏幕下方
-            int topY = MainScreenH - MarginTop - node.Row * RowStepY;
+            x = MarginLeft + node.Column * ColStepX - panX;
+            int topY = MainScreenH - MarginTop - node.Row * RowStepY + panY;
             y = topY - h;
         }
 
         /// <summary>
-        /// 将主屏归一化点击坐标 (normX in [0..1] 左→右, normY in [0..1] 下→上) 映射到命中的科技节点。
+        /// 将主屏归一化点击坐标映射到命中的科技节点（默认零平移重载）。
         /// </summary>
         public static bool TryHitTestNode(float normX, float normY, out TechNodeDefinition hitNode)
         {
+            return TryHitTestNode(normX, normY, 0, 0, out hitNode);
+        }
+
+        /// <summary>
+        /// 将主屏归一化点击坐标 (normX in [0..1] 左→右, normY in [0..1] 下→上) 映射到命中的科技节点（支持视口平移并裁切顶栏区域）。
+        /// </summary>
+        public static bool TryHitTestNode(float normX, float normY, int panX, int panY, out TechNodeDefinition hitNode)
+        {
             int px = (int)Math.Round(normX * (MainScreenW - 1));
             int py = (int)Math.Round(normY * (MainScreenH - 1));
+            if (py >= ViewportTopY)
+            {
+                hitNode = null;
+                return false;
+            }
             TechNodeDefinition[] all = TechTreeCatalog.GetAllNodes();
             for (int i = 0; i < all.Length; i++)
             {
                 int rx, ry, rw, rh;
-                GetNodeScreenRect(all[i], out rx, out ry, out rw, out rh);
+                GetNodeScreenRect(all[i], panX, panY, out rx, out ry, out rw, out rh);
                 if (px >= rx - 4 && px <= rx + rw + 4 && py >= ry - 4 && py <= ry + rh + 4)
                 {
                     hitNode = all[i];
@@ -532,8 +653,11 @@ namespace IndustrialRaft.Systems.TechTree
             int bufferedBoards,
             float waterAmount,
             SupercomputerStallReason stallReason,
-            int bufferedAdvancedChips = 0)
+            int bufferedAdvancedChips = 0,
+            int panX = 0,
+            int panY = 0)
         {
+            SetPan(panX, panY);
             TechNodeDefinition dummy;
             if (TechTreeCatalog.TryGetNode(selectedTechId, out dummy))
             {

@@ -542,10 +542,11 @@ def build_research_desk_and_controls(
     add_box(bm_steel, (0.0, -0.82, 0.922), (2.28, 0.50, 0.014))
     # Crisp chamfered ceramic-white front lip trim
     add_box(bm_ceramic, (0.0, -1.105, 0.885), (2.40, 0.036, 0.095))
-    # Angled control deck riser strip along front-left/center (bx: -1.06 .. +0.24)
-    add_box(bm_hull, (-0.41, -0.92, 0.942), (1.32, 0.28, 0.036))
-    for bx in (-1.02, -0.74, -0.14, 0.20):
-        for by in (-1.03, -0.81):
+    # Angled control deck riser strip along front-left/center (bx: -1.06 .. +0.24, by: -1.08 .. -0.72)
+    add_box(bm_hull, (-0.41, -0.90, 0.942), (1.32, 0.36, 0.036))
+    add_box(bm_steel, (-0.41, -1.082, 0.942), (1.32, 0.010, 0.036))
+    for bx in (-1.03, -0.74, -0.18, 0.21):
+        for by in (-1.05, -0.75):
             add_bolt(bm_steel, (bx, by, 0.964), radius=0.006, height=0.006)
 
     def reg_ctrl(ctrl_id, part_name, b_pivot, b_axis, col_size):
@@ -557,46 +558,110 @@ def build_research_desk_and_controls(
             "size": col_size,
         })
 
-    # --- Control 1: PowerToggle — Heavy Guarded Industrial Power Rocker Switch (-0.92, -0.96, 0.96) ---
+    # --- Control 1: PowerToggle — Refined Guarded Industrial Power Rocker Switch (-0.92, -0.96, 0.96) ---
     px, py, pz = -0.92, -0.96, 0.96
-    add_box(bm_iron, (px, py, pz + 0.008), (0.17, 0.16, 0.020))
-    # Protective U-guard ears flanking power switch
+    add_box(bm_iron, (px, py, pz + 0.010), (0.185, 0.175, 0.022))
+    add_box(bm_steel, (px, py, pz + 0.021), (0.162, 0.152, 0.008))
     for sx in (-1.0, 1.0):
-        add_box(bm_steel, (px + sx * 0.078, py, pz + 0.030), (0.014, 0.14, 0.044))
-    add_box(bm_haz, (px, py + 0.068, pz + 0.020), (0.14, 0.018, 0.010))
+        for sy in (-1.0, 1.0):
+            add_bolt(bm_steel, (px + sx * 0.076, py + sy * 0.072, pz + 0.026), radius=0.0045, height=0.005)
+    # Protective U-guard ears with rear hinge crossbar & pin
+    for sx in (-1.0, 1.0):
+        add_box(bm_steel, (px + sx * 0.076, py, pz + 0.038), (0.014, 0.140, 0.044))
+        add_box(bm_iron, (px + sx * 0.076, py - 0.062, pz + 0.030), (0.018, 0.020, 0.028))
+    add_cyl(bm_steel, (px, py + 0.060, pz + 0.052), 0.006, 0.006, 0.162, segs=12, rot_euler=(0.0, math.radians(90.0), 0.0))
+    add_box(bm_haz, (px, py + 0.072, pz + 0.024), (0.140, 0.016, 0.008))
+    # Recessed switch boot + sculpted ribbed rocker paddle
+    add_box(bm_iron, (px, py, pz + 0.026), (0.124, 0.110, 0.012))
     bm_pwr = bmesh.new()
-    add_box(bm_pwr, (px, py, pz + 0.032), (0.11, 0.095, 0.034), rot_euler=(math.radians(-10.0), 0.0, 0.0))
-    dynamic_objs.append(create_part_mesh("Btn_PowerToggle", bm_pwr, mat_hazard, bevel_width=0.003))
-    reg_ctrl("PowerToggle", "Btn_PowerToggle", (px, py, pz + 0.03), (0.0, 0.0, -1.0), (0.20, 0.14, 0.22))
+    add_box(bm_pwr, (px, py, pz + 0.036), (0.112, 0.096, 0.022), rot_euler=(math.radians(-10.0), 0.0, 0.0))
+    add_box(bm_pwr, (px, py, pz + 0.046), (0.098, 0.082, 0.010), rot_euler=(math.radians(-10.0), 0.0, 0.0))
+    for ry_off in (-0.022, 0.0, 0.022):
+        add_box(bm_pwr, (px, py + ry_off, pz + 0.052 + ry_off * 0.176), (0.082, 0.008, 0.006), rot_euler=(math.radians(-10.0), 0.0, 0.0))
+    dynamic_objs.append(create_part_mesh("Btn_PowerToggle", bm_pwr, mat_hazard, bevel_width=0.0025))
+    reg_ctrl("PowerToggle", "Btn_PowerToggle", (px, py, pz + 0.036), (0.0, 0.0, -1.0), (0.20, 0.14, 0.22))
 
-    # --- Controls 2 & 3: NodePrev (-0.56, -0.96) & NodeNext (-0.30, -0.96) — Shared Machined Stepper Module ---
-    add_box(bm_iron, (-0.43, -0.96, 0.968), (0.48, 0.16, 0.022))
-    add_box(bm_steel, (-0.43, -0.96, 0.980), (0.022, 0.13, 0.012))  # center divider rib
+    # --- Controls 2..5: Refined 4-Way Industrial D-Pad Navigation Pod (-0.48, -0.90, 0.96) ---
+    # Controls 512x320 Tech Tree Viewport Panning (Up / Down / Left / Right)
+    dcx, dcy, dcz = -0.48, -0.90, 0.96
+    # CNC-milled octagonal-bevel cast-iron pod base + machined stainless bezel frame
+    add_box(bm_iron, (dcx, dcy, dcz + 0.010), (0.430, 0.355, 0.022))
+    add_box(bm_steel, (dcx, dcy, dcz + 0.022), (0.402, 0.328, 0.009))
+    add_box(bm_iron, (dcx, dcy, dcz + 0.025), (0.378, 0.304, 0.008))
+    add_box(bm_haz, (dcx, dcy - 0.168, dcz + 0.016), (0.340, 0.014, 0.010))
+    for sx in (-1.0, 1.0):
+        for sy in (-1.0, 1.0):
+            add_bolt(bm_steel, (dcx + sx * 0.192, dcy + sy * 0.156, dcz + 0.027), radius=0.005, height=0.006)
+            # Corner diagonal guard bumpers framing the 4-way cross
+            add_box(bm_hull, (dcx + sx * 0.145, dcy + sy * 0.118, dcz + 0.034), (0.072, 0.058, 0.014))
+            add_box(bm_steel, (dcx + sx * 0.145, dcy + sy * 0.118, dcz + 0.042), (0.056, 0.042, 0.005))
 
-    for cid, pname, nx, chevron_dir in (
-        ("NodePrev", "Btn_NodePrev", -0.56, -1.0),
-        ("NodeNext", "Btn_NodeNext", -0.30, +1.0),
-    ):
-        add_box(bm_steel, (nx, -0.96, 0.978), (0.155, 0.125, 0.014))
-        bm_nav = bmesh.new()
-        add_box(bm_nav, (nx, -0.96, 0.996), (0.132, 0.098, 0.028))
-        # Subtle tactile directional chevron bar on keycap
-        add_box(bm_nav, (nx + chevron_dir * 0.012, -0.946, 1.012), (0.042, 0.014, 0.008), rot_euler=(0.0, 0.0, chevron_dir * math.radians(-30.0)))
-        add_box(bm_nav, (nx + chevron_dir * 0.012, -0.974, 1.012), (0.042, 0.014, 0.008), rot_euler=(0.0, 0.0, chevron_dir * math.radians(30.0)))
-        dynamic_objs.append(create_part_mesh(pname, bm_nav, mat_compute_led, bevel_width=0.002))
-        reg_ctrl(cid, pname, (nx, -0.96, 0.996), (0.0, 0.0, -1.0), (0.20, 0.14, 0.22))
+    # Central circular machined pivot medallion with glowing cyan crosshair indicator
+    add_hollow_ring(bm_steel, (dcx, dcy, dcz + 0.036), 0.050, 0.035, 0.018, segs=24)
+    add_cyl(bm_iron, (dcx, dcy, dcz + 0.034), 0.035, 0.035, 0.014, segs=24)
+    bm_dpad_hub = bmesh.new()
+    add_box(bm_dpad_hub, (dcx, dcy, dcz + 0.043), (0.038, 0.006, 0.005))
+    add_box(bm_dpad_hub, (dcx, dcy, dcz + 0.043), (0.006, 0.038, 0.005))
+    add_cyl(bm_dpad_hub, (dcx, dcy, dcz + 0.043), 0.009, 0.009, 0.006, segs=14)
+    dynamic_objs.append(create_part_mesh("Dpad_CenterHub", bm_dpad_hub, mat_compute_led))
 
-    # --- Control 4: StartCancel (+0.02, -0.96, 0.96) — Wide Guarded Compute Execute / Halt Bar ---
+    # 4 sculpted directional keycaps (each: steel switch collar + rubber boot + stepped dark hull plunger + glowing cyan directional arrow)
+    dpad_specs = (
+        # (control_id, part_name, bx, by, rot_z_rad)  rot_z aligns arrow pointing toward local +Y
+        ("PanUp",    "Btn_PanUp",    dcx,        dcy + 0.12, 0.0),
+        ("PanDown",  "Btn_PanDown",  dcx,        dcy - 0.12, math.pi),
+        ("PanLeft",  "Btn_PanLeft",  dcx - 0.14, dcy,        math.pi * 0.5),
+        ("PanRight", "Btn_PanRight", dcx + 0.14, dcy,       -math.pi * 0.5),
+    )
+    for cid, pname, bx, by, rz in dpad_specs:
+        # Machined steel socket bezel & recessed cast-iron dust boot
+        add_box(bm_steel, (bx, by, dcz + 0.030), (0.114, 0.094, 0.012))
+        add_box(bm_iron, (bx, by, dcz + 0.035), (0.100, 0.080, 0.012))
+        # Stepped dark industrial plunger body (baked with crisp bevels & AO)
+        add_box(bm_hull, (bx, by, dcz + 0.045), (0.092, 0.072, 0.016))
+        add_box(bm_ceramic, (bx, by, dcz + 0.055), (0.080, 0.062, 0.008))
+
+        # Sculpted glowing cyan arrow inlay rotated cleanly toward the pan direction
+        bm_arrow = bmesh.new()
+        cos_a = math.cos(rz)
+        sin_a = math.sin(rz)
+
+        def _rot_xy(lx, ly):
+            return (bx + lx * cos_a - ly * sin_a, by + lx * sin_a + ly * cos_a)
+
+        # Arrow chevron wings (left & right angled bars meeting at tip) + short shaft
+        p_left = _rot_xy(-0.013, 0.004)
+        p_right = _rot_xy(0.013, 0.004)
+        p_tip = _rot_xy(0.0, 0.016)
+        p_stem = _rot_xy(0.0, -0.010)
+        add_box(bm_arrow, (p_left[0], p_left[1], dcz + 0.061), (0.032, 0.010, 0.007), rot_euler=(0.0, 0.0, rz + math.radians(40.0)))
+        add_box(bm_arrow, (p_right[0], p_right[1], dcz + 0.061), (0.032, 0.010, 0.007), rot_euler=(0.0, 0.0, rz - math.radians(40.0)))
+        add_box(bm_arrow, (p_tip[0], p_tip[1], dcz + 0.061), (0.012, 0.012, 0.007), rot_euler=(0.0, 0.0, rz + math.radians(45.0)))
+        add_box(bm_arrow, (p_stem[0], p_stem[1], dcz + 0.060), (0.011, 0.022, 0.006), rot_euler=(0.0, 0.0, rz))
+        dynamic_objs.append(create_part_mesh(pname, bm_arrow, mat_compute_led, bevel_width=0.0015))
+        reg_ctrl(cid, pname, (bx, by, dcz + 0.052), (0.0, 0.0, -1.0), (0.13, 0.12, 0.11))
+
+    # --- Control 6: StartCancel (+0.02, -0.96, 0.96) — Refined Guarded Compute Execute / Halt Bar ---
     sx_c, sy_c, sz_c = 0.02, -0.96, 0.96
-    add_box(bm_iron, (sx_c, sy_c, sz_c + 0.010), (0.31, 0.18, 0.024))
-    # Heavy machined steel side guard rails
+    add_box(bm_iron, (sx_c, sy_c, sz_c + 0.010), (0.320, 0.188, 0.024))
+    add_box(bm_steel, (sx_c, sy_c, sz_c + 0.022), (0.296, 0.164, 0.008))
+    for sgn_x in (-1.0, 1.0):
+        for sgn_y in (-1.0, 1.0):
+            add_bolt(bm_steel, (sx_c + sgn_x * 0.144, sy_c + sgn_y * 0.078, sz_c + 0.027), radius=0.0045, height=0.005)
+    # Heavy machined steel side guard rails with stepped front/rear caps
     for sgn in (-1.0, 1.0):
-        add_box(bm_steel, (sx_c + sgn * 0.148, sy_c, sz_c + 0.036), (0.018, 0.165, 0.050))
-    add_box(bm_haz, (sx_c, sy_c - 0.082, sz_c + 0.022), (0.27, 0.018, 0.012))
+        add_box(bm_steel, (sx_c + sgn * 0.146, sy_c, sz_c + 0.038), (0.018, 0.158, 0.048))
+        add_box(bm_iron, (sx_c + sgn * 0.146, sy_c, sz_c + 0.062), (0.020, 0.130, 0.008))
+    add_box(bm_haz, (sx_c, sy_c - 0.086, sz_c + 0.022), (0.270, 0.016, 0.010))
+    # Recessed gasket collar + stepped illuminated execute bar with tactile ribs
+    add_box(bm_iron, (sx_c, sy_c, sz_c + 0.029), (0.258, 0.136, 0.014))
     bm_go = bmesh.new()
-    add_box(bm_go, (sx_c, sy_c, sz_c + 0.036), (0.245, 0.125, 0.034))
-    dynamic_objs.append(create_part_mesh("Btn_StartCancel", bm_go, mat_status_led, bevel_width=0.003))
-    reg_ctrl("StartCancel", "Btn_StartCancel", (sx_c, sy_c, sz_c + 0.036), (0.0, 0.0, -1.0), (0.30, 0.16, 0.24))
+    add_box(bm_go, (sx_c, sy_c, sz_c + 0.041), (0.244, 0.122, 0.024))
+    add_box(bm_go, (sx_c, sy_c, sz_c + 0.054), (0.226, 0.104, 0.010))
+    for gx_off in (-0.068, 0.0, 0.068):
+        add_box(bm_go, (sx_c + gx_off, sy_c, sz_c + 0.060), (0.042, 0.010, 0.005))
+    dynamic_objs.append(create_part_mesh("Btn_StartCancel", bm_go, mat_status_led, bevel_width=0.0025))
+    reg_ctrl("StartCancel", "Btn_StartCancel", (sx_c, sy_c, sz_c + 0.042), (0.0, 0.0, -1.0), (0.30, 0.16, 0.24))
 
     # --- Control 5: ChipBay (+0.68, -0.90, 0.98) — Physical Circuit-Board Cartridge Magazine Bay ---
     cb_x, cb_y, cb_z = 0.68, -0.88, 0.93

@@ -340,63 +340,26 @@ namespace IndustrialRaft.Client.Presenters
 
             ClearBuf(_mainPx, ColBg);
 
-            // 背景细网格
-            for (int gx = 16; gx < MainW; gx += 32)
+            int panX = _computer.PanX;
+            int panY = _computer.PanY;
+            int hdrY = MainH - SupercomputerLogic.TopHeaderH;
+            int vpTopY = SupercomputerLogic.ViewportTopY;
+
+            // 背景细网格（随平移视口同步滚动，增强平移空间感）
+            int gridOffX = ((panX % 32) + 32) % 32;
+            int gridOffY = ((panY % 32) + 32) % 32;
+            for (int gx = (32 - gridOffX) % 32; gx < MainW; gx += 32)
             {
-                PixelCanvasRenderer.FillRect(_mainPx, MainW, MainH, gx, 0, 1, MainH - SupercomputerLogic.TopHeaderH, ColGrid);
+                PixelCanvasRenderer.FillRect(_mainPx, MainW, MainH, gx, 0, 1, vpTopY, ColGrid);
             }
-            for (int gy = 16; gy < MainH - SupercomputerLogic.TopHeaderH; gy += 32)
+            for (int gy = gridOffY; gy < vpTopY; gy += 32)
             {
                 PixelCanvasRenderer.FillRect(_mainPx, MainW, MainH, 0, gy, MainW, 1, ColGrid);
             }
 
-            // 顶栏
-            int hdrY = MainH - SupercomputerLogic.TopHeaderH;
-            PixelCanvasRenderer.FillRect(_mainPx, MainW, MainH, 0, hdrY, MainW, SupercomputerLogic.TopHeaderH, ColHeaderBg);
-            PixelCanvasRenderer.FillRect(_mainPx, MainW, MainH, 0, hdrY, MainW, 2, ColBorder);
-
             TechTreeState treeState = TechTreeRuntime.State;
-            string title = LocalizationStore.T("mfd.supercomputer.title");
-            PixelCanvasRenderer.DrawText(_mainPx, MainW, MainH, 8, hdrY + 13, title, ColTextCyan, 1);
 
-            string progText = LocalizationStore.T(
-                "mfd.supercomputer.unlocked_count",
-                treeState.UnlockedCount,
-                TechTreeCatalog.Count);
-            PixelCanvasRenderer.DrawText(_mainPx, MainW, MainH, 108, hdrY + 13, progText, ColTextGreen, 1);
-
-            string chipText = LocalizationStore.T(
-                "mfd.supercomputer.chips_short",
-                _computer.BufferedBoards,
-                _computer.BufferedAdvancedChips);
-            PixelCanvasRenderer.DrawText(_mainPx, MainW, MainH, 214, hdrY + 13, chipText, ColTextAmber, 1);
-
-            int waterPct = Mathf.RoundToInt(_computer.WaterFillRatio * 100f);
-            string waterText = LocalizationStore.T("mfd.supercomputer.water_short", waterPct);
-            Color32 waterCol = _computer.IsWaterPipeConnected ? ColTextCyan : ColTextDim;
-            PixelCanvasRenderer.DrawText(_mainPx, MainW, MainH, 342, hdrY + 13, waterText, waterCol, 1);
-
-            string powerText = string.Format("{0:0}W", _computer.EffectiveDemandPowerW);
-            PixelCanvasRenderer.DrawText(_mainPx, MainW, MainH, 450, hdrY + 13, powerText, ColTextMain, 1);
-
-            // 列阶梯标签（T1 / T2 / T2.5 芯片过渡 / T3 / T4）
-            string[] tierKeys = new string[]
-            {
-                "mfd.supercomputer.tier1",
-                "mfd.supercomputer.tier2",
-                "mfd.supercomputer.tier25",
-                "mfd.supercomputer.tier3",
-                "mfd.supercomputer.tier4"
-            };
-            for (int col = 0; col < tierKeys.Length; col++)
-            {
-                int cx = SupercomputerLogic.MarginLeft + col * SupercomputerLogic.ColStepX;
-                string label = LocalizationStore.T(tierKeys[col]);
-                Color32 tcol = col >= 3 ? ColTextCyan : (col == 2 ? ColTextAmber : ColTextDim);
-                PixelCanvasRenderer.DrawText(_mainPx, MainW, MainH, cx + 2, hdrY - 14, label, tcol, 1);
-            }
-
-            // 先绘制前置依赖连线（带跨行/跨列避障绕行，杜绝连线穿越无关节点造成视觉误连）
+            // 先绘制前置依赖连线（带视口平移偏移与避障绕行）
             TechNodeDefinition[] nodes = TechTreeCatalog.GetAllNodes();
             for (int i = 0; i < nodes.Length; i++)
             {
@@ -410,11 +373,11 @@ namespace IndustrialRaft.Client.Presenters
                     }
                     bool prereqUnlocked = treeState.IsUnlocked(prereq.Id);
                     Color32 lineCol = prereqUnlocked ? ColUnlockedEdge : ColBorder;
-                    DrawPrerequisiteLink(nodes, prereq, target, lineCol);
+                    DrawPrerequisiteLink(nodes, prereq, target, panX, panY, lineCol);
                 }
             }
 
-            // 再绘制全部科技节点卡片
+            // 再绘制全部科技节点卡片（随 panX / panY 平移）
             string selectedId = _computer.SelectedTechId;
             string activeId = _computer.ActiveTechId;
             float activeProg = _computer.ActiveProgress01;
@@ -423,7 +386,13 @@ namespace IndustrialRaft.Client.Presenters
             {
                 TechNodeDefinition node = nodes[i];
                 int rx, ry, rw, rh;
-                SupercomputerLogic.GetNodeScreenRect(node, out rx, out ry, out rw, out rh);
+                SupercomputerLogic.GetNodeScreenRect(node, panX, panY, out rx, out ry, out rw, out rh);
+
+                // 完全在可视区外时直接跳过
+                if (rx + rw < -4 || rx > MainW + 4 || ry + rh < -4 || ry > vpTopY + 4)
+                {
+                    continue;
+                }
 
                 TechNodeStatus status = treeState.GetNodeStatus(node.Id, activeId);
                 bool isSelected = string.Equals(node.Id, selectedId, StringComparison.OrdinalIgnoreCase);
@@ -495,6 +464,77 @@ namespace IndustrialRaft.Client.Presenters
                         node.RequiresWaterCooling ? ColTextCyan : ColTextDim, 1);
                 }
             }
+
+            // 滚动条指示器（右侧纵向 + 底部横向）
+            int maxPanY = SupercomputerLogic.GetMaxPanY();
+            if (maxPanY > 0)
+            {
+                int trackY = 8;
+                int trackH = vpTopY - 14;
+                PixelCanvasRenderer.FillRect(_mainPx, MainW, MainH, MainW - 5, trackY, 3, trackH, ColGrid);
+                int thumbH = Mathf.Max(24, (trackH * vpTopY) / (vpTopY + maxPanY));
+                float tY = Mathf.Clamp01((float)panY / maxPanY);
+                int thumbTop = trackY + trackH - Mathf.RoundToInt(tY * (trackH - thumbH));
+                PixelCanvasRenderer.FillRect(_mainPx, MainW, MainH, MainW - 5, thumbTop - thumbH, 3, thumbH, ColTextCyan);
+            }
+            int maxPanX = SupercomputerLogic.GetMaxPanX();
+            if (maxPanX > 0)
+            {
+                int trackX = 8;
+                int trackW = MainW - 20;
+                PixelCanvasRenderer.FillRect(_mainPx, MainW, MainH, trackX, 2, trackW, 3, ColGrid);
+                int thumbW = Mathf.Max(40, (trackW * MainW) / (MainW + maxPanX));
+                float tX = Mathf.Clamp01((float)panX / maxPanX);
+                int thumbLeft = trackX + Mathf.RoundToInt(tX * (trackW - thumbW));
+                PixelCanvasRenderer.FillRect(_mainPx, MainW, MainH, thumbLeft, 2, thumbW, 3, ColTextCyan);
+            }
+
+            // 列阶梯标签栏（覆盖绘制于 vpTopY..hdrY，实现平滑向上裁切，并随 panX 水平联动）
+            PixelCanvasRenderer.FillRect(_mainPx, MainW, MainH, 0, vpTopY, MainW, hdrY - vpTopY, ColBg);
+            PixelCanvasRenderer.FillRect(_mainPx, MainW, MainH, 0, vpTopY, MainW, 1, ColBorder);
+            string[] tierKeys = new string[]
+            {
+                "mfd.supercomputer.tier1",
+                "mfd.supercomputer.tier2",
+                "mfd.supercomputer.tier25",
+                "mfd.supercomputer.tier3",
+                "mfd.supercomputer.tier4"
+            };
+            for (int col = 0; col < tierKeys.Length; col++)
+            {
+                int cx = SupercomputerLogic.MarginLeft + col * SupercomputerLogic.ColStepX - panX;
+                if (cx + SupercomputerLogic.NodeBoxW < 0 || cx > MainW) continue;
+                string label = LocalizationStore.T(tierKeys[col]);
+                Color32 tcol = col >= 3 ? ColTextCyan : (col == 2 ? ColTextAmber : ColTextDim);
+                PixelCanvasRenderer.DrawText(_mainPx, MainW, MainH, cx + 2, vpTopY + 3, label, tcol, 1);
+            }
+
+            // 顶栏（覆盖绘制于 hdrY..MainH）
+            PixelCanvasRenderer.FillRect(_mainPx, MainW, MainH, 0, hdrY, MainW, SupercomputerLogic.TopHeaderH, ColHeaderBg);
+            PixelCanvasRenderer.FillRect(_mainPx, MainW, MainH, 0, hdrY, MainW, 2, ColBorder);
+
+            string title = LocalizationStore.T("mfd.supercomputer.title");
+            PixelCanvasRenderer.DrawText(_mainPx, MainW, MainH, 8, hdrY + 13, title, ColTextCyan, 1);
+
+            string progText = LocalizationStore.T(
+                "mfd.supercomputer.unlocked_count",
+                treeState.UnlockedCount,
+                TechTreeCatalog.Count);
+            PixelCanvasRenderer.DrawText(_mainPx, MainW, MainH, 108, hdrY + 13, progText, ColTextGreen, 1);
+
+            string chipText = LocalizationStore.T(
+                "mfd.supercomputer.chips_short",
+                _computer.BufferedBoards,
+                _computer.BufferedAdvancedChips);
+            PixelCanvasRenderer.DrawText(_mainPx, MainW, MainH, 214, hdrY + 13, chipText, ColTextAmber, 1);
+
+            int waterPct = Mathf.RoundToInt(_computer.WaterFillRatio * 100f);
+            string waterText = LocalizationStore.T("mfd.supercomputer.water_short", waterPct);
+            Color32 waterCol = _computer.IsWaterPipeConnected ? ColTextCyan : ColTextDim;
+            PixelCanvasRenderer.DrawText(_mainPx, MainW, MainH, 342, hdrY + 13, waterText, waterCol, 1);
+
+            string powerText = string.Format("{0:0}W", _computer.EffectiveDemandPowerW);
+            PixelCanvasRenderer.DrawText(_mainPx, MainW, MainH, 450, hdrY + 13, powerText, ColTextMain, 1);
         }
 
         private void DrawDetailScreen(bool screenOn)
@@ -677,12 +717,12 @@ namespace IndustrialRaft.Client.Presenters
             }
         }
 
-        private void DrawPrerequisiteLink(TechNodeDefinition[] nodes, TechNodeDefinition prereq, TechNodeDefinition target, Color32 lineCol)
+        private void DrawPrerequisiteLink(TechNodeDefinition[] nodes, TechNodeDefinition prereq, TechNodeDefinition target, int panX, int panY, Color32 lineCol)
         {
             int px, py, pw, ph;
             int tx, ty, tw, th;
-            SupercomputerLogic.GetNodeScreenRect(prereq, out px, out py, out pw, out ph);
-            SupercomputerLogic.GetNodeScreenRect(target, out tx, out ty, out tw, out th);
+            SupercomputerLogic.GetNodeScreenRect(prereq, panX, panY, out px, out py, out pw, out ph);
+            SupercomputerLogic.GetNodeScreenRect(target, panX, panY, out tx, out ty, out tw, out th);
 
             int y0 = py + ph / 2;
             int y1 = ty + th / 2;
@@ -711,7 +751,7 @@ namespace IndustrialRaft.Client.Presenters
                     return;
                 }
 
-                int bypassX = prereq.Column == 0 ? 4 : (px - 3);
+                int bypassX = prereq.Column == 0 ? (4 - panX) : (px - 4);
                 int by0 = y0 - 4;
                 int by1 = y1 + 4;
                 DrawHLine(_mainPx, MainW, MainH, bypassX, px, by0, lineCol);
@@ -733,7 +773,7 @@ namespace IndustrialRaft.Client.Presenters
                 return;
             }
 
-            // 3. 跨多列连线：同行且中间全空时直连，否则借道行间 22px 水平走廊绕行，绝不穿透任何中间节点
+            // 3. 跨多列连线：同行且中间全空时直连，否则借道行间水平走廊绕行，绝不穿透任何中间节点
             if (colDelta > 1 && prereq.Row == target.Row)
             {
                 bool rowBlocked = false;
@@ -753,8 +793,8 @@ namespace IndustrialRaft.Client.Presenters
             }
 
             int corridorAfterRow = prereq.Row < target.Row ? (target.Row - 1) : target.Row;
-            int rowBottom = MainH - SupercomputerLogic.MarginTop - corridorAfterRow * SupercomputerLogic.RowStepY - SupercomputerLogic.NodeBoxH;
-            int nextRowTop = MainH - SupercomputerLogic.MarginTop - (corridorAfterRow + 1) * SupercomputerLogic.RowStepY;
+            int rowBottom = MainH - SupercomputerLogic.MarginTop - corridorAfterRow * SupercomputerLogic.RowStepY - SupercomputerLogic.NodeBoxH + panY;
+            int nextRowTop = MainH - SupercomputerLogic.MarginTop - (corridorAfterRow + 1) * SupercomputerLogic.RowStepY + panY;
             int corridorY = (rowBottom + nextRowTop) / 2 + (prereq.Row < target.Row ? -3 : 3);
 
             int exitX = px + pw + 3;
