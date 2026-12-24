@@ -163,7 +163,8 @@ namespace IndustrialRaft.Machines
             string spanId,
             ConveyorAnchorSpec startSpec,
             ConveyorAnchorSpec endSpec,
-            ConveyorRouteMode routeMode)
+            ConveyorRouteMode routeMode,
+            ConveyorPathResult prebuiltPath = null)
         {
             GameObject go = new GameObject("IR_ConveyorSpan_" + spanId);
             if (raftPivot != null)
@@ -175,7 +176,7 @@ namespace IndustrialRaft.Machines
             go.transform.localScale = Vector3.one;
 
             ConveyorBeltSpan span = go.AddComponent<ConveyorBeltSpan>();
-            span.Initialize(spanId, startSpec, endSpec, routeMode);
+            span.Initialize(spanId, startSpec, endSpec, routeMode, prebuiltPath);
             return span;
         }
 
@@ -183,20 +184,31 @@ namespace IndustrialRaft.Machines
             string spanId,
             ConveyorAnchorSpec startSpec,
             ConveyorAnchorSpec endSpec,
-            ConveyorRouteMode routeMode)
+            ConveyorRouteMode routeMode,
+            ConveyorPathResult prebuiltPath)
         {
             _spanId = string.IsNullOrEmpty(spanId) ? Guid.NewGuid().ToString("N").Substring(0, 10) : spanId;
             _startSpec = startSpec;
             _endSpec = endSpec;
             _routeMode = routeMode;
 
-            _path = ConveyorPathMath.BuildPath(
-                new Vec3f(startSpec.RaftLocalPos.x, startSpec.RaftLocalPos.y, startSpec.RaftLocalPos.z),
-                new Vec3f(startSpec.RaftLocalDir.x, startSpec.RaftLocalDir.y, startSpec.RaftLocalDir.z),
-                new Vec3f(endSpec.RaftLocalPos.x, endSpec.RaftLocalPos.y, endSpec.RaftLocalPos.z),
-                new Vec3f(endSpec.RaftLocalDir.x, endSpec.RaftLocalDir.y, endSpec.RaftLocalDir.z),
-                routeMode,
-                0.20f);
+            if (prebuiltPath != null && prebuiltPath.Samples.Count >= 2)
+            {
+                _path = prebuiltPath;
+            }
+            else
+            {
+                List<ConveyorObstacleRect> obstacles = new List<ConveyorObstacleRect>(32);
+                ConveyorNetworkManager.CollectPathObstacles(startSpec, endSpec, obstacles);
+                _path = ConveyorPathMath.BuildPath(
+                    new Vec3f(startSpec.RaftLocalPos.x, startSpec.RaftLocalPos.y, startSpec.RaftLocalPos.z),
+                    new Vec3f(startSpec.RaftLocalDir.x, startSpec.RaftLocalDir.y, startSpec.RaftLocalDir.z),
+                    new Vec3f(endSpec.RaftLocalPos.x, endSpec.RaftLocalPos.y, endSpec.RaftLocalPos.z),
+                    new Vec3f(endSpec.RaftLocalDir.x, endSpec.RaftLocalDir.y, endSpec.RaftLocalDir.z),
+                    routeMode,
+                    obstacles,
+                    0.20f);
+            }
             _lane.SetLength(_path.TotalLength);
 
             BuildBeltCollidersAndTriggers();

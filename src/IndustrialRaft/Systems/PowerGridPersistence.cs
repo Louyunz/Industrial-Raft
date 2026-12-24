@@ -754,7 +754,7 @@ namespace IndustrialRaft.Systems
                     {
                         string unusedMsg;
                         if (IndustrialRaft.Systems.Logistics.ConveyorNetworkManager.TryCreateSpan(
-                            cs.SpanId, cs.StartSpec, cs.EndSpec, cs.RouteMode, out span, out unusedMsg))
+                            cs.SpanId, cs.StartSpec, cs.EndSpec, cs.RouteMode, out span, out unusedMsg, false))
                         {
                             appliedLinks++;
                         }

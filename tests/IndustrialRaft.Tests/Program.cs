@@ -80,6 +80,7 @@ namespace IndustrialRaft.Tests
             Run("Conveyor_CompactSerializationRoundTrip", TestConveyorCompactSerializationRoundTrip);
             Run("Conveyor_PathShortestVsStraightFirst", TestConveyorPathShortestVsStraightFirst);
             Run("Conveyor_PathElevationRampAndArcEval", TestConveyorPathElevationRampAndArcEval);
+            Run("Conveyor_PathAvoidsObstacleStraightAndShortest", TestConveyorPathAvoidsObstacleStraightAndShortest);
             Run("Splitter_UnfilteredRoundRobinAndOverflow", TestSplitterUnfilteredRoundRobinAndOverflow);
             Run("Splitter_SideFilterStrictRouting", TestSplitterSideFilterStrictRouting);
             Run("Splitter_DualSameFilterAlternation", TestSplitterDualSameFilterAlternation);
@@ -520,6 +521,28 @@ namespace IndustrialRaft.Tests
             AssertNear(startEval.Y, 0.65f, 0.01f, "starts level at 0.65m");
             AssertNear(midEval.Y, (0.65f + 1.78f) * 0.5f, 0.08f, "smooth midpoint elevation");
             AssertNear(endEval.Y, 1.78f, 0.01f, "arrives level at 1.78m");
+        }
+
+        private static void TestConveyorPathAvoidsObstacleStraightAndShortest()
+        {
+            List<ConveyorObstacleRect> obstacles = new List<ConveyorObstacleRect>
+            {
+                new ConveyorObstacleRect(1.5f, 3.5f, 0.0f, 1.8f, -1.0f, 1.0f)
+            };
+
+            Vec3f p0 = new Vec3f(0f, 0.65f, 0f);
+            Vec3f d0 = new Vec3f(1f, 0f, 0f);
+            Vec3f p1 = new Vec3f(5f, 0.65f, 0f);
+            Vec3f d1 = new Vec3f(1f, 0f, 0f);
+
+            ConveyorPathResult straight = ConveyorPathMath.BuildPath(p0, d0, p1, d1, ConveyorRouteMode.StraightFirst, obstacles);
+            ConveyorPathResult shortest = ConveyorPathMath.BuildPath(p0, d0, p1, d1, ConveyorRouteMode.ShortestPath, obstacles);
+
+            AssertFalse(ConveyorPathMath.HasPathCollision(straight, obstacles, 0.30f, 0.16f, 0.48f), "StraightFirst A* routes around obstacle");
+            AssertFalse(ConveyorPathMath.HasPathCollision(shortest, obstacles, 0.30f, 0.16f, 0.48f), "ShortestPath A* routes around obstacle");
+            AssertTrue(straight.TotalLength > 5.0f, "StraightFirst detours around obstacle");
+            AssertTrue(shortest.TotalLength <= straight.TotalLength + 0.25f, "ShortestPath is not significantly longer than StraightFirst");
+            AssertTrue(straight.TotalLength <= ConveyorPathMath.MaxSingleItemLengthMeters, "detour fits within 10m limit");
         }
 
         private static void TestSplitterUnfilteredRoundRobinAndOverflow()

@@ -65,6 +65,39 @@ namespace IndustrialRaft.Systems.Logistics
         }
     }
 
+    public struct ConveyorObstacleRect
+    {
+        public float MinX;
+        public float MaxX;
+        public float MinY;
+        public float MaxY;
+        public float MinZ;
+        public float MaxZ;
+
+        public ConveyorObstacleRect(float minX, float maxX, float minY, float maxY, float minZ, float maxZ)
+        {
+            MinX = minX;
+            MaxX = maxX;
+            MinY = minY;
+            MaxY = maxY;
+            MinZ = minZ;
+            MaxZ = maxZ;
+        }
+
+        public bool OverlapsY(float minY, float maxY)
+        {
+            return maxY >= MinY && minY <= MaxY;
+        }
+
+        public bool ContainsXZ(float x, float z, float padding)
+        {
+            return x >= (MinX - padding)
+                && x <= (MaxX + padding)
+                && z >= (MinZ - padding)
+                && z <= (MaxZ + padding);
+        }
+    }
+
     public struct ConveyorPathSample
     {
         public Vec3f Position;
@@ -153,6 +186,18 @@ namespace IndustrialRaft.Systems.Logistics
             ConveyorRouteMode mode,
             float sampleStepMeters = 0.20f)
         {
+            return BuildPath(startPos, startDir, endPos, endDir, mode, null, sampleStepMeters);
+        }
+
+        public static ConveyorPathResult BuildPath(
+            Vec3f startPos,
+            Vec3f startDir,
+            Vec3f endPos,
+            Vec3f endDir,
+            ConveyorRouteMode mode,
+            IList<ConveyorObstacleRect> obstacles,
+            float sampleStepMeters = 0.20f)
+        {
             Vec3f sDir = FlattenOrFallback(startDir, endPos - startPos);
             Vec3f eDir = FlattenOrFallback(endDir, endPos - startPos);
 
@@ -166,7 +211,58 @@ namespace IndustrialRaft.Systems.Logistics
                 rawPoints = BuildShortestPathPoints(startPos, sDir, endPos, eDir);
             }
 
-            return ResampleArcLength(rawPoints, mode, sampleStepMeters);
+            ConveyorPathResult directResult = ResampleArcLength(rawPoints, mode, sampleStepMeters);
+
+            // 若无障碍物或直连路径未碰撞任何障碍物，直接返回（零寻路开销）
+            if (obstacles == null || obstacles.Count == 0
+                || !HasPathCollision(directResult, obstacles, 0.30f, 0.16f, 0.48f))
+            {
+                return directResult;
+            }
+
+            // 存在障碍物遮挡时执行栅格 A* 绕障寻路
+            List<Vec3f> routedPoints = BuildObstacleAvoidingPoints(startPos, sDir, endPos, eDir, mode, obstacles);
+            if (routedPoints != null && routedPoints.Count >= 2)
+            {
+                return ResampleArcLength(routedPoints, mode, sampleStepMeters);
+            }
+
+            return directResult;
+        }
+
+        public static bool HasPathCollision(
+            ConveyorPathResult path,
+            IList<ConveyorObstacleRect> obstacles,
+            float halfWidthPad = 0.30f,
+            float halfHeightPad = 0.16f,
+            float endpointClearance = 0.48f)
+        {
+            if (path == null || obstacles == null || obstacles.Count == 0 || path.Samples.Count == 0)
+            {
+                return false;
+            }
+
+            float totalLen = path.TotalLength;
+            for (int i = 0; i < path.Samples.Count; i++)
+            {
+                ConveyorPathSample s = path.Samples[i];
+                if (s.Distance < endpointClearance || s.Distance > totalLen - endpointClearance)
+                {
+                    continue;
+                }
+
+                float minY = s.Position.Y - halfHeightPad;
+                float maxY = s.Position.Y + halfHeightPad;
+                for (int k = 0; k < obstacles.Count; k++)
+                {
+                    ConveyorObstacleRect obs = obstacles[k];
+                    if (obs.OverlapsY(minY, maxY) && obs.ContainsXZ(s.Position.X, s.Position.Z, halfWidthPad))
+                    {
+                        return true;
+                    }
+                }
+            }
+            return false;
         }
 
         private static Vec3f FlattenOrFallback(Vec3f dir, Vec3f fallback)
@@ -516,6 +612,349 @@ namespace IndustrialRaft.Systems.Logistics
             }
 
             return res;
+        }
+
+        // =========================================================================
+        // 栅格 A* 绕障寻路（StraightFirst: 4向+转弯惩罚; ShortestPath: 8向+拉直平滑）
+        // =========================================================================
+        private static readonly int[] Dir4X = { 1, -1, 0, 0 };
+        private static readonly int[] Dir4Z = { 0, 0, 1, -1 };
+        private static readonly int[] Dir8X = { 1, -1, 0, 0, 1, 1, -1, -1 };
+        private static readonly int[] Dir8Z = { 0, 0, 1, -1, 1, -1, 1, -1 };
+
+        private static List<Vec3f> BuildObstacleAvoidingPoints(
+            Vec3f p0,
+            Vec3f d0,
+            Vec3f p1,
+            Vec3f d1,
+            ConveyorRouteMode mode,
+            IList<ConveyorObstacleRect> obstacles)
+        {
+            const float cellSize = 0.375f;
+            const float obsPad = 0.32f;
+            const float margin = 3.75f;
+            const int maxGridDim = 48;
+
+            float yMin = Math.Min(p0.Y, p1.Y) - 0.16f;
+            float yMax = Math.Max(p0.Y, p1.Y) + 0.16f;
+
+            // 先沿端口外法线引出一段，确保 A* 起终点脱离机器壳体边界
+            Vec3f leadStart = FindClearLeadPoint(p0, d0, 0.42f, 1.35f, obsPad, yMin, yMax, obstacles);
+            Vec3f leadEnd = FindClearLeadPoint(p1, d1 * -1f, 0.42f, 1.35f, obsPad, yMin, yMax, obstacles);
+
+            float minX = Math.Min(Math.Min(p0.X, p1.X), Math.Min(leadStart.X, leadEnd.X)) - margin;
+            float maxX = Math.Max(Math.Max(p0.X, p1.X), Math.Max(leadStart.X, leadEnd.X)) + margin;
+            float minZ = Math.Min(Math.Min(p0.Z, p1.Z), Math.Min(leadStart.Z, leadEnd.Z)) - margin;
+            float maxZ = Math.Max(Math.Max(p0.Z, p1.Z), Math.Max(leadStart.Z, leadEnd.Z)) + margin;
+
+            int nx = (int)Math.Ceiling((maxX - minX) / cellSize) + 1;
+            int nz = (int)Math.Ceiling((maxZ - minZ) / cellSize) + 1;
+            if (nx > maxGridDim)
+            {
+                float cx = (minX + maxX) * 0.5f;
+                nx = maxGridDim;
+                minX = cx - (nx - 1) * cellSize * 0.5f;
+            }
+            if (nz > maxGridDim)
+            {
+                float cz = (minZ + maxZ) * 0.5f;
+                nz = maxGridDim;
+                minZ = cz - (nz - 1) * cellSize * 0.5f;
+            }
+
+            int total = nx * nz;
+            bool[] blocked = new bool[total];
+            for (int iz = 0; iz < nz; iz++)
+            {
+                float wz = minZ + iz * cellSize;
+                for (int ix = 0; ix < nx; ix++)
+                {
+                    float wx = minX + ix * cellSize;
+                    for (int k = 0; k < obstacles.Count; k++)
+                    {
+                        ConveyorObstacleRect o = obstacles[k];
+                        if (o.OverlapsY(yMin, yMax) && o.ContainsXZ(wx, wz, obsPad))
+                        {
+                            blocked[iz * nx + ix] = true;
+                            break;
+                        }
+                    }
+                }
+            }
+
+            int sx = ClampInt((int)Math.Round((leadStart.X - minX) / cellSize), 0, nx - 1);
+            int sz = ClampInt((int)Math.Round((leadStart.Z - minZ) / cellSize), 0, nz - 1);
+            int gx = ClampInt((int)Math.Round((leadEnd.X - minX) / cellSize), 0, nx - 1);
+            int gz = ClampInt((int)Math.Round((leadEnd.Z - minZ) / cellSize), 0, nz - 1);
+
+            int startNode = sz * nx + sx;
+            int goalNode = gz * nx + gx;
+            blocked[startNode] = false;
+            blocked[goalNode] = false;
+
+            // A* 搜索（StraightFirst 用 4 邻域 + 转弯惩罚；ShortestPath 用 8 邻域）
+            bool isStraight = mode == ConveyorRouteMode.StraightFirst;
+            int dirCount = isStraight ? 4 : 8;
+            int[] dxArr = isStraight ? Dir4X : Dir8X;
+            int[] dzArr = isStraight ? Dir4Z : Dir8Z;
+
+            float[] gScore = new float[total];
+            float[] fScore = new float[total];
+            int[] parent = new int[total];
+            int[] parentDir = new int[total];
+            byte[] closed = new byte[total];
+            byte[] inOpen = new byte[total];
+
+            for (int i = 0; i < total; i++)
+            {
+                gScore[i] = float.MaxValue;
+                fScore[i] = float.MaxValue;
+                parent[i] = -1;
+                parentDir[i] = -1;
+            }
+
+            gScore[startNode] = 0f;
+            fScore[startNode] = Heuristic(sx, sz, gx, gz, isStraight) * cellSize;
+
+            List<int> open = new List<int>(128);
+            open.Add(startNode);
+            inOpen[startNode] = 1;
+
+            bool found = false;
+            int iterations = 0;
+            const int maxIterations = 2400;
+
+            while (open.Count > 0 && iterations++ < maxIterations)
+            {
+                int bestOpenIdx = 0;
+                float bestF = fScore[open[0]];
+                for (int i = 1; i < open.Count; i++)
+                {
+                    float f = fScore[open[i]];
+                    if (f < bestF)
+                    {
+                        bestF = f;
+                        bestOpenIdx = i;
+                    }
+                }
+
+                int cur = open[bestOpenIdx];
+                open[bestOpenIdx] = open[open.Count - 1];
+                open.RemoveAt(open.Count - 1);
+                inOpen[cur] = 0;
+
+                if (closed[cur] != 0) continue;
+                closed[cur] = 1;
+
+                if (cur == goalNode)
+                {
+                    found = true;
+                    break;
+                }
+
+                int cx = cur % nx;
+                int cz = cur / nx;
+                int curDir = parentDir[cur];
+
+                for (int d = 0; d < dirCount; d++)
+                {
+                    int mx = cx + dxArr[d];
+                    int mz = cz + dzArr[d];
+                    if (mx < 0 || mx >= nx || mz < 0 || mz >= nz) continue;
+
+                    int next = mz * nx + mx;
+                    if (closed[next] != 0 || blocked[next]) continue;
+
+                    // 8 向移动时禁止贴墙斜穿对角夹缝
+                    bool diag = dxArr[d] != 0 && dzArr[d] != 0;
+                    if (diag)
+                    {
+                        if (blocked[cz * nx + mx] || blocked[mz * nx + cx]) continue;
+                    }
+
+                    float stepCost = (diag ? 1.41421356f : 1.0f) * cellSize;
+                    if (curDir >= 0 && curDir != d)
+                    {
+                        stepCost += isStraight ? (cellSize * 0.65f) : (cellSize * 0.08f);
+                    }
+
+                    float tentativeG = gScore[cur] + stepCost;
+                    if (tentativeG < gScore[next])
+                    {
+                        parent[next] = cur;
+                        parentDir[next] = d;
+                        gScore[next] = tentativeG;
+                        fScore[next] = tentativeG + Heuristic(mx, mz, gx, gz, isStraight) * cellSize;
+                        if (inOpen[next] == 0)
+                        {
+                            open.Add(next);
+                            inOpen[next] = 1;
+                        }
+                    }
+                }
+            }
+
+            if (!found)
+            {
+                return null;
+            }
+
+            // 回溯栅格路径为水平 XZ 控制点
+            List<Vec3f> ctrlXZ = new List<Vec3f>(48);
+            int trace = goalNode;
+            while (trace >= 0)
+            {
+                int tx = trace % nx;
+                int tz = trace / nx;
+                ctrlXZ.Add(new Vec3f(minX + tx * cellSize, 0f, minZ + tz * cellSize));
+                if (trace == startNode) break;
+                trace = parent[trace];
+            }
+            ctrlXZ.Reverse();
+
+            List<Vec3f> poly = new List<Vec3f>(ctrlXZ.Count + 4);
+            AppendUnique(poly, new Vec3f(p0.X, 0f, p0.Z));
+            AppendUnique(poly, new Vec3f(leadStart.X, 0f, leadStart.Z));
+            for (int i = 0; i < ctrlXZ.Count; i++)
+            {
+                AppendUnique(poly, ctrlXZ[i]);
+            }
+            AppendUnique(poly, new Vec3f(leadEnd.X, 0f, leadEnd.Z));
+            AppendUnique(poly, new Vec3f(p1.X, 0f, p1.Z));
+
+            poly = SimplifyCollinear(poly);
+            if (!isStraight && poly.Count > 2)
+            {
+                poly = SmoothLineOfSight(poly, obstacles, obsPad, yMin, yMax);
+            }
+
+            List<Vec3f> filletedXZ = BuildFilletedPolyline(poly, isStraight ? 0.50f : 0.36f);
+
+            // 按水平累计弧长赋予平滑高度 Y
+            float totalH = 0f;
+            float[] cumH = new float[filletedXZ.Count];
+            cumH[0] = 0f;
+            for (int i = 1; i < filletedXZ.Count; i++)
+            {
+                totalH += Vec3f.Distance(filletedXZ[i - 1], filletedXZ[i]);
+                cumH[i] = totalH;
+            }
+
+            List<Vec3f> pts3D = new List<Vec3f>(filletedXZ.Count);
+            for (int i = 0; i < filletedXZ.Count; i++)
+            {
+                float u = totalH > 1e-4f ? (cumH[i] / totalH) : (i / (float)Math.Max(1, filletedXZ.Count - 1));
+                float y = SmoothElevation(p0.Y, p1.Y, u);
+                pts3D.Add(new Vec3f(filletedXZ[i].X, y, filletedXZ[i].Z));
+            }
+            return pts3D;
+        }
+
+        private static Vec3f FindClearLeadPoint(
+            Vec3f origin,
+            Vec3f dir,
+            float baseLead,
+            float maxLead,
+            float obsPad,
+            float yMin,
+            float yMax,
+            IList<ConveyorObstacleRect> obstacles)
+        {
+            Vec3f flatDir = new Vec3f(dir.X, 0f, dir.Z).Normalized;
+            for (float dist = baseLead; dist <= maxLead + 0.001f; dist += 0.22f)
+            {
+                float wx = origin.X + flatDir.X * dist;
+                float wz = origin.Z + flatDir.Z * dist;
+                bool hit = false;
+                for (int i = 0; i < obstacles.Count; i++)
+                {
+                    if (obstacles[i].OverlapsY(yMin, yMax) && obstacles[i].ContainsXZ(wx, wz, obsPad))
+                    {
+                        hit = true;
+                        break;
+                    }
+                }
+                if (!hit)
+                {
+                    return new Vec3f(wx, origin.Y, wz);
+                }
+            }
+            return new Vec3f(origin.X + flatDir.X * baseLead, origin.Y, origin.Z + flatDir.Z * baseLead);
+        }
+
+        private static List<Vec3f> SmoothLineOfSight(
+            List<Vec3f> poly,
+            IList<ConveyorObstacleRect> obstacles,
+            float obsPad,
+            float yMin,
+            float yMax)
+        {
+            if (poly.Count <= 2) return poly;
+            List<Vec3f> result = new List<Vec3f>(poly.Count);
+            result.Add(poly[0]);
+            int anchor = 0;
+            // 保留首尾引出点 [0]->[1] 与 [n-2]->[n-1]，保证端口进出方向端正
+            while (anchor < poly.Count - 1)
+            {
+                int furthest = anchor + 1;
+                if (anchor >= 1 && anchor < poly.Count - 2)
+                {
+                    for (int cand = poly.Count - 2; cand > anchor + 1; cand--)
+                    {
+                        if (IsSegmentClearXZ(poly[anchor], poly[cand], obstacles, obsPad, yMin, yMax))
+                        {
+                            furthest = cand;
+                            break;
+                        }
+                    }
+                }
+                result.Add(poly[furthest]);
+                anchor = furthest;
+            }
+            return result;
+        }
+
+        private static bool IsSegmentClearXZ(
+            Vec3f a,
+            Vec3f b,
+            IList<ConveyorObstacleRect> obstacles,
+            float obsPad,
+            float yMin,
+            float yMax)
+        {
+            float dist = Vec3f.Distance(a, b);
+            int steps = Math.Max(2, (int)Math.Ceiling(dist / 0.18f));
+            for (int i = 1; i < steps; i++)
+            {
+                float t = i / (float)steps;
+                float x = a.X + (b.X - a.X) * t;
+                float z = a.Z + (b.Z - a.Z) * t;
+                for (int k = 0; k < obstacles.Count; k++)
+                {
+                    if (obstacles[k].OverlapsY(yMin, yMax) && obstacles[k].ContainsXZ(x, z, obsPad))
+                    {
+                        return false;
+                    }
+                }
+            }
+            return true;
+        }
+
+        private static float Heuristic(int x, int z, int gx, int gz, bool manhattan)
+        {
+            int dx = Math.Abs(gx - x);
+            int dz = Math.Abs(gz - z);
+            if (manhattan) return dx + dz;
+            int minD = Math.Min(dx, dz);
+            int maxD = Math.Max(dx, dz);
+            return minD * 1.41421356f + (maxD - minD);
+        }
+
+        private static int ClampInt(int v, int min, int max)
+        {
+            if (v < min) return min;
+            if (v > max) return max;
+            return v;
         }
     }
 }

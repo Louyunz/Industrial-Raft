@@ -84,6 +84,17 @@ namespace IndustrialRaft.Machines
         public int SpeedTier { get { return _logic.SpeedTier; } }
         public AutomationPortNode IoPort { get { return _ioPort; } }
         public Storage_Small AttachedStorage { get { return _attachedStorage; } }
+        public bool HasActiveConnection
+        {
+            get
+            {
+                return _outgoingSpan != null
+                    || _incomingSpan != null
+                    || _adjacentInputPort != null
+                    || _adjacentOutputPort != null
+                    || (_ioPort != null && _ioPort.IsConnected);
+            }
+        }
 
         private void Awake()
         {
@@ -275,8 +286,16 @@ namespace IndustrialRaft.Machines
                 {
                     ConveyorBeltSpan sp = allSpans[i];
                     if (sp == null) continue;
-                    if (sp.SourceMachinePort == _ioPort) _outgoingSpan = sp;
-                    if (sp.TargetMachinePort == _ioPort) _incomingSpan = sp;
+                    if (sp.SourceMachinePort == _ioPort)
+                    {
+                        _outgoingSpan = sp;
+                        break;
+                    }
+                    if (sp.TargetMachinePort == _ioPort)
+                    {
+                        _incomingSpan = sp;
+                        break;
+                    }
                 }
             }
 

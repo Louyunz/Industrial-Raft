@@ -23,6 +23,13 @@ namespace IndustrialRaft.Systems.Logistics
         private static readonly List<ConveyorSplitterNode> Splitters = new List<ConveyorSplitterNode>();
         private static readonly List<StorageHopperNode> Hoppers = new List<StorageHopperNode>();
         private static readonly List<Storage_Small> CachedStorages = new List<Storage_Small>();
+        private static readonly Collider[] OverlapBuffer = new Collider[128];
+        private static readonly List<ConveyorObstacleRect> ObstacleBuffer = new List<ConveyorObstacleRect>(64);
+
+        private const float PlacementEndpointClearanceMeters = 0.48f;
+        private const float PlacementCollisionHalfWidth = 0.30f;
+        private const float PlacementCollisionHalfHeight = 0.16f;
+        private const float ObstacleSearchPaddingXZ = 4.25f;
 
         private static bool _bindingsDirty;
         private static float _bindingTimer;
@@ -136,15 +143,57 @@ namespace IndustrialRaft.Systems.Logistics
             _storageScanTimer = 0f;
         }
 
-        public static bool TryCreateSpan(
-            string explicitSpanId,
+        public static bool IsPortOccupied(AutomationPortNode port)
+        {
+            if (port == null || !port.IsActive) return true;
+            if (port.IsConnected) return true;
+
+            StorageHopperNode hopper = port.OwnerMachine as StorageHopperNode;
+            if (hopper != null && hopper.HasActiveConnection)
+            {
+                return true;
+            }
+
+            PruneNulls();
+            for (int i = 0; i < Spans.Count; i++)
+            {
+                ConveyorBeltSpan sp = Spans[i];
+                if (sp == null) continue;
+                if (sp.SourceMachinePort == port || sp.TargetMachinePort == port)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        public static bool IsSpanEndpointChained(ConveyorBeltSpan span, bool checkEnd)
+        {
+            if (span == null) return true;
+            PruneNulls();
+            Vector3 targetPos = checkEnd ? span.EndRaftLocalPos : span.StartRaftLocalPos;
+            const float threshSq = 0.45f * 0.45f;
+            for (int i = 0; i < Spans.Count; i++)
+            {
+                ConveyorBeltSpan other = Spans[i];
+                if (other == null || other == span) continue;
+                Vector3 otherPos = checkEnd ? other.StartRaftLocalPos : other.EndRaftLocalPos;
+                if ((otherPos - targetPos).sqrMagnitude < threshSq)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        public static bool ValidatePlacement(
             ConveyorAnchorSpec startSpec,
             ConveyorAnchorSpec endSpec,
             ConveyorRouteMode routeMode,
-            out ConveyorBeltSpan created,
+            out ConveyorPathResult path,
             out string message)
         {
-            created = null;
+            path = null;
             message = string.Empty;
 
             if (!startSpec.IsValid || !endSpec.IsValid)
@@ -157,15 +206,219 @@ namespace IndustrialRaft.Systems.Logistics
                 return false;
             }
 
-            ConveyorPathResult testPath = ConveyorPathMath.BuildPath(
+            List<AutomationPortNode> allPorts = LogisticsManager.GetPortsSnapshot();
+            CollectPathObstacles(startSpec, endSpec, ObstacleBuffer);
+
+            path = ConveyorPathMath.BuildPath(
                 new Vec3f(startSpec.RaftLocalPos.x, startSpec.RaftLocalPos.y, startSpec.RaftLocalPos.z),
                 new Vec3f(startSpec.RaftLocalDir.x, startSpec.RaftLocalDir.y, startSpec.RaftLocalDir.z),
                 new Vec3f(endSpec.RaftLocalPos.x, endSpec.RaftLocalPos.y, endSpec.RaftLocalPos.z),
                 new Vec3f(endSpec.RaftLocalDir.x, endSpec.RaftLocalDir.y, endSpec.RaftLocalDir.z),
                 routeMode,
+                ObstacleBuffer,
                 0.22f);
 
-            if (testPath.TotalLength > ConveyorPathMath.MaxSingleItemLengthMeters + 0.05f)
+            if (path.TotalLength < ConveyorPathMath.MinBeltLengthMeters
+                || path.TotalLength > ConveyorPathMath.MaxSingleItemLengthMeters + 0.05f)
+            {
+                return false;
+            }
+
+            // 检查起终点端口 / 箱侧工业漏斗是否已被现有传送带或直连设备占用
+            if (IsAnchorPortOccupied(startSpec, true, allPorts) || IsAnchorPortOccupied(endSpec, false, allPorts))
+            {
+                return false;
+            }
+
+            // 若 A* 绕障后仍与现有机器/建筑发生实体碰撞，则判定不可放置
+            if (ConveyorPathMath.HasPathCollision(
+                path,
+                ObstacleBuffer,
+                PlacementCollisionHalfWidth,
+                PlacementCollisionHalfHeight,
+                PlacementEndpointClearanceMeters))
+            {
+                return false;
+            }
+
+            return true;
+        }
+
+        public static void CollectPathObstacles(
+            ConveyorAnchorSpec startSpec,
+            ConveyorAnchorSpec endSpec,
+            List<ConveyorObstacleRect> outObstacles)
+        {
+            outObstacles.Clear();
+            Transform pivot = RaftGameFacade.RaftLockedPivot;
+            if (pivot == null)
+            {
+                return;
+            }
+
+            Vector3 s = startSpec.RaftLocalPos;
+            Vector3 e = endSpec.RaftLocalPos;
+            float minX = Mathf.Min(s.x, e.x) - ObstacleSearchPaddingXZ;
+            float maxX = Mathf.Max(s.x, e.x) + ObstacleSearchPaddingXZ;
+            float minZ = Mathf.Min(s.z, e.z) - ObstacleSearchPaddingXZ;
+            float maxZ = Mathf.Max(s.z, e.z) + ObstacleSearchPaddingXZ;
+            float minY = Mathf.Min(s.y, e.y) - 0.35f;
+            float maxY = Mathf.Max(s.y, e.y) + 0.35f;
+
+            Vector3 centerLocal = new Vector3((minX + maxX) * 0.5f, (minY + maxY) * 0.5f, (minZ + maxZ) * 0.5f);
+            Vector3 halfExtents = new Vector3((maxX - minX) * 0.5f, (maxY - minY) * 0.5f, (maxZ - minZ) * 0.5f);
+
+            int mask = LayerMasks.MASK_Block.value
+                | (1 << 0)
+                | LayerMasks.MASK_GroundMask_Raft.value;
+
+            int hitCount = Physics.OverlapBoxNonAlloc(
+                pivot.TransformPoint(centerLocal),
+                halfExtents,
+                OverlapBuffer,
+                pivot.rotation,
+                mask,
+                QueryTriggerInteraction.Ignore);
+
+            for (int i = 0; i < hitCount; i++)
+            {
+                Collider col = OverlapBuffer[i];
+                if (!IsBlockingMachineCollider(col)) continue;
+
+                ConveyorObstacleRect rect;
+                if (TryBuildLocalObstacleRect(col, pivot, out rect))
+                {
+                    // 仅保留与当前传送带高度范围相交的障碍物
+                    if (rect.OverlapsY(minY, maxY))
+                    {
+                        outObstacles.Add(rect);
+                    }
+                }
+            }
+        }
+
+        private static bool TryBuildLocalObstacleRect(Collider col, Transform pivot, out ConveyorObstacleRect rect)
+        {
+            rect = default(ConveyorObstacleRect);
+            if (col == null || pivot == null) return false;
+
+            float minX = float.MaxValue, maxX = float.MinValue;
+            float minY = float.MaxValue, maxY = float.MinValue;
+            float minZ = float.MaxValue, maxZ = float.MinValue;
+
+            BoxCollider box = col as BoxCollider;
+            if (box != null)
+            {
+                Vector3 c = box.center;
+                Vector3 h = box.size * 0.5f;
+                Transform bt = box.transform;
+                for (int sx = -1; sx <= 1; sx += 2)
+                {
+                    for (int sy = -1; sy <= 1; sy += 2)
+                    {
+                        for (int sz = -1; sz <= 1; sz += 2)
+                        {
+                            Vector3 lp = pivot.InverseTransformPoint(
+                                bt.TransformPoint(new Vector3(c.x + h.x * sx, c.y + h.y * sy, c.z + h.z * sz)));
+                            if (lp.x < minX) minX = lp.x;
+                            if (lp.x > maxX) maxX = lp.x;
+                            if (lp.y < minY) minY = lp.y;
+                            if (lp.y > maxY) maxY = lp.y;
+                            if (lp.z < minZ) minZ = lp.z;
+                            if (lp.z > maxZ) maxZ = lp.z;
+                        }
+                    }
+                }
+            }
+            else
+            {
+                Bounds b = col.bounds;
+                Vector3 c = b.center;
+                Vector3 h = b.extents;
+                for (int sx = -1; sx <= 1; sx += 2)
+                {
+                    for (int sy = -1; sy <= 1; sy += 2)
+                    {
+                        for (int sz = -1; sz <= 1; sz += 2)
+                        {
+                            Vector3 lp = pivot.InverseTransformPoint(
+                                new Vector3(c.x + h.x * sx, c.y + h.y * sy, c.z + h.z * sz));
+                            if (lp.x < minX) minX = lp.x;
+                            if (lp.x > maxX) maxX = lp.x;
+                            if (lp.y < minY) minY = lp.y;
+                            if (lp.y > maxY) maxY = lp.y;
+                            if (lp.z < minZ) minZ = lp.z;
+                            if (lp.z > maxZ) maxZ = lp.z;
+                        }
+                    }
+                }
+            }
+
+            rect = new ConveyorObstacleRect(minX, maxX, minY, maxY, minZ, maxZ);
+            return maxX > minX && maxZ > minZ;
+        }
+
+        private static bool IsAnchorPortOccupied(ConveyorAnchorSpec spec, bool isStart, List<AutomationPortNode> allPorts)
+        {
+            if (spec.Kind == ConveyorAnchorKind.MachinePort)
+            {
+                AutomationPortNode port = ResolveMachinePort(spec, isStart, allPorts);
+                if (port != null && IsPortOccupied(port))
+                {
+                    return true;
+                }
+            }
+            else if (spec.Kind == ConveyorAnchorKind.VanillaStorage)
+            {
+                Storage_Small st = ResolveStorage(spec);
+                if (st != null)
+                {
+                    Vector3 sideDir = isStart ? spec.RaftLocalDir : -spec.RaftLocalDir;
+                    StorageHopperNode sideHopper = FindHopperOnStorageSide(st, sideDir);
+                    if (sideHopper != null && (sideHopper.HasActiveConnection || IsPortOccupied(sideHopper.IoPort)))
+                    {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        private static bool IsBlockingMachineCollider(Collider col)
+        {
+            if (col == null || !col.enabled || col.isTrigger) return false;
+            if (col.GetComponentInParent<Network_Player>() != null) return false;
+            if (col.GetComponentInParent<DeckCableNode>() != null) return false;
+            if (col.GetComponent<AdvancedCollision>() != null) return false;
+            if (col.GetComponentInParent<ConveyorBeltSpan>() != null) return false;
+            if (col.GetComponent<BlockQuad>() != null) return false;
+
+            Block blk = col.GetComponentInParent<Block>();
+            if (blk != null)
+            {
+                // 未放置的虚影建筑不产生碰撞
+                return blk.hasBeenPlaced;
+            }
+
+            if (col.GetComponentInParent<IStatefulMachine>() != null) return true;
+            if (col.GetComponentInParent<AutomationPortNode>() != null) return true;
+            if (col.GetComponentInParent<Storage_Small>() != null) return true;
+            return false;
+        }
+
+        public static bool TryCreateSpan(
+            string explicitSpanId,
+            ConveyorAnchorSpec startSpec,
+            ConveyorAnchorSpec endSpec,
+            ConveyorRouteMode routeMode,
+            out ConveyorBeltSpan created,
+            out string message,
+            bool validatePlacement = true)
+        {
+            created = null;
+            message = string.Empty;
+
+            if (!startSpec.IsValid || !endSpec.IsValid)
             {
                 return false;
             }
@@ -181,13 +434,44 @@ namespace IndustrialRaft.Systems.Logistics
                 }
             }
 
+            ConveyorPathResult builtPath = null;
+            if (validatePlacement)
+            {
+                if (!ValidatePlacement(startSpec, endSpec, routeMode, out builtPath, out message))
+                {
+                    return false;
+                }
+            }
+            else
+            {
+                if (Vector3.Distance(startSpec.RaftLocalPos, endSpec.RaftLocalPos) < ConveyorPathMath.MinBeltLengthMeters)
+                {
+                    return false;
+                }
+
+                CollectPathObstacles(startSpec, endSpec, ObstacleBuffer);
+                builtPath = ConveyorPathMath.BuildPath(
+                    new Vec3f(startSpec.RaftLocalPos.x, startSpec.RaftLocalPos.y, startSpec.RaftLocalPos.z),
+                    new Vec3f(startSpec.RaftLocalDir.x, startSpec.RaftLocalDir.y, startSpec.RaftLocalDir.z),
+                    new Vec3f(endSpec.RaftLocalPos.x, endSpec.RaftLocalPos.y, endSpec.RaftLocalPos.z),
+                    new Vec3f(endSpec.RaftLocalDir.x, endSpec.RaftLocalDir.y, endSpec.RaftLocalDir.z),
+                    routeMode,
+                    ObstacleBuffer,
+                    0.20f);
+
+                if (builtPath.TotalLength > ConveyorPathMath.MaxSingleItemLengthMeters + 0.05f)
+                {
+                    return false;
+                }
+            }
+
             Transform pivot = RaftGameFacade.RaftLockedPivot;
             if (pivot == null)
             {
                 return false;
             }
 
-            created = ConveyorBeltSpan.Create(pivot, explicitSpanId, startSpec, endSpec, routeMode);
+            created = ConveyorBeltSpan.Create(pivot, explicitSpanId, startSpec, endSpec, routeMode, builtPath);
             Spans.Add(created);
             RefreshStorageCache();
             RebuildAllBindings();
@@ -528,6 +812,9 @@ namespace IndustrialRaft.Systems.Logistics
                 if (Spans[i] != null) Spans[i].ClearBindingsInternal();
             }
 
+            // 严格保证每个物理端口（尤其是双向工业漏斗端口）同一时间仅绑定一条传送带，杜绝重复抢占
+            HashSet<AutomationPortNode> claimedPorts = new HashSet<AutomationPortNode>();
+
             for (int i = 0; i < Spans.Count; i++)
             {
                 ConveyorBeltSpan span = Spans[i];
@@ -540,6 +827,10 @@ namespace IndustrialRaft.Systems.Logistics
                 if (span.StartSpec.Kind == ConveyorAnchorKind.MachinePort)
                 {
                     srcPort = ResolveMachinePort(span.StartSpec, true, allPorts);
+                    if (srcPort != null && !claimedPorts.Add(srcPort))
+                    {
+                        srcPort = null;
+                    }
                     srcLabel = srcPort != null ? ResolvePortOwnerDisplayName(srcPort.OwnerMachine) : string.Empty;
                 }
                 else if (span.StartSpec.Kind == ConveyorAnchorKind.VanillaStorage)
@@ -551,9 +842,12 @@ namespace IndustrialRaft.Systems.Logistics
                         StorageHopperNode sideHopper = FindHopperOnStorageSide(srcStorage, span.StartSpec.RaftLocalDir);
                         if (sideHopper != null && sideHopper.IoPort != null && sideHopper.IoPort.IsActive)
                         {
-                            srcPort = sideHopper.IoPort;
+                            if (claimedPorts.Add(sideHopper.IoPort))
+                            {
+                                srcPort = sideHopper.IoPort;
+                                srcLabel = ResolvePortOwnerDisplayName(sideHopper);
+                            }
                             srcStorage = null;
-                            srcLabel = ResolvePortOwnerDisplayName(sideHopper);
                         }
                         else
                         {
@@ -574,6 +868,10 @@ namespace IndustrialRaft.Systems.Logistics
                 if (span.EndSpec.Kind == ConveyorAnchorKind.MachinePort)
                 {
                     dstPort = ResolveMachinePort(span.EndSpec, false, allPorts);
+                    if (dstPort != null && !claimedPorts.Add(dstPort))
+                    {
+                        dstPort = null;
+                    }
                     dstLabel = dstPort != null ? ResolvePortOwnerDisplayName(dstPort.OwnerMachine) : string.Empty;
                 }
                 else if (span.EndSpec.Kind == ConveyorAnchorKind.VanillaStorage)
@@ -585,9 +883,12 @@ namespace IndustrialRaft.Systems.Logistics
                         StorageHopperNode sideHopper = FindHopperOnStorageSide(dstStorage, -span.EndSpec.RaftLocalDir);
                         if (sideHopper != null && sideHopper.IoPort != null && sideHopper.IoPort.IsActive)
                         {
-                            dstPort = sideHopper.IoPort;
+                            if (claimedPorts.Add(sideHopper.IoPort))
+                            {
+                                dstPort = sideHopper.IoPort;
+                                dstLabel = ResolvePortOwnerDisplayName(sideHopper);
+                            }
                             dstStorage = null;
-                            dstLabel = ResolvePortOwnerDisplayName(sideHopper);
                         }
                         else
                         {
@@ -660,6 +961,7 @@ namespace IndustrialRaft.Systems.Logistics
                 AutomationPortNode port = allPorts[i];
                 if (port == null || !port.IsActive || port.OwnerMachine == null) continue;
                 if (port.OwnerMachine is ConveyorBeltSpan) continue;
+                if (port.medium != AutomationTransportMedium.SolidBelt) continue;
                 if (wantOutput && !port.ProvidesOutput) continue;
                 if (!wantOutput && !port.AcceptsInput) continue;
 

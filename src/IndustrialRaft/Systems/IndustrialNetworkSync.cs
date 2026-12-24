@@ -309,6 +309,13 @@ namespace IndustrialRaft.Systems
                 return ok;
             }
 
+            IndustrialRaft.Systems.Logistics.ConveyorPathResult unusedPath;
+            if (!IndustrialRaft.Systems.Logistics.ConveyorNetworkManager.ValidatePlacement(
+                startSpec, endSpec, routeMode, out unusedPath, out message))
+            {
+                return false;
+            }
+
             string id = Guid.NewGuid().ToString("N").Substring(0, 10);
             string payload = string.Format(CultureInfo.InvariantCulture,
                 "CONV_ADD|{0}|{1}|{2}|{3}",
@@ -737,7 +744,7 @@ namespace IndustrialRaft.Systems
                                 int.TryParse(parts[5], NumberStyles.Integer, CultureInfo.InvariantCulture, out modeInt);
                                 string unusedMsg;
                                 IndustrialRaft.Systems.Logistics.ConveyorNetworkManager.TryCreateSpan(
-                                    id, sSpec, eSpec, (IndustrialRaft.Systems.Logistics.ConveyorRouteMode)modeInt, out span, out unusedMsg);
+                                    id, sSpec, eSpec, (IndustrialRaft.Systems.Logistics.ConveyorRouteMode)modeInt, out span, out unusedMsg, false);
                             }
                         }
                         if (span != null)
