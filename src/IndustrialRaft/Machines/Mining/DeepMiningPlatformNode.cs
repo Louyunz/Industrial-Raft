@@ -80,6 +80,11 @@ namespace IndustrialRaft.Machines
         public Renderer screenRenderer;
         public Renderer statusLedRenderer;
         public Transform drillStringPivot;
+        public Transform upperDrillColumnPivot;
+        public Transform travelingBlockPivot;
+        public Transform rotaryTablePivot;
+        public Transform crownSheavePivot;
+        public Transform coolantFanPivot;
         public Transform waterLevelTransform;
 
         private readonly DeepMiningLogic _logic = new DeepMiningLogic();
@@ -249,16 +254,27 @@ namespace IndustrialRaft.Machines
             {
                 if (screenRenderer == null)
                 {
-                    Transform scr = vr.Find("ScreenQuad");
+                    Transform scr = vr.Find("Deep_ScreenQuad");
+                    if (scr == null) scr = vr.Find("ScreenQuad");
                     if (scr != null) screenRenderer = scr.GetComponent<Renderer>();
                 }
                 if (statusLedRenderer == null)
                 {
-                    Transform led = vr.Find("StatusLed");
+                    Transform led = vr.Find("Deep_StatusLed");
+                    if (led == null) led = vr.Find("StatusLed");
                     if (led != null) statusLedRenderer = led.GetComponent<Renderer>();
                 }
                 if (drillStringPivot == null) drillStringPivot = vr.Find("DrillStringPivot");
-                if (waterLevelTransform == null) waterLevelTransform = vr.Find("CoolantWaterLevel");
+                if (upperDrillColumnPivot == null) upperDrillColumnPivot = vr.Find("UpperDrillColumnPivot");
+                if (travelingBlockPivot == null) travelingBlockPivot = vr.Find("TravelingBlockPivot");
+                if (rotaryTablePivot == null) rotaryTablePivot = vr.Find("RotaryTablePivot");
+                if (crownSheavePivot == null) crownSheavePivot = vr.Find("CrownSheavePivot");
+                if (coolantFanPivot == null) coolantFanPivot = vr.Find("CoolantFanPivot");
+                if (waterLevelTransform == null)
+                {
+                    waterLevelTransform = vr.Find("Deep_CoolantWaterLevel");
+                    if (waterLevelTransform == null) waterLevelTransform = vr.Find("CoolantWaterLevel");
+                }
             }
             if (statusLedRenderer != null && _statusLedMat == null)
             {
@@ -499,17 +515,59 @@ namespace IndustrialRaft.Machines
         {
             if (RuntimeServices.IsServerOnly) return;
 
+            bool poweredActive = _switchOn && _isPowered && !_isGridTripped;
+            bool isMining = _logic.LastStatus == DeepMiningStatus.Mining && poweredActive;
+            bool isDeploying = _logic.LastStatus == DeepMiningStatus.Deploying && poweredActive;
+            bool isRetracting = _logic.LastStatus == DeepMiningStatus.Retracting && poweredActive;
+            float drillSpinSpeed = isMining ? 320f : ((isDeploying || isRetracting) ? 110f : 0f);
+            float deploy01 = _logic.DrillDeploy01;
+
             if (drillStringPivot != null)
             {
-                float y = Mathf.Lerp(0.85f, -7.2f, _logic.DrillDeploy01);
+                float y = Mathf.Lerp(0.85f, -7.2f, deploy01);
                 Vector3 lp = drillStringPivot.localPosition;
                 lp.y = y;
                 drillStringPivot.localPosition = lp;
 
-                if (_logic.LastStatus == DeepMiningStatus.Mining && _switchOn && _isPowered && !_isGridTripped)
+                if (drillSpinSpeed > 0f)
                 {
-                    drillStringPivot.Rotate(0f, 320f * dt, 0f, Space.Self);
+                    drillStringPivot.Rotate(0f, drillSpinSpeed * dt, 0f, Space.Self);
                 }
+            }
+
+            if (upperDrillColumnPivot != null && drillSpinSpeed > 0f)
+            {
+                upperDrillColumnPivot.Rotate(0f, drillSpinSpeed * dt, 0f, Space.Self);
+            }
+
+            if (travelingBlockPivot != null)
+            {
+                Vector3 tlp = travelingBlockPivot.localPosition;
+                tlp.y = Mathf.Lerp(3.65f, 1.35f, deploy01);
+                travelingBlockPivot.localPosition = tlp;
+            }
+
+            if (rotaryTablePivot != null && drillSpinSpeed > 0f)
+            {
+                rotaryTablePivot.Rotate(0f, drillSpinSpeed * dt, 0f, Space.Self);
+            }
+
+            if (crownSheavePivot != null)
+            {
+                if (isDeploying)
+                {
+                    crownSheavePivot.Rotate(240f * dt, 0f, 0f, Space.Self);
+                }
+                else if (isRetracting)
+                {
+                    crownSheavePivot.Rotate(-240f * dt, 0f, 0f, Space.Self);
+                }
+            }
+
+            if (coolantFanPivot != null && poweredActive)
+            {
+                float fanSpeed = (isMining || isDeploying || isRetracting) ? 520f : 180f;
+                coolantFanPivot.Rotate(fanSpeed * dt, 0f, 0f, Space.Self);
             }
 
             if (waterLevelTransform != null)

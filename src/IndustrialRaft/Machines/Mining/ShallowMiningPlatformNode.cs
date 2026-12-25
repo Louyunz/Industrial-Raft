@@ -61,6 +61,9 @@ namespace IndustrialRaft.Machines
         public Renderer statusLedRenderer;
         public Transform sonarHeadPivot;
         public Transform harvestBoomPivot;
+        public Transform separatorDrumPivot;
+        public Transform pumpFlywheelPivot;
+        public Transform suctionImpellerPivot;
 
         private readonly ShallowMiningLogic _logic = new ShallowMiningLogic();
         private readonly List<PickupItem_Networked> _nearbyCandidates = new List<PickupItem_Networked>(32);
@@ -158,16 +161,24 @@ namespace IndustrialRaft.Machines
             {
                 if (screenRenderer == null)
                 {
-                    Transform scr = vr.Find("ScreenQuad");
+                    Transform scr = vr.Find("Shallow_ScreenQuad");
+                    if (scr == null) scr = vr.Find("ScreenQuad");
                     if (scr != null) screenRenderer = scr.GetComponent<Renderer>();
                 }
                 if (statusLedRenderer == null)
                 {
-                    Transform led = vr.Find("StatusLed");
+                    Transform led = vr.Find("Shallow_StatusLed");
+                    if (led == null) led = vr.Find("StatusLed");
                     if (led != null) statusLedRenderer = led.GetComponent<Renderer>();
                 }
                 if (sonarHeadPivot == null) sonarHeadPivot = vr.Find("SonarHeadPivot");
                 if (harvestBoomPivot == null) harvestBoomPivot = vr.Find("HarvestBoomPivot");
+                if (separatorDrumPivot == null) separatorDrumPivot = vr.Find("SeparatorDrumPivot");
+                if (pumpFlywheelPivot == null) pumpFlywheelPivot = vr.Find("PumpFlywheelPivot");
+                if (suctionImpellerPivot == null && harvestBoomPivot != null)
+                {
+                    suctionImpellerPivot = harvestBoomPivot.Find("SuctionImpellerPivot");
+                }
             }
             if (statusLedRenderer != null && _statusLedMat == null)
             {
@@ -478,8 +489,9 @@ namespace IndustrialRaft.Machines
                 return;
             }
 
-            bool harvesting = _logic.LastStatus == ShallowMiningStatus.Harvesting && _switchOn && _isPowered && !_isGridTripped;
-            if (sonarHeadPivot != null && _switchOn && _isPowered && !_isGridTripped)
+            bool poweredActive = _switchOn && _isPowered && !_isGridTripped;
+            bool harvesting = _logic.LastStatus == ShallowMiningStatus.Harvesting && poweredActive;
+            if (sonarHeadPivot != null && poweredActive)
             {
                 sonarHeadPivot.Rotate(0f, (harvesting ? 90f : 28f) * dt, 0f, Space.Self);
             }
@@ -489,8 +501,9 @@ namespace IndustrialRaft.Machines
                 if (harvesting)
                 {
                     _boomPhase += dt * 2.2f;
-                    float pitch = 18f + Mathf.Sin(_boomPhase) * 6f;
-                    harvestBoomPivot.localRotation = Quaternion.Euler(pitch, 0f, 0f);
+                    float pitch = 16f + Mathf.Sin(_boomPhase) * 6f;
+                    float yaw = Mathf.Sin(_boomPhase * 0.65f) * 10f;
+                    harvestBoomPivot.localRotation = Quaternion.Euler(pitch, yaw, 0f);
                 }
                 else
                 {
@@ -498,6 +511,22 @@ namespace IndustrialRaft.Machines
                         harvestBoomPivot.localRotation,
                         Quaternion.Euler(-12f, 0f, 0f),
                         Mathf.Clamp01(dt * 4f));
+                }
+            }
+
+            if (harvesting)
+            {
+                if (separatorDrumPivot != null)
+                {
+                    separatorDrumPivot.Rotate(0f, 0f, 140f * dt, Space.Self);
+                }
+                if (pumpFlywheelPivot != null)
+                {
+                    pumpFlywheelPivot.Rotate(360f * dt, 0f, 0f, Space.Self);
+                }
+                if (suctionImpellerPivot != null)
+                {
+                    suctionImpellerPivot.Rotate(0f, 420f * dt, 0f, Space.Self);
                 }
             }
 

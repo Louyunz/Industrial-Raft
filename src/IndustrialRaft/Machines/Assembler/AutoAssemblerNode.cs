@@ -47,7 +47,11 @@ namespace IndustrialRaft.Machines
         public Renderer statusLedRenderer;
         public Transform gantryHeadTransform;
         public Transform assemblyArmTransform;
+        public Transform toolSpindleTransform;
+        public Transform driveFlywheelTransform;
         public Transform progressBarTransform;
+        public Renderer workTipGlowRenderer;
+        public Light workLight;
         public MeshRenderer outputItemPreviewSlot;
 
         private AutoAssemblerLogic _logic;
@@ -58,12 +62,15 @@ namespace IndustrialRaft.Machines
         private float _lastReportedDemandW = -1f;
         private float _hostSyncTimer;
         private float _animTime;
+        private float _spindleSpeedDeg;
+        private float _flywheelSpeedDeg;
         private int _lastPreviewItemIndex = -1;
 
         private readonly List<AutomationPortNode> _inputPorts = new List<AutomationPortNode>();
         private AutomationPortNode _outputPort;
         private AutoAssemblerScreenPresenter _screenPresenter;
         private Material _statusLedMat;
+        private Material _workTipGlowMat;
         private Vector3 _gantryBasePos;
         private Vector3 _armBasePos;
         private bool _animBasesCaptured;
@@ -119,9 +126,14 @@ namespace IndustrialRaft.Machines
 
             if (!RuntimeServices.IsServerOnly)
             {
-                if (statusLedRenderer != null)
+                ResolveVisualPartsIfNeeded();
+                if (statusLedRenderer != null && _statusLedMat == null)
                 {
                     _statusLedMat = statusLedRenderer.material;
+                }
+                if (workTipGlowRenderer != null && _workTipGlowMat == null)
+                {
+                    _workTipGlowMat = workTipGlowRenderer.material;
                 }
                 if (!_animBasesCaptured)
                 {
@@ -377,25 +389,148 @@ namespace IndustrialRaft.Machines
             }
         }
 
+        private void ResolveVisualPartsIfNeeded()
+        {
+            if (RuntimeServices.IsServerOnly)
+            {
+                return;
+            }
+            Transform vr = transform.Find("VisualRoot");
+            if (vr == null)
+            {
+                return;
+            }
+            if (gantryHeadTransform == null)
+            {
+                gantryHeadTransform = vr.Find("GantryHeadPivot");
+                if (gantryHeadTransform == null) gantryHeadTransform = vr.Find("GantryHead");
+            }
+            if (assemblyArmTransform == null && gantryHeadTransform != null)
+            {
+                assemblyArmTransform = gantryHeadTransform.Find("AssemblyArmPivot");
+                if (assemblyArmTransform == null) assemblyArmTransform = gantryHeadTransform.Find("AssemblyArm");
+            }
+            if (toolSpindleTransform == null && assemblyArmTransform != null)
+            {
+                toolSpindleTransform = assemblyArmTransform.Find("ToolSpindlePivot");
+            }
+            if (driveFlywheelTransform == null)
+            {
+                driveFlywheelTransform = vr.Find("DriveFlywheelPivot");
+            }
+            if (progressBarTransform == null)
+            {
+                progressBarTransform = vr.Find("ProgressBarPivot");
+                if (progressBarTransform == null) progressBarTransform = vr.Find("ProgressBar");
+            }
+            if (screenRenderer == null)
+            {
+                Transform scTr = vr.Find("Assm_RecipeScreen");
+                if (scTr == null) scTr = vr.Find("RecipeScreenQuad");
+                if (scTr != null) screenRenderer = scTr.GetComponent<Renderer>();
+            }
+            if (statusLedRenderer == null)
+            {
+                Transform ledTr = vr.Find("Assm_StatusLed");
+                if (ledTr == null) ledTr = vr.Find("StatusLed");
+                if (ledTr != null) statusLedRenderer = ledTr.GetComponent<Renderer>();
+            }
+            if (workTipGlowRenderer == null && toolSpindleTransform != null)
+            {
+                Transform tipTr = toolSpindleTransform.Find("Assm_WorkTipGlow");
+                if (tipTr != null) workTipGlowRenderer = tipTr.GetComponent<Renderer>();
+            }
+            if (workLight == null && assemblyArmTransform != null)
+            {
+                Transform lightTr = assemblyArmTransform.Find("WorkSparkLight");
+                if (lightTr != null) workLight = lightTr.GetComponent<Light>();
+            }
+        }
+
         private void UpdateVisuals(float dt)
         {
             bool working = _switchOn && _isPowered && !_isGridTripped && Logic.IsCrafting;
+            float speedMul = Logic.GetSpeedMultiplier();
             if (working)
             {
-                _animTime += dt * Logic.GetSpeedMultiplier();
+                _animTime += dt * speedMul;
             }
 
+            float strokeDepth = 0f;
             if (_animBasesCaptured)
             {
+                float returnLerp = dt > 0f ? Mathf.Clamp01(dt * 4.5f) : 1f;
                 if (gantryHeadTransform != null)
                 {
-                    float xOff = working ? Mathf.Sin(_animTime * 2.8f) * 0.72f : 0f;
-                    gantryHeadTransform.localPosition = _gantryBasePos + new Vector3(xOff, 0f, 0f);
+                    if (working)
+                    {
+                        float xOff = Mathf.Sin(_animTime * 2.1f) * 0.72f + Mathf.Sin(_animTime * 4.2f) * 0.08f;
+                        Vector3 targetPos = _gantryBasePos + new Vector3(xOff, 0f, 0f);
+                        gantryHeadTransform.localPosition = Vector3.Lerp(gantryHeadTransform.localPosition, targetPos, dt > 0f ? Mathf.Clamp01(dt * 12f) : 1f);
+                    }
+                    else
+                    {
+                        gantryHeadTransform.localPosition = Vector3.Lerp(gantryHeadTransform.localPosition, _gantryBasePos, returnLerp);
+                    }
                 }
                 if (assemblyArmTransform != null)
                 {
-                    float yOff = working ? -Mathf.Abs(Mathf.Sin(_animTime * 5.6f)) * 0.22f : 0f;
-                    assemblyArmTransform.localPosition = _armBasePos + new Vector3(0f, yOff, 0f);
+                    if (working)
+                    {
+                        float pulse = Mathf.Abs(Mathf.Sin(_animTime * 4.2f));
+                        strokeDepth = Mathf.Pow(pulse, 1.85f);
+                        float yOff = -strokeDepth * 0.24f;
+                        Vector3 targetArm = _armBasePos + new Vector3(0f, yOff, 0f);
+                        assemblyArmTransform.localPosition = Vector3.Lerp(assemblyArmTransform.localPosition, targetArm, dt > 0f ? Mathf.Clamp01(dt * 16f) : 1f);
+                    }
+                    else
+                    {
+                        assemblyArmTransform.localPosition = Vector3.Lerp(assemblyArmTransform.localPosition, _armBasePos, returnLerp);
+                    }
+                }
+            }
+
+            float targetSpindleDeg = working ? (680f * speedMul) : 0f;
+            float targetFlywheelDeg = working ? (240f * speedMul) : 0f;
+            float spinRamp = dt > 0f ? Mathf.Clamp01(dt * 5.0f) : 1f;
+            _spindleSpeedDeg = Mathf.Lerp(_spindleSpeedDeg, targetSpindleDeg, spinRamp);
+            _flywheelSpeedDeg = Mathf.Lerp(_flywheelSpeedDeg, targetFlywheelDeg, spinRamp);
+
+            if (toolSpindleTransform != null && _spindleSpeedDeg > 0.5f && dt > 0f)
+            {
+                toolSpindleTransform.Rotate(0f, _spindleSpeedDeg * dt, 0f, Space.Self);
+            }
+            if (driveFlywheelTransform != null && _flywheelSpeedDeg > 0.5f && dt > 0f)
+            {
+                driveFlywheelTransform.Rotate(0f, 0f, _flywheelSpeedDeg * dt, Space.Self);
+            }
+
+            if (workLight != null)
+            {
+                if (working)
+                {
+                    float flicker = 0.72f + 0.28f * Mathf.Sin(Time.time * 38f) * Mathf.Cos(Time.time * 23f);
+                    float intensity = (0.45f + strokeDepth * 1.45f) * flicker;
+                    workLight.enabled = true;
+                    workLight.intensity = intensity;
+                    workLight.color = Color.Lerp(new Color(0.28f, 0.88f, 1.0f), new Color(1.0f, 0.78f, 0.34f), strokeDepth * 0.65f);
+                }
+                else if (workLight.enabled)
+                {
+                    workLight.enabled = false;
+                }
+            }
+
+            if (_workTipGlowMat != null)
+            {
+                Color tipCol = working
+                    ? Color.Lerp(new Color(0.22f, 0.88f, 1.0f), new Color(1.0f, 0.82f, 0.38f), strokeDepth * 0.6f)
+                    : new Color(0.14f, 0.22f, 0.26f);
+                _workTipGlowMat.color = tipCol;
+                if (_workTipGlowMat.HasProperty("_EmissionColor"))
+                {
+                    _workTipGlowMat.EnableKeyword("_EMISSION");
+                    _workTipGlowMat.SetColor("_EmissionColor", working ? tipCol * (1.2f + strokeDepth * 1.6f) : Color.black);
                 }
             }
 

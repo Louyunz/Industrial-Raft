@@ -51,6 +51,10 @@ namespace IndustrialRaft.Machines
 
         public Transform sweepArmPivot;
         public Transform grabberHead;
+        public Transform clawLeftPivot;
+        public Transform clawRightPivot;
+        public Transform winchDrumTransform;
+        public Transform outputRollerTransform;
         public Renderer statusLedRenderer;
         public Renderer filterLedRenderer;
         public MeshRenderer filterPreviewSlot;
@@ -59,6 +63,7 @@ namespace IndustrialRaft.Machines
         private readonly NetExtractorLogic _logic = new NetExtractorLogic();
         private readonly List<ItemCollector> _coveredCollectors = new List<ItemCollector>(4);
         private readonly List<int> _extractScratch = new List<int>(8);
+        private readonly List<Transform> _outputRollers = new List<Transform>(3);
 
         private bool _isPlaced;
         private bool _switchOn = true;
@@ -68,6 +73,7 @@ namespace IndustrialRaft.Machines
         private float _collectorScanTimer;
         private float _sweepPhase;
         private float _grabPulseTimer;
+        private float _clawOpenDeg = 6f;
 
         private AutomationPortNode _outputPort;
         private Material _statusLedMat;
@@ -149,14 +155,38 @@ namespace IndustrialRaft.Machines
             {
                 if (sweepArmPivot == null) sweepArmPivot = vr.Find("SweepArmPivot");
                 if (grabberHead == null && sweepArmPivot != null) grabberHead = sweepArmPivot.Find("GrabberHead");
+                if (winchDrumTransform == null && sweepArmPivot != null) winchDrumTransform = sweepArmPivot.Find("WinchDrumPivot");
+                if (clawLeftPivot == null && grabberHead != null) clawLeftPivot = grabberHead.Find("ClawLeftPivot");
+                if (clawRightPivot == null && grabberHead != null) clawRightPivot = grabberHead.Find("ClawRightPivot");
+
+                _outputRollers.Clear();
+                for (int i = 0; i < 3; i++)
+                {
+                    Transform rTr = vr.Find("OutRollerPivot_" + i);
+                    if (rTr != null)
+                    {
+                        _outputRollers.Add(rTr);
+                    }
+                }
+                if (outputRollerTransform == null && _outputRollers.Count > 0)
+                {
+                    outputRollerTransform = _outputRollers[_outputRollers.Count / 2];
+                }
+                if (outputRollerTransform != null && !_outputRollers.Contains(outputRollerTransform))
+                {
+                    _outputRollers.Add(outputRollerTransform);
+                }
+
                 if (statusLedRenderer == null)
                 {
-                    Transform ledTr = vr.Find("StatusLed");
+                    Transform ledTr = vr.Find("NetExt_StatusLed");
+                    if (ledTr == null) ledTr = vr.Find("StatusLed");
                     if (ledTr != null) statusLedRenderer = ledTr.GetComponent<Renderer>();
                 }
                 if (filterLedRenderer == null)
                 {
-                    Transform flTr = vr.Find("FilterLed");
+                    Transform flTr = vr.Find("NetExt_FilterLed");
+                    if (flTr == null) flTr = vr.Find("FilterLed");
                     if (flTr != null) filterLedRenderer = flTr.GetComponent<Renderer>();
                 }
             }
@@ -351,8 +381,73 @@ namespace IndustrialRaft.Machines
 
             if (grabberHead != null)
             {
-                float dipY = _grabPulseTimer > 0f ? -0.14f * Mathf.Sin((_grabPulseTimer / 0.45f) * Mathf.PI) : 0f;
+                float dipY = _grabPulseTimer > 0f ? -0.16f * Mathf.Sin((_grabPulseTimer / 0.45f) * Mathf.PI) : 0f;
                 grabberHead.localPosition = new Vector3(0f, -0.10f + dipY, -0.58f);
+            }
+
+            // 铰接抓爪开合：下探阶段张开 (+28°)，上提阶段紧咬 (-8°)，空闲回位微张 (+6°)
+            float targetClawDeg = 6f;
+            if (_grabPulseTimer > 0f)
+            {
+                float pulseProgress = 1f - Mathf.Clamp01(_grabPulseTimer / 0.45f);
+                if (pulseProgress < 0.48f)
+                {
+                    float tOpen = Mathf.Sin((pulseProgress / 0.48f) * Mathf.PI * 0.5f);
+                    targetClawDeg = Mathf.Lerp(6f, 28f, tOpen);
+                }
+                else
+                {
+                    float tClamp = Mathf.Clamp01((pulseProgress - 0.48f) / 0.24f);
+                    targetClawDeg = Mathf.Lerp(28f, -8f, tClamp);
+                }
+            }
+            _clawOpenDeg = dt > 0f ? Mathf.Lerp(_clawOpenDeg, targetClawDeg, Mathf.Clamp01(dt * 18f)) : targetClawDeg;
+            if (clawLeftPivot != null)
+            {
+                clawLeftPivot.localRotation = Quaternion.Euler(0f, 0f, -_clawOpenDeg);
+            }
+            if (clawRightPivot != null)
+            {
+                clawRightPivot.localRotation = Quaternion.Euler(0f, 0f, _clawOpenDeg);
+            }
+
+            // 绞盘卷筒正反转：下探放绳正转，提升收绳反转，扫掠期间低速微动
+            if (winchDrumTransform != null && dt > 0f)
+            {
+                float winchDegPerSec = 0f;
+                if (_grabPulseTimer > 0f)
+                {
+                    float pulseProgress = 1f - Mathf.Clamp01(_grabPulseTimer / 0.45f);
+                    winchDegPerSec = pulseProgress < 0.5f ? (420f * speedMul) : (-420f * speedMul);
+                }
+                else if (running && _hasWork)
+                {
+                    winchDegPerSec = 36f * speedMul;
+                }
+                if (Mathf.Abs(winchDegPerSec) > 0.1f)
+                {
+                    winchDrumTransform.Rotate(winchDegPerSec * dt, 0f, 0f, Space.Self);
+                }
+            }
+
+            // 前置出料滚筒连续转动（运行或有缓冲物时驱动）
+            if (dt > 0f && running && (_hasWork || _grabPulseTimer > 0f || _logic.BufferCount > 0))
+            {
+                float rollerDegPerSec = (_grabPulseTimer > 0f ? 280f : 185f) * speedMul;
+                if (_outputRollers.Count > 0)
+                {
+                    for (int i = 0; i < _outputRollers.Count; i++)
+                    {
+                        if (_outputRollers[i] != null)
+                        {
+                            _outputRollers[i].Rotate(rollerDegPerSec * dt, 0f, 0f, Space.Self);
+                        }
+                    }
+                }
+                else if (outputRollerTransform != null)
+                {
+                    outputRollerTransform.Rotate(rollerDegPerSec * dt, 0f, 0f, Space.Self);
+                }
             }
 
             if (filterPreviewSlot != null && filterPreviewSlot.gameObject.activeSelf)

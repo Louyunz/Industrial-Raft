@@ -25,11 +25,19 @@ namespace IndustrialRaft.Machines
 
         public Renderer channelLedRenderer;
         public Renderer beaconRingRenderer;
+        public Transform emitterRingPivot;
+        public Transform crystalPivot;
 
         private bool _isPlaced;
         private int _fenceChannel;
         private Material _ledMat;
         private Material _ringMat;
+        private float _emitterAngleDeg;
+        private float _crystalAngleDeg;
+        private float _animTime;
+        private float _switchBurstTimer;
+        private Vector3 _crystalBaseLocalPos;
+        private bool _crystalBaseCaptured;
 
         public static IList<FarmFenceBeaconNode> ActiveBeacons
         {
@@ -104,6 +112,8 @@ namespace IndustrialRaft.Machines
                 _activeBeacons.Add(this);
             }
             ResolveVisualPartsIfNeeded();
+            Vector3 p = transform.localPosition;
+            _animTime = Mathf.Abs(p.x * 1.37f + p.z * 2.13f);
             MachineStateRegistry.Register(this);
             RefreshLedVisual();
         }
@@ -117,6 +127,61 @@ namespace IndustrialRaft.Machines
             }
         }
 
+        private void Update()
+        {
+            if (RuntimeServices.IsServerOnly || !_isPlaced)
+            {
+                return;
+            }
+            float dt = Time.deltaTime;
+            if (dt <= 0f)
+            {
+                return;
+            }
+
+            _animTime += dt;
+            float burstFactor = 0f;
+            if (_switchBurstTimer > 0f)
+            {
+                _switchBurstTimer = Mathf.Max(0f, _switchBurstTimer - dt);
+                burstFactor = _switchBurstTimer / 0.6f;
+            }
+
+            if (emitterRingPivot != null)
+            {
+                float spinSpeed = 48f + 312f * burstFactor;
+                _emitterAngleDeg = (_emitterAngleDeg + spinSpeed * dt) % 360f;
+                emitterRingPivot.localRotation = Quaternion.Euler(0f, _emitterAngleDeg, 0f);
+            }
+
+            if (crystalPivot != null)
+            {
+                if (!_crystalBaseCaptured)
+                {
+                    _crystalBaseLocalPos = crystalPivot.localPosition;
+                    _crystalBaseCaptured = true;
+                }
+                float bobOffset = Mathf.Sin(_animTime * 2.4f) * 0.012f;
+                crystalPivot.localPosition = new Vector3(
+                    _crystalBaseLocalPos.x,
+                    _crystalBaseLocalPos.y + bobOffset,
+                    _crystalBaseLocalPos.z);
+
+                float counterSpinSpeed = 28f + 140f * burstFactor;
+                _crystalAngleDeg = (_crystalAngleDeg - counterSpinSpeed * dt) % 360f;
+                crystalPivot.localRotation = Quaternion.Euler(0f, _crystalAngleDeg, 0f);
+            }
+
+            if (_ledMat != null || _ringMat != null)
+            {
+                float breathe = 0.5f + 0.5f * Mathf.Sin(_animTime * 2.8f);
+                float flashBoost = burstFactor * 1.8f;
+                Color col = GetChannelColor(_fenceChannel);
+                ApplyEmission(_ledMat, col, 1.75f + 0.75f * breathe + flashBoost);
+                ApplyEmission(_ringMat, col, 1.05f + 0.45f * breathe + flashBoost * 0.8f);
+            }
+        }
+
         private void ResolveVisualPartsIfNeeded()
         {
             if (RuntimeServices.IsServerOnly)
@@ -126,14 +191,30 @@ namespace IndustrialRaft.Machines
             Transform vr = transform.Find("VisualRoot");
             if (vr != null)
             {
+                if (emitterRingPivot == null)
+                {
+                    emitterRingPivot = vr.Find("FenceEmitterRingPivot");
+                }
+                if (crystalPivot == null)
+                {
+                    crystalPivot = vr.Find("FenceCrystalPivot");
+                }
+                if (crystalPivot != null && !_crystalBaseCaptured)
+                {
+                    _crystalBaseLocalPos = crystalPivot.localPosition;
+                    _crystalBaseCaptured = true;
+                }
                 if (channelLedRenderer == null)
                 {
-                    Transform t = vr.Find("BeaconCrystal");
+                    Transform t = crystalPivot != null ? crystalPivot.Find("Fence_BeaconCrystal") : null;
+                    if (t == null) t = vr.Find("Fence_BeaconCrystal");
+                    if (t == null) t = vr.Find("BeaconCrystal");
                     if (t != null) channelLedRenderer = t.GetComponent<Renderer>();
                 }
                 if (beaconRingRenderer == null)
                 {
-                    Transform t = vr.Find("BeaconRing");
+                    Transform t = vr.Find("Fence_BeaconRing");
+                    if (t == null) t = vr.Find("BeaconRing");
                     if (t != null) beaconRingRenderer = t.GetComponent<Renderer>();
                 }
             }
@@ -220,9 +301,14 @@ namespace IndustrialRaft.Machines
             if (data == null) return;
             string raw;
             int ch;
+            int prevCh = _fenceChannel;
             if (data.TryGetValue("ch", out raw) && int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out ch))
             {
                 _fenceChannel = ch & 3;
+            }
+            if (_isPlaced && prevCh != _fenceChannel)
+            {
+                _switchBurstTimer = 0.6f;
             }
             RefreshLedVisual();
         }
@@ -234,6 +320,7 @@ namespace IndustrialRaft.Machines
             if (command == "cycle_channel")
             {
                 _fenceChannel = (_fenceChannel + 1) & 3;
+                _switchBurstTimer = 0.6f;
                 RefreshLedVisual();
                 return true;
             }

@@ -74,6 +74,9 @@ namespace IndustrialRaft.Machines
         public Renderer statusLedRenderer;
         public Renderer channelLedRenderer;
         public Renderer filterLedRenderer;
+        public Renderer chargingPadRenderer;
+        public Transform antennaDishPivot;
+        public Transform ventFanPivot;
         public MeshRenderer filterPreviewSlot;
         public MeshRenderer outputPreviewSlot;
 
@@ -104,6 +107,10 @@ namespace IndustrialRaft.Machines
         private Material _statusLedMat;
         private Material _channelLedMat;
         private Material _filterLedMat;
+        private Material _chargingPadMat;
+        private float _antennaYawDeg;
+        private float _antennaSweepPhase;
+        private float _ventFanAngleDeg;
         private int _filterPreviewItemIndex = -1;
         private int _outputPreviewItemIndex = -1;
 
@@ -235,23 +242,40 @@ namespace IndustrialRaft.Machines
             {
                 if (statusLedRenderer == null)
                 {
-                    Transform t = vr.Find("StatusLed");
+                    Transform t = vr.Find("Farm_StatusLed");
+                    if (t == null) t = vr.Find("StatusLed");
                     if (t != null) statusLedRenderer = t.GetComponent<Renderer>();
                 }
                 if (channelLedRenderer == null)
                 {
-                    Transform t = vr.Find("ChannelLed");
+                    Transform t = vr.Find("Farm_ChannelLed");
+                    if (t == null) t = vr.Find("ChannelLed");
                     if (t != null) channelLedRenderer = t.GetComponent<Renderer>();
                 }
                 if (filterLedRenderer == null)
                 {
-                    Transform t = vr.Find("FilterLed");
+                    Transform t = vr.Find("Farm_FilterLed");
+                    if (t == null) t = vr.Find("FilterLed");
                     if (t != null) filterLedRenderer = t.GetComponent<Renderer>();
+                }
+                if (chargingPadRenderer == null)
+                {
+                    Transform t = vr.Find("Farm_ChargingPad");
+                    if (t != null) chargingPadRenderer = t.GetComponent<Renderer>();
+                }
+                if (antennaDishPivot == null)
+                {
+                    antennaDishPivot = vr.Find("FarmAntennaDishPivot");
+                }
+                if (ventFanPivot == null)
+                {
+                    ventFanPivot = vr.Find("FarmVentFanPivot");
                 }
             }
             if (statusLedRenderer != null && _statusLedMat == null) _statusLedMat = statusLedRenderer.material;
             if (channelLedRenderer != null && _channelLedMat == null) _channelLedMat = channelLedRenderer.material;
             if (filterLedRenderer != null && _filterLedMat == null) _filterLedMat = filterLedRenderer.material;
+            if (chargingPadRenderer != null && _chargingPadMat == null) _chargingPadMat = chargingPadRenderer.material;
 
             if (filterPreviewSlot == null)
             {
@@ -936,6 +960,71 @@ namespace IndustrialRaft.Machines
                 bool hasFilter = _logic.FilterSeedItemIndex > 0;
                 Color fcol = hasFilter ? new Color(0.16f, 0.86f, 1.0f, 1f) : new Color(0.16f, 0.22f, 0.26f, 1f);
                 ApplyLedColor(_filterLedMat, fcol, hasFilter ? 1.5f : 0.15f);
+            }
+
+            bool poweredActive = _logic.SwitchOn && _isPowered && !_isGridTripped;
+            bool botDeployed = _logic.Phase == FarmBotPhase.MovingToPlot
+                || _logic.Phase == FarmBotPhase.WorkingAtPlot
+                || _logic.Phase == FarmBotPhase.ReturningToBase;
+
+            // 1. 无线电遥测碟形天线（出车追踪机器人方位，待命柔和左右扫频，断电保持静止）
+            if (antennaDishPivot != null && poweredActive && dt > 0f)
+            {
+                if (botDeployed)
+                {
+                    Transform raftRoot = ResolveRaftRoot();
+                    Vector3 botWorld = raftRoot != null
+                        ? raftRoot.TransformPoint(_botLocalPos)
+                        : transform.TransformPoint(_botLocalPos);
+                    Vector3 botInStation = transform.InverseTransformPoint(botWorld);
+                    Vector3 dishPos = antennaDishPivot.localPosition;
+                    float dx = botInStation.x - dishPos.x;
+                    float dz = botInStation.z - dishPos.z;
+                    float targetYaw = (dx * dx + dz * dz > 0.01f)
+                        ? (Mathf.Atan2(dx, dz) * Mathf.Rad2Deg)
+                        : 0f;
+                    _antennaYawDeg = Mathf.LerpAngle(_antennaYawDeg, targetYaw, Mathf.Clamp01(dt * 4.5f));
+                }
+                else
+                {
+                    _antennaSweepPhase += dt * 0.65f;
+                    float sweepTarget = Mathf.Sin(_antennaSweepPhase) * 45f;
+                    _antennaYawDeg = Mathf.LerpAngle(_antennaYawDeg, sweepTarget, Mathf.Clamp01(dt * 3.0f));
+                }
+                antennaDishPivot.localRotation = Quaternion.Euler(0f, _antennaYawDeg, 0f);
+            }
+
+            // 2. 后置散热叶轮风扇（供电待命 180 deg/s，出车作业 480 deg/s，断电/跳闸停止）
+            if (ventFanPivot != null && poweredActive && dt > 0f)
+            {
+                float fanSpeed = botDeployed ? 480f : 180f;
+                _ventFanAngleDeg = (_ventFanAngleDeg + fanSpeed * dt) % 360f;
+                ventFanPivot.localRotation = Quaternion.Euler(0f, 0f, _ventFanAngleDeg);
+            }
+
+            // 3. 前部无线感应充电垫发光条（充电停泊翡翠青脉冲 / 出车通道琥珀待命 / 断电熄灭）
+            if (_chargingPadMat != null)
+            {
+                if (!poweredActive)
+                {
+                    ApplyLedColor(_chargingPadMat, new Color(0.08f, 0.10f, 0.11f, 1f), 0f);
+                }
+                else if (botDeployed)
+                {
+                    Color chCol = FarmFenceBeaconNode.GetChannelColor(_logic.FenceChannel);
+                    Color standbyCol = Color.Lerp(new Color(0.95f, 0.68f, 0.18f, 1f), chCol, 0.45f);
+                    float breathe = 0.60f + 0.40f * Mathf.Sin(Time.time * 2.2f);
+                    ApplyLedColor(_chargingPadMat, standbyCol, 0.45f + 0.45f * breathe);
+                }
+                else
+                {
+                    float pulse = 0.50f + 0.50f * Mathf.Sin(Time.time * 3.2f);
+                    Color chargeCol = Color.Lerp(
+                        new Color(0.10f, 0.88f, 0.56f, 1f),
+                        new Color(0.14f, 0.94f, 0.88f, 1f),
+                        pulse);
+                    ApplyLedColor(_chargingPadMat, chargeCol, 0.80f + 1.20f * pulse);
+                }
             }
         }
 

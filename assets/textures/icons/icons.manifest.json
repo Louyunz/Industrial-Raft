@@ -485,6 +485,83 @@
       "material_overrides": {
         "Mat_WaterFill": { "base_color": [0.16, 0.78, 0.98], "emission": [0.10, 0.64, 0.92], "emission_strength": 2.0 }
       }
+    },
+    "IR_Placeable_AutoAssembler": {
+      "mode": "3d",
+      "source": "assets/models/auto_assembler/auto_assembler.blend",
+      "azimuth": -42,
+      "elevation": 24,
+      "lens": 50,
+      "padding": 0.05,
+      "material_overrides": {
+        "Mat_RecipeScreen": { "base_color": [0.10, 0.72, 0.88], "emission": [0.12, 0.78, 0.94], "emission_strength": 2.2 },
+        "Mat_ProgressBar": { "base_color": [0.14, 0.88, 1.0], "emission": [0.14, 0.88, 1.0], "emission_strength": 2.8 },
+        "Mat_StatusLed": { "emission": [0.16, 0.96, 0.58], "emission_strength": 4.0 },
+        "Mat_WorkGlow": { "base_color": [0.20, 0.92, 1.0], "emission": [0.20, 0.92, 1.0], "emission_strength": 4.5 }
+      }
+    },
+    "IR_Placeable_NetExtractor": {
+      "mode": "3d",
+      "source": "assets/models/net_extractor/net_extractor.blend",
+      "azimuth": -38,
+      "elevation": 24,
+      "lens": 50,
+      "padding": 0.06,
+      "material_overrides": {
+        "Mat_StatusLed": { "emission": [0.14, 0.96, 0.58], "emission_strength": 4.0 },
+        "Mat_FilterLed": { "emission": [0.16, 0.88, 1.0], "emission_strength": 3.5 }
+      }
+    },
+    "IR_Placeable_FarmBotStation": {
+      "mode": "3d",
+      "source": "assets/models/farm_bot_station/farm_bot_station.blend",
+      "azimuth": 32,
+      "elevation": 24,
+      "lens": 50,
+      "padding": 0.06,
+      "material_overrides": {
+        "Mat_StatusLed": { "emission": [0.14, 0.96, 0.58], "emission_strength": 4.0 },
+        "Mat_ChannelLed": { "emission": [0.16, 0.88, 1.0], "emission_strength": 3.6 },
+        "Mat_FilterLed": { "emission": [0.16, 0.86, 1.0], "emission_strength": 3.2 },
+        "Mat_ChargingPad": { "base_color": [0.14, 0.96, 0.68], "emission": [0.14, 0.96, 0.68], "emission_strength": 2.4 }
+      }
+    },
+    "IR_Placeable_FarmFenceBeacon": {
+      "mode": "3d",
+      "source": "assets/models/farm_fence_beacon/farm_fence_beacon.blend",
+      "azimuth": 30,
+      "elevation": 16,
+      "lens": 55,
+      "padding": 0.06,
+      "material_overrides": {
+        "Mat_BeaconCrystal": { "base_color": [0.18, 0.90, 1.0], "emission": [0.18, 0.90, 1.0], "emission_strength": 4.2 },
+        "Mat_BeaconRing": { "base_color": [0.18, 0.90, 1.0], "emission": [0.18, 0.90, 1.0], "emission_strength": 3.0 }
+      }
+    },
+    "IR_Placeable_ShallowMiningPlatform": {
+      "mode": "3d",
+      "source": "assets/models/shallow_mining_platform/shallow_mining_platform.blend",
+      "azimuth": 34,
+      "elevation": 22,
+      "lens": 50,
+      "padding": 0.06,
+      "material_overrides": {
+        "Mat_Screen": { "base_color": [0.10, 0.72, 0.88], "emission": [0.12, 0.78, 0.94], "emission_strength": 2.2 },
+        "Mat_StatusLed": { "emission": [0.16, 0.96, 0.56], "emission_strength": 4.0 }
+      }
+    },
+    "IR_Placeable_DeepMiningPlatform": {
+      "mode": "3d",
+      "source": "assets/models/deep_mining_platform/deep_mining_platform.blend",
+      "azimuth": 36,
+      "elevation": 20,
+      "lens": 50,
+      "padding": 0.05,
+      "material_overrides": {
+        "Mat_Screen": { "base_color": [0.10, 0.72, 0.88], "emission": [0.12, 0.78, 0.94], "emission_strength": 2.2 },
+        "Mat_StatusLed": { "emission": [0.16, 0.96, 0.56], "emission_strength": 4.0 },
+        "Mat_Water": { "base_color": [0.14, 0.74, 0.98], "emission": [0.10, 0.58, 0.88], "emission_strength": 1.8 }
+      }
     }
   }
 }
