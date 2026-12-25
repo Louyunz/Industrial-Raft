@@ -223,7 +223,8 @@ namespace IndustrialRaft.Systems.Fluids
         private static readonly List<RegisteredFuelInlet> _registeredFuelInlets = new List<RegisteredFuelInlet>();
         private static readonly List<IFluidPipeBiofuelSource> _registeredBiofuelSources = new List<IFluidPipeBiofuelSource>();
         private static readonly List<FluidPipePortDescriptor> _scratchPortList = new List<FluidPipePortDescriptor>();
-        private static RaftFuelNetworkSnapshot _cachedSnapshot;
+        private static readonly Dictionary<Transform, RaftFuelNetworkSnapshot> _cachedSnapshots =
+            new Dictionary<Transform, RaftFuelNetworkSnapshot>();
         private static bool _cleanupHooked;
 
         private static void EnsureCleanupHooked()
@@ -238,7 +239,7 @@ namespace IndustrialRaft.Systems.Fluids
 
         public static void ClearRuntimeCaches()
         {
-            _cachedSnapshot = null;
+            _cachedSnapshots.Clear();
             _registeredFuelInlets.Clear();
             _registeredBiofuelSources.Clear();
             FuelPipeVisualSyncer.ClearStaticCache();
@@ -269,7 +270,7 @@ namespace IndustrialRaft.Systems.Fluids
 
         public static void InvalidateSnapshot()
         {
-            _cachedSnapshot = null;
+            _cachedSnapshots.Clear();
         }
 
         public static void RegisterMachineFuelInlet(
@@ -339,7 +340,7 @@ namespace IndustrialRaft.Systems.Fluids
                 return status;
             }
 
-            Transform pivot = RaftGameFacade.RaftLockedPivot;
+            Transform pivot = RaftGameFacade.GetShipPivot(machineTransform);
             if (pivot == null)
             {
                 return status;
@@ -468,20 +469,27 @@ namespace IndustrialRaft.Systems.Fluids
 
         internal static RaftFuelNetworkSnapshot GetOrBuildSnapshot(Transform pivot)
         {
-            float now = Time.unscaledTime;
-            if (_cachedSnapshot != null
-                && _cachedSnapshot.Pivot == pivot
-                && (now - _cachedSnapshot.Timestamp) <= SnapshotCacheTtlSeconds)
+            if (pivot == null)
             {
-                return _cachedSnapshot;
+                return null;
+            }
+            float now = Time.unscaledTime;
+            RaftFuelNetworkSnapshot cached;
+            if (_cachedSnapshots.TryGetValue(pivot, out cached)
+                && cached != null
+                && (now - cached.Timestamp) <= SnapshotCacheTtlSeconds)
+            {
+                return cached;
             }
 
-            _cachedSnapshot = BuildSnapshot(pivot, null);
-            return _cachedSnapshot;
+            RaftFuelNetworkSnapshot snap = BuildSnapshot(pivot, null);
+            _cachedSnapshots[pivot] = snap;
+            return snap;
         }
 
         internal static RaftFuelNetworkSnapshot BuildSnapshot(Transform pivot, Transform excludingMachine)
         {
+            ushort targetShipId = RaftGameFacade.GetShipId(pivot);
             RaftFuelNetworkSnapshot snap = new RaftFuelNetworkSnapshot();
             snap.Timestamp = Time.unscaledTime;
             snap.Pivot = pivot;
@@ -498,6 +506,10 @@ namespace IndustrialRaft.Systems.Fluids
                         continue;
                     }
                     if (excludingMachine != null && b.transform == excludingMachine)
+                    {
+                        continue;
+                    }
+                    if (RaftGameFacade.GetShipId(b.transform) != targetShipId)
                     {
                         continue;
                     }
@@ -622,6 +634,10 @@ namespace IndustrialRaft.Systems.Fluids
                 {
                     continue;
                 }
+                if (RaftGameFacade.GetShipId(src.SourceTransform) != targetShipId)
+                {
+                    continue;
+                }
 
                 _scratchPortList.Clear();
                 src.GetFuelPipePorts(_scratchPortList);
@@ -666,6 +682,10 @@ namespace IndustrialRaft.Systems.Fluids
                         continue;
                     }
                     if (reg.MachineTransform.gameObject == null || !reg.MachineTransform.gameObject.activeInHierarchy)
+                    {
+                        continue;
+                    }
+                    if (RaftGameFacade.GetShipId(reg.MachineTransform) != targetShipId)
                     {
                         continue;
                     }

@@ -253,7 +253,7 @@ namespace IndustrialRaft.Client.Presenters
                 return;
             }
 
-            Transform pivot = RaftGameFacade.RaftLockedPivot;
+            Transform pivot = RaftGameFacade.GetShipPivot(status.ConnectedPipeBlock.transform);
             if (pivot != null)
             {
                 VanillaFluidSupplyAdapter.InvalidateSnapshot();
@@ -315,7 +315,7 @@ namespace IndustrialRaft.Client.Presenters
                 return;
             }
 
-            Transform pivot = RaftGameFacade.RaftLockedPivot;
+            Transform pivot = RaftGameFacade.GetShipPivot(previousPipeBlock.transform);
             if (pivot == null)
             {
                 return;

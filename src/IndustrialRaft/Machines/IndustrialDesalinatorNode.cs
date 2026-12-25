@@ -438,7 +438,7 @@ namespace IndustrialRaft.Machines
         /// </summary>
         private bool EvaluateOceanAccess()
         {
-            Transform pivot = RaftGameFacade.RaftLockedPivot;
+            Transform pivot = RaftGameFacade.GetShipPivot(transform);
             if (pivot == null)
             {
                 return false;

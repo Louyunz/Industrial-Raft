@@ -83,7 +83,7 @@ namespace IndustrialRaft.Patches
                 return;
             }
 
-            Transform pivot = RaftGameFacade.RaftLockedPivot;
+            Transform pivot = RaftGameFacade.GetShipPivot(selected.transform);
             if (pivot == null)
             {
                 return;

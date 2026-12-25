@@ -131,6 +131,21 @@ namespace IndustrialRaft.Compat
             return pivot != null ? pivot.TransformPoint(raftLocalPos) : raftLocalPos;
         }
 
+        public static ushort GetShipId(Transform node)
+        {
+            return ShipContextCompat.GetShipId(node);
+        }
+
+        public static Transform GetShipPivot(Transform node)
+        {
+            return ShipContextCompat.GetShipPivot(node);
+        }
+
+        public static Vector3 WorldToShipLocal(Transform node, Vector3 worldPos)
+        {
+            return ShipContextCompat.WorldToShipLocal(node, worldPos);
+        }
+
         public static bool TryGetHudDisplay(Network_Player player, out DisplayTextManager display)
         {
             display = null;

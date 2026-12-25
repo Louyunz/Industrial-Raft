@@ -340,7 +340,8 @@ namespace IndustrialRaft.Systems.Fluids
             public readonly List<Transform> VisualPortIgnoreTransforms = new List<Transform>();
         }
 
-        private static RaftWaterNetworkSnapshot _cachedSnapshot;
+        private static readonly Dictionary<Transform, RaftWaterNetworkSnapshot> _cachedSnapshots =
+            new Dictionary<Transform, RaftWaterNetworkSnapshot>();
         private static readonly List<RegisteredMachineInlet> _registeredMachineInlets = new List<RegisteredMachineInlet>();
         private static readonly List<IFluidPipeFreshWaterSource> _registeredFluidSources = new List<IFluidPipeFreshWaterSource>();
 
@@ -351,7 +352,7 @@ namespace IndustrialRaft.Systems.Fluids
 
         private static void HandleSessionCleanup()
         {
-            _cachedSnapshot = null;
+            _cachedSnapshots.Clear();
             _registeredMachineInlets.Clear();
             _registeredFluidSources.Clear();
         }
@@ -376,12 +377,12 @@ namespace IndustrialRaft.Systems.Fluids
                 if (existing == source || existing.SourceTransform == source.SourceTransform)
                 {
                     _registeredFluidSources[i] = source;
-                    _cachedSnapshot = null;
+                    _cachedSnapshots.Clear();
                     return;
                 }
             }
             _registeredFluidSources.Add(source);
-            _cachedSnapshot = null;
+            _cachedSnapshots.Clear();
         }
 
         /// <summary>
@@ -397,12 +398,12 @@ namespace IndustrialRaft.Systems.Fluids
                     _registeredFluidSources.RemoveAt(i);
                 }
             }
-            _cachedSnapshot = null;
+            _cachedSnapshots.Clear();
         }
 
         internal static void InvalidateSnapshot()
         {
-            _cachedSnapshot = null;
+            _cachedSnapshots.Clear();
         }
 
         /// <summary>
@@ -432,7 +433,7 @@ namespace IndustrialRaft.Systems.Fluids
                     existing.AnchorTileLocalPos = anchorTileLocalPos;
                     existing.OutwardDirLocal = outwardDirLocal;
                     existing.FlangeProbeLocalPos = flangeProbeLocalPos;
-                    _cachedSnapshot = null;
+                    _cachedSnapshots.Clear();
                     return;
                 }
             }
@@ -443,7 +444,7 @@ namespace IndustrialRaft.Systems.Fluids
             entry.OutwardDirLocal = outwardDirLocal;
             entry.FlangeProbeLocalPos = flangeProbeLocalPos;
             _registeredMachineInlets.Add(entry);
-            _cachedSnapshot = null;
+            _cachedSnapshots.Clear();
         }
 
         /// <summary>
@@ -459,7 +460,7 @@ namespace IndustrialRaft.Systems.Fluids
                     _registeredMachineInlets.RemoveAt(i);
                 }
             }
-            _cachedSnapshot = null;
+            _cachedSnapshots.Clear();
         }
 
         internal static RaftWaterNetworkSnapshot GetOrBuildSnapshot(Transform pivot)
@@ -470,15 +471,16 @@ namespace IndustrialRaft.Systems.Fluids
             }
 
             float now = Time.unscaledTime;
-            if (_cachedSnapshot != null
-                && _cachedSnapshot.Pivot == pivot
-                && (now - _cachedSnapshot.Timestamp) <= SnapshotCacheTtlSeconds)
+            RaftWaterNetworkSnapshot cached;
+            if (_cachedSnapshots.TryGetValue(pivot, out cached)
+                && cached != null
+                && (now - cached.Timestamp) <= SnapshotCacheTtlSeconds)
             {
-                return _cachedSnapshot;
+                return cached;
             }
 
             RaftWaterNetworkSnapshot snap = BuildSnapshot(pivot, null);
-            _cachedSnapshot = snap;
+            _cachedSnapshots[pivot] = snap;
             return snap;
         }
 
@@ -489,6 +491,7 @@ namespace IndustrialRaft.Systems.Fluids
                 return null;
             }
 
+            ushort targetShipId = RaftGameFacade.GetShipId(pivot);
             bool buildVisualPorts = RuntimeServices.HasClient;
             WaterNetworkConfig waterCfg = GameConfigStore.GetWaterNetworkConfig();
             RaftWaterNetworkSnapshot snap = new RaftWaterNetworkSnapshot();
@@ -502,6 +505,10 @@ namespace IndustrialRaft.Systems.Fluids
                 {
                     Block b = placed[i];
                     if (b == null || b.gameObject == null || !b.gameObject.activeInHierarchy || b.buildableItem == null)
+                    {
+                        continue;
+                    }
+                    if (RaftGameFacade.GetShipId(b.transform) != targetShipId)
                     {
                         continue;
                     }
@@ -629,6 +636,10 @@ namespace IndustrialRaft.Systems.Fluids
                 {
                     continue;
                 }
+                if (RaftGameFacade.GetShipId(srcTf) != targetShipId)
+                {
+                    continue;
+                }
 
                 portScratch.Clear();
                 src.GetFluidPipePorts(portScratch);
@@ -675,6 +686,10 @@ namespace IndustrialRaft.Systems.Fluids
                         continue;
                     }
                     if (reg.MachineTransform.gameObject == null || !reg.MachineTransform.gameObject.activeInHierarchy)
+                    {
+                        continue;
+                    }
+                    if (RaftGameFacade.GetShipId(reg.MachineTransform) != targetShipId)
                     {
                         continue;
                     }
@@ -1079,7 +1094,7 @@ namespace IndustrialRaft.Systems.Fluids
                 return status;
             }
 
-            Transform pivot = RaftGameFacade.RaftLockedPivot;
+            Transform pivot = RaftGameFacade.GetShipPivot(machineTransform);
             if (pivot == null)
             {
                 return status;

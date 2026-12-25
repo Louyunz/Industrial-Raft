@@ -363,11 +363,12 @@ if (!_isPlaced)
             }
 
             Raft_Network network = ComponentManager<Raft_Network>.Value;
-            Transform pivot = RaftGameFacade.RaftLockedPivot;
+            Transform pivot = RaftGameFacade.GetShipPivot(transform);
             if (pivot == null)
             {
                 pivot = transform;
             }
+            ushort myShipId = RaftGameFacade.GetShipId(transform);
 
             float halfExtent = CoverageHalfExtentMeters;
             float vertTol = VerticalToleranceMeters;
@@ -404,6 +405,10 @@ if (!_isPlaced)
                     plot = col.GetComponentInChildren<Cropplot>();
                 }
                 if (plot == null || !visited.Add(plot))
+                {
+                    continue;
+                }
+                if (RaftGameFacade.GetShipId(plot.transform) != myShipId)
                 {
                     continue;
                 }

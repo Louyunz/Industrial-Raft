@@ -210,14 +210,13 @@ namespace IndustrialRaft.Patches
                 return;
             }
 
-            GameManager gm = SingletonGeneric<GameManager>.Singleton;
-            if (gm == null || gm.lockedPivot == null)
+            Transform pivot = RaftGameFacade.GetShipPivot(selected.transform);
+            if (pivot == null)
             {
                 return;
             }
 
             // 3x3 奇数格建筑锚点对齐木筏 1.5m 地基网格中心 (n + 0.5) * 1.5m，保证后方中央入水口与外侧原版水管严格共轴对齐
-            Transform pivot = gm.lockedPivot;
             Vector3 localPos = pivot.InverseTransformPoint(selected.transform.position);
             Vector3 snappedLocal = new Vector3(
                 IndustrialRaft.Systems.Fluids.WaterInletGeometry.SnapFoundationCenterCoord(localPos.x),
@@ -244,14 +243,14 @@ namespace IndustrialRaft.Patches
                 return;
             }
 
-            GameManager gm = SingletonGeneric<GameManager>.Singleton;
-            if (gm == null || gm.lockedPivot == null)
+            Transform pivot = RaftGameFacade.GetShipPivot(block.transform);
+            if (pivot == null)
             {
                 return;
             }
 
             // 必须在海平面甲板层（不能架在二楼）
-            Vector3 localPos = gm.lockedPivot.InverseTransformPoint(block.transform.position);
+            Vector3 localPos = pivot.InverseTransformPoint(block.transform.position);
             if (Mathf.Abs(localPos.y) > 0.65f)
             {
                 __result = BuildError.PositionOccupied;
