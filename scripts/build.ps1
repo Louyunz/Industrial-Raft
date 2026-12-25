@@ -211,6 +211,8 @@ function Collect-RuntimeAssets {
         'power_expansion\biofuel_turbine_stop.wav' = 'biofuel_turbine_stop.wav'
         # Water Loop Pack: 工业反渗透净水机水泵低频循环音效
         'water_loop\desalinator_pump_loop.wav'     = 'desalinator_pump_loop.wav'
+        # Biofuel Factory: 工业生物燃料工厂发酵搅拌与精馏循环音效
+        'biofuel_factory\biofuel_factory_loop.wav' = 'biofuel_factory_loop.wav'
     }
     foreach ($kv in $audioMap.GetEnumerator()) {
         $wavPath = Join-Path $audioGenDir $kv.Key

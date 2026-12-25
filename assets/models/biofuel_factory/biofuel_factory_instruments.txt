@@ -1,0 +1,11 @@
+# IndustrialRaft Instrument Animation Manifest (Unity local space)
+# format: kind|partNames|pivotX,pivotY,pivotZ|axisX,axisY,axisZ
+EStopButton|BioFac_Console_EStop_EStop_MushroomCap|1.42183,1.16173,1.73926|-0.00000,-0.30902,-0.95106
+RoundNeedle|BioFac_Console_PressureGauge_RoundGauge_Needle|1.25109,1.16127,1.71746|-0.00000,0.30902,0.95106
+PowerNeedle|BioFac_Console_PowerMeter_PowerMeter_Needle|1.07097,1.12971,1.71443|-0.00000,0.30902,0.95106
+RotarySwitch|BioFac_Console_ModeSwitch_RotarySwitch_Knob|1.38000,0.72000,1.67842|-0.00000,0.00000,1.00000
+StartButton|BioFac_Console_StartStop_PushPair_StartGreen|1.11485,0.51850,1.67565|-0.00000,0.00000,-1.00000
+StopButton|BioFac_Console_StartStop_PushPair_StopRed|1.11515,0.46150,1.67850|-0.00000,0.00000,-1.00000
+KnifeBreaker|BioFac_Console_MainBreaker_Breaker_ThrowArms,BioFac_Console_MainBreaker_Breaker_RedGrip|1.57780,0.62450,1.50303|-0.00000,0.00238,-1.00000
+RoundNeedle|BioFac_Gauge_0_RoundGauge_Needle|0.20000,1.46000,0.27803|-0.00000,0.00000,1.00000
+RoundNeedle|BioFac_Gauge_1_RoundGauge_Needle|1.25000,1.62000,-0.46198|-0.00000,0.00000,1.00000

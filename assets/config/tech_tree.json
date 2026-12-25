@@ -204,6 +204,18 @@
       ]
     },
     {
+      "id": "tech_biofuel_factory",
+      "locKey": "tech.biofuel_factory",
+      "tier": 2,
+      "circuitBoardsRequired": 6,
+      "hashBlocksRequired": 450,
+      "waterRequired": 0,
+      "prerequisites": ["tech_logistics", "tech_energy_storage"],
+      "unlockedItems": [
+        "IR_Placeable_BiofuelFactory"
+      ]
+    },
+    {
       "id": "tech_high_power",
       "locKey": "tech.high_power",
       "tier": 3,
@@ -211,7 +223,7 @@
       "circuitBoardsRequired": 6,
       "hashBlocksRequired": 600,
       "waterRequired": 60,
-      "prerequisites": ["tech_advanced_chip"],
+      "prerequisites": ["tech_advanced_chip", "tech_biofuel_factory"],
       "unlockedItems": [
         "IR_Placeable_CapacitorBank",
         "IR_Placeable_BiofuelTurbine"

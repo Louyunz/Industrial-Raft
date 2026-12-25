@@ -66,6 +66,7 @@ namespace IndustrialRaft.Tests
             Run("Farming_StationLogicNoFenceStandbyTransgenicSelfLoopAndPersist", TestFarmBotStationLogicAndConfig);
             Run("Mining_ShallowFilterMaskTerminalHitTestHarvestAndPersist", TestShallowMiningLogic);
             Run("Mining_DeepVeinLedgerCoolantDrillBitTitaniumAndPersist", TestDeepMiningLogicAndVeins);
+            Run("BiofuelFactory_DualIngredientIntakePipeReserveAndBottling", TestBiofuelFactoryLogicAndConfig);
 
             LoadRealConfigForTests();
 
@@ -937,7 +938,7 @@ namespace IndustrialRaft.Tests
             AssertTrue(GameConfigStore.Machines.IsLoaded, "machines.json loaded");
             AssertTrue(GameConfigStore.Recipes.IsLoaded, "recipes.json loaded");
             AssertTrue(GameConfigStore.TechTree.IsLoaded, "tech_tree.json loaded");
-            AssertTrue(GameConfigStore.TechTree.Nodes.Count == 21, "expected 21 tech nodes, got " + GameConfigStore.TechTree.Nodes.Count);
+            AssertTrue(GameConfigStore.TechTree.Nodes.Count == 22, "expected 22 tech nodes, got " + GameConfigStore.TechTree.Nodes.Count);
             AssertTrue(GameConfigStore.TrashCompactor.IsLoaded, "trash_compactor.json loaded");
             AssertTrue(GameConfigStore.TrashCompactor.Rules.Count >= 25, "trash_compactor.json rules loaded");
             AssertTrue(GameConfigStore.DroneTrading.IsLoaded, "drone_trading.json loaded");
@@ -951,7 +952,7 @@ namespace IndustrialRaft.Tests
             AssertTrue(GameConfigStore.GetDeepMiningPlatformConfig() != null, "machines.json -> deepMiningPlatform loaded");
             AssertTrue(GameConfigStore.GetNetExtractorConfig() != null, "machines.json -> netExtractor loaded");
 
-            AssertTrue(GameConfigStore.Items.Items.Count == 54, "expected 54 items, got " + GameConfigStore.Items.Items.Count);
+            AssertTrue(GameConfigStore.Items.Items.Count == 55, "expected 55 items, got " + GameConfigStore.Items.Items.Count);
             AssertTrue(GameConfigStore.Items.Items.ContainsKey("IR_Placeable_FarmBotStation"), "IR_Placeable_FarmBotStation config exists");
             AssertTrue(GameConfigStore.Items.Items.ContainsKey("IR_Placeable_ShallowMiningPlatform"), "IR_Placeable_ShallowMiningPlatform config exists");
             AssertTrue(GameConfigStore.Items.Items.ContainsKey("IR_Placeable_DeepMiningPlatform"), "IR_Placeable_DeepMiningPlatform config exists");
@@ -1785,7 +1786,7 @@ namespace IndustrialRaft.Tests
 
             // 1. Catalog integrity: 16 nodes loaded from tech_tree.json (including T2 tech_solar_power & T2-T3 transition tech_advanced_chip)
             TechNodeDefinition[] nodes = TechTreeCatalog.GetAllNodes();
-            AssertTrue(nodes.Length == 21, "21 tech nodes in catalog");
+            AssertTrue(nodes.Length == 22, "22 tech nodes in catalog");
             AssertTrue(string.Equals(TechTreeCatalog.AdvancedChipItemName, "IR_Item_AdvancedChip", StringComparison.OrdinalIgnoreCase),
                 "advancedChipItem == IR_Item_AdvancedChip");
             HashSet<string> allUnlockedItems = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -1818,7 +1819,7 @@ namespace IndustrialRaft.Tests
                     AssertTrue(allUnlockedItems.Add(n.UnlockedItemNames[k]), "no duplicate unlocked item: " + n.UnlockedItemNames[k]);
                 }
             }
-            AssertTrue(allUnlockedItems.Count == 42, "42 locked craftable items covered by tech tree");
+            AssertTrue(allUnlockedItems.Count == 43, "43 locked craftable items covered by tech tree");
             AssertTrue(allUnlockedItems.Contains("IR_Placeable_ShallowMiningPlatform"), "ShallowMiningPlatform unlocked via tech tree");
             AssertTrue(allUnlockedItems.Contains("IR_Placeable_DeepMiningPlatform"), "DeepMiningPlatform unlocked via tech tree");
             AssertTrue(allUnlockedItems.Contains("IR_Item_MiningDrillBit"), "MiningDrillBit unlocked via tech tree");
@@ -1945,6 +1946,8 @@ namespace IndustrialRaft.Tests
             AssertNear(comp.ComputeDemandPowerW(false, true, scCfg.ActivePowerW, scCfg.StandbyPowerW), 0f, 0.001f, "unplaced -> 0W");
             AssertNear(comp.ComputeDemandPowerW(true, false, scCfg.ActivePowerW, scCfg.StandbyPowerW), 0f, 0.001f, "switch off -> 0W");
             AssertNear(comp.ComputeDemandPowerW(true, true, scCfg.ActivePowerW, scCfg.StandbyPowerW), 40f, 0.001f, "idle -> standby 40W");
+            state.Unlock("tech_logistics");
+            state.Unlock("tech_biofuel_factory");
             AssertTrue(comp.TryStartResearch("tech_high_power", state), "start T3 tech_high_power");
             AssertNear(comp.ComputeDemandPowerW(true, true, scCfg.ActivePowerW, scCfg.StandbyPowerW), 320f, 0.001f, "T3 research -> constant 320W");
             comp.CancelResearch();
@@ -3013,6 +3016,60 @@ namespace IndustrialRaft.Tests
             DeepSeabedVeinLedger restoredLedger = new DeepSeabedVeinLedger();
             restoredLedger.MergeFromSerialized(ledgerSer);
             AssertTrue(restoredLedger.GetExtracted(tiX, tiZ) == 12, "vein ledger serialization preserves extracted count");
+        }
+
+        private static void TestBiofuelFactoryLogicAndConfig()
+        {
+            LoadRealConfigForTests();
+            BiofuelFactoryConfig cfg = GameConfigStore.GetBiofuelFactoryConfig();
+            AssertTrue(cfg != null, "machines.json loads biofuelFactory config");
+            AssertTrue(cfg.ActivePowerW > 0f && cfg.StandbyPowerW > 0f, "power ratings positive");
+            AssertTrue(cfg.BiomassValues.Count >= 20, "biomassValues table populated");
+
+            IndustrialRaft.Machines.Biofuel.BiofuelFactoryLogic logic = new IndustrialRaft.Machines.Biofuel.BiofuelFactoryLogic();
+            AssertFalse(logic.CanAcceptInput("MetalOre", cfg), "rejects non-biomass/non-honey items");
+            AssertTrue(logic.CanAcceptInput("Watermelon", cfg), "accepts biomass food");
+            AssertTrue(logic.CanAcceptInput("HoneyComb", cfg), "accepts HoneyComb");
+
+            // Insert only biomass -> strictly requires honey too
+            AssertTrue(logic.TryInsertInput("Watermelon", cfg), "inserts 1st Watermelon (+25)");
+            AssertTrue(logic.TryInsertInput("Watermelon", cfg), "inserts 2nd Watermelon (+25 = 50 >= 40)");
+            AssertFalse(logic.HasMaterialsForCycle(cfg), "biomass alone cannot start cycle without honey");
+            AssertNear(logic.ComputeDemandPowerW(true, true, true, false, false, 1f, cfg), cfg.StandbyPowerW, 0.01f, "standby power without honey");
+
+            // Insert honey -> starts refining
+            AssertTrue(logic.TryInsertInput("HoneyComb", cfg), "inserts HoneyComb");
+            AssertTrue(logic.HasMaterialsForCycle(cfg), "both biomass and honey satisfy cycle requirement");
+            AssertNear(logic.ComputeDemandPowerW(true, true, true, false, false, 1.65f, cfg), cfg.ActivePowerW * 1.65f, 0.01f, "overclock mode scales active power");
+
+            // Connected to fuel pipe: first 100 units stay as pipe reserve (not bottled)
+            bool completed;
+            bool bottled;
+            AssertTrue(logic.StepHost(cfg.CycleDurationSeconds, true, true, true, false, false, true, false, 1.0f, true, cfg, out completed, out bottled), "runs cycle");
+            AssertTrue(completed, "completes first cycle");
+            AssertFalse(bottled, "keeps first 100u in liquid tank as pipe reserve when pipe connected");
+            AssertNear(logic.FuelTankUnits, 100f, 0.01f, "liquid fuel tank holds 100u reserve");
+            AssertTrue(logic.OutputCanCount == 0, "0 cans bottled while at pipe reserve");
+
+            // Second cycle while pipe connected -> surplus 100u auto-bottles into 1 BioFuel can
+            AssertTrue(logic.TryInsertInput("Watermelon", cfg) && logic.TryInsertInput("Watermelon", cfg), "refills biomass");
+            AssertTrue(logic.TryInsertInput("HoneyComb", cfg), "refills honey");
+            AssertTrue(logic.StepHost(cfg.CycleDurationSeconds, true, true, true, false, false, true, false, 1.0f, true, cfg, out completed, out bottled), "runs 2nd cycle");
+            AssertTrue(completed && bottled, "2nd cycle bottles surplus above pipe reserve");
+            AssertNear(logic.FuelTankUnits, 100f, 0.01f, "retains 100u pipe reserve");
+            AssertTrue(logic.OutputCanCount == 1, "1 BioFuel can bottled");
+
+            // Pipe draw draws from liquid tank; taking can decrements output buffer
+            float drawn = logic.TryDrawLiquidFuelHost(60f);
+            AssertNear(drawn, 60f, 0.01f, "pipe draws 60u from liquid tank");
+            AssertNear(logic.FuelTankUnits, 40f, 0.01f, "40u remaining in liquid tank");
+            AssertTrue(logic.TryTakeOutputCanHost() && logic.OutputCanCount == 0, "takes bottled BioFuel can");
+
+            // Tech tree validation: tech_biofuel_factory exists and is prerequisite of tech_high_power
+            TechNodeDefinition bioNode;
+            TechNodeDefinition hpNode;
+            AssertTrue(TechTreeCatalog.TryGetNode("tech_biofuel_factory", out bioNode) && bioNode != null && bioNode.Tier == 2, "tech_biofuel_factory exists at Tier 2");
+            AssertTrue(TechTreeCatalog.TryGetNode("tech_high_power", out hpNode) && hpNode != null && Array.IndexOf(hpNode.Prerequisites, "tech_biofuel_factory") >= 0, "tech_high_power requires tech_biofuel_factory");
         }
     }
 }

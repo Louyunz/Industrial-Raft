@@ -71,6 +71,7 @@ namespace IndustrialRaft.Items
         private static Item_Base _shallowMiningPlatformItem;
         private static Item_Base _deepMiningPlatformItem;
         private static Item_Base _miningDrillBitItem;
+        private static Item_Base _biofuelFactoryItem;
         private static bool _initialized;
 
         private static void RegisterPlacementTemplate(int uniqueIndex, Item_Base templateItem)
@@ -338,6 +339,11 @@ namespace IndustrialRaft.Items
             get { return _farmFenceBeaconItem; }
         }
 
+        public static Item_Base BiofuelFactoryItem
+        {
+            get { return _biofuelFactoryItem; }
+        }
+
         public static void EnsureRegistered()
         {
             GameConfigRuntime.EnsureInitialized();
@@ -420,7 +426,8 @@ namespace IndustrialRaft.Items
                 _farmFenceBeaconItem,
                 _shallowMiningPlatformItem,
                 _deepMiningPlatformItem,
-                _miningDrillBitItem
+                _miningDrillBitItem,
+                _biofuelFactoryItem
             };
         }
 
@@ -600,6 +607,7 @@ namespace IndustrialRaft.Items
             _miningDrillBitItem = BuildMiningDrillBitItem(allItems);
             _shallowMiningPlatformItem = BuildShallowMiningPlatformItem(allItems);
             _deepMiningPlatformItem = BuildDeepMiningPlatformItem(allItems);
+            _biofuelFactoryItem = BuildBiofuelFactoryItem(allItems);
             Systems.Logistics.StorageHopperMountHelper.GetOrCreateHopperQuadType();
             totalSw.Stop();
 

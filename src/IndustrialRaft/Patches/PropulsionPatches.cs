@@ -203,7 +203,8 @@ namespace IndustrialRaft.Patches
                 || idx == PluginInfo.ItemIndexChemicalElectrolyzer
                 || idx == PluginInfo.ItemIndexSmallSprinkler
                 || idx == PluginInfo.ItemIndexWaterTank
-                || idx == PluginInfo.ItemIndexDeepMiningPlatform);
+                || idx == PluginInfo.ItemIndexDeepMiningPlatform
+                || idx == PluginInfo.ItemIndexBiofuelFactory);
             if (!snapOddFoundationCenter)
             {
                 return;

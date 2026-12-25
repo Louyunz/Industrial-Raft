@@ -946,6 +946,26 @@
           { "item": "Bolt", "amount": 4 }
         ]
       }
+    },
+    "IR_Placeable_BiofuelFactory": {
+      "stackSize": 2,
+      "crafting": {
+        "craftable": true,
+        "category": "Other",
+        "subCategory": "IR_Power",
+        "subCategoryOrder": 12,
+        "learned": false,
+        "learnedFromBeginning": false,
+        "amountToCraft": 1,
+        "costs": [
+          { "item": "MetalIngot", "amount": 12 },
+          { "item": "CopperIngot", "amount": 8 },
+          { "item": "Plastic", "amount": 10 },
+          { "item": "Glass", "amount": 6 },
+          { "item": "Bolt", "amount": 6 },
+          { "item": "CircuitBoard", "amount": 3 }
+        ]
+      }
     }
   }
 }

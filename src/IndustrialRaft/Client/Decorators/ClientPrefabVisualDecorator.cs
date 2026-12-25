@@ -131,6 +131,9 @@ namespace IndustrialRaft.Client.Decorators
                 case PluginInfo.ItemIndexDeepMiningPlatform:
                     DecorateDeepMiningPlatform(prefabRoot);
                     break;
+                case PluginInfo.ItemIndexBiofuelFactory:
+                    DecorateBiofuelFactory(prefabRoot);
+                    break;
             }
         }
 

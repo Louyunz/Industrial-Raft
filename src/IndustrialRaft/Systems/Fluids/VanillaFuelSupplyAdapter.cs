@@ -8,16 +8,107 @@ using UnityEngine;
 namespace IndustrialRaft.Systems.Fluids
 {
     /// <summary>
+    /// 通用工业生物燃料源管网接入接口：
+    /// 任何实现本接口并向 VanillaFuelSupplyAdapter 注册的工业产油设备（如工业生物燃料工厂），
+    /// 均可被管网内所有工业/原版用油设备自动发现并抽油，同时自动参与相邻原版燃油管的 6 向弯管视觉联动。
+    /// </summary>
+    public interface IFluidPipeBiofuelSource
+    {
+        Transform SourceTransform { get; }
+        FluidSourceRole SourceRole { get; }
+        float AvailableBiofuel { get; }
+        float BiofuelCapacity { get; }
+        float TryDrawBiofuelHost(float maxNeeded);
+        void GetFuelPipePorts(List<FluidPipePortDescriptor> outPorts);
+    }
+
+    internal struct BiofuelSourceHandle
+    {
+        public Tank VanillaTank;
+        public IFluidPipeBiofuelSource CustomSource;
+        public Transform OwnerTransform;
+        public FluidSourceRole Role;
+
+        public bool IsValid
+        {
+            get { return VanillaTank != null || (CustomSource != null && OwnerTransform != null); }
+        }
+
+        public float TryDrawHost(float maxNeeded)
+        {
+            if (maxNeeded <= 0.01f)
+            {
+                return 0f;
+            }
+            if (VanillaTank != null)
+            {
+                float avail = VanillaTank.CurrentTankAmount;
+                if (avail <= 0.01f)
+                {
+                    return 0f;
+                }
+                float take = Mathf.Min(avail, maxNeeded);
+                if (take > 0.01f)
+                {
+                    VanillaTank.ModifyTankRPC(-take, null);
+                    return take;
+                }
+                return 0f;
+            }
+            if (CustomSource != null)
+            {
+                return CustomSource.TryDrawBiofuelHost(maxNeeded);
+            }
+            return 0f;
+        }
+    }
+
+    internal struct VanillaFuelSinkHandle
+    {
+        public Tank VanillaTank;
+        public Transform OwnerTransform;
+        public int Priority;
+
+        public bool IsValid
+        {
+            get { return VanillaTank != null && OwnerTransform != null; }
+        }
+
+        public float TryPushHost(float amount)
+        {
+            if (amount <= 0.01f || VanillaTank == null || !RaftGameFacade.IsHost)
+            {
+                return 0f;
+            }
+            float space = VanillaTank.maxCapacity - VanillaTank.CurrentTankAmount;
+            if (space <= 0.01f)
+            {
+                return 0f;
+            }
+            float give = Mathf.Min(space, amount);
+            if (give <= 0.01f)
+            {
+                return 0f;
+            }
+            VanillaTank.SetTankAmount(VanillaTank.CurrentTankAmount + give);
+            VanillaTank.SendTankSetValueMessage(null);
+            return give;
+        }
+    }
+
+    /// <summary>
     /// 单台设备燃油入口的净室燃油管网拓扑求解快照：
-    /// 包含连管状态、可达原版燃油源（生物燃料精炼机输出罐优先，燃油储罐兜底）及 6 向弯管视觉数据。
+    /// 包含连管状态、可达燃油源（产油设备优先，燃油储罐兜底）、可达原版受油目标及 6 向弯管视觉数据。
     /// </summary>
     public sealed class FuelInletConnectionStatus
     {
         public bool IsPipeConnected;
         public bool HasFuelSource;
+        public bool HasVanillaFuelSink;
         public Vector3 ConnectedPipeWorldPos;
         public int ConnectedPipeCount;
-        internal List<FluidSourceHandle> ReachableSources;
+        internal List<BiofuelSourceHandle> ReachableSources;
+        internal List<VanillaFuelSinkHandle> ReachableVanillaSinks;
         internal Block ConnectedPipeBlock;
         internal Mesh TargetPipeMesh;
         internal Vector3 TargetPipeLocalEuler;
@@ -28,8 +119,8 @@ namespace IndustrialRaft.Systems.Fluids
         internal Vector3 QueryFlangeProbeLocalPos;
 
         /// <summary>
-        /// 房主权威：从与本设备燃油入口通过原版燃油管（Placeable_Pipe_Fuel）连通的原版生物燃料精炼机与燃油储罐抽取最多 maxNeeded 单位生物燃料。
-        /// 1 单位原版 Tank 燃料 == 1 单位 BiofuelTurbine 燃料。
+        /// 房主权威：从与本设备燃油入口通过原版燃油管（Placeable_Pipe_Fuel）连通的工业生物燃料工厂、原版精炼机与燃油储罐抽取最多 maxNeeded 单位生物燃料。
+        /// 1 单位原版 Tank 燃料 == 1 单位工业生物燃料。
         /// </summary>
         public float TryDrawBiofuel(float maxNeeded)
         {
@@ -45,7 +136,7 @@ namespace IndustrialRaft.Systems.Fluids
             float totalDrawn = 0f;
             for (int i = 0; i < ReachableSources.Count && totalDrawn < maxNeeded - 0.01f; i++)
             {
-                FluidSourceHandle src = ReachableSources[i];
+                BiofuelSourceHandle src = ReachableSources[i];
                 if (!src.IsValid || src.OwnerTransform == QueryMachineTransform)
                 {
                     continue;
@@ -59,6 +150,35 @@ namespace IndustrialRaft.Systems.Fluids
             }
 
             return totalDrawn;
+        }
+
+        /// <summary>
+        /// 房主权威：按优先级从高到低（原版用油设备优先于原版燃油储罐）向连通的原版受油目标推送最多 maxPushBudget 单位生物燃料。
+        /// </summary>
+        public float TryPushBiofuelToVanillaSinks(float maxPushBudget)
+        {
+            if (maxPushBudget <= 0.01f || !RaftGameFacade.IsHost || ReachableVanillaSinks == null || ReachableVanillaSinks.Count == 0)
+            {
+                return 0f;
+            }
+
+            float remaining = maxPushBudget;
+            float pushed = 0f;
+            for (int i = 0; i < ReachableVanillaSinks.Count && remaining > 0.01f; i++)
+            {
+                VanillaFuelSinkHandle sink = ReachableVanillaSinks[i];
+                if (!sink.IsValid || sink.OwnerTransform == QueryMachineTransform)
+                {
+                    continue;
+                }
+                float give = sink.TryPushHost(remaining);
+                if (give > 0.01f)
+                {
+                    pushed += give;
+                    remaining -= give;
+                }
+            }
+            return pushed;
         }
     }
 
@@ -90,13 +210,19 @@ namespace IndustrialRaft.Systems.Fluids
             public readonly List<WaterSourcePort> SourcePorts = new List<WaterSourcePort>();
             public readonly List<Transform> SourcePortTransforms = new List<Transform>();
             public readonly List<Vector3> SourcePortRayTargets = new List<Vector3>();
-            public readonly List<FluidSourceHandle> SourcesById = new List<FluidSourceHandle>();
+            public readonly List<BiofuelSourceHandle> SourcesById = new List<BiofuelSourceHandle>();
+            public readonly List<WaterSourcePort> VanillaSinkPorts = new List<WaterSourcePort>();
+            public readonly List<Transform> VanillaSinkPortTransforms = new List<Transform>();
+            public readonly List<Vector3> VanillaSinkPortRayTargets = new List<Vector3>();
+            public readonly List<VanillaFuelSinkHandle> VanillaSinksById = new List<VanillaFuelSinkHandle>();
             public readonly List<WaterSourcePort> VisualPorts = new List<WaterSourcePort>();
             public readonly List<Vector3> VisualPortRayTargets = new List<Vector3>();
             public readonly List<Transform> VisualPortIgnoreTransforms = new List<Transform>();
         }
 
         private static readonly List<RegisteredFuelInlet> _registeredFuelInlets = new List<RegisteredFuelInlet>();
+        private static readonly List<IFluidPipeBiofuelSource> _registeredBiofuelSources = new List<IFluidPipeBiofuelSource>();
+        private static readonly List<FluidPipePortDescriptor> _scratchPortList = new List<FluidPipePortDescriptor>();
         private static RaftFuelNetworkSnapshot _cachedSnapshot;
         private static bool _cleanupHooked;
 
@@ -114,7 +240,31 @@ namespace IndustrialRaft.Systems.Fluids
         {
             _cachedSnapshot = null;
             _registeredFuelInlets.Clear();
+            _registeredBiofuelSources.Clear();
             FuelPipeVisualSyncer.ClearStaticCache();
+        }
+
+        public static void RegisterBiofuelSource(IFluidPipeBiofuelSource source)
+        {
+            EnsureCleanupHooked();
+            if (source == null || _registeredBiofuelSources.Contains(source))
+            {
+                return;
+            }
+            _registeredBiofuelSources.Add(source);
+            InvalidateSnapshot();
+        }
+
+        public static void UnregisterBiofuelSource(IFluidPipeBiofuelSource source)
+        {
+            if (source == null)
+            {
+                return;
+            }
+            if (_registeredBiofuelSources.Remove(source))
+            {
+                InvalidateSnapshot();
+            }
         }
 
         public static void InvalidateSnapshot()
@@ -246,13 +396,13 @@ namespace IndustrialRaft.Systems.Fluids
 
             if (topo.ReachableSourceIds.Count > 0)
             {
-                status.ReachableSources = new List<FluidSourceHandle>(topo.ReachableSourceIds.Count);
+                status.ReachableSources = new List<BiofuelSourceHandle>(topo.ReachableSourceIds.Count);
                 for (int i = 0; i < topo.ReachableSourceIds.Count; i++)
                 {
                     int srcId = topo.ReachableSourceIds[i];
                     if (srcId >= 0 && srcId < snap.SourcesById.Count)
                     {
-                        FluidSourceHandle handle = snap.SourcesById[srcId];
+                        BiofuelSourceHandle handle = snap.SourcesById[srcId];
                         if (handle.IsValid)
                         {
                             status.ReachableSources.Add(handle);
@@ -260,6 +410,48 @@ namespace IndustrialRaft.Systems.Fluids
                     }
                 }
                 status.HasFuelSource = status.ReachableSources.Count > 0;
+            }
+
+            if (snap.VanillaSinkPorts.Count > 0)
+            {
+                WaterPipeTopologyResult sinkTopo = WaterPipeNetworkSolver.SolveInlet(
+                    inletSpec,
+                    snap.PipeNodes,
+                    snap.VanillaSinkPorts,
+                    delegate(int pipeIdxA, int pipeIdxB)
+                    {
+                        return HasPipeToPipeLineOfSight(snap, pipeIdxA, pipeIdxB);
+                    },
+                    delegate(int entryPipeIdx)
+                    {
+                        return HasInletToPipeLineOfSight(snap, entryPipeIdx, flangeProbeWorld, machineTransform);
+                    },
+                    delegate(int pipeIdx, int sinkPortIdx)
+                    {
+                        return HasPipeToVanillaSinkPortLineOfSight(snap, pipeIdx, sinkPortIdx);
+                    });
+
+                if (sinkTopo.ReachableSourceIds.Count > 0)
+                {
+                    status.ReachableVanillaSinks = new List<VanillaFuelSinkHandle>(sinkTopo.ReachableSourceIds.Count);
+                    for (int i = 0; i < sinkTopo.ReachableSourceIds.Count; i++)
+                    {
+                        int sinkId = sinkTopo.ReachableSourceIds[i];
+                        if (sinkId >= 0 && sinkId < snap.VanillaSinksById.Count)
+                        {
+                            VanillaFuelSinkHandle h = snap.VanillaSinksById[sinkId];
+                            if (h.IsValid)
+                            {
+                                status.ReachableVanillaSinks.Add(h);
+                            }
+                        }
+                    }
+                    status.ReachableVanillaSinks.Sort(delegate(VanillaFuelSinkHandle a, VanillaFuelSinkHandle b)
+                    {
+                        return b.Priority.CompareTo(a.Priority);
+                    });
+                    status.HasVanillaFuelSink = status.ReachableVanillaSinks.Count > 0;
+                }
             }
 
             WaterSourcePort selfVisualPort = new WaterSourcePort(-1, anchorSnapped, outDirX, outDirZ);
@@ -338,13 +530,22 @@ namespace IndustrialRaft.Systems.Fluids
                         if (t != null)
                         {
                             int sourceId = snap.SourcesById.Count;
-                            FluidSourceHandle handle = new FluidSourceHandle();
+                            BiofuelSourceHandle handle = new BiofuelSourceHandle();
                             handle.VanillaTank = t;
                             handle.OwnerTransform = b.transform;
                             handle.Role = FluidSourceRole.Buffer;
                             snap.SourcesById.Add(handle);
                             AddSourcePort(snap, pivot, sourceId, FluidSourceRole.Buffer, b.transform, outputPortWorld, portDirWorld, outputPortWorld + upOffset);
                             AddSourcePort(snap, pivot, sourceId, FluidSourceRole.Buffer, b.transform, inputPortWorld, portDirWorld, inputPortWorld + upOffset);
+
+                            int sinkId = snap.VanillaSinksById.Count;
+                            VanillaFuelSinkHandle sinkHandle = new VanillaFuelSinkHandle();
+                            sinkHandle.VanillaTank = t;
+                            sinkHandle.OwnerTransform = b.transform;
+                            sinkHandle.Priority = 20;
+                            snap.VanillaSinksById.Add(sinkHandle);
+                            AddVanillaSinkPort(snap, pivot, sinkId, b.transform, outputPortWorld, portDirWorld, outputPortWorld + upOffset);
+                            AddVanillaSinkPort(snap, pivot, sinkId, b.transform, inputPortWorld, portDirWorld, inputPortWorld + upOffset);
                         }
                     }
                     else
@@ -357,20 +558,95 @@ namespace IndustrialRaft.Systems.Fluids
                             if (outTank != null)
                             {
                                 sourceId = snap.SourcesById.Count;
-                                FluidSourceHandle handle = new FluidSourceHandle();
+                                BiofuelSourceHandle handle = new BiofuelSourceHandle();
                                 handle.VanillaTank = outTank;
                                 handle.OwnerTransform = b.transform;
                                 handle.Role = FluidSourceRole.Producer;
                                 snap.SourcesById.Add(handle);
                             }
 
-                            AddVanillaFuelSocketPorts(snap, pivot, b.transform, sourceId, FluidSourceRole.Producer, buildVisualPorts);
+                            AddVanillaFuelSocketPorts(snap, pivot, b.transform, sourceId, -1, FluidSourceRole.Producer, buildVisualPorts);
                         }
-                        else if (buildVisualPorts)
+                        else
                         {
-                            // 其他原版燃油用电器（如引擎 MotorWheel、充电器 BatteryCharger）：仅登记视觉端口，保持其原版弯管形态
-                            AddVanillaFuelSocketPorts(snap, pivot, b.transform, -1, FluidSourceRole.Buffer, true);
+                            // 其他原版燃油用电器（如引擎 MotorWheel、充电器 BatteryCharger）：登记受油目标与视觉端口
+                            int sinkId = -1;
+                            Tank consumerTank = b.GetComponentInChildren<Tank>();
+                            if (consumerTank != null)
+                            {
+                                PipeSocket[] checkSockets = b.GetComponentsInChildren<PipeSocket>(true);
+                                bool hasFuelInSocket = false;
+                                if (checkSockets != null)
+                                {
+                                    for (int s = 0; s < checkSockets.Length; s++)
+                                    {
+                                        if (checkSockets[s] != null
+                                            && (checkSockets[s].socketType == PipeSocketType.Input_Fuel
+                                                || checkSockets[s].socketType == PipeSocketType.InputOutput_Fuel))
+                                        {
+                                            hasFuelInSocket = true;
+                                            break;
+                                        }
+                                    }
+                                }
+                                if (hasFuelInSocket)
+                                {
+                                    sinkId = snap.VanillaSinksById.Count;
+                                    VanillaFuelSinkHandle sinkHandle = new VanillaFuelSinkHandle();
+                                    sinkHandle.VanillaTank = consumerTank;
+                                    sinkHandle.OwnerTransform = b.transform;
+                                    sinkHandle.Priority = 80;
+                                    snap.VanillaSinksById.Add(sinkHandle);
+                                }
+                            }
+                            AddVanillaFuelSocketPorts(snap, pivot, b.transform, -1, sinkId, FluidSourceRole.Buffer, buildVisualPorts);
                         }
+                    }
+                }
+            }
+
+            // 通用工业生物燃料源（实现 IFluidPipeBiofuelSource，例如工业生物燃料工厂）
+            for (int i = _registeredBiofuelSources.Count - 1; i >= 0; i--)
+            {
+                IFluidPipeBiofuelSource src = _registeredBiofuelSources[i];
+                if (src == null || src.SourceTransform == null)
+                {
+                    _registeredBiofuelSources.RemoveAt(i);
+                    continue;
+                }
+                if (src.SourceTransform == excludingMachine)
+                {
+                    continue;
+                }
+                if (src.SourceTransform.gameObject == null || !src.SourceTransform.gameObject.activeInHierarchy)
+                {
+                    continue;
+                }
+
+                _scratchPortList.Clear();
+                src.GetFuelPipePorts(_scratchPortList);
+                if (_scratchPortList.Count == 0)
+                {
+                    continue;
+                }
+
+                int sourceId = snap.SourcesById.Count;
+                BiofuelSourceHandle handle = new BiofuelSourceHandle();
+                handle.CustomSource = src;
+                handle.OwnerTransform = src.SourceTransform;
+                handle.Role = src.SourceRole;
+                snap.SourcesById.Add(handle);
+
+                for (int p = 0; p < _scratchPortList.Count; p++)
+                {
+                    FluidPipePortDescriptor port = _scratchPortList[p];
+                    Vector3 anchorWorld = src.SourceTransform.TransformPoint(port.AnchorTileLocalPos);
+                    Vector3 outDirWorld = src.SourceTransform.TransformDirection(port.OutwardDirLocal);
+                    Vector3 flangeProbeWorld = src.SourceTransform.TransformPoint(port.FlangeProbeLocalPos);
+                    AddSourcePort(snap, pivot, sourceId, src.SourceRole, src.SourceTransform, anchorWorld, outDirWorld, flangeProbeWorld);
+                    if (buildVisualPorts)
+                    {
+                        AddVisualPort(snap, pivot, -1, anchorWorld, outDirWorld, flangeProbeWorld, src.SourceTransform);
                     }
                 }
             }
@@ -409,6 +685,7 @@ namespace IndustrialRaft.Systems.Fluids
             Transform pivot,
             Transform ownerTransform,
             int sourceId,
+            int sinkId,
             FluidSourceRole role,
             bool buildVisualPorts)
         {
@@ -443,6 +720,9 @@ namespace IndustrialRaft.Systems.Fluids
                 bool isSource = sourceId >= 0
                     && (sock.socketType == PipeSocketType.Output_Fuel
                         || sock.socketType == PipeSocketType.InputOutput_Fuel);
+                bool isSink = sinkId >= 0
+                    && (sock.socketType == PipeSocketType.Input_Fuel
+                        || sock.socketType == PipeSocketType.InputOutput_Fuel);
 
                 BitmaskTile bt = sock.GetComponent<BitmaskTile>();
                 if (bt != null && bt.axisConnection != Axis.All && bt.axisConnection != Axis.None)
@@ -474,6 +754,10 @@ namespace IndustrialRaft.Systems.Fluids
                         {
                             AddSourcePort(snap, pivot, sourceId, role, ownerTransform, portWorld, axisDir, rayTarget);
                         }
+                        if (isSink)
+                        {
+                            AddVanillaSinkPort(snap, pivot, sinkId, ownerTransform, portWorld, axisDir, rayTarget);
+                        }
                         if (buildVisualPorts)
                         {
                             AddVisualPort(snap, pivot, -1, portWorld, axisDir, rayTarget, ownerTransform);
@@ -495,6 +779,10 @@ namespace IndustrialRaft.Systems.Fluids
                         {
                             AddSourcePort(snap, pivot, sourceId, role, ownerTransform, portWorld, dirs[d], rayTarget);
                         }
+                        if (isSink)
+                        {
+                            AddVanillaSinkPort(snap, pivot, sinkId, ownerTransform, portWorld, dirs[d], rayTarget);
+                        }
                         if (buildVisualPorts)
                         {
                             AddVisualPort(snap, pivot, -1, portWorld, dirs[d], rayTarget, ownerTransform);
@@ -502,6 +790,30 @@ namespace IndustrialRaft.Systems.Fluids
                     }
                 }
             }
+        }
+
+        private static void AddVanillaSinkPort(
+            RaftFuelNetworkSnapshot snap,
+            Transform pivot,
+            int sinkId,
+            Transform sinkTransform,
+            Vector3 portWorldPos,
+            Vector3 portOutDirWorld,
+            Vector3 rayTargetWorld)
+        {
+            Vector3 localPos = pivot.InverseTransformPoint(portWorldPos);
+            Vector3 localDir = pivot.InverseTransformDirection(portOutDirWorld);
+            int outDirX;
+            int outDirZ;
+            if (!WaterPipeNetworkSolver.QuantizeCardinalXZ(localDir.x, localDir.z, out outDirX, out outDirZ))
+            {
+                return;
+            }
+
+            GridVec3 snapped = GridVec3.SnapToRaftPipeGrid(localPos.x, localPos.y, localPos.z);
+            snap.VanillaSinkPorts.Add(new WaterSourcePort(sinkId, snapped, outDirX, outDirZ, FluidSourceRole.Buffer));
+            snap.VanillaSinkPortTransforms.Add(sinkTransform);
+            snap.VanillaSinkPortRayTargets.Add(rayTargetWorld);
         }
 
         private static void AddSourcePort(
@@ -665,6 +977,20 @@ namespace IndustrialRaft.Systems.Fluids
                 snap.SourcePortRayTargets[sourcePortIdx],
                 pipeBlock != null ? pipeBlock.transform : null,
                 snap.SourcePortTransforms[sourcePortIdx]);
+        }
+
+        private static bool HasPipeToVanillaSinkPortLineOfSight(RaftFuelNetworkSnapshot snap, int pipeIdx, int sinkPortIdx)
+        {
+            if (pipeIdx < 0 || pipeIdx >= snap.PipeBlocks.Count || sinkPortIdx < 0 || sinkPortIdx >= snap.VanillaSinkPortRayTargets.Count)
+            {
+                return false;
+            }
+            Block pipeBlock = snap.PipeBlocks[pipeIdx];
+            return HasLineOfSight(
+                GetPipeCenterWorld(pipeBlock),
+                snap.VanillaSinkPortRayTargets[sinkPortIdx],
+                pipeBlock != null ? pipeBlock.transform : null,
+                snap.VanillaSinkPortTransforms[sinkPortIdx]);
         }
 
         private static bool HasLineOfSight(Vector3 fromWorld, Vector3 toWorld, Transform ignoreA, Transform ignoreB)

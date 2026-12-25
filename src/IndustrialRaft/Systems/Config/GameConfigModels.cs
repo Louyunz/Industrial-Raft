@@ -357,6 +357,27 @@ namespace IndustrialRaft.Systems.Config
         public bool AllowTreeHarvest;
     }
 
+    public sealed class BiofuelFactoryConfig
+    {
+        public float ActivePowerW;
+        public float StandbyPowerW;
+        public float BiomassCapacity;
+        public float HoneyCapacity;
+        public float FuelTankCapacity;
+        public float BiomassPerCycle;
+        public float HoneyPerCycle;
+        public float FuelPerCycle;
+        public float CycleDurationSeconds;
+        public float FuelPerBiofuelItem;
+        public float PipeReserveFuelUnits;
+        public float PipePushRatePerSec;
+        public int MaxOutputBuffer;
+        public string HoneyItemName = "HoneyComb";
+        public string OutputItemName = "BioFuel";
+        public Dictionary<string, float> BiomassValues =
+            new Dictionary<string, float>(System.StringComparer.OrdinalIgnoreCase);
+    }
+
     public sealed class MachinesConfigRoot
     {
         public bool IsLoaded;
@@ -365,6 +386,7 @@ namespace IndustrialRaft.Systems.Config
         public WindTurbineConfig WindTurbine;
         public SolarPanelConfig SolarPanel;
         public BiofuelTurbineConfig BiofuelTurbine;
+        public BiofuelFactoryConfig BiofuelFactory;
         public BatteryBankConfig BatteryBank;
         public CapacitorBankConfig CapacitorBank;
         public IndustrialLampConfig IndustrialLamp;

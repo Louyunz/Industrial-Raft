@@ -562,6 +562,19 @@
         "Mat_StatusLed": { "emission": [0.16, 0.96, 0.56], "emission_strength": 4.0 },
         "Mat_Water": { "base_color": [0.14, 0.74, 0.98], "emission": [0.10, 0.58, 0.88], "emission_strength": 1.8 }
       }
+    },
+    "IR_Placeable_BiofuelFactory": {
+      "mode": "3d",
+      "source": "assets/models/biofuel_factory/biofuel_factory.blend",
+      "azimuth": 34,
+      "elevation": 22,
+      "lens": 50,
+      "padding": 0.06,
+      "material_overrides": {
+        "Mat_StatusLed": { "emission": [0.18, 0.96, 0.42], "emission_strength": 4.0 },
+        "Mat_HoneyFill": { "base_color": [0.96, 0.72, 0.10], "emission": [0.40, 0.24, 0.02], "emission_strength": 1.4 },
+        "Mat_FuelFill": { "base_color": [0.90, 0.44, 0.08], "emission": [0.38, 0.16, 0.02], "emission_strength": 1.4 }
+      }
     }
   }
 }

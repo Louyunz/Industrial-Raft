@@ -873,3 +873,13 @@ mfd.deep_mining.state.output_full=矿仓已满
 mfd.deep_mining.state.deploying=下钻中 {0}%
 mfd.deep_mining.state.retracting=收杆中 {0}%
 mfd.deep_mining.state.mining=采矿中 {0}%
+
+# =========================================================================
+# 26. 工业生物燃料工厂 (item.biofuel_factory.* / hud.biofuel_factory.* / tech.biofuel_factory.*)
+# =========================================================================
+tech.biofuel_factory.name=生物质燃料精炼
+tech.biofuel_factory.short=生物质燃料
+item.biofuel_factory.name=工业生物燃料工厂
+item.biofuel_factory.desc=3×3 自动化生物燃料精炼机组，左右双通用进料口可自动分拣生食生物质与蜂蜜，经发酵精馏产出生物燃料；支持后置燃油管道直供原版油箱与涡轮发电机，同时可自动灌装罐装生物燃料送上传送带
+hud.biofuel_factory.insert_item=放入 {0}
+hud.biofuel_factory.take_output=捡到 {0}

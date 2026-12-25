@@ -60,6 +60,7 @@ namespace IndustrialRaft.Items
             ApplyLocalizedItem(_shallowMiningPlatformItem, "shallow_mining_platform");
             ApplyLocalizedItem(_deepMiningPlatformItem, "deep_mining_platform");
             ApplyLocalizedItem(_miningDrillBitItem, "mining_drill_bit");
+            ApplyLocalizedItem(_biofuelFactoryItem, "biofuel_factory");
         }
 
         private static void ApplyLocalizedItem(Item_Base item, string itemId)

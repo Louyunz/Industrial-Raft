@@ -33,7 +33,8 @@ namespace IndustrialRaft.Systems
         NetExtractor = 25,
         FarmBotStation = 26,
         ShallowMiningPlatform = 27,
-        DeepMiningPlatform = 28
+        DeepMiningPlatform = 28,
+        BiofuelFactory = 29
     }
 
     public class PowerGridNetworkState

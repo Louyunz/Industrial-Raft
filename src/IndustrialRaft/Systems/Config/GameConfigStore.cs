@@ -430,6 +430,18 @@ namespace IndustrialRaft.Systems.Config
             return _machines.ToolChargingStation;
         }
 
+        public static BiofuelFactoryConfig GetBiofuelFactoryConfig()
+        {
+            EnsureLoaded();
+            if (_machines.BiofuelFactory == null)
+            {
+                ReportErrorOnce(
+                    "missing_section:machines.biofuelFactory",
+                    "machines.json 中缺少 'biofuelFactory' 配置，生物燃料工厂参数将留空。");
+            }
+            return _machines.BiofuelFactory;
+        }
+
         public static ProcessorsConfig GetProcessorsConfig()
         {
             EnsureLoaded();
@@ -1044,6 +1056,43 @@ namespace IndustrialRaft.Systems.Config
                 TryGetRequiredFloat(sec, "idleBurnFraction", "machines.json -> biofuelTurbine", out c.IdleBurnFraction);
                 TryGetRequiredString(sec, "fuelItemName", "machines.json -> biofuelTurbine", out c.FuelItemName);
                 root.BiofuelTurbine = c;
+            }
+
+            if (TryGetRequiredObject(obj, "biofuelFactory", "machines.json", out sec))
+            {
+                BiofuelFactoryConfig c = new BiofuelFactoryConfig();
+                TryGetRequiredFloat(sec, "activePowerW", "machines.json -> biofuelFactory", out c.ActivePowerW);
+                TryGetRequiredFloat(sec, "standbyPowerW", "machines.json -> biofuelFactory", out c.StandbyPowerW);
+                TryGetRequiredFloat(sec, "biomassCapacity", "machines.json -> biofuelFactory", out c.BiomassCapacity);
+                TryGetRequiredFloat(sec, "honeyCapacity", "machines.json -> biofuelFactory", out c.HoneyCapacity);
+                TryGetRequiredFloat(sec, "fuelTankCapacity", "machines.json -> biofuelFactory", out c.FuelTankCapacity);
+                TryGetRequiredFloat(sec, "biomassPerCycle", "machines.json -> biofuelFactory", out c.BiomassPerCycle);
+                TryGetRequiredFloat(sec, "honeyPerCycle", "machines.json -> biofuelFactory", out c.HoneyPerCycle);
+                TryGetRequiredFloat(sec, "fuelPerCycle", "machines.json -> biofuelFactory", out c.FuelPerCycle);
+                TryGetRequiredFloat(sec, "cycleDurationSeconds", "machines.json -> biofuelFactory", out c.CycleDurationSeconds);
+                TryGetRequiredFloat(sec, "fuelPerBiofuelItem", "machines.json -> biofuelFactory", out c.FuelPerBiofuelItem);
+                TryGetRequiredFloat(sec, "pipeReserveFuelUnits", "machines.json -> biofuelFactory", out c.PipeReserveFuelUnits);
+                TryGetRequiredFloat(sec, "pipePushRatePerSec", "machines.json -> biofuelFactory", out c.PipePushRatePerSec);
+                TryGetRequiredInt(sec, "maxOutputBuffer", "machines.json -> biofuelFactory", out c.MaxOutputBuffer);
+                TryGetRequiredString(sec, "honeyItemName", "machines.json -> biofuelFactory", out c.HoneyItemName);
+                TryGetRequiredString(sec, "outputItemName", "machines.json -> biofuelFactory", out c.OutputItemName);
+                Dictionary<string, object> bioMap;
+                if (TryGetRequiredObject(sec, "biomassValues", "machines.json -> biofuelFactory", out bioMap))
+                {
+                    foreach (KeyValuePair<string, object> kv in bioMap)
+                    {
+                        if (string.IsNullOrEmpty(kv.Key))
+                        {
+                            continue;
+                        }
+                        float val;
+                        if (TryGetRequiredFloat(bioMap, kv.Key, "machines.json -> biofuelFactory.biomassValues", out val) && val > 0f)
+                        {
+                            c.BiomassValues[kv.Key] = val;
+                        }
+                    }
+                }
+                root.BiofuelFactory = c;
             }
 
             if (TryGetRequiredObject(obj, "batteryBank", "machines.json", out sec))
