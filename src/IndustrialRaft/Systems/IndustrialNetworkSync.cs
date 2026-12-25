@@ -288,6 +288,98 @@ namespace IndustrialRaft.Systems
             return false;
         }
 
+        /// <summary>
+        /// 通知所有客机对称清理被收集网抽料器单件提取的漂浮物（替代原 CollectionNetCleanupPatch 全局补丁）。
+        /// </summary>
+        public static void BroadcastNetItemExtracted(uint collectorObjectIndex, uint pickupObjectIndex)
+        {
+            if (!IsHostAuthority || pickupObjectIndex == 0u)
+            {
+                return;
+            }
+            BroadcastToClients(string.Format(
+                CultureInfo.InvariantCulture,
+                "NET_EXT|{0}|{1}",
+                collectorObjectIndex,
+                pickupObjectIndex));
+        }
+
+        /// <summary>
+        /// 房主修改原版储物箱（Storage_Small）单个槽位后，实时同步给所有客机，避免开/关箱子覆盖或复制/吞物品。
+        /// </summary>
+        public static void BroadcastStorageSlot(Storage_Small storage, int slotIndex)
+        {
+            if (!IsHostAuthority || storage == null || storage.ObjectIndex == 0u || !HasRemotePlayers())
+            {
+                return;
+            }
+            List<int> single = new List<int>(1);
+            single.Add(slotIndex);
+            BroadcastStorageSlots(storage, single);
+        }
+
+        /// <summary>
+        /// 房主批量修改原版储物箱（Storage_Small）槽位后，通过可靠保序通道实时广播给所有客机。
+        /// </summary>
+        public static void BroadcastStorageSlots(Storage_Small storage, List<int> slotIndices)
+        {
+            if (!IsHostAuthority || storage == null || storage.ObjectIndex == 0u || slotIndices == null || slotIndices.Count == 0 || !HasRemotePlayers())
+            {
+                return;
+            }
+            Inventory inv = storage.GetInventoryReference();
+            if (inv == null || inv.allSlots == null)
+            {
+                return;
+            }
+
+            StringBuilder sb = new StringBuilder(slotIndices.Count * 24);
+            HashSet<int> seen = new HashSet<int>();
+            int slotCount = inv.allSlots.Count;
+            for (int i = 0; i < slotIndices.Count; i++)
+            {
+                int slotIndex = slotIndices[i];
+                if (slotIndex < 0 || slotIndex >= slotCount || !seen.Add(slotIndex))
+                {
+                    continue;
+                }
+                if (sb.Length > 0)
+                {
+                    sb.Append(';');
+                }
+                Slot slot = inv.allSlots[slotIndex];
+                if (slot == null || slot.IsEmpty || slot.itemInstance == null || !slot.itemInstance.Valid || slot.itemInstance.Amount <= 0)
+                {
+                    sb.Append(slotIndex.ToString(CultureInfo.InvariantCulture));
+                    sb.Append(",0,0,0,");
+                }
+                else
+                {
+                    string metaB64 = string.IsNullOrEmpty(slot.itemInstance.exclusiveString)
+                        ? string.Empty
+                        : Convert.ToBase64String(Encoding.UTF8.GetBytes(slot.itemInstance.exclusiveString));
+                    sb.Append(slotIndex.ToString(CultureInfo.InvariantCulture));
+                    sb.Append(',');
+                    sb.Append(slot.itemInstance.UniqueIndex.ToString(CultureInfo.InvariantCulture));
+                    sb.Append(',');
+                    sb.Append(slot.itemInstance.Amount.ToString(CultureInfo.InvariantCulture));
+                    sb.Append(',');
+                    sb.Append(slot.itemInstance.Uses.ToString(CultureInfo.InvariantCulture));
+                    sb.Append(',');
+                    sb.Append(metaB64);
+                }
+            }
+
+            if (sb.Length > 0)
+            {
+                BroadcastToClients(string.Format(
+                    CultureInfo.InvariantCulture,
+                    "STG_SLOTS|{0}|{1}",
+                    storage.ObjectIndex,
+                    sb.ToString()));
+            }
+        }
+
         // =========================================================================
         // 连续点对点传送带联机同步接口
         // =========================================================================
@@ -754,6 +846,27 @@ namespace IndustrialRaft.Systems
                             if (!int.TryParse(parts[7], NumberStyles.Integer, CultureInfo.InvariantCulture, out spd)) spd = 1;
                             span.SetControlState(paused, spd, StateCodec.UnescapeToken(parts[8]));
                         }
+                    }
+                    return true;
+                }
+
+                if (op == "NET_EXT" && parts.Length >= 3)
+                {
+                    if (!IsHostAuthority)
+                    {
+                        uint collectorIndex = ParseUInt(parts[1], 0u);
+                        uint pickupIndex = ParseUInt(parts[2], 0u);
+                        IndustrialRaft.Compat.VanillaCollectionNetAdapter.ApplyClientExtractedItem(collectorIndex, pickupIndex);
+                    }
+                    return true;
+                }
+
+                if (op == "STG_SLOTS" && parts.Length >= 3)
+                {
+                    if (!IsHostAuthority)
+                    {
+                        uint storageIndex = ParseUInt(parts[1], 0u);
+                        IndustrialRaft.Compat.VanillaInventoryCompat.ApplyClientStorageSlots(storageIndex, parts[2]);
                     }
                     return true;
                 }

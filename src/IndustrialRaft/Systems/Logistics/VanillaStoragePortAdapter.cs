@@ -38,6 +38,10 @@ namespace IndustrialRaft.Systems.Logistics
 
         public bool CanAccept(int itemIndex, string exclusiveString)
         {
+            if (VanillaInventoryCompat.IsLockedByRemotePlayer(_storage))
+            {
+                return false;
+            }
             return VanillaInventoryCompat.CanAccept(_inventory, itemIndex, exclusiveString);
         }
 
@@ -48,7 +52,7 @@ namespace IndustrialRaft.Systems.Logistics
 
         public int TryPush(int itemIndex, int maxCount, string exclusiveString)
         {
-            if (!RaftGameFacade.IsHost)
+            if (!RaftGameFacade.IsHost || VanillaInventoryCompat.IsLockedByRemotePlayer(_storage))
             {
                 return 0;
             }
@@ -57,6 +61,10 @@ namespace IndustrialRaft.Systems.Logistics
 
         public int PeekAvailableItem(int filterItemIndex)
         {
+            if (VanillaInventoryCompat.IsLockedByRemotePlayer(_storage))
+            {
+                return 0;
+            }
             return VanillaInventoryCompat.PeekFirstMatchingItem(_inventory, filterItemIndex);
         }
 
@@ -71,7 +79,7 @@ namespace IndustrialRaft.Systems.Logistics
             itemIndex = 0;
             count = 0;
             exclusiveString = null;
-            if (!RaftGameFacade.IsHost || _inventory == null)
+            if (!RaftGameFacade.IsHost || _inventory == null || VanillaInventoryCompat.IsLockedByRemotePlayer(_storage))
             {
                 return false;
             }
