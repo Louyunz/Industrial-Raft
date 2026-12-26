@@ -87,6 +87,7 @@ namespace IndustrialRaft.Core
             _harmony.PatchAll(typeof(InductionCookerSharedPatches));
             _harmony.PatchAll(typeof(GeneEditorSharedPatches));
             _harmony.PatchAll(typeof(TechTreePatches));
+            _harmony.PatchAll(typeof(CollisionConsolidatorPatches));
 
             // 2. Server 模块（ServerOnly 与 ListenHost 装配）
             if (RuntimeServices.HasServer)
@@ -158,6 +159,7 @@ namespace IndustrialRaft.Core
             Machines.PhasedArrayRadarNode.ClearStaticCache();
             Machines.RadarTerminalNode.ClearStaticCache();
             Machines.CationCannonNode.ClearStaticCache();
+            Compat.ShipContextCompat.ClearRuntimeCaches();
             Machines.InductionCookerNode.ClearStaticCache();
             PowerGridPersistence.ClearPendingRestore();
             IndustrialNetworkSync.ResetSession();

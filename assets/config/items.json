@@ -48,7 +48,7 @@
         "subCategoryOrder": 2,
         "learned": true,
         "learnedFromBeginning": true,
-        "amountToCraft": 1,
+        "amountToCraft": 4,
         "costs": [
           { "item": "Thatch", "amount": 3 },
           { "item": "Plastic", "amount": 2 },

@@ -77,7 +77,7 @@
     {
       "id": "power_cable",
       "outputItem": "IR_Placeable_PowerCable",
-      "outputCount": 2,
+      "outputCount": 6,
       "durationSeconds": 5.0,
       "ingredients": [
         { "item": "Thatch", "count": 3 },

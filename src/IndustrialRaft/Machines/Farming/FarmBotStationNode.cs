@@ -328,7 +328,7 @@ namespace IndustrialRaft.Machines
                 if (p.AcceptsInput && _seedInPort == null)
                 {
                     _seedInPort = p;
-                    p.BindAndActivate(this, seedInHandler);
+                    p.BindAndActivate(this, seedInHandler, IsSeedPortItemInScope);
                 }
                 else if (p.ProvidesOutput && _harvestOutPort == null)
                 {
@@ -350,6 +350,11 @@ namespace IndustrialRaft.Machines
                 _harvestOutPort.Deactivate();
                 _harvestOutPort = null;
             }
+        }
+
+        private bool IsSeedPortItemInScope(int itemIndex, string exclusiveString)
+        {
+            return VanillaFarmAdapter.IsPlantableSeed(itemIndex) && _logic.MatchesSeedFilter(itemIndex);
         }
 
         private int TryPushSeedFromPort(int itemIndex, int count, string exclusiveString)

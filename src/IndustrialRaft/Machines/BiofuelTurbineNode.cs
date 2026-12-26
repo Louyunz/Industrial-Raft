@@ -234,12 +234,12 @@ namespace IndustrialRaft.Machines
                 if (port.medium == AutomationTransportMedium.SolidBelt && _solidFuelPort == null)
                 {
                     _solidFuelPort = port;
-                    port.BindAndActivate(this, fuelHandler);
+                    port.BindAndActivate(this, fuelHandler, IsAutomationFuelInScope);
                 }
                 else if (port.medium == AutomationTransportMedium.FluidPipe && _fluidFuelPort == null)
                 {
                     _fluidFuelPort = port;
-                    port.BindAndActivate(this, fuelHandler);
+                    port.BindAndActivate(this, fuelHandler, IsAutomationFuelInScope);
                 }
             }
         }
@@ -266,6 +266,11 @@ namespace IndustrialRaft.Machines
             }
             Item_Base item = ItemManager.GetItemByIndex(itemIndex);
             return item != null && string.Equals(item.UniqueName, cfg.FuelItemName, System.StringComparison.OrdinalIgnoreCase);
+        }
+
+        private bool IsAutomationFuelInScope(int itemIndex)
+        {
+            return IsBiofuelItem(itemIndex, GameConfigStore.GetBiofuelTurbineConfig());
         }
 
         private bool CanAcceptAutomationFuel(int itemIndex)

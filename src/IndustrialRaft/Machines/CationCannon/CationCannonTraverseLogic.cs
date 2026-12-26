@@ -48,6 +48,8 @@ namespace IndustrialRaft.Machines
         private const float DegToRad = (float)(Math.PI / 180.0);
         private const float SubStepMaxAngleDeg = 0.75f;
         private const float ArcSampleStepYawDeg = 6f;
+        private const float ArcDirectionSampleStepDeg = 12f;
+        private const float SmallShortDeltaBypassDeg = 15f;
         private const float ArcSampleStepPitchDeg = 4f;
         private const float BlockedErrorThresholdDeg = 1.0f;
         private const float CrossAxisParallelEpsSq = 1e-8f;
@@ -512,29 +514,34 @@ namespace IndustrialRaft.Machines
             Obb[] scratchBuf)
         {
             float shortDelta = DeltaAngle(currentYaw, desiredYaw);
-            if (Math.Abs(shortDelta) < 0.05f || obstacles == null || obstacles.Count == 0)
+            if (Math.Abs(shortDelta) < SmallShortDeltaBypassDeg || obstacles == null || obstacles.Count == 0)
             {
                 return shortDelta;
             }
 
-            if (IsYawArcClear(currentYaw, shortDelta, currentPitch, obstacles, scratchBuf))
+            if (IsYawArcClear(currentYaw, shortDelta, currentPitch, obstacles, scratchBuf, ArcDirectionSampleStepDeg))
             {
                 return shortDelta;
             }
 
             float clampedDesiredPitch = Clamp(desiredPitch, MinPitchDeg, MaxPitchDeg);
             bool pitchDiffers = Math.Abs(clampedDesiredPitch - currentPitch) > 1f;
-            if (pitchDiffers && IsYawArcClear(currentYaw, shortDelta, clampedDesiredPitch, obstacles, scratchBuf))
+            if (pitchDiffers && IsYawArcClear(currentYaw, shortDelta, clampedDesiredPitch, obstacles, scratchBuf, ArcDirectionSampleStepDeg))
+            {
+                return shortDelta;
+            }
+
+            if (IsPoseBlocked(desiredYaw, clampedDesiredPitch, obstacles, scratchBuf))
             {
                 return shortDelta;
             }
 
             float longDelta = shortDelta > 0f ? (shortDelta - 360f) : (shortDelta + 360f);
-            if (IsYawArcClear(currentYaw, longDelta, currentPitch, obstacles, scratchBuf))
+            if (IsYawArcClear(currentYaw, longDelta, currentPitch, obstacles, scratchBuf, ArcDirectionSampleStepDeg))
             {
                 return longDelta;
             }
-            if (pitchDiffers && IsYawArcClear(currentYaw, longDelta, clampedDesiredPitch, obstacles, scratchBuf))
+            if (pitchDiffers && IsYawArcClear(currentYaw, longDelta, clampedDesiredPitch, obstacles, scratchBuf, ArcDirectionSampleStepDeg))
             {
                 return longDelta;
             }

@@ -137,8 +137,33 @@ namespace IndustrialRaft.Machines
             {
                 hook = cam.gameObject.AddComponent<CationImpactFrameOverlay>();
             }
+            if (!hook.enabled)
+            {
+                hook.enabled = true;
+            }
             hook._cam = cam;
             return hook;
+        }
+
+        private void SyncEnabledState()
+        {
+            bool needed = _active
+                || _postImpactActive
+                || _shakeActive
+                || _previewMode != ImpactFramePreviewMode.None
+                || _pendingDebugCrossExplosion;
+            if (!needed && enabled)
+            {
+                if (_cameraEffectApplied && _cam != null)
+                {
+                    _cam.fieldOfView = _savedFov;
+                    _cam.transform.localPosition = _savedLocalPos;
+                    _cam.transform.localRotation = _savedLocalRot;
+                    _cameraEffectApplied = false;
+                }
+                RestoreAudioVacuum();
+                enabled = false;
+            }
         }
 
         private static void EnsureSpeedLines()
@@ -597,6 +622,7 @@ namespace IndustrialRaft.Machines
             {
                 hook._captureRequested = false;
                 hook._hasCapturedFrame = false;
+                hook.SyncEnabledState();
             }
             else
             {
@@ -650,6 +676,7 @@ namespace IndustrialRaft.Machines
             hook._pendingDebugCrossExplosion = false;
             hook._captureRequested = false;
             hook._hasCapturedFrame = false;
+            hook.SyncEnabledState();
         }
 
         private static Vector3 ResolveDebugExplosionTargetPos(Camera cam)
@@ -920,6 +947,8 @@ namespace IndustrialRaft.Machines
                     _hasWorldAnchor = false;
                 }
             }
+
+            SyncEnabledState();
         }
 
         private void OnPreCull()

@@ -109,7 +109,7 @@ FinalizePlaceableBlockPrefab(ctx.Block, new BoxCollider[] { colBody }, new Colli
    - `MachineTypeId` 使用全局唯一短大写标识（如 `"HOPPER"`、`"SPLITTER"`），跨版本不可更改。
    - `WriteState` / `ApplyState` 统一使用 `StateCodec` 编解码数值（确保 `InvariantCulture`）；`ApplyState` 必须幂等且不得反向触发广播。
    - 玩家交互统一调用 `IndustrialNetworkSync.RequestMachineCommand(this, "cmd", args, out feedback)`，由房主在 `ExecuteHostCommand` 中执行；房主侧非命令触发的离散状态变化可主动调用 `IndustrialNetworkSync.BroadcastMachineState(this)`。
-3. **物流端口绑定**：在放置激活后遍历 `GetComponentsInChildren<AutomationPortNode>()`，调用 `port.BindAndActivate(this, handler)`（推荐 `DelegateItemPortHandler` 或组合 `MachineItemBuffer`），销毁时端口自动 `Deactivate()`。
+3. **物流端口绑定**：在放置激活后遍历 `GetComponentsInChildren<AutomationPortNode>()`，输入端口**必须**调用带范围过滤的 3 参数重载 `port.BindAndActivate(this, handler, IsItemInProcessingScope)`（默认拒绝策略：范围外物品绝不进入机器存储，直接留在传送带上；支持转基因等 `exclusiveString` 元数据的机器请使用 `Func<int, string, bool>` 重载）。推荐配合 `DelegateItemPortHandler.CreateMachineInput(...)` / `ScopedItemPortHandler` 或组合 `MachineItemBuffer`（必须显式传入 `inputFilter`，否则默认拒收全部输入）。`AutomationPortNode.TryPush` 与 `DelegateItemPortHandler.TryPush` 均会在推入前强制校验 `CanAccept`。销毁时端口自动 `Deactivate()`。
 4. **电网接入（仅用电/发电建筑）**：向 `PowerGridManager` 注册对应 `PowerEndpoint`，并在 `PowerGridManager.Evaluation` / `Topology` 中纳入功率结算与电缆吸附；纯物流/无电建筑可直接跳过。
 
 最小节点骨架（C# 5 写法，直接可套用）：
@@ -146,7 +146,7 @@ public sealed class MyMachineNode : MonoBehaviour,
         for (int i = 0; i < ports.Length; i++)
         {
             if (ports[i].portTag == "main_in")
-                ports[i].BindAndActivate(this, new DelegateItemPortHandler(CanAcceptItem, TryPushItem, null, null));
+                ports[i].BindAndActivate(this, DelegateItemPortHandler.CreateMachineInput(IsItemInProcessingScope, CanStoreInputNow, TryPushItem), IsItemInProcessingScope);
         }
     }
 
@@ -236,7 +236,7 @@ public sealed class MyMachineNode : MonoBehaviour,
 | `IWrenchInteractable` | `Machines/IWrenchInteractable.cs` | `IsWrenchTargetActive`, `HandleWrenchLeftClick(out string toastMessage)`；自动接入工业扳手左键 |
 | `IMachineDisplayName` | `Machines/IMachineDisplayName.cs` | `MachineDisplayName`；自动为传送带连接提示与调试工具提供可读名称 |
 | `IControllableMachine` | `Machines/IControllableMachine.cs` | `GetTelemetry()` 与拉闸/急停/切档/启停回调；配合 `IndustrialInstrumentAnimator` 驱动模块化控制面板 |
-| `AutomationPortNode` + `IItemPortHandler` | `Systems/Logistics/AutomationPortNode.cs` & `AutomationPortTypes.cs` | `AttachTo(...)` + `BindAndActivate(this, handler)`；自动接入传送带吸附、`LogisticsManager` 与 `DelegateItemPortHandler` |
+| `AutomationPortNode` + `IItemPortHandler` | `Systems/Logistics/AutomationPortNode.cs` & `AutomationPortTypes.cs` | `AttachTo(...)` + `BindAndActivate(this, handler, inputScopeFilter)`（默认拒绝范围外输入）；自动接入传送带吸附、`LogisticsManager`、`DelegateItemPortHandler.CreateMachineInput(...)` 与 `ScopedItemPortHandler` |
 | `FluidTankLogic` + `VanillaFluidSupplyAdapter` | `Systems/Fluids/FluidTankLogic.cs` & `VanillaFluidSupplyAdapter.cs` | `RegisterMachineInlet(...)`、`EvaluateWaterInletConnection(...)`、`ApplyPipeConnectionVisual(...)` 与 `EnsureConnectedPipeVisual(...)`；接入原版淡水管网供水、6 向弯管联动与手动水容器灌水（详见 [water-pipe-system.md](water-pipe-system.md)） |
 
 ### 3.3 Prefab Helpers（`CustomItemRegistry.PrefabHelpers.cs`）
@@ -265,3 +265,6 @@ public sealed class MyMachineNode : MonoBehaviour,
 9. **玩家 HUD 极简操作原则与单一本地化加载**：
    - 玩家准星/HUD 上**只显示当前可执行的操作**（如 `开启`、`合闸`、`换向`）；**仅拾取/放入操作附带物品名与数量**（统一写作 `捡到 2 铁矿` / `捡到 铁矿` / `放入 铁矿`，不加括号）；**严禁显示建筑名称、运行状态、功耗（W）、液位/电量百分比或表盘读数**；无可执行操作时调用 `RaftGameFacade.HideHud(localPlayer)`，操作完成后也不弹出状态 Toast（通过 3D 模型、指示灯、动画与音效反馈），废弃的本地化键与死代码必须同步删除。
    - 所有面向玩家的 HUD 动作文案必须定义在 `assets/localization/zh_CN.txt` 并经 `LocalizationStore.T(...)` 查询；翻译文件由 `Utils/LocalizationStore.cs`（在 `Core/GameConfigRuntime.cs` 统一初始化）全局唯一负责加载，严禁在代码中硬编码回退中文。编辑 `zh_CN.txt` 时须严格使用 UTF-8 编码读写，禁止用 PowerShell 5.1 原始中文字符串覆写以防乱码。
+10. **强制默认拒绝输入范围外物品（严禁误收进存储区）**：
+   - 所有现有与未来新增的机器在绑定输入端口时，必须通过 `port.BindAndActivate(this, handler, IsItemInProcessingScope)` 明确声明可处理范围（`MachineItemBuffer` 必须显式传 `inputFilter`）。`AutomationPortNode.TryPush`、`DelegateItemPortHandler.TryPush` 与 `ScopedItemPortHandler` 均会在推入前强制校验 `CanAccept` 与范围谓词；任何不在处理范围内的物品会被直接拒收并留在传送带上（产生自然背压），绝不纳入机器内部存储。
+   - 若机器支持携带 `exclusiveString`（如转基因 `IRG2|`）的物品，必须使用 `Func<int, string, bool>` 重载及 `CreateMachineInputWithMetadata`，否则默认拒收带元数据物品以防丢数据。

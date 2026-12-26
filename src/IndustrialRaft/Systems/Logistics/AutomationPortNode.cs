@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 
 namespace IndustrialRaft.Systems.Logistics
@@ -16,9 +17,15 @@ namespace IndustrialRaft.Systems.Logistics
         public AutomationTransportMedium medium = AutomationTransportMedium.SolidBelt;
         public float snapRadius = 0.65f;
 
+        private static bool RejectAllScope(int itemIndex, string exclusiveString)
+        {
+            return false;
+        }
+
         private bool _isActive;
         private Component _ownerMachine;
         private IItemPortHandler _handler;
+        private Func<int, string, bool> _inputScopeFilter;
         private AutomationPortNode _connectedPort;
 
         public bool IsActive { get { return _isActive; } }
@@ -76,6 +83,7 @@ namespace IndustrialRaft.Systems.Logistics
 
         public void BindAndActivate(Component ownerMachine, IItemPortHandler handler)
         {
+            _inputScopeFilter = null;
             _ownerMachine = ownerMachine;
             _handler = handler;
             if (!_isActive)
@@ -83,6 +91,54 @@ namespace IndustrialRaft.Systems.Logistics
                 _isActive = true;
                 LogisticsManager.RegisterPort(this);
             }
+        }
+
+        /// <summary>
+        /// 绑定端口处理器并强制挂载输入处理范围过滤（默认拒绝：传入 null 或携带非空元数据时一律拒收，物品留在传送带上）。
+        /// </summary>
+        public void BindAndActivate(Component ownerMachine, IItemPortHandler handler, Func<int, bool> inputScopeFilter)
+        {
+            SetInputScopeFilter(inputScopeFilter);
+            _ownerMachine = ownerMachine;
+            _handler = handler;
+            if (!_isActive)
+            {
+                _isActive = true;
+                LogisticsManager.RegisterPort(this);
+            }
+        }
+
+        /// <summary>
+        /// 绑定端口处理器并强制挂载支持 exclusiveString 元数据的输入处理范围过滤（默认拒绝：传入 null 时拒收全部输入）。
+        /// </summary>
+        public void BindAndActivate(Component ownerMachine, IItemPortHandler handler, Func<int, string, bool> inputScopeFilter)
+        {
+            SetInputScopeFilter(inputScopeFilter);
+            _ownerMachine = ownerMachine;
+            _handler = handler;
+            if (!_isActive)
+            {
+                _isActive = true;
+                LogisticsManager.RegisterPort(this);
+            }
+        }
+
+        public void SetInputScopeFilter(Func<int, bool> inputScopeFilter)
+        {
+            if (inputScopeFilter == null)
+            {
+                _inputScopeFilter = RejectAllScope;
+                return;
+            }
+            _inputScopeFilter = delegate(int idx, string meta)
+            {
+                return string.IsNullOrEmpty(meta) && inputScopeFilter(idx);
+            };
+        }
+
+        public void SetInputScopeFilter(Func<int, string, bool> inputScopeFilter)
+        {
+            _inputScopeFilter = inputScopeFilter != null ? inputScopeFilter : RejectAllScope;
         }
 
         public void Deactivate()
@@ -94,6 +150,7 @@ namespace IndustrialRaft.Systems.Logistics
             }
             _connectedPort = null;
             _handler = null;
+            _inputScopeFilter = null;
         }
 
         internal void SetConnectedPortInternal(AutomationPortNode other)
@@ -103,17 +160,25 @@ namespace IndustrialRaft.Systems.Logistics
 
         public bool CanAccept(int itemIndex)
         {
-            return _isActive && AcceptsInput && _handler != null && _handler.CanAccept(itemIndex);
+            return CanAccept(itemIndex, null);
         }
 
         public bool CanAccept(int itemIndex, string exclusiveString)
         {
-            return _isActive && AcceptsInput && _handler != null && _handler.CanAccept(itemIndex, exclusiveString);
+            if (!_isActive || !AcceptsInput || _handler == null || itemIndex == 0)
+            {
+                return false;
+            }
+            if (_inputScopeFilter != null && !_inputScopeFilter(itemIndex, exclusiveString))
+            {
+                return false;
+            }
+            return _handler.CanAccept(itemIndex, exclusiveString);
         }
 
         public int TryPush(int itemIndex, int maxCount)
         {
-            if (!_isActive || !AcceptsInput || _handler == null || maxCount <= 0)
+            if (maxCount <= 0 || !CanAccept(itemIndex, null))
             {
                 return 0;
             }
@@ -122,7 +187,7 @@ namespace IndustrialRaft.Systems.Logistics
 
         public int TryPush(int itemIndex, int maxCount, string exclusiveString)
         {
-            if (!_isActive || !AcceptsInput || _handler == null || maxCount <= 0)
+            if (maxCount <= 0 || !CanAccept(itemIndex, exclusiveString))
             {
                 return 0;
             }

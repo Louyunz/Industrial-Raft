@@ -76,7 +76,7 @@ namespace IndustrialRaft.Machines
                 if (port.AcceptsInput && _inputPort == null)
                 {
                     _inputPort = port;
-                    port.BindAndActivate(_owner, inputHandler);
+                    port.BindAndActivate(_owner, inputHandler, IsItemInProcessingScope);
                 }
                 else if (port.ProvidesOutput && _outputPort == null)
                 {
@@ -100,18 +100,28 @@ namespace IndustrialRaft.Machines
             }
         }
 
-        private bool CanAcceptInput(int itemIndex)
+        private bool IsItemInProcessingScope(int itemIndex)
         {
-            if (!_owner.IsPlaced || itemIndex == 0)
-            {
-                return false;
-            }
-            if (_owner.TotalQueuedInputCount >= _owner.MaxInputQueue)
+            if (itemIndex == 0)
             {
                 return false;
             }
             Item_Base item = ItemManager.GetItemByIndex(itemIndex);
-            if (item == null || OreProcessingRecipes.FindRecipe(_owner.machineKind, item) == null)
+            if (item == null)
+            {
+                return false;
+            }
+            OreProcessingRecipe recipe = OreProcessingRecipes.FindRecipe(_owner.machineKind, item);
+            return recipe != null && recipe.InputCount > 0 && (recipe.ExplodesOnProcess || recipe.ResolvedOutputIndex != 0);
+        }
+
+        private bool CanAcceptInput(int itemIndex)
+        {
+            if (!_owner.IsPlaced || !IsItemInProcessingScope(itemIndex))
+            {
+                return false;
+            }
+            if (_owner.TotalQueuedInputCount >= _owner.MaxInputQueue)
             {
                 return false;
             }

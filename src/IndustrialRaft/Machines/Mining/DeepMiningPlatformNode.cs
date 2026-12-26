@@ -296,7 +296,7 @@ namespace IndustrialRaft.Machines
                         CanAcceptDrillPortItem,
                         TryPushDrillPortItem,
                         null,
-                        null));
+                        null), IsDrillPortItemInScope);
                 }
                 else if (p.portTag == "main_out")
                 {
@@ -316,9 +316,14 @@ namespace IndustrialRaft.Machines
             if (_outputPort != null) { _outputPort.Deactivate(); _outputPort = null; }
         }
 
+        private bool IsDrillPortItemInScope(int itemIndex)
+        {
+            return itemIndex == PluginInfo.ItemIndexMiningDrillBit;
+        }
+
         private bool CanAcceptDrillPortItem(int itemIndex)
         {
-            return itemIndex == PluginInfo.ItemIndexMiningDrillBit && _logic.CanAcceptDrillBit;
+            return _isPlaced && IsDrillPortItemInScope(itemIndex) && _logic.CanAcceptDrillBit;
         }
 
         private int TryPushDrillPortItem(int itemIndex, int maxCount)

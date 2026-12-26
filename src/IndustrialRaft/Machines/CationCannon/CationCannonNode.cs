@@ -257,6 +257,20 @@ namespace IndustrialRaft.Machines
         private float _blockedTrackingTimer;
         private float _blockedSyncCooldown;
 
+        private struct PendingHullDestruction
+        {
+            public Block Block;
+            public ushort ShipId;
+            public bool DirectRemove;
+            public int AppliedDamage;
+        }
+
+        private const float HullDestructionBatchIntervalSeconds = 0.06f;
+        private const int HullDestructionMaxPerBatch = 2;
+        private readonly Queue<PendingHullDestruction> _pendingHullDestructions = new Queue<PendingHullDestruction>();
+        private readonly HashSet<ushort> _batchDirtyShips = new HashSet<ushort>();
+        private float _hullDestructionTimer;
+
         private Material _indicatorMat;
         private Material _muzzleGlowMat;
         private Material _coilGlowCoreMat;
@@ -278,6 +292,8 @@ namespace IndustrialRaft.Machines
         private static readonly float[] BubbleSeedsU = { 0.12f, 0.24f, 0.37f, 0.49f, 0.61f, 0.73f, 0.85f, 0.94f, 0.19f, 0.43f, 0.68f, 0.81f, 0.31f, 0.56f };
         private static readonly float[] BubbleSeedsPhase = { 0.0f, 0.31f, 0.62f, 0.18f, 0.79f, 0.44f, 0.91f, 0.12f, 0.53f, 0.27f, 0.70f, 0.39f, 0.84f, 0.07f };
         private static readonly float[] BubbleSeedsSpeed = { 0.9f, 1.3f, 1.1f, 1.5f, 0.8f, 1.4f, 1.2f, 1.0f, 1.6f, 0.95f, 1.25f, 1.45f, 1.05f, 1.35f };
+        private readonly float[] _bubbleU = new float[14];
+        private readonly float[] _bubbleV = new float[14];
 
         private const float VentStartDelay = 1.65f;
         private const float VentSteamDuration = 3.8f;
@@ -601,6 +617,7 @@ namespace IndustrialRaft.Machines
                 Destroy(_coolantWaterTex);
             }
             _waterInletStatus = null;
+            _pendingHullDestructions.Clear();
             ActiveCannons.Remove(this);
             if (_isPlaced)
             {
@@ -1233,10 +1250,22 @@ namespace IndustrialRaft.Machines
             bool hasActiveTrack = UpdateHeavyTurretTracking(dt, out yawErr, out pitchErr);
             ApplyTurretPivotTransforms();
 
-            // 3. 房主权威火控发射状态机
-            if (RaftGameFacade.IsHost && _phase != CationCannonPhase.Idle)
+            // 3. 房主权威火控发射状态机与分帧毁伤队列
+            if (RaftGameFacade.IsHost)
             {
-                TickFireControlHost(dt, hasActiveTrack, yawErr, pitchErr);
+                if (_pendingHullDestructions.Count > 0)
+                {
+                    _hullDestructionTimer += dt;
+                    if (_hullDestructionTimer >= HullDestructionBatchIntervalSeconds)
+                    {
+                        _hullDestructionTimer = 0f;
+                        ProcessPendingHullDestructionsHost(HullDestructionMaxPerBatch);
+                    }
+                }
+                if (_phase != CationCannonPhase.Idle)
+                {
+                    TickFireControlHost(dt, hasActiveTrack, yawErr, pitchErr);
+                }
             }
 
             if (RuntimeServices.HasClient)
@@ -1327,10 +1356,14 @@ namespace IndustrialRaft.Machines
         {
             List<Block> placed = BlockCreator.GetPlacedBlocks();
             int placedCount = placed != null ? placed.Count : 0;
-            bool needRefresh = force || _obstacleRefreshTimer >= ObstacleRefreshIntervalSeconds || placedCount != _lastPlacedBlockCount;
-            if (!needRefresh)
+            if (!force)
             {
-                return;
+                bool countChanged = placedCount != _lastPlacedBlockCount;
+                float minInterval = countChanged ? 0.25f : 0.60f;
+                if (_obstacleRefreshTimer < minInterval)
+                {
+                    return;
+                }
             }
 
             _obstacleRefreshTimer = 0f;
@@ -1374,7 +1407,7 @@ namespace IndustrialRaft.Machines
                 {
                     continue;
                 }
-                if (RaftGameFacade.GetShipId(otherTf) != selfShipId)
+                if (ShipContextCompat.ResolveBlockShipId(other) != selfShipId)
                 {
                     continue;
                 }
@@ -1642,16 +1675,19 @@ namespace IndustrialRaft.Machines
             bool canSlew = _switchOn && _isPowered && !_isGridTripped && (_hasTargetEntity || _hasTargetPosition || _hasTargetShip);
             if (!canSlew)
             {
-                // 断电、关机或取消锁定时按惯性平稳刹停，且仍遵守船体物理碰撞限位
-                CationCannonTraverseLogic.StepConstrainedCoast(
-                    ref _currentYawDeg,
-                    ref _currentPitchDeg,
-                    ref _yawVelocityDeg,
-                    ref _pitchVelocityDeg,
-                    dt,
-                    _hullObstacles,
-                    _poseObbScratch,
-                    out _isCurrentPoseColliding);
+                // 断电、关机或取消锁定时按惯性平稳刹停，且仍遵守船体物理碰撞限位；完全静止且无碰撞时跳过 OBB 求解
+                if (Mathf.Abs(_yawVelocityDeg) >= 0.01f || Mathf.Abs(_pitchVelocityDeg) >= 0.01f || _isCurrentPoseColliding)
+                {
+                    CationCannonTraverseLogic.StepConstrainedCoast(
+                        ref _currentYawDeg,
+                        ref _currentPitchDeg,
+                        ref _yawVelocityDeg,
+                        ref _pitchVelocityDeg,
+                        dt,
+                        _hullObstacles,
+                        _poseObbScratch,
+                        out _isCurrentPoseColliding);
+                }
                 _isTraverseBlocked = false;
                 _blockedTrackingTimer = 0f;
                 if (RaftGameFacade.IsHost && _isTraverseBlocked != prevBlocked && _blockedSyncCooldown <= 0f)
@@ -1665,6 +1701,20 @@ namespace IndustrialRaft.Machines
             float desiredYaw;
             float desiredPitch;
             ComputeDesiredAnglesForWorldPoint(_targetWorldPos, out desiredYaw, out desiredPitch);
+
+            float rawYawErr = Mathf.Abs(Mathf.DeltaAngle(_currentYawDeg, desiredYaw));
+            float rawPitchErr = Mathf.Abs(desiredPitch - _currentPitchDeg);
+            if (!_isTraverseBlocked
+                && !_isCurrentPoseColliding
+                && rawYawErr < 0.08f
+                && rawPitchErr < 0.08f
+                && Mathf.Abs(_yawVelocityDeg) < 0.1f
+                && Mathf.Abs(_pitchVelocityDeg) < 0.1f)
+            {
+                yawErr = rawYawErr;
+                pitchErr = rawPitchErr;
+                return true;
+            }
 
             bool isYawBlocked;
             bool isPitchBlocked;
@@ -2242,6 +2292,7 @@ namespace IndustrialRaft.Machines
             int damagedCount = 0;
             int destroyedCount = 0;
             HashSet<ushort> hitShips = new HashSet<ushort>();
+            HashSet<ushort> dirtyShips = new HashSet<ushort>();
 
             for (int i = 0; i < affected.Count; i++)
             {
@@ -2273,34 +2324,46 @@ namespace IndustrialRaft.Machines
 
                 hostFoundationsRemaining = nextHostFoundations;
 
-                if (directRemove)
+                if (directRemove || (appliedDamage > 0 && willDestroy))
                 {
-                    BlockCreator.RemoveBlockNetwork(b, null, true);
+                    PendingHullDestruction pending = new PendingHullDestruction();
+                    pending.Block = b;
+                    pending.ShipId = targetShipId;
+                    pending.DirectRemove = directRemove;
+                    pending.AppliedDamage = appliedDamage;
+                    _pendingHullDestructions.Enqueue(pending);
                     destroyedCount++;
-                    hitShips.Add(targetShipId);
-                    if (targetShipId != 0)
+                    if (!directRemove)
                     {
-                        ShipContextCompat.MarkShipDirty(targetShipId);
+                        damagedCount++;
                     }
+                    hitShips.Add(targetShipId);
                 }
                 else if (appliedDamage > 0)
                 {
                     b.Damage(appliedDamage);
                     damagedCount++;
                     hitShips.Add(targetShipId);
-                    if (willDestroy)
-                    {
-                        destroyedCount++;
-                    }
-                    else if (b != null && b.gameObject != null && b.gameObject.activeInHierarchy && b.Health > 0)
+                    dirtyShips.Add(targetShipId);
+                    if (b != null && b.gameObject != null && b.gameObject.activeInHierarchy && b.Health > 0)
                     {
                         BlockCreator.UpdateHealthNetwork(b);
                     }
-                    if (targetShipId != 0)
-                    {
-                        ShipContextCompat.MarkShipDirty(targetShipId);
-                    }
                 }
+            }
+
+            foreach (ushort sid in dirtyShips)
+            {
+                if (sid != 0)
+                {
+                    ShipContextCompat.MarkShipDirty(sid);
+                }
+            }
+
+            if (_pendingHullDestructions.Count > 0)
+            {
+                _hullDestructionTimer = 0f;
+                ProcessPendingHullDestructionsHost(HullDestructionMaxPerBatch);
             }
 
             if (damagedCount > 0 || destroyedCount > 0)
@@ -2308,6 +2371,54 @@ namespace IndustrialRaft.Machines
                 ModLog.Info(string.Format(
                     "[IndustrialRaft] CationCannon hull strike damaged {0} block(s), destroyed {1} block(s) across {2} ship(s).",
                     damagedCount, destroyedCount, hitShips.Count));
+            }
+        }
+
+        private void ProcessPendingHullDestructionsHost(int maxCount)
+        {
+            if (!RaftGameFacade.IsHost || _pendingHullDestructions.Count == 0 || maxCount <= 0)
+            {
+                return;
+            }
+
+            _batchDirtyShips.Clear();
+            int processed = 0;
+            int iterations = 0;
+            int maxIterations = maxCount * 4;
+
+            while (_pendingHullDestructions.Count > 0 && processed < maxCount && iterations < maxIterations)
+            {
+                iterations++;
+                PendingHullDestruction item = _pendingHullDestructions.Dequeue();
+                Block b = item.Block;
+                if (b == null || b.gameObject == null || !b.gameObject.activeInHierarchy || !b.hasBeenPlaced)
+                {
+                    continue;
+                }
+
+                if (item.DirectRemove)
+                {
+                    BlockCreator.RemoveBlockNetwork(b, null, true);
+                }
+                else if (item.AppliedDamage > 0)
+                {
+                    b.Damage(item.AppliedDamage);
+                }
+
+                processed++;
+                _batchDirtyShips.Add(item.ShipId);
+            }
+
+            if (_batchDirtyShips.Count > 0)
+            {
+                foreach (ushort sid in _batchDirtyShips)
+                {
+                    ShipContextCompat.InvalidateShipAimCache(sid);
+                    if (sid != 0)
+                    {
+                        ShipContextCompat.MarkShipDirty(sid);
+                    }
+                }
             }
         }
 
@@ -2442,7 +2553,7 @@ namespace IndustrialRaft.Machines
 
             float t = Time.time;
             float invSize = 1f / (WaterTexSize - 1);
-            float bubbleCount = boilAmount > 0.3f ? BubbleSeedsU.Length : 5;
+            int bubbleCount = boilAmount > 0.3f ? BubbleSeedsU.Length : 5;
             float bubbleSpeedMul = Mathf.Lerp(0.28f, 2.4f, boilAmount);
             float waveAmp = Mathf.Lerp(0.008f, 0.048f, boilAmount);
             float foamWidth = Mathf.Lerp(0.032f, 0.095f, boilAmount);
@@ -2457,6 +2568,16 @@ namespace IndustrialRaft.Machines
                 _coolantWaterTex.SetPixels32(_coolantWaterPixels);
                 _coolantWaterTex.Apply(false);
                 return;
+            }
+
+            float bubbleWrapHeight = Mathf.Max(0.12f, fillLevel);
+            float rad = boilAmount > 0.3f ? 0.042f : 0.024f;
+            float radSq = rad * rad;
+            float invRad = 1f / rad;
+            for (int bi = 0; bi < bubbleCount; bi++)
+            {
+                _bubbleU[bi] = BubbleSeedsU[bi] + 0.028f * Mathf.Sin(t * 4.5f + bi * 1.7f);
+                _bubbleV[bi] = Mathf.Repeat(BubbleSeedsPhase[bi] + t * BubbleSeedsSpeed[bi] * bubbleSpeedMul, bubbleWrapHeight);
             }
 
             for (int y = 0; y < WaterTexSize; y++)
@@ -2500,16 +2621,13 @@ namespace IndustrialRaft.Machines
                     // 沸腾上升气泡
                     for (int bi = 0; bi < bubbleCount; bi++)
                     {
-                        float bu = BubbleSeedsU[bi] + 0.028f * Mathf.Sin(t * 4.5f + bi * 1.7f);
-                        float bv = Mathf.Repeat(BubbleSeedsPhase[bi] + t * BubbleSeedsSpeed[bi] * bubbleSpeedMul, Mathf.Max(0.12f, surfaceV));
-                        float du = Mathf.Abs(u - bu);
+                        float du = Mathf.Abs(u - _bubbleU[bi]);
                         if (du > 0.5f) du = 1f - du;
-                        float dv = v - bv;
+                        float dv = v - _bubbleV[bi];
                         float dist2 = du * du + dv * dv;
-                        float rad = boilAmount > 0.3f ? 0.042f : 0.024f;
-                        if (dist2 < rad * rad)
+                        if (dist2 < radSq)
                         {
-                            float bt = 1f - Mathf.Sqrt(dist2) / rad;
+                            float bt = 1f - Mathf.Sqrt(dist2) * invRad;
                             r = Mathf.Lerp(r, 0.96f, bt * 0.9f);
                             g = Mathf.Lerp(g, 0.99f, bt * 0.9f);
                             b = Mathf.Lerp(b, 1.00f, bt * 0.9f);
@@ -2719,7 +2837,17 @@ namespace IndustrialRaft.Machines
 
                 _waterTexTimer += dt;
                 bool stateChanged = Mathf.Abs(fillLevel - _lastWaterFill) > 0.01f || Mathf.Abs(boilAmount - _lastWaterBoil) > 0.05f;
-                if (_waterTexTimer >= 0.05f || stateChanged || dt <= 0f)
+                float targetInterval = (boilAmount > 0.2f || stateChanged) ? 0.10f : 0.25f;
+                bool withinView = true;
+                if (dt > 0f && Camera.main != null)
+                {
+                    Vector3 camDelta = Camera.main.transform.position - transform.position;
+                    if (camDelta.sqrMagnitude > 35f * 35f)
+                    {
+                        withinView = false;
+                    }
+                }
+                if (dt <= 0f || (withinView && _waterTexTimer >= targetInterval))
                 {
                     _waterTexTimer = 0f;
                     UpdateCoolantWaterTexture(fillLevel, boilAmount, false);

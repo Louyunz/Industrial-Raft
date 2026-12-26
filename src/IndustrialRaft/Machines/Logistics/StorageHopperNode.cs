@@ -203,6 +203,11 @@ namespace IndustrialRaft.Machines
             }
         }
 
+        private bool IsHopperInputInScope(int itemIndex, string exclusiveString)
+        {
+            return _logic.MatchesFilter(itemIndex);
+        }
+
         private void BindPorts()
         {
             AutomationPortNode[] ports = GetComponentsInChildren<AutomationPortNode>(true);
@@ -250,7 +255,7 @@ namespace IndustrialRaft.Machines
                     if (p.portTag == "hopper_io")
                     {
                         _ioPort = p;
-                        p.BindAndActivate(this, ioHandler);
+                        p.BindAndActivate(this, ioHandler, IsHopperInputInScope);
                         break;
                     }
                 }

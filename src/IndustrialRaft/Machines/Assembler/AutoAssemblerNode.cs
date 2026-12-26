@@ -200,7 +200,7 @@ namespace IndustrialRaft.Machines
                 if (port.AcceptsInput)
                 {
                     _inputPorts.Add(port);
-                    port.BindAndActivate(this, inHandler);
+                    port.BindAndActivate(this, inHandler, IsPortItemInProcessingScope);
                 }
                 else if (port.ProvidesOutput && _outputPort == null)
                 {
@@ -225,6 +225,20 @@ namespace IndustrialRaft.Machines
                 _outputPort.Deactivate();
                 _outputPort = null;
             }
+        }
+
+        private bool IsPortItemInProcessingScope(int itemIndex)
+        {
+            if (itemIndex <= 0)
+            {
+                return false;
+            }
+            Item_Base item = ItemManager.GetItemByIndex(itemIndex);
+            if (item == null)
+            {
+                return false;
+            }
+            return Logic.IsItemInProcessingScope(item.UniqueName);
         }
 
         private bool CanAcceptPortInput(int itemIndex)

@@ -54,6 +54,30 @@ namespace IndustrialRaft.Compat
         private static bool _hooksBound;
         private static float _nextHookProbeTime;
 
+        private struct ShipAimCacheEntry
+        {
+            public Vector3 LocalCentroid;
+            public Transform Pivot;
+            public int BlockCount;
+            public int LastPlacedCount;
+            public float NextRefreshTime;
+            public bool Valid;
+        }
+
+        private static readonly Dictionary<ushort, ShipAimCacheEntry> ShipAimCache = new Dictionary<ushort, ShipAimCacheEntry>();
+        private static readonly List<ShipContactSnapshot> ShipSnapScratch = new List<ShipContactSnapshot>(8);
+
+        public static void InvalidateShipAimCache(ushort shipId)
+        {
+            ShipAimCache.Remove(shipId);
+        }
+
+        public static void ClearRuntimeCaches()
+        {
+            ShipAimCache.Clear();
+            ShipSnapScratch.Clear();
+        }
+
         public static bool AreCrossWorldHooksBound
         {
             get { return _hooksBound; }
@@ -255,7 +279,19 @@ namespace IndustrialRaft.Compat
             {
                 return 0;
             }
-            ushort sid = GetShipId(block.transform);
+            EnsureBound();
+            ushort sid = 0;
+            if (_getShipId != null)
+            {
+                try
+                {
+                    sid = _getShipId(block.transform);
+                }
+                catch
+                {
+                    sid = 0;
+                }
+            }
             if (sid == 0 && block.ObjectIndex != 0u)
             {
                 sid = LookupBlockShipId(block.ObjectIndex);
@@ -388,12 +424,46 @@ namespace IndustrialRaft.Compat
             blockCount = 0;
 
             List<Block> placed = BlockCreator.GetPlacedBlocks();
-            if (placed != null && placed.Count > 0)
+            int placedCount = placed != null ? placed.Count : 0;
+            float now = Time.unscaledTime;
+
+            ShipAimCacheEntry cached;
+            if (ShipAimCache.TryGetValue(shipId, out cached) && cached.Valid && cached.Pivot != null && cached.BlockCount > 0)
+            {
+                bool countChanged = placedCount != cached.LastPlacedCount;
+                if ((!countChanged && now < cached.NextRefreshTime) || (countChanged && now < cached.NextRefreshTime - 0.35f))
+                {
+                    aimPoint = cached.Pivot.TransformPoint(cached.LocalCentroid);
+                    blockCount = cached.BlockCount;
+                    return true;
+                }
+            }
+
+            Transform pivot = null;
+            if (shipId == 0)
+            {
+                pivot = RaftGameFacade.RaftLockedPivot;
+            }
+            else
+            {
+                GetActiveShips(ShipSnapScratch);
+                for (int i = 0; i < ShipSnapScratch.Count; i++)
+                {
+                    if (ShipSnapScratch[i].ShipId == shipId)
+                    {
+                        pivot = ShipSnapScratch[i].LockedPivot;
+                        break;
+                    }
+                }
+            }
+
+            if (placed != null && placedCount > 0)
             {
                 Vector3 sum = Vector3.zero;
                 float minY = float.MaxValue;
                 float maxY = float.MinValue;
-                for (int i = 0; i < placed.Count; i++)
+                Block firstShipBlock = null;
+                for (int i = 0; i < placedCount; i++)
                 {
                     Block b = placed[i];
                     if (b == null || !b.hasBeenPlaced || !b.gameObject.activeInHierarchy)
@@ -403,6 +473,10 @@ namespace IndustrialRaft.Compat
                     if (ResolveBlockShipId(b) != shipId)
                     {
                         continue;
+                    }
+                    if (firstShipBlock == null)
+                    {
+                        firstShipBlock = b;
                     }
                     Vector3 p = b.transform.position;
                     sum += p;
@@ -416,15 +490,30 @@ namespace IndustrialRaft.Compat
                     Vector3 avg = sum / blockCount;
                     float targetY = Mathf.Clamp(avg.y + 0.35f, minY, Mathf.Max(minY, maxY));
                     aimPoint = new Vector3(avg.x, targetY, avg.z);
+
+                    if (pivot == null && firstShipBlock != null)
+                    {
+                        pivot = GetShipPivot(firstShipBlock.transform);
+                    }
+
+                    ShipAimCacheEntry entry = new ShipAimCacheEntry();
+                    entry.Pivot = pivot;
+                    entry.LocalCentroid = pivot != null ? pivot.InverseTransformPoint(aimPoint) : aimPoint;
+                    entry.BlockCount = blockCount;
+                    entry.LastPlacedCount = placedCount;
+                    entry.NextRefreshTime = now + 0.60f;
+                    entry.Valid = true;
+                    ShipAimCache[shipId] = entry;
                     return true;
                 }
             }
 
-            List<ShipContactSnapshot> ships = new List<ShipContactSnapshot>(4);
-            GetActiveShips(ships);
-            for (int i = 0; i < ships.Count; i++)
+            ShipAimCache.Remove(shipId);
+
+            GetActiveShips(ShipSnapScratch);
+            for (int i = 0; i < ShipSnapScratch.Count; i++)
             {
-                ShipContactSnapshot s = ships[i];
+                ShipContactSnapshot s = ShipSnapScratch[i];
                 if (s.ShipId == shipId && (s.FoundationCount > 0 || s.WalkableBlockCount > 0))
                 {
                     aimPoint = s.Position + Vector3.up * 1.2f;

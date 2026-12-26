@@ -256,7 +256,7 @@ namespace IndustrialRaft.Machines.Assembler
             return _inputCounts.TryGetValue(itemUniqueName, out cnt) ? cnt : 0;
         }
 
-        public bool CanAcceptInput(string itemUniqueName)
+        public bool IsItemInProcessingScope(string itemUniqueName)
         {
             if (string.IsNullOrEmpty(itemUniqueName))
             {
@@ -267,20 +267,20 @@ namespace IndustrialRaft.Machines.Assembler
             {
                 return false;
             }
-            bool required = false;
             for (int i = 0; i < rec.Ingredients.Count; i++)
             {
-                if (string.Equals(rec.Ingredients[i].Item, itemUniqueName, StringComparison.OrdinalIgnoreCase))
+                if (rec.Ingredients[i].Count > 0
+                    && string.Equals(rec.Ingredients[i].Item, itemUniqueName, StringComparison.OrdinalIgnoreCase))
                 {
-                    required = true;
-                    break;
+                    return true;
                 }
             }
-            if (!required)
-            {
-                return false;
-            }
-            return GetInputCount(itemUniqueName) < MaxInputPerSlot;
+            return false;
+        }
+
+        public bool CanAcceptInput(string itemUniqueName)
+        {
+            return IsItemInProcessingScope(itemUniqueName) && GetInputCount(itemUniqueName) < MaxInputPerSlot;
         }
 
         public int TryInsertInput(string itemUniqueName, int maxCount)

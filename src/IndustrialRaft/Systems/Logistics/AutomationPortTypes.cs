@@ -124,7 +124,7 @@ namespace IndustrialRaft.Systems.Logistics
 
         public int TryPush(int itemIndex, int maxCount, string exclusiveString)
         {
-            if (itemIndex == 0 || maxCount <= 0)
+            if (itemIndex == 0 || maxCount <= 0 || !CanAccept(itemIndex, exclusiveString))
             {
                 return 0;
             }
@@ -137,6 +137,60 @@ namespace IndustrialRaft.Systems.Logistics
                 return 0;
             }
             return _tryPush != null ? _tryPush(itemIndex, maxCount) : 0;
+        }
+
+        /// <summary>
+        /// 创建带强制处理范围校验的机器输入端口处理器（默认拒绝：范围外物品绝不进入存储，直接留在传送带上）。
+        /// </summary>
+        public static DelegateItemPortHandler CreateMachineInput(
+            Func<int, bool> isInProcessingScope,
+            Func<int, bool> canStoreNow,
+            Func<int, int, int> tryPush)
+        {
+            return new DelegateItemPortHandler(
+                canAccept: delegate(int itemIndex)
+                {
+                    if (itemIndex == 0 || isInProcessingScope == null || !isInProcessingScope(itemIndex))
+                    {
+                        return false;
+                    }
+                    return canStoreNow == null || canStoreNow(itemIndex);
+                },
+                tryPush: delegate(int itemIndex, int maxCount)
+                {
+                    if (itemIndex == 0 || maxCount <= 0 || isInProcessingScope == null || !isInProcessingScope(itemIndex))
+                    {
+                        return 0;
+                    }
+                    return tryPush != null ? tryPush(itemIndex, maxCount) : 0;
+                });
+        }
+
+        /// <summary>
+        /// 创建支持 exclusiveString 元数据透传的机器输入端口处理器（默认拒绝：范围外物品绝不进入存储，直接留在传送带上）。
+        /// </summary>
+        public static DelegateItemPortHandler CreateMachineInputWithMetadata(
+            Func<int, string, bool> isInProcessingScope,
+            Func<int, string, bool> canStoreNow,
+            Func<int, int, string, int> tryPush)
+        {
+            return new DelegateItemPortHandler(
+                canAcceptMeta: delegate(int itemIndex, string exclusiveString)
+                {
+                    if (itemIndex == 0 || isInProcessingScope == null || !isInProcessingScope(itemIndex, exclusiveString))
+                    {
+                        return false;
+                    }
+                    return canStoreNow == null || canStoreNow(itemIndex, exclusiveString);
+                },
+                tryPushMeta: delegate(int itemIndex, int maxCount, string exclusiveString)
+                {
+                    if (itemIndex == 0 || maxCount <= 0 || isInProcessingScope == null || !isInProcessingScope(itemIndex, exclusiveString))
+                    {
+                        return 0;
+                    }
+                    return tryPush != null ? tryPush(itemIndex, maxCount, exclusiveString) : 0;
+                });
         }
 
         public int PeekAvailableItem(int filterItemIndex)
@@ -164,6 +218,95 @@ namespace IndustrialRaft.Systems.Logistics
                 return false;
             }
             return _tryPull(filterItemIndex, out itemIndex, out count);
+        }
+    }
+
+    /// <summary>
+    /// 处理范围保护包装器（默认拒绝）：
+    /// 在任意 IItemPortHandler 外层强制校验物品是否属于机器处理范围，范围外物品拒收并留在传送带上。
+    /// </summary>
+    public sealed class ScopedItemPortHandler : IItemPortHandler
+    {
+        private readonly IItemPortHandler _inner;
+        private readonly Func<int, bool> _scopeSimple;
+        private readonly Func<int, string, bool> _scopeMeta;
+
+        public ScopedItemPortHandler(IItemPortHandler inner, Func<int, bool> isInProcessingScope)
+        {
+            _inner = inner;
+            _scopeSimple = isInProcessingScope;
+            _scopeMeta = null;
+        }
+
+        public ScopedItemPortHandler(IItemPortHandler inner, Func<int, string, bool> isInProcessingScope)
+        {
+            _inner = inner;
+            _scopeSimple = null;
+            _scopeMeta = isInProcessingScope;
+        }
+
+        public bool IsInScope(int itemIndex, string exclusiveString)
+        {
+            if (itemIndex == 0)
+            {
+                return false;
+            }
+            if (_scopeMeta != null)
+            {
+                return _scopeMeta(itemIndex, exclusiveString);
+            }
+            if (_scopeSimple == null || !string.IsNullOrEmpty(exclusiveString))
+            {
+                return false;
+            }
+            return _scopeSimple(itemIndex);
+        }
+
+        public bool CanAccept(int itemIndex)
+        {
+            return CanAccept(itemIndex, null);
+        }
+
+        public bool CanAccept(int itemIndex, string exclusiveString)
+        {
+            return _inner != null && IsInScope(itemIndex, exclusiveString) && _inner.CanAccept(itemIndex, exclusiveString);
+        }
+
+        public int TryPush(int itemIndex, int maxCount)
+        {
+            return TryPush(itemIndex, maxCount, null);
+        }
+
+        public int TryPush(int itemIndex, int maxCount, string exclusiveString)
+        {
+            if (maxCount <= 0 || !CanAccept(itemIndex, exclusiveString))
+            {
+                return 0;
+            }
+            return _inner.TryPush(itemIndex, maxCount, exclusiveString);
+        }
+
+        public int PeekAvailableItem(int filterItemIndex)
+        {
+            return _inner != null ? _inner.PeekAvailableItem(filterItemIndex) : 0;
+        }
+
+        public bool TryPull(int filterItemIndex, out int itemIndex, out int count)
+        {
+            string ignored;
+            return TryPull(filterItemIndex, out itemIndex, out count, out ignored);
+        }
+
+        public bool TryPull(int filterItemIndex, out int itemIndex, out int count, out string exclusiveString)
+        {
+            itemIndex = 0;
+            count = 0;
+            exclusiveString = null;
+            if (_inner == null)
+            {
+                return false;
+            }
+            return _inner.TryPull(filterItemIndex, out itemIndex, out count, out exclusiveString);
         }
     }
 }

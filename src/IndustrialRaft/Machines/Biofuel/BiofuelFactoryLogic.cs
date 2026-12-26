@@ -73,6 +73,13 @@ namespace IndustrialRaft.Machines.Biofuel
             return 0f;
         }
 
+        public static bool IsItemInProcessingScope(string itemUniqueName, BiofuelFactoryConfig cfg)
+        {
+            return cfg != null
+                && !string.IsNullOrEmpty(itemUniqueName)
+                && (IsHoneyItem(itemUniqueName, cfg) || GetBiomassValue(itemUniqueName, cfg) > 0f);
+        }
+
         public bool CanAcceptInput(string itemUniqueName, BiofuelFactoryConfig cfg)
         {
             if (cfg == null || string.IsNullOrEmpty(itemUniqueName))

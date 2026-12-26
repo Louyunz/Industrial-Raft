@@ -80,6 +80,11 @@ namespace IndustrialRaft.Machines
                 {
                     return false;
                 }
+                OreProcessingRecipe recipe = OreProcessingRecipes.FindRecipeByInputIndex(machineKind, itemIdx);
+                if (recipe == null || recipe.InputCount <= 0 || (!recipe.ExplodesOnProcess && recipe.ResolvedOutputIndex == 0))
+                {
+                    return false;
+                }
                 int activeItem = EffectiveQueuedInputItemIndex;
                 if (TotalQueuedInputCount > 0 && activeItem != 0 && activeItem != itemIdx)
                 {

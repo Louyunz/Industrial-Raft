@@ -171,11 +171,24 @@ namespace IndustrialRaft.Machines
             if (rightInteractZoneObj != null) rightInteractZoneObj.layer = layer;
         }
 
+        private bool CanRouteInputItem(int itemIdx, string exclusive)
+        {
+            return itemIdx != 0
+                && _router.CanRouteToAnyConnectedOutput(
+                    itemIdx,
+                    _straightOutSpan != null,
+                    _leftOutSpan != null,
+                    _rightOutSpan != null);
+        }
+
         private void BindPorts()
         {
             AutomationPortNode[] ports = GetComponentsInChildren<AutomationPortNode>(true);
             IItemPortHandler inHandler = new DelegateItemPortHandler(
-                canAcceptMeta: delegate(int itemIdx, string exclusive) { return _isPlaced && !_isPaused && itemIdx != 0 && _carriedItemIndex == 0; },
+                canAcceptMeta: delegate(int itemIdx, string exclusive)
+                {
+                    return _isPlaced && !_isPaused && _carriedItemIndex == 0 && CanRouteInputItem(itemIdx, exclusive);
+                },
                 tryPushMeta: delegate(int itemIdx, int maxCount, string exclusive)
                 {
                     if (!RaftGameFacade.IsHost || !_isPlaced || _isPaused || maxCount <= 0 || _carriedItemIndex != 0) return 0;
@@ -197,7 +210,7 @@ namespace IndustrialRaft.Machines
                 {
                     AutomationPortNode p = ports[i];
                     if (p == null) continue;
-                    if (p.portTag == "split_in") { _inputPort = p; p.BindAndActivate(this, inHandler); }
+                    if (p.portTag == "split_in") { _inputPort = p; p.BindAndActivate(this, inHandler, CanRouteInputItem); }
                     else if (p.portTag == "split_straight") { _straightOutPort = p; p.BindAndActivate(this, passiveOut); }
                     else if (p.portTag == "split_left") { _leftOutPort = p; p.BindAndActivate(this, passiveOut); }
                     else if (p.portTag == "split_right") { _rightOutPort = p; p.BindAndActivate(this, passiveOut); }

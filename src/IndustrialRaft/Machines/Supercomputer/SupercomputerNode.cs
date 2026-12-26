@@ -306,7 +306,7 @@ namespace IndustrialRaft.Machines
                         CanAcceptAutomationItem,
                         TryPushAutomationItem,
                         null,
-                        null));
+                        null), IsAutomationItemInScope);
                 }
             }
 
@@ -358,6 +358,16 @@ namespace IndustrialRaft.Machines
             {
                 _screenPresenter.MarkDirty();
             }
+        }
+
+        private bool IsAutomationItemInScope(int itemIndex)
+        {
+            if (itemIndex == 0)
+            {
+                return false;
+            }
+            Item_Base item = ItemManager.GetItemByIndex(itemIndex);
+            return item != null && TechTreeCatalog.IsSupportedChipItem(item.UniqueName);
         }
 
         private bool CanAcceptAutomationItem(int itemIndex)

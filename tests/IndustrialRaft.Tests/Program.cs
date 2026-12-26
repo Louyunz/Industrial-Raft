@@ -6,6 +6,7 @@ using IndustrialRaft.Core;
 using IndustrialRaft.Machines;
 using IndustrialRaft.Machines.Architecture;
 using IndustrialRaft.Machines.Assembler;
+using IndustrialRaft.Machines.Biofuel;
 using IndustrialRaft.Machines.DroneTrading;
 using IndustrialRaft.Machines.Farming;
 using IndustrialRaft.Machines.Logistics;
@@ -92,6 +93,9 @@ namespace IndustrialRaft.Tests
             Run("Logistics_BufferInputCapacityAndFilter", TestLogisticsBufferInputCapacityAndFilter);
             Run("Logistics_BufferAlternatingMainAndByproductPull", TestLogisticsBufferAlternatingMainAndByproductPull);
             Run("Logistics_BufferExtractGateAndItemFilter", TestLogisticsBufferExtractGateAndItemFilter);
+            Run("Logistics_DefaultDenyAndScopedPortHandlerKeepsOutOfScopeOnBelt", TestDefaultDenyAndScopedPortHandlerKeepsOutOfScopeOnBelt);
+            Run("Splitter_CanRouteToAnyConnectedOutputRejectsUnroutable", TestSplitterCanRouteToAnyConnectedOutputRejectsUnroutable);
+            Run("Machines_AllLogicsRejectOutOfScopeWithoutStoring", TestAllMachineLogicsRejectOutOfScopeWithoutStoring);
             Run("Processor_BatchDischargeStepperEvenAndRemainder", TestBatchDischargeStepperEvenAndRemainder);
             Run("Processor_BatchDischargeStepperSmallBatch", TestBatchDischargeStepperSmallBatch);
             Run("Conveyor_LaneSpacingAndBackpressure", TestConveyorLaneSpacingAndBackpressure);
@@ -3396,6 +3400,16 @@ namespace IndustrialRaft.Tests
             }
             float outPen = CationCannonTraverseLogic.EvaluatePosePenetration(uyOut, upOut, overlapWall, scratch);
             AssertTrue(outPen < startPen, "unstick allows backing out (outPen=" + outPen + " < startPen=" + startPen + ")");
+
+            // 9. ChooseYawErrorAlongClearArc fast paths: small delta bypass, dead-zone early-out, clear long-arc routing
+            float smallErr = CationCannonTraverseLogic.ChooseYawErrorAlongClearArc(120f, 10f, 130f, 10f, rearBridge, scratch);
+            AssertNear(smallErr, 10f, 1e-4f, "small delta (<15 deg) returns shortDelta directly");
+
+            float deadZoneErr = CationCannonTraverseLogic.ChooseYawErrorAlongClearArc(120f, 10f, 180f, 10f, rearBridge, scratch);
+            AssertNear(deadZoneErr, 60f, 1e-4f, "dead-zone blocked endpoint returns shortDelta immediately");
+
+            float detourErr = CationCannonTraverseLogic.ChooseYawErrorAlongClearArc(120f, 10f, -120f, 10f, rearBridge, scratch);
+            AssertNear(detourErr, -240f, 1e-4f, "lateral blocker routes via clear long arc");
         }
 
         private static void TestCationCannonHullDamageLogic()
@@ -3519,6 +3533,158 @@ namespace IndustrialRaft.Tests
             AssertNear(cfg.HullSplashRadiusMeters, 5.5f, 1e-3f, "hullSplashRadiusMeters");
             AssertNear(cfg.ReinforcedHullDamageMultiplier, 0.40f, 1e-3f, "reinforcedHullDamageMultiplier");
             AssertTrue(cfg.PreserveLastHostFoundation, "preserveLastHostFoundation == true");
+        }
+
+        private static void TestDefaultDenyAndScopedPortHandlerKeepsOutOfScopeOnBelt()
+        {
+            // 1. MachineItemBuffer with null inputFilter must default-deny all input
+            MachineItemBuffer unfilteredBuf = new MachineItemBuffer(10, 10);
+            AssertFalse(unfilteredBuf.CanAcceptInput(101), "MachineItemBuffer without inputFilter rejects CanAcceptInput");
+            AssertTrue(unfilteredBuf.TryPushInput(101, 3) == 0, "MachineItemBuffer without inputFilter rejects TryPushInput");
+            AssertTrue(unfilteredBuf.InputCount == 0 && unfilteredBuf.InputItemIndex == 0, "unfiltered buffer stays empty");
+
+            // 2. DelegateItemPortHandler.TryPush must enforce CanAccept (even when called directly without CanAccept)
+            int directPushCalls = 0;
+            DelegateItemPortHandler missingCanAccept = new DelegateItemPortHandler(
+                canAccept: null,
+                tryPush: delegate(int idx, int cnt) { directPushCalls++; return cnt; });
+            AssertFalse(missingCanAccept.CanAccept(101), "missing canAccept returns false");
+            AssertTrue(missingCanAccept.TryPush(101, 2) == 0, "missing canAccept blocks direct TryPush");
+            AssertTrue(directPushCalls == 0, "tryPush delegate never invoked when canAccept is missing");
+
+            DelegateItemPortHandler falseCanAccept = new DelegateItemPortHandler(
+                canAccept: delegate(int idx) { return idx == 101; },
+                tryPush: delegate(int idx, int cnt) { directPushCalls++; return cnt; });
+            AssertTrue(falseCanAccept.TryPush(999, 2) == 0, "false canAccept blocks direct TryPush for out-of-scope item");
+            AssertTrue(directPushCalls == 0, "tryPush delegate never invoked for out-of-scope item");
+
+            // 3. CreateMachineInput & ScopedItemPortHandler reject out-of-scope items and preserve metadata guard
+            int stored = 0;
+            IItemPortHandler machineIn = DelegateItemPortHandler.CreateMachineInput(
+                delegate(int idx) { return idx == 101; },
+                delegate(int idx) { return stored < 2; },
+                delegate(int idx, int cnt) { stored += cnt; return cnt; });
+
+            AssertFalse(machineIn.CanAccept(999), "CreateMachineInput rejects out-of-scope");
+            AssertTrue(machineIn.TryPush(999, 1) == 0 && stored == 0, "out-of-scope never enters storage");
+            AssertTrue(machineIn.CanAccept(101), "CreateMachineInput accepts in-scope");
+            AssertFalse(machineIn.CanAccept(101, "IRG2|test"), "non-meta CreateMachineInput rejects metadata");
+
+            // Wrap an otherwise permissive handler with ScopedItemPortHandler
+            int innerStored = 0;
+            IItemPortHandler permissiveInner = new DelegateItemPortHandler(
+                canAcceptMeta: delegate(int idx, string meta) { return true; },
+                tryPushMeta: delegate(int idx, int cnt, string meta) { innerStored += cnt; return cnt; });
+            ScopedItemPortHandler scoped = new ScopedItemPortHandler(
+                permissiveInner,
+                delegate(int idx) { return idx == 202; });
+            AssertFalse(scoped.CanAccept(999), "ScopedItemPortHandler blocks out-of-scope");
+            AssertTrue(scoped.TryPush(999, 1) == 0 && innerStored == 0, "ScopedItemPortHandler TryPush blocks out-of-scope");
+            AssertFalse(scoped.CanAccept(202, "IRG2|test"), "simple ScopedItemPortHandler rejects metadata");
+
+            // 4. Simulate conveyor handoff: out-of-scope stays on belt; in-scope transfers into machine
+            ConveyorLane lane = new ConveyorLane(1.5f);
+            AssertTrue(lane.TryInsertAtStart(999, 0f), "insert out-of-scope item on belt");
+            lane.Advance(2.0f);
+            int readyItem;
+            string readyMeta;
+            AssertTrue(lane.PeekReadyAtEnd(out readyItem, out readyMeta) && readyItem == 999, "out-of-scope reaches end of belt");
+            bool deliveredOutOfScope = machineIn.CanAccept(readyItem, readyMeta) && machineIn.TryPush(readyItem, 1, readyMeta) > 0;
+            AssertFalse(deliveredOutOfScope, "belt refuses to hand off out-of-scope item to machine");
+            AssertTrue(lane.Count == 1 && lane.PeekReadyAtEnd() == 999 && stored == 0, "out-of-scope stays on belt and machine storage remains empty");
+
+            // Replace front item with in-scope item -> transfers cleanly
+            int removed;
+            AssertTrue(lane.TryConsumeAtEnd(out removed) && removed == 999, "manually remove blocked item");
+            AssertTrue(lane.TryInsertAtStart(101, 0f), "insert in-scope item on belt");
+            lane.Advance(2.0f);
+            AssertTrue(lane.PeekReadyAtEnd(out readyItem, out readyMeta) && readyItem == 101, "in-scope reaches end of belt");
+            bool deliveredInScope = machineIn.CanAccept(readyItem, readyMeta) && machineIn.TryPush(readyItem, 1, readyMeta) > 0;
+            AssertTrue(deliveredInScope, "belt delivers in-scope item to machine");
+            if (deliveredInScope)
+            {
+                int consumed;
+                lane.TryConsumeAtEnd(out consumed);
+            }
+            AssertTrue(lane.Count == 0 && stored == 1, "in-scope leaves belt and enters storage");
+        }
+
+        private static void TestSplitterCanRouteToAnyConnectedOutputRejectsUnroutable()
+        {
+            ConveyorSplitterRouter router = new ConveyorSplitterRouter();
+            AssertFalse(router.CanRouteToAnyConnectedOutput(0, true, true, true), "item 0 unroutable");
+            AssertFalse(router.CanRouteToAnyConnectedOutput(100, false, false, false), "all disconnected unroutable");
+            AssertTrue(router.CanRouteToAnyConnectedOutput(100, true, false, false), "straight connected routable");
+
+            // Left filter matched, but left disconnected -> must reject at input so item stays on belt
+            router.LeftFilterItemIndex = 50;
+            AssertFalse(router.CanRouteToAnyConnectedOutput(50, true, false, true), "filtered item rejected when matching side disconnected");
+            AssertTrue(router.CanRouteToAnyConnectedOutput(50, false, true, false), "filtered item accepted when matching side connected");
+
+            // Straight disconnected & both side ports filtered to other items -> unmatched item has no route
+            router.RightFilterItemIndex = 60;
+            AssertFalse(router.CanRouteToAnyConnectedOutput(999, false, true, true), "unmatched item rejected when straight disconnected and sides filtered");
+            AssertTrue(router.CanRouteToAnyConnectedOutput(999, true, true, true), "unmatched item accepted when straight connected");
+            AssertTrue(router.CanRouteToAnyConnectedOutput(60, false, false, true), "right-filtered item accepted when right connected");
+        }
+
+        private static void TestAllMachineLogicsRejectOutOfScopeWithoutStoring()
+        {
+            const string bogus = "IR_Test_NonExistent_OutOfScope_Item";
+
+            // 1. AutoAssemblerLogic
+            AutoAssemblerLogic assembler = new AutoAssemblerLogic();
+            assembler.EnsureValidSelection();
+            AssertFalse(assembler.IsItemInProcessingScope(bogus), "AutoAssembler rejects bogus item scope");
+            AssertFalse(assembler.CanAcceptInput(bogus), "AutoAssembler CanAcceptInput rejects bogus");
+            AssertTrue(assembler.TryInsertInput(bogus, 5) == 0 && assembler.GetInputCount(bogus) == 0, "AutoAssembler stores nothing");
+
+            // 2. BiofuelFactoryLogic
+            BiofuelFactoryConfig bioCfg = GameConfigStore.GetBiofuelFactoryConfig();
+            BiofuelFactoryLogic bio = new BiofuelFactoryLogic();
+            AssertFalse(BiofuelFactoryLogic.IsItemInProcessingScope(bogus, bioCfg), "BiofuelFactory rejects bogus item scope");
+            AssertFalse(bio.CanAcceptInput(bogus, bioCfg), "BiofuelFactory CanAcceptInput rejects bogus");
+            AssertFalse(bio.TryInsertInput(bogus, bioCfg), "BiofuelFactory TryInsertInput rejects bogus");
+            AssertNear(bio.BiomassUnits, 0f, 1e-4f, "BiofuelFactory biomass untouched");
+            AssertNear(bio.HoneyUnits, 0f, 1e-4f, "BiofuelFactory honey untouched");
+
+            // 3. TrashCompactorLogic
+            TrashCompactorLogic compactor = new TrashCompactorLogic();
+            AssertFalse(compactor.CanAcceptItem(bogus, 1), "TrashCompactor rejects bogus");
+            AssertTrue(compactor.TryInsertItem(bogus, 5) == 0 && compactor.InputPoints == 0, "TrashCompactor points untouched");
+
+            // 4. DroneTradingStationLogic
+            DroneTradingStationLogic trader = new DroneTradingStationLogic();
+            AssertFalse(trader.IsCurrencyItem(bogus), "DroneTradingStation rejects non-currency");
+            AssertFalse(trader.CanAcceptCurrency(bogus, 1), "DroneTradingStation CanAcceptCurrency rejects non-currency");
+            AssertTrue(trader.TryInsertCurrency(bogus, 5) == 0 && trader.CurrencyCount == 0, "DroneTradingStation currency untouched");
+
+            // 5. SupercomputerLogic
+            SupercomputerLogic sc = new SupercomputerLogic(100f, 16);
+            AssertFalse(sc.CanAcceptBoardItem(bogus, 1), "Supercomputer rejects bogus");
+            AssertFalse(sc.TryPushBoards(bogus, 1), "Supercomputer TryPushBoards rejects bogus");
+            AssertTrue(sc.BufferedBoards == 0 && sc.BufferedAdvancedChips == 0, "Supercomputer buffers untouched");
+
+            // 6. FarmBotStationLogic
+            FarmBotStationLogic farm = new FarmBotStationLogic();
+            AssertFalse(farm.CanAcceptSeedInput(999, false), "FarmBot rejects non-plantable seed");
+            AssertFalse(farm.TryPushSeedInput(999, null, false), "FarmBot TryPushSeedInput rejects non-plantable");
+            farm.FilterSeedItemIndex = 101;
+            AssertFalse(farm.CanAcceptSeedInput(202, true), "FarmBot rejects seed not matching filter");
+            AssertFalse(farm.TryPushSeedInput(202, null, true), "FarmBot TryPushSeedInput rejects unfiltered seed");
+            AssertTrue(farm.SeedCount == 0, "FarmBot seed buffer untouched");
+
+            // 7. StorageHopperLogic
+            StorageHopperLogic hopper = new StorageHopperLogic();
+            hopper.Mode = HopperTransferMode.Insert;
+            hopper.FilterItemIndex = 101;
+            int chestAccepted = 0;
+            IItemPortHandler chest = new DelegateItemPortHandler(
+                canAcceptMeta: delegate(int idx, string meta) { return true; },
+                tryPushMeta: delegate(int idx, int cnt, string meta) { chestAccepted += cnt; return cnt; });
+            AssertFalse(hopper.CanAcceptExternalInput(202, chest), "StorageHopper rejects out-of-filter input");
+            AssertTrue(hopper.TryAcceptExternalInput(202, 1, chest) == 0, "StorageHopper TryAcceptExternalInput rejects out-of-filter");
+            AssertTrue(hopper.BufferedItemIndex == 0 && chestAccepted == 0, "StorageHopper buffer and chest untouched");
         }
     }
 }

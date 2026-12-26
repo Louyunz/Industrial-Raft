@@ -384,6 +384,35 @@ namespace IndustrialRaft.Systems.Logistics
             set { _roundRobinCursor = ((value % 3) + 3) % 3; }
         }
 
+        public bool CanRouteToAnyConnectedOutput(
+            int itemIndex,
+            bool straightConnected,
+            bool leftConnected,
+            bool rightConnected)
+        {
+            if (itemIndex == 0) return false;
+
+            bool matchLeft = LeftFilterItemIndex != 0 && LeftFilterItemIndex == itemIndex;
+            bool matchRight = RightFilterItemIndex != 0 && RightFilterItemIndex == itemIndex;
+
+            if (matchLeft && matchRight)
+            {
+                return leftConnected || rightConnected;
+            }
+            if (matchLeft)
+            {
+                return leftConnected;
+            }
+            if (matchRight)
+            {
+                return rightConnected;
+            }
+
+            return straightConnected
+                || (leftConnected && LeftFilterItemIndex == 0)
+                || (rightConnected && RightFilterItemIndex == 0);
+        }
+
         public SplitterOutputChannel ChooseOutput(
             int itemIndex,
             bool straightReady,

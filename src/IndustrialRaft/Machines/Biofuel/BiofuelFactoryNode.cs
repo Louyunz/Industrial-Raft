@@ -281,12 +281,12 @@ namespace IndustrialRaft.Machines.Biofuel
                 if (port.portTag == "intake_left")
                 {
                     _intakeLeftPort = port;
-                    port.BindAndActivate(this, universalIntakeHandler);
+                    port.BindAndActivate(this, universalIntakeHandler, IsAutomationInputInScope);
                 }
                 else if (port.portTag == "intake_right")
                 {
                     _intakeRightPort = port;
-                    port.BindAndActivate(this, universalIntakeHandler);
+                    port.BindAndActivate(this, universalIntakeHandler, IsAutomationInputInScope);
                 }
                 else if (port.portTag == "fuel_out")
                 {
@@ -301,6 +301,20 @@ namespace IndustrialRaft.Machines.Biofuel
             if (_intakeLeftPort != null) { _intakeLeftPort.Deactivate(); _intakeLeftPort = null; }
             if (_intakeRightPort != null) { _intakeRightPort.Deactivate(); _intakeRightPort = null; }
             if (_outputPort != null) { _outputPort.Deactivate(); _outputPort = null; }
+        }
+
+        private bool IsAutomationInputInScope(int itemIndex)
+        {
+            if (itemIndex <= 0)
+            {
+                return false;
+            }
+            Item_Base item = ItemManager.GetItemByIndex(itemIndex);
+            if (item == null || string.IsNullOrEmpty(item.UniqueName))
+            {
+                return false;
+            }
+            return BiofuelFactoryLogic.IsItemInProcessingScope(item.UniqueName, GameConfigStore.GetBiofuelFactoryConfig());
         }
 
         private bool CanAcceptAutomationInput(int itemIndex)

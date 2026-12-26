@@ -6,6 +6,7 @@ namespace IndustrialRaft.Systems.Logistics
     /// 纯 C# 可组合机器物料缓冲仓（零 Unity 依赖，可直接单测并供任意新生产建筑复用）：
     /// 统一管理输入仓、主输出仓与副产物仓的容量约束、过滤校验与交替提取，
     /// 并可直接生成标准输入/输出 IItemPortHandler 绑定到 AutomationPortNode。
+    /// 输入校验遵循默认拒绝原则：必须显式提供 inputFilter，否则拒收一切外部输入以防误收范围外物品。
     /// </summary>
     public sealed class MachineItemBuffer
     {
@@ -56,7 +57,7 @@ namespace IndustrialRaft.Systems.Logistics
             {
                 return false;
             }
-            if (_inputFilter != null && !_inputFilter(itemIndex))
+            if (_inputFilter == null || !_inputFilter(itemIndex))
             {
                 return false;
             }

@@ -406,7 +406,7 @@ namespace IndustrialRaft.Machines
                 if (port != null && port.AcceptsInput && _fuelPort == null)
                 {
                     _fuelPort = port;
-                    port.BindAndActivate(this, fuelHandler);
+                    port.BindAndActivate(this, fuelHandler, IsAutomationFuelInScope);
                     break;
                 }
             }
@@ -448,6 +448,11 @@ namespace IndustrialRaft.Machines
                 }
             }
             return 0f;
+        }
+
+        private bool IsAutomationFuelInScope(int itemIndex)
+        {
+            return GetFuelSecondsForItem(itemIndex) > 0f;
         }
 
         private bool CanAcceptAutomationFuel(int itemIndex)
