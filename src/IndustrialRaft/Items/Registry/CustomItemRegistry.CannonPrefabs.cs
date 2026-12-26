@@ -61,32 +61,100 @@ namespace IndustrialRaft.Items
             Block block = ctx.Block;
             block.snapsToQuads = true;
 
-            GameObject bodyColObj = new GameObject("CannonBodyCollider");
-            bodyColObj.transform.SetParent(rootObj.transform, false);
-            bodyColObj.transform.localPosition = Vector3.zero;
-            int blockLayer = LayerMask.NameToLayer("Block");
-            if (blockLayer >= 0) bodyColObj.layer = blockLayer;
+            // 共享枢轴直接挂在预制体骨架下（ServerOnly 无视觉装饰时也保留活动碰撞体与炮口世界坐标）
+            GameObject turretYawPivot = new GameObject("TurretYawPivot");
+            turretYawPivot.transform.SetParent(rootObj.transform, false);
+            turretYawPivot.transform.localPosition = new Vector3(
+                CationCannonTraverseLogic.TurretPivotX,
+                CationCannonTraverseLogic.TurretPivotY,
+                CationCannonTraverseLogic.TurretPivotZ);
+            turretYawPivot.transform.localRotation = Quaternion.identity;
 
-            BoxCollider baseCol = bodyColObj.AddComponent<BoxCollider>();
-            baseCol.center = new Vector3(0f, 0.34f, 0f);
-            baseCol.size = new Vector3(5.80f, 0.68f, 8.80f);
+            GameObject barrelPitchPivot = new GameObject("BarrelPitchPivot");
+            barrelPitchPivot.transform.SetParent(turretYawPivot.transform, false);
+            barrelPitchPivot.transform.localPosition = new Vector3(
+                CationCannonTraverseLogic.BarrelPivotRelX,
+                CationCannonTraverseLogic.BarrelPivotRelY,
+                CationCannonTraverseLogic.BarrelPivotRelZ);
+            barrelPitchPivot.transform.localRotation = Quaternion.identity;
 
-            BoxCollider turretCol = bodyColObj.AddComponent<BoxCollider>();
-            turretCol.center = new Vector3(0f, 1.95f, -0.25f);
-            turretCol.size = new Vector3(3.40f, 2.30f, 4.10f);
+            GameObject muzzlePoint = new GameObject("MuzzlePoint");
+            muzzlePoint.transform.SetParent(barrelPitchPivot.transform, false);
+            muzzlePoint.transform.localPosition = new Vector3(
+                CationCannonTraverseLogic.MuzzleRelX,
+                CationCannonTraverseLogic.MuzzleRelY,
+                CationCannonTraverseLogic.MuzzleRelZ);
+            muzzlePoint.transform.localRotation = Quaternion.identity;
+
+            // 静态底座精细碰撞箱（仅此组进入 block.blockColliders，供 BlockCollisionConsolidator 安全烘焙）
+            GameObject baseColsRoot = new GameObject("BaseColliders");
+            baseColsRoot.transform.SetParent(rootObj.transform, false);
+            baseColsRoot.transform.localPosition = Vector3.zero;
+            baseColsRoot.transform.localRotation = Quaternion.identity;
+
+            CationCannonTraverseLogic.BoxSpec[] baseSpecs = CationCannonTraverseLogic.BaseColliderSpecs;
+            BoxCollider[] staticBaseColliders = new BoxCollider[baseSpecs.Length];
+            for (int i = 0; i < baseSpecs.Length; i++)
+            {
+                CationCannonTraverseLogic.BoxSpec spec = baseSpecs[i];
+                staticBaseColliders[i] = AddSolidBoxCollider(
+                    baseColsRoot.transform,
+                    spec.Name,
+                    new Vector3(spec.CenterX, spec.CenterY, spec.CenterZ),
+                    new Vector3(spec.SizeX, spec.SizeY, spec.SizeZ));
+            }
+
+            // 活动炮塔精细碰撞箱（严禁进入 block.blockColliders，仅放 onoffColliders）
+            GameObject turretColsRoot = new GameObject("TurretColliders");
+            turretColsRoot.transform.SetParent(turretYawPivot.transform, false);
+            turretColsRoot.transform.localPosition = Vector3.zero;
+            turretColsRoot.transform.localRotation = Quaternion.identity;
+
+            CationCannonTraverseLogic.BoxSpec[] turretSpecs = CationCannonTraverseLogic.TurretColliderSpecs;
+            BoxCollider[] turretColliders = new BoxCollider[turretSpecs.Length];
+            for (int i = 0; i < turretSpecs.Length; i++)
+            {
+                CationCannonTraverseLogic.BoxSpec spec = turretSpecs[i];
+                turretColliders[i] = AddSolidBoxCollider(
+                    turretColsRoot.transform,
+                    spec.Name,
+                    new Vector3(spec.CenterX, spec.CenterY, spec.CenterZ),
+                    new Vector3(spec.SizeX, spec.SizeY, spec.SizeZ));
+            }
+
+            // 活动炮管精细碰撞箱（严禁进入 block.blockColliders，仅放 onoffColliders）
+            GameObject barrelColsRoot = new GameObject("BarrelColliders");
+            barrelColsRoot.transform.SetParent(barrelPitchPivot.transform, false);
+            barrelColsRoot.transform.localPosition = Vector3.zero;
+            barrelColsRoot.transform.localRotation = Quaternion.identity;
+
+            CationCannonTraverseLogic.BoxSpec[] barrelSpecs = CationCannonTraverseLogic.BarrelColliderSpecs;
+            BoxCollider[] barrelColliders = new BoxCollider[barrelSpecs.Length];
+            for (int i = 0; i < barrelSpecs.Length; i++)
+            {
+                CationCannonTraverseLogic.BoxSpec spec = barrelSpecs[i];
+                barrelColliders[i] = AddSolidBoxCollider(
+                    barrelColsRoot.transform,
+                    spec.Name,
+                    new Vector3(spec.CenterX, spec.CenterY, spec.CenterZ),
+                    new Vector3(spec.SizeX, spec.SizeY, spec.SizeZ));
+            }
 
             AddOverlapBox(
                 rootObj.transform,
                 "CannonOverlapBox",
                 ctx.OverlapLayer,
-                new Vector3(0f, 2.40f, 0f),
-                new Vector3(5.70f, 4.70f, 8.70f));
+                new Vector3(0f, 1.65f, 0f),
+                new Vector3(5.70f, 3.20f, 8.70f));
 
             CationCannonNode node = rootObj.GetComponent<CationCannonNode>();
             if (node == null)
             {
                 node = rootObj.AddComponent<CationCannonNode>();
             }
+            node.turretYawPivot = turretYawPivot.transform;
+            node.barrelPitchPivot = barrelPitchPivot.transform;
+            node.muzzlePoint = muzzlePoint.transform;
 
             RaycastInteractable raycast = rootObj.GetComponent<RaycastInteractable>();
             if (raycast == null)
@@ -103,18 +171,24 @@ namespace IndustrialRaft.Items
             if (interactLayer >= 0) interactObj.layer = interactLayer;
             BoxCollider interactCol = interactObj.AddComponent<BoxCollider>();
             interactCol.isTrigger = true;
-            interactCol.center = new Vector3(0f, 1.65f, 0.25f);
-            interactCol.size = new Vector3(5.20f, 3.10f, 7.80f);
+            interactCol.center = new Vector3(0f, 1.50f, 0f);
+            interactCol.size = new Vector3(5.60f, 2.90f, 8.50f);
             RaycastInteractable_Redirect redirect = interactObj.AddComponent<RaycastInteractable_Redirect>();
             redirect.SetRaycastInteractableTarget(raycast);
             node.interactTriggerObject = interactObj;
 
             RuntimeServices.VisualDecorator.DecoratePrefab(item.UniqueIndex, rootObj, null);
 
+            List<Collider> allOnOffColliders = new List<Collider>(staticBaseColliders.Length + turretColliders.Length + barrelColliders.Length + 1);
+            for (int i = 0; i < staticBaseColliders.Length; i++) allOnOffColliders.Add(staticBaseColliders[i]);
+            for (int i = 0; i < turretColliders.Length; i++) allOnOffColliders.Add(turretColliders[i]);
+            for (int i = 0; i < barrelColliders.Length; i++) allOnOffColliders.Add(barrelColliders[i]);
+            allOnOffColliders.Add(interactCol);
+
             FinalizePlaceableBlockPrefab(
                 block,
-                new BoxCollider[] { baseCol, turretCol },
-                new Collider[] { baseCol, turretCol, interactCol });
+                staticBaseColliders,
+                allOnOffColliders.ToArray());
 
             return block;
         }

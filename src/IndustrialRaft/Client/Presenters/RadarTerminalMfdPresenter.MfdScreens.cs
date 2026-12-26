@@ -653,25 +653,30 @@ namespace IndustrialRaft.Client.Presenters
                     int fillW = Mathf.RoundToInt(gunBarW * Mathf.Clamp01(c.CapacitorCharge));
                     bool lackWater = c.IsSwitchOn && c.IsPowered && !c.IsGridTripped && c.RequiresFreshWater && !c.HasFreshWaterForShot;
                     bool lackPipe = lackWater && !c.IsWaterPipeConnected;
-                    Color32 barCol = c.IsReadyToFire
-                        ? green
-                        : (c.IsGridTripped ? red : (lackWater ? orange : (c.IsSwitchOn && c.IsPowered ? cyan : dim)));
+                    bool isBlocked = c.IsSwitchOn && c.IsPowered && !c.IsGridTripped && !lackWater && c.IsTraverseBlocked;
+                    Color32 barCol = isBlocked
+                        ? new Color32(255, 118, 48, 255)
+                        : (c.IsReadyToFire
+                            ? green
+                            : (c.IsGridTripped ? red : (lackWater ? orange : (c.IsSwitchOn && c.IsPowered ? cyan : dim))));
                     PixelCanvasRenderer.FillRect(_rightPx, AuxW, AuxH, barX, y, fillW, 12, barCol);
-                    string st = c.IsReadyToFire
-                        ? LocalizationStore.T("mfd.right.gun_rdy")
-                        : (lackPipe
-                            ? LocalizationStore.T("mfd.right.gun_nopipe")
-                            : (lackWater
-                                ? LocalizationStore.T("mfd.right.gun_nowater")
-                                : (c.IsGridTripped
-                                    ? LocalizationStore.T("mfd.right.guns.trp")
-                                    : (!c.IsSwitchOn
-                                        ? LocalizationStore.T("mfd.right.gun_off")
-                                        : (!c.IsPowered
-                                            ? LocalizationStore.T("mfd.right.guns.nop")
-                                            : (c.Phase != CationCannonPhase.Idle
-                                                ? LocalizationStore.T("mfd.sts.busy")
-                                                : string.Format("{0:00}%", c.CapacitorCharge * 100f)))))));
+                    string st = isBlocked
+                        ? LocalizationStore.T("mfd.right.gun_blocked")
+                        : (c.IsReadyToFire
+                            ? LocalizationStore.T("mfd.right.gun_rdy")
+                            : (lackPipe
+                                ? LocalizationStore.T("mfd.right.gun_nopipe")
+                                : (lackWater
+                                    ? LocalizationStore.T("mfd.right.gun_nowater")
+                                    : (c.IsGridTripped
+                                        ? LocalizationStore.T("mfd.right.guns.trp")
+                                        : (!c.IsSwitchOn
+                                            ? LocalizationStore.T("mfd.right.gun_off")
+                                            : (!c.IsPowered
+                                                ? LocalizationStore.T("mfd.right.guns.nop")
+                                                : (c.Phase != CationCannonPhase.Idle
+                                                    ? LocalizationStore.T("mfd.sts.busy")
+                                                    : string.Format("{0:00}%", c.CapacitorCharge * 100f))))))));
                     PixelCanvasRenderer.DrawTextRight(_rightPx, AuxW, AuxH, AuxW - 14, y, st, barCol, 1);
                 }
                 if (showGuns == 0)
@@ -874,6 +879,7 @@ namespace IndustrialRaft.Client.Presenters
                 case "CHARGING": return LocalizationStore.T("mfd.sts.charging");
                 case "TGT LOST": return LocalizationStore.T("mfd.sts.tgt_lost");
                 case "OUT RANGE": return LocalizationStore.T("mfd.sts.out_range");
+                case "ARC BLOCKED": return LocalizationStore.T("mfd.sts.arc_blocked");
                 case "GRID TRIP": return LocalizationStore.T("mfd.sts.grid_trip");
                 case "NO POWER": return LocalizationStore.T("mfd.sts.no_power");
                 case "BUSY": return LocalizationStore.T("mfd.sts.busy");

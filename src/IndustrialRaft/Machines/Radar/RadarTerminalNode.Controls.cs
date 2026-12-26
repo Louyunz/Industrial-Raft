@@ -1136,7 +1136,7 @@ private string ExecuteFleetBreakerResetHost()
                 return string.Empty;
             }
 
-            if (lastFb == "TGT LOST" || lastFb == "OUT RANGE")
+            if (lastFb == "TGT LOST" || lastFb == "OUT RANGE" || lastFb == "ARC BLOCKED")
             {
                 SetFireShortStatus(lastFb);
                 RedrawRightFireTexture();

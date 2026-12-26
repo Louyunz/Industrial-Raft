@@ -172,14 +172,10 @@ namespace IndustrialRaft.Machines
         private CationCannonPhase _phase = CationCannonPhase.Idle;
         private float _phaseTimer;
 
-        // 重型舰炮伺服运动学参数（带角加速度与制动减速度，体现巨型炮塔沉重惯性）
-        private const float MaxYawSpeedDegPerSec = 24f;
-        private const float YawAccelDegPerSecSq = 26f;
-        private const float YawDecelDegPerSecSq = 32f;
-        private const float MaxPitchSpeedDegPerSec = 14f;
-        private const float PitchAccelDegPerSecSq = 18f;
-        private const float PitchDecelDegPerSecSq = 24f;
+        // 重型舰炮伺服运动学参数（复用 CationCannonTraverseLogic 单一事实来源）
         private const float MaxFireAimTimeoutSeconds = 12.0f;
+        private const float BlockedAbortSeconds = 1.25f;
+        private const float ObstacleRefreshIntervalSeconds = 0.20f;
 
         private bool _hasTargetEntity;
         private bool _hasTargetPosition;
@@ -193,6 +189,17 @@ namespace IndustrialRaft.Machines
         private float _yawVelocityDeg;
         private float _pitchVelocityDeg;
         private float _recoilOffset;
+
+        private Block _selfBlock;
+        private readonly List<CationCannonTraverseLogic.Obb> _hullObstacles = new List<CationCannonTraverseLogic.Obb>(64);
+        private readonly CationCannonTraverseLogic.Obb[] _poseObbScratch = new CationCannonTraverseLogic.Obb[CationCannonTraverseLogic.MovingObbCount];
+        private readonly HashSet<Collider> _seenBlockColliders = new HashSet<Collider>();
+        private float _obstacleRefreshTimer;
+        private int _lastPlacedBlockCount = -1;
+        private bool _isTraverseBlocked;
+        private bool _isCurrentPoseColliding;
+        private float _blockedTrackingTimer;
+        private float _blockedSyncCooldown;
 
         private Material _indicatorMat;
         private Material _muzzleGlowMat;
@@ -317,6 +324,7 @@ namespace IndustrialRaft.Machines
         public float CapacitorCharge { get { return _capacitorCharge; } }
         public CationCannonPhase Phase { get { return _phase; } }
         public string TargetLabel { get { return _targetLabel; } }
+        public bool IsTraverseBlocked { get { return _isTraverseBlocked; } }
 
         public bool IsReadyToFire
         {
@@ -378,6 +386,19 @@ namespace IndustrialRaft.Machines
                 return;
             }
             _isPlaced = true;
+            _selfBlock = GetComponent<Block>();
+            if (turretYawPivot == null)
+            {
+                turretYawPivot = transform.Find("TurretYawPivot");
+            }
+            if (barrelPitchPivot == null && turretYawPivot != null)
+            {
+                barrelPitchPivot = turretYawPivot.Find("BarrelPitchPivot");
+            }
+            if (muzzlePoint == null && barrelPitchPivot != null)
+            {
+                muzzlePoint = barrelPitchPivot.Find("MuzzlePoint");
+            }
 
             if (RuntimeServices.HasClient)
             {
@@ -483,6 +504,8 @@ namespace IndustrialRaft.Machines
                     WaterInletLocalPos);
             }
             RefreshWaterPipeConnectionAndSupply();
+            RefreshHullObstacles(true);
+            ApplyTurretPivotTransforms();
             UpdateVisuals(0f);
 
             ModLog.Info("[IndustrialRaft] CationCannon placed (4x6x2).");
@@ -517,6 +540,7 @@ namespace IndustrialRaft.Machines
             {
                 _phase = CationCannonPhase.Idle;
                 _phaseTimer = 0f;
+                _blockedTrackingTimer = 0f;
             }
             if (changed)
             {
@@ -602,6 +626,7 @@ namespace IndustrialRaft.Machines
             }
             data["yaw"] = _currentYawDeg.ToString("F1", CultureInfo.InvariantCulture);
             data["pit"] = _currentPitchDeg.ToString("F1", CultureInfo.InvariantCulture);
+            data["blk"] = _isTraverseBlocked ? "1" : "0";
             data["tmode"] = _hasTargetEntity ? "1" : (_hasTargetPosition ? "2" : "0");
             data["teid"] = _targetEntityObjectIndex.ToString(CultureInfo.InvariantCulture);
             Vector3 trackLocal = RaftGameFacade.WorldToRaftLocal(_targetWorldPos);
@@ -675,6 +700,11 @@ namespace IndustrialRaft.Machines
             {
                 _currentPitchDeg = incomingPitch;
             }
+            if (!RaftGameFacade.IsHost)
+            {
+                _isTraverseBlocked = StateCodec.GetBool(data, "blk", _isTraverseBlocked);
+            }
+            ApplyTurretPivotTransforms();
 
             int incomingChargeSeq = StateCodec.GetInt(data, "cseq", _chargeSequence);
             if (!RaftGameFacade.IsHost && incomingChargeSeq > _chargeSequence)
@@ -812,15 +842,23 @@ namespace IndustrialRaft.Machines
                     return false;
                 }
 
+                Vector3 targetAimPos = target.transform.position + Vector3.up * 0.6f;
+                if (!CanTraverseToWorldPoint(targetAimPos))
+                {
+                    feedback = "ARC BLOCKED";
+                    return false;
+                }
+
                 _hasTargetEntity = true;
                 _hasTargetPosition = false;
                 _targetEntityObjectIndex = eid;
                 _targetEntity = target;
-                _targetWorldPos = target.transform.position + Vector3.up * 0.6f;
+                _targetWorldPos = targetAimPos;
                 string bioLbl;
                 _targetLabel = (args.TryGetValue("lbl", out bioLbl) && !string.IsNullOrEmpty(bioLbl)) ? bioLbl : LocalizationStore.T("hud.cannon.default_bio");
                 _phase = CationCannonPhase.Tracking;
                 _phaseTimer = 0f;
+                _blockedTrackingTimer = 0f;
                 IndustrialNetworkSync.BroadcastMachineState(this);
                 return true;
             }
@@ -844,6 +882,12 @@ namespace IndustrialRaft.Machines
                     return false;
                 }
 
+                if (!CanTraverseToWorldPoint(worldPos))
+                {
+                    feedback = "ARC BLOCKED";
+                    return false;
+                }
+
                 _hasTargetEntity = false;
                 _hasTargetPosition = true;
                 _targetEntityObjectIndex = 0u;
@@ -853,6 +897,7 @@ namespace IndustrialRaft.Machines
                 _targetLabel = (args.TryGetValue("lbl", out posLbl) && !string.IsNullOrEmpty(posLbl)) ? posLbl : LocalizationStore.T("hud.cannon.default_coord");
                 _phase = CationCannonPhase.Tracking;
                 _phaseTimer = 0f;
+                _blockedTrackingTimer = 0f;
                 IndustrialNetworkSync.BroadcastMachineState(this);
                 return true;
             }
@@ -967,10 +1012,11 @@ namespace IndustrialRaft.Machines
                 }
             }
 
-            // 2. 重型舰炮持续伺服追踪（开机且供电正常时，选定目标后立即带惯性平滑追踪；断电或无目标时自然减速停稳）
+            // 2. 重型舰炮持续伺服追踪（开机且供电正常时，选定目标后立即带惯性平滑追踪；受船体阻挡时物理限位驻停）
             float yawErr = 999f;
             float pitchErr = 999f;
             bool hasActiveTrack = UpdateHeavyTurretTracking(dt, out yawErr, out pitchErr);
+            ApplyTurretPivotTransforms();
 
             // 3. 房主权威火控发射状态机
             if (RaftGameFacade.IsHost && _phase != CationCannonPhase.Idle)
@@ -1028,45 +1074,325 @@ namespace IndustrialRaft.Machines
             }
         }
 
-        private static float StepHeavyAxis(
-            float currentAngle,
-            float targetAngle,
-            bool wrapAngle,
-            ref float velocity,
-            float maxSpeed,
-            float accel,
-            float decel,
-            float dt)
+        public bool CanTraverseToWorldPoint(Vector3 worldPos)
         {
-            float err = wrapAngle ? Mathf.DeltaAngle(currentAngle, targetAngle) : (targetAngle - currentAngle);
-            float absErr = Mathf.Abs(err);
-            if (absErr < 0.06f && Mathf.Abs(velocity) < 0.4f)
+            RefreshHullObstacles(true);
+            float desiredYaw;
+            float desiredPitch;
+            ComputeDesiredAnglesForWorldPoint(worldPos, out desiredYaw, out desiredPitch);
+            return CationCannonTraverseLogic.CanReachTargetPose(
+                _currentYawDeg,
+                _currentPitchDeg,
+                desiredYaw,
+                desiredPitch,
+                _hullObstacles,
+                _poseObbScratch);
+        }
+
+        private void ComputeDesiredAnglesForWorldPoint(Vector3 worldPos, out float desiredYaw, out float desiredPitch)
+        {
+            Vector3 aimOrigin = barrelPitchPivot != null
+                ? barrelPitchPivot.position
+                : transform.TransformPoint(new Vector3(
+                    CationCannonTraverseLogic.TurretPivotX + CationCannonTraverseLogic.BarrelPivotRelX,
+                    CationCannonTraverseLogic.TurretPivotY + CationCannonTraverseLogic.BarrelPivotRelY,
+                    CationCannonTraverseLogic.TurretPivotZ + CationCannonTraverseLogic.BarrelPivotRelZ));
+            Vector3 toTargetWorld = worldPos - aimOrigin;
+            Vector3 toTargetLocal = transform.InverseTransformDirection(toTargetWorld);
+
+            desiredYaw = Mathf.Atan2(toTargetLocal.x, toTargetLocal.z) * Mathf.Rad2Deg;
+            float horizDist = Mathf.Sqrt(toTargetLocal.x * toTargetLocal.x + toTargetLocal.z * toTargetLocal.z);
+            desiredPitch = Mathf.Clamp(
+                Mathf.Atan2(toTargetLocal.y, Mathf.Max(0.1f, horizDist)) * Mathf.Rad2Deg,
+                CationCannonTraverseLogic.MinPitchDeg,
+                CationCannonTraverseLogic.MaxPitchDeg);
+        }
+
+        private void RefreshHullObstacles(bool force)
+        {
+            List<Block> placed = BlockCreator.GetPlacedBlocks();
+            int placedCount = placed != null ? placed.Count : 0;
+            bool needRefresh = force || _obstacleRefreshTimer >= ObstacleRefreshIntervalSeconds || placedCount != _lastPlacedBlockCount;
+            if (!needRefresh)
             {
-                velocity = 0f;
-                return targetAngle;
+                return;
             }
 
-            // 运动学制动曲线：根据剩余角度计算最大允许收敛角速度，避免过冲并呈现重型炮塔启停惯性
-            float desiredSpeed = Mathf.Sign(err) * Mathf.Min(maxSpeed, Mathf.Sqrt(2f * decel * absErr));
-            bool accelerating = (velocity * desiredSpeed >= 0f) && (Mathf.Abs(desiredSpeed) > Mathf.Abs(velocity));
-            float rate = accelerating ? accel : decel;
-            velocity = Mathf.MoveTowards(velocity, desiredSpeed, rate * dt);
+            _obstacleRefreshTimer = 0f;
+            _lastPlacedBlockCount = placedCount;
+            _hullObstacles.Clear();
 
-            float step = velocity * dt;
-            if (Mathf.Abs(step) >= absErr && (step * err > 0f) && absErr < 1.5f)
+            if (placed == null || placedCount == 0)
             {
-                velocity = 0f;
-                return targetAngle;
+                return;
             }
 
-            float next = currentAngle + step;
-            return wrapAngle ? Mathf.Repeat(next + 180f, 360f) - 180f : next;
+            ushort selfShipId = RaftGameFacade.GetShipId(transform);
+            Vector3 selfPos = transform.position;
+            float maxDistSq = CationCannonTraverseLogic.BroadPhaseBlockSearchRadiusMeters *
+                              CationCannonTraverseLogic.BroadPhaseBlockSearchRadiusMeters;
+
+            int solidMask = LayerMasks.MASK_Block.value
+                | LayerMasks.MASK_Obstruction.value
+                | LayerMasks.MASK_GroundMask_Raft.value
+                | (1 << 0);
+            int ignoreRayLayer = LayerMask.NameToLayer("Ignore Raycast");
+            int interactLayer = RaftGameFacade.InteractLayer;
+            int excludedMask = LayerMasks.MASK_BuildQuad.value;
+            if (ignoreRayLayer >= 0) excludedMask |= (1 << ignoreRayLayer);
+            if (interactLayer >= 0) excludedMask |= (1 << interactLayer);
+            solidMask &= ~excludedMask;
+
+            for (int i = 0; i < placedCount; i++)
+            {
+                Block other = placed[i];
+                if (other == null || other == _selfBlock || !other.hasBeenPlaced || !other.gameObject.activeInHierarchy)
+                {
+                    continue;
+                }
+                Transform otherTf = other.transform;
+                if (otherTf == transform || otherTf.IsChildOf(transform))
+                {
+                    continue;
+                }
+                if ((otherTf.position - selfPos).sqrMagnitude > maxDistSq)
+                {
+                    continue;
+                }
+                if (RaftGameFacade.GetShipId(otherTf) != selfShipId)
+                {
+                    continue;
+                }
+
+                _seenBlockColliders.Clear();
+                bool addedAny = false;
+
+                // 1. 静态方块碰撞体（切勿要求 bc.enabled == true：BlockCollisionConsolidator 会禁用远端已合并方块的 BoxCollider）
+                if (other.blockColliders != null && other.blockColliders.Length > 0)
+                {
+                    for (int bi = 0; bi < other.blockColliders.Length; bi++)
+                    {
+                        BoxCollider bc = other.blockColliders[bi];
+                        if (bc == null || bc.isTrigger || !bc.gameObject.activeInHierarchy)
+                        {
+                            continue;
+                        }
+                        _seenBlockColliders.Add(bc);
+                        if (TryAppendColliderObb(bc))
+                        {
+                            addedAny = true;
+                        }
+                    }
+                }
+
+                // 2. 活动/开关碰撞体（仅采纳当前启用态，如关闭的双开门扇与邻近阳离子炮旋转炮塔/炮管）
+                if (other.onoffColliders != null && other.onoffColliders.Length > 0)
+                {
+                    for (int oi = 0; oi < other.onoffColliders.Length; oi++)
+                    {
+                        Collider col = other.onoffColliders[oi];
+                        if (col == null || _seenBlockColliders.Contains(col) || col.isTrigger || !col.enabled || !col.gameObject.activeInHierarchy)
+                        {
+                            continue;
+                        }
+                        if (((1 << col.gameObject.layer) & solidMask) == 0)
+                        {
+                            continue;
+                        }
+                        _seenBlockColliders.Add(col);
+                        if (TryAppendColliderObb(col))
+                        {
+                            addedAny = true;
+                        }
+                    }
+                }
+
+                // 3. 兜底扫描（兼容未填写 blockColliders/onoffColliders 的原版结构方块）
+                if (!addedAny)
+                {
+                    Collider[] fallbackCols = other.GetComponentsInChildren<Collider>(false);
+                    if (fallbackCols != null)
+                    {
+                        for (int fi = 0; fi < fallbackCols.Length; fi++)
+                        {
+                            Collider col = fallbackCols[fi];
+                            if (col == null || _seenBlockColliders.Contains(col) || col.isTrigger || !col.enabled || !col.gameObject.activeInHierarchy)
+                            {
+                                continue;
+                            }
+                            if (((1 << col.gameObject.layer) & solidMask) == 0)
+                            {
+                                continue;
+                            }
+                            TryAppendColliderObb(col);
+                        }
+                    }
+                }
+            }
+        }
+
+        private bool TryAppendColliderObb(Collider col)
+        {
+            if (col == null)
+            {
+                return false;
+            }
+
+            Vector3 localCenter;
+            Vector3 localSize;
+            Transform colTf = col.transform;
+            bool useWorldAabb = false;
+
+            BoxCollider box = col as BoxCollider;
+            if (box != null)
+            {
+                localCenter = box.center;
+                localSize = box.size;
+            }
+            else
+            {
+                SphereCollider sphere = col as SphereCollider;
+                if (sphere != null)
+                {
+                    localCenter = sphere.center;
+                    float d = sphere.radius * 2f;
+                    localSize = new Vector3(d, d, d);
+                }
+                else
+                {
+                    CapsuleCollider cap = col as CapsuleCollider;
+                    if (cap != null)
+                    {
+                        localCenter = cap.center;
+                        float d = cap.radius * 2f;
+                        float h = Mathf.Max(cap.height, d);
+                        if (cap.direction == 0)
+                        {
+                            localSize = new Vector3(h, d, d);
+                        }
+                        else if (cap.direction == 2)
+                        {
+                            localSize = new Vector3(d, d, h);
+                        }
+                        else
+                        {
+                            localSize = new Vector3(d, h, d);
+                        }
+                    }
+                    else
+                    {
+                        MeshCollider mc = col as MeshCollider;
+                        if (mc != null && mc.sharedMesh != null)
+                        {
+                            Bounds mb = mc.sharedMesh.bounds;
+                            localCenter = mb.center;
+                            localSize = mb.size;
+                        }
+                        else
+                        {
+                            localCenter = Vector3.zero;
+                            localSize = Vector3.zero;
+                            useWorldAabb = true;
+                        }
+                    }
+                }
+            }
+
+            CationCannonTraverseLogic.Obb obb;
+            if (!useWorldAabb)
+            {
+                Vector3 centerInSelf = transform.InverseTransformPoint(colTf.TransformPoint(localCenter));
+                Vector3 vecX = transform.InverseTransformVector(colTf.TransformVector(new Vector3(localSize.x * 0.5f, 0f, 0f)));
+                Vector3 vecY = transform.InverseTransformVector(colTf.TransformVector(new Vector3(0f, localSize.y * 0.5f, 0f)));
+                Vector3 vecZ = transform.InverseTransformVector(colTf.TransformVector(new Vector3(0f, 0f, localSize.z * 0.5f)));
+
+                float hx = vecX.magnitude;
+                float hy = vecY.magnitude;
+                float hz = vecZ.magnitude;
+                if (hx < 1e-4f && hy < 1e-4f && hz < 1e-4f)
+                {
+                    return false;
+                }
+
+                obb = CationCannonTraverseLogic.Obb.Create(
+                    new CationCannonTraverseLogic.Vec3(centerInSelf.x, centerInSelf.y, centerInSelf.z),
+                    new CationCannonTraverseLogic.Vec3(vecX.x, vecX.y, vecX.z),
+                    new CationCannonTraverseLogic.Vec3(vecY.x, vecY.y, vecY.z),
+                    new CationCannonTraverseLogic.Vec3(vecZ.x, vecZ.y, vecZ.z),
+                    hx, hy, hz);
+            }
+            else
+            {
+                Bounds wb = col.bounds;
+                Vector3 c = transform.InverseTransformPoint(wb.center);
+                Vector3 e = wb.extents;
+                if (e.x < 1e-4f && e.y < 1e-4f && e.z < 1e-4f)
+                {
+                    return false;
+                }
+                Vector3 vx = transform.InverseTransformVector(new Vector3(e.x, 0f, 0f));
+                Vector3 vy = transform.InverseTransformVector(new Vector3(0f, e.y, 0f));
+                Vector3 vz = transform.InverseTransformVector(new Vector3(0f, 0f, e.z));
+                obb = CationCannonTraverseLogic.Obb.Create(
+                    new CationCannonTraverseLogic.Vec3(c.x, c.y, c.z),
+                    new CationCannonTraverseLogic.Vec3(vx.x, vx.y, vx.z),
+                    new CationCannonTraverseLogic.Vec3(vy.x, vy.y, vy.z),
+                    new CationCannonTraverseLogic.Vec3(vz.x, vz.y, vz.z),
+                    vx.magnitude, vy.magnitude, vz.magnitude);
+            }
+
+            float minY;
+            float maxY;
+            obb.GetYBounds(out minY, out maxY);
+            if (maxY < CationCannonTraverseLogic.BroadPhaseMinY || minY > CationCannonTraverseLogic.BroadPhaseMaxY)
+            {
+                return false;
+            }
+
+            float dx = obb.Center.X - CationCannonTraverseLogic.TurretPivotX;
+            float dz = obb.Center.Z - CationCannonTraverseLogic.TurretPivotZ;
+            float maxSweep = CationCannonTraverseLogic.BroadPhaseSweepRadiusMeters + obb.Radius;
+            if (dx * dx + dz * dz > maxSweep * maxSweep)
+            {
+                return false;
+            }
+
+            _hullObstacles.Add(obb);
+            return true;
+        }
+
+        private void ApplyTurretPivotTransforms()
+        {
+            if (turretYawPivot != null)
+            {
+                turretYawPivot.localRotation = Quaternion.Euler(0f, _currentYawDeg, 0f);
+            }
+
+            if (barrelPitchPivot != null)
+            {
+                barrelPitchPivot.localRotation = Quaternion.Euler(-_currentPitchDeg, 0f, 0f);
+                Vector3 basePos = new Vector3(
+                    CationCannonTraverseLogic.BarrelPivotRelX,
+                    CationCannonTraverseLogic.BarrelPivotRelY,
+                    CationCannonTraverseLogic.BarrelPivotRelZ);
+                float recoil = RuntimeServices.HasClient ? _recoilOffset : 0f;
+                barrelPitchPivot.localPosition = basePos - barrelPitchPivot.localRotation * Vector3.forward * recoil;
+            }
         }
 
         private bool UpdateHeavyTurretTracking(float dt, out float yawErr, out float pitchErr)
         {
             yawErr = 999f;
             pitchErr = 999f;
+
+            _obstacleRefreshTimer += dt;
+            if (_blockedSyncCooldown > 0f)
+            {
+                _blockedSyncCooldown = Mathf.Max(0f, _blockedSyncCooldown - dt);
+            }
+            RefreshHullObstacles(false);
+
+            bool prevBlocked = _isTraverseBlocked;
 
             if (_hasTargetEntity)
             {
@@ -1086,30 +1412,52 @@ namespace IndustrialRaft.Machines
             bool canSlew = _switchOn && _isPowered && !_isGridTripped && (_hasTargetEntity || _hasTargetPosition);
             if (!canSlew)
             {
-                // 断电、关机或取消锁定时按惯性平稳刹停，不瞬间卡死
-                _yawVelocityDeg = Mathf.MoveTowards(_yawVelocityDeg, 0f, YawDecelDegPerSecSq * dt);
-                _pitchVelocityDeg = Mathf.MoveTowards(_pitchVelocityDeg, 0f, PitchDecelDegPerSecSq * dt);
-                _currentYawDeg = Mathf.Repeat(_currentYawDeg + _yawVelocityDeg * dt + 180f, 360f) - 180f;
-                _currentPitchDeg = Mathf.Clamp(_currentPitchDeg + _pitchVelocityDeg * dt, -12f, 65f);
+                // 断电、关机或取消锁定时按惯性平稳刹停，且仍遵守船体物理碰撞限位
+                CationCannonTraverseLogic.StepConstrainedCoast(
+                    ref _currentYawDeg,
+                    ref _currentPitchDeg,
+                    ref _yawVelocityDeg,
+                    ref _pitchVelocityDeg,
+                    dt,
+                    _hullObstacles,
+                    _poseObbScratch,
+                    out _isCurrentPoseColliding);
+                _isTraverseBlocked = false;
+                _blockedTrackingTimer = 0f;
+                if (RaftGameFacade.IsHost && _isTraverseBlocked != prevBlocked && _blockedSyncCooldown <= 0f)
+                {
+                    _blockedSyncCooldown = 0.25f;
+                    IndustrialNetworkSync.BroadcastMachineState(this);
+                }
                 return false;
             }
 
-            Vector3 aimOrigin = barrelPitchPivot != null ? barrelPitchPivot.position : (transform.position + Vector3.up * 2.8f);
-            Vector3 toTargetWorld = _targetWorldPos - aimOrigin;
-            Vector3 toTargetLocal = transform.InverseTransformDirection(toTargetWorld);
+            float desiredYaw;
+            float desiredPitch;
+            ComputeDesiredAnglesForWorldPoint(_targetWorldPos, out desiredYaw, out desiredPitch);
 
-            float desiredYaw = Mathf.Atan2(toTargetLocal.x, toTargetLocal.z) * Mathf.Rad2Deg;
-            float horizDist = Mathf.Sqrt(toTargetLocal.x * toTargetLocal.x + toTargetLocal.z * toTargetLocal.z);
-            float desiredPitch = Mathf.Clamp(Mathf.Atan2(toTargetLocal.y, Mathf.Max(0.1f, horizDist)) * Mathf.Rad2Deg, -12f, 65f);
+            bool isYawBlocked;
+            bool isPitchBlocked;
+            CationCannonTraverseLogic.StepConstrainedTurret(
+                ref _currentYawDeg,
+                ref _currentPitchDeg,
+                desiredYaw,
+                desiredPitch,
+                ref _yawVelocityDeg,
+                ref _pitchVelocityDeg,
+                dt,
+                _hullObstacles,
+                _poseObbScratch,
+                out isYawBlocked,
+                out isPitchBlocked,
+                out _isCurrentPoseColliding);
 
-            _currentYawDeg = StepHeavyAxis(
-                _currentYawDeg, desiredYaw, true, ref _yawVelocityDeg,
-                MaxYawSpeedDegPerSec, YawAccelDegPerSecSq, YawDecelDegPerSecSq, dt);
-            _currentPitchDeg = Mathf.Clamp(
-                StepHeavyAxis(
-                    _currentPitchDeg, desiredPitch, false, ref _pitchVelocityDeg,
-                    MaxPitchSpeedDegPerSec, PitchAccelDegPerSecSq, PitchDecelDegPerSecSq, dt),
-                -12f, 65f);
+            _isTraverseBlocked = isYawBlocked || isPitchBlocked;
+            if (RaftGameFacade.IsHost && _isTraverseBlocked != prevBlocked && _blockedSyncCooldown <= 0f)
+            {
+                _blockedSyncCooldown = 0.25f;
+                IndustrialNetworkSync.BroadcastMachineState(this);
+            }
 
             yawErr = Mathf.Abs(Mathf.DeltaAngle(_currentYawDeg, desiredYaw));
             pitchErr = Mathf.Abs(_currentPitchDeg - desiredPitch);
@@ -1124,18 +1472,39 @@ namespace IndustrialRaft.Machines
             {
                 _phase = CationCannonPhase.Idle;
                 _phaseTimer = 0f;
+                _blockedTrackingTimer = 0f;
                 return;
             }
 
             if (_phase == CationCannonPhase.Tracking)
             {
-                if ((yawErr < 1.5f && pitchErr < 1.5f) || _phaseTimer >= MaxFireAimTimeoutSeconds)
+                if (yawErr < 1.5f && pitchErr < 1.5f && !_isCurrentPoseColliding)
                 {
                     _phase = CationCannonPhase.ChargingFire;
                     _phaseTimer = 0f;
+                    _blockedTrackingTimer = 0f;
                     _chargeSequence++;
                     RuntimeServices.Vfx.PlayCationChargeCue(this, GetMuzzleWorldPosition());
                     IndustrialNetworkSync.BroadcastMachineState(this);
+                }
+                else
+                {
+                    if (_isTraverseBlocked && (yawErr >= 1.5f || pitchErr >= 1.5f))
+                    {
+                        _blockedTrackingTimer += dt;
+                    }
+                    else
+                    {
+                        _blockedTrackingTimer = 0f;
+                    }
+
+                    if (_blockedTrackingTimer >= BlockedAbortSeconds || _phaseTimer >= MaxFireAimTimeoutSeconds)
+                    {
+                        _phase = CationCannonPhase.Idle;
+                        _phaseTimer = 0f;
+                        _blockedTrackingTimer = 0f;
+                        IndustrialNetworkSync.BroadcastMachineState(this);
+                    }
                 }
             }
             else if (_phase == CationCannonPhase.ChargingFire)
@@ -1389,17 +1758,7 @@ namespace IndustrialRaft.Machines
             {
                 return;
             }
-            if (turretYawPivot != null)
-            {
-                turretYawPivot.localRotation = Quaternion.Euler(0f, _currentYawDeg, 0f);
-            }
-
-            if (barrelPitchPivot != null)
-            {
-                barrelPitchPivot.localRotation = Quaternion.Euler(-_currentPitchDeg, 0f, 0f);
-                Vector3 basePos = new Vector3(0f, 1.35f, 0.25f);
-                barrelPitchPivot.localPosition = basePos - barrelPitchPivot.localRotation * Vector3.forward * _recoilOffset;
-            }
+            ApplyTurretPivotTransforms();
 
             // 炮管保持闭合固定；射击完成后延迟 VentStartDelay 秒，再翻开三片装甲散热盖板（48°）并喷出高压冷却蒸汽
             if (_ventDelayTimer > 0f && dt > 0f)
@@ -1666,6 +2025,12 @@ namespace IndustrialRaft.Machines
                     float pulse = 1.0f + 0.8f * Mathf.PingPong(Time.time * 16f, 1f);
                     baseCol = new Color(0.55f, 0.85f, 1.0f, 1f);
                     emisCol = new Color(0.45f, 0.82f, 1.0f, 1f) * pulse;
+                }
+                else if (_isTraverseBlocked && _switchOn && _isPowered && !_isGridTripped)
+                {
+                    float flash = Mathf.PingPong(Time.time * 4.5f, 1f) > 0.45f ? 1.25f : 0.35f;
+                    baseCol = new Color(1.0f, 0.44f, 0.12f, 1f);
+                    emisCol = new Color(1.0f, 0.32f, 0.06f, 1f) * flash;
                 }
                 else if (IsReadyToFire)
                 {

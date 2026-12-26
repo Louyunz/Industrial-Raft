@@ -144,28 +144,44 @@ namespace IndustrialRaft.Client.Decorators
                 matIron,
                 true);
 
-            GameObject turretYawPivot = new GameObject("TurretYawPivot");
-            turretYawPivot.transform.SetParent(visualRoot, false);
-            turretYawPivot.transform.localPosition = new Vector3(0f, 1.05f, -0.25f);
-            turretYawPivot.transform.localRotation = Quaternion.identity;
+            Transform turretYawPivot = node.turretYawPivot != null ? node.turretYawPivot : rootObj.transform.Find("TurretYawPivot");
+            if (turretYawPivot == null)
+            {
+                GameObject tpObj = new GameObject("TurretYawPivot");
+                tpObj.transform.SetParent(visualRoot, false);
+                tpObj.transform.localPosition = new Vector3(
+                    CationCannonTraverseLogic.TurretPivotX,
+                    CationCannonTraverseLogic.TurretPivotY,
+                    CationCannonTraverseLogic.TurretPivotZ);
+                tpObj.transform.localRotation = Quaternion.identity;
+                turretYawPivot = tpObj.transform;
+            }
 
-            GameObject barrelPitchPivot = new GameObject("BarrelPitchPivot");
-            barrelPitchPivot.transform.SetParent(turretYawPivot.transform, false);
-            barrelPitchPivot.transform.localPosition = new Vector3(0f, 1.35f, 0.25f);
-            barrelPitchPivot.transform.localRotation = Quaternion.identity;
+            Transform barrelPitchPivot = node.barrelPitchPivot != null ? node.barrelPitchPivot : turretYawPivot.Find("BarrelPitchPivot");
+            if (barrelPitchPivot == null)
+            {
+                GameObject bpObj = new GameObject("BarrelPitchPivot");
+                bpObj.transform.SetParent(turretYawPivot, false);
+                bpObj.transform.localPosition = new Vector3(
+                    CationCannonTraverseLogic.BarrelPivotRelX,
+                    CationCannonTraverseLogic.BarrelPivotRelY,
+                    CationCannonTraverseLogic.BarrelPivotRelZ);
+                bpObj.transform.localRotation = Quaternion.identity;
+                barrelPitchPivot = bpObj.transform;
+            }
 
             GameObject shroudTopPivot = new GameObject("VentFlapPivot_Top");
-            shroudTopPivot.transform.SetParent(barrelPitchPivot.transform, false);
+            shroudTopPivot.transform.SetParent(barrelPitchPivot, false);
             shroudTopPivot.transform.localPosition = new Vector3(0f, 0.575f, 2.60f);
             shroudTopPivot.transform.localRotation = Quaternion.Euler(0f, 0f, 0f);
 
             GameObject shroudBotLeftPivot = new GameObject("VentFlapPivot_BotLeft");
-            shroudBotLeftPivot.transform.SetParent(barrelPitchPivot.transform, false);
+            shroudBotLeftPivot.transform.SetParent(barrelPitchPivot, false);
             shroudBotLeftPivot.transform.localPosition = new Vector3(-0.8660254f * 0.575f, -0.5f * 0.575f, 2.60f);
             shroudBotLeftPivot.transform.localRotation = Quaternion.Euler(0f, 0f, 120f);
 
             GameObject shroudBotRightPivot = new GameObject("VentFlapPivot_BotRight");
-            shroudBotRightPivot.transform.SetParent(barrelPitchPivot.transform, false);
+            shroudBotRightPivot.transform.SetParent(barrelPitchPivot, false);
             shroudBotRightPivot.transform.localPosition = new Vector3(0.8660254f * 0.575f, -0.5f * 0.575f, 2.60f);
             shroudBotRightPivot.transform.localRotation = Quaternion.Euler(0f, 0f, -120f);
 
@@ -198,7 +214,7 @@ namespace IndustrialRaft.Client.Decorators
 
                 if (partName.StartsWith("Turret_", StringComparison.OrdinalIgnoreCase))
                 {
-                    rend.transform.SetParent(turretYawPivot.transform, false);
+                    rend.transform.SetParent(turretYawPivot, false);
                     rend.transform.localPosition = turretCompOffset;
                     if (partName.EndsWith("SideEnergyGrille", StringComparison.OrdinalIgnoreCase))
                     {
@@ -222,7 +238,7 @@ namespace IndustrialRaft.Client.Decorators
                 }
                 else if (partName.StartsWith("BarrelCore_", StringComparison.OrdinalIgnoreCase))
                 {
-                    rend.transform.SetParent(barrelPitchPivot.transform, false);
+                    rend.transform.SetParent(barrelPitchPivot, false);
                     rend.transform.localPosition = barrelCompOffset;
                     if (partName.EndsWith("MuzzleGlow", StringComparison.OrdinalIgnoreCase))
                     {
@@ -247,7 +263,7 @@ namespace IndustrialRaft.Client.Decorators
                 }
                 else if (partName.StartsWith("ShroudTop_", StringComparison.OrdinalIgnoreCase))
                 {
-                    rend.transform.SetParent(barrelPitchPivot.transform, false);
+                    rend.transform.SetParent(barrelPitchPivot, false);
                     rend.transform.localPosition = barrelCompOffset;
                     if (partName.EndsWith("VentFlap", StringComparison.OrdinalIgnoreCase))
                     {
@@ -264,7 +280,7 @@ namespace IndustrialRaft.Client.Decorators
                 }
                 else if (partName.StartsWith("ShroudBotLeft_", StringComparison.OrdinalIgnoreCase))
                 {
-                    rend.transform.SetParent(barrelPitchPivot.transform, false);
+                    rend.transform.SetParent(barrelPitchPivot, false);
                     rend.transform.localPosition = barrelCompOffset;
                     if (partName.EndsWith("VentFlap", StringComparison.OrdinalIgnoreCase))
                     {
@@ -281,7 +297,7 @@ namespace IndustrialRaft.Client.Decorators
                 }
                 else if (partName.StartsWith("ShroudBotRight_", StringComparison.OrdinalIgnoreCase))
                 {
-                    rend.transform.SetParent(barrelPitchPivot.transform, false);
+                    rend.transform.SetParent(barrelPitchPivot, false);
                     rend.transform.localPosition = barrelCompOffset;
                     if (partName.EndsWith("VentFlap", StringComparison.OrdinalIgnoreCase))
                     {
@@ -298,27 +314,35 @@ namespace IndustrialRaft.Client.Decorators
                 }
             }
 
-            GameObject muzzlePoint = new GameObject("MuzzlePoint");
-            muzzlePoint.transform.SetParent(barrelPitchPivot.transform, false);
-            muzzlePoint.transform.localPosition = new Vector3(0f, 0f, 9.58f);
-            muzzlePoint.transform.localRotation = Quaternion.identity;
+            Transform muzzlePoint = node.muzzlePoint != null ? node.muzzlePoint : barrelPitchPivot.Find("MuzzlePoint");
+            if (muzzlePoint == null)
+            {
+                GameObject mpObj = new GameObject("MuzzlePoint");
+                mpObj.transform.SetParent(barrelPitchPivot, false);
+                mpObj.transform.localPosition = new Vector3(
+                    CationCannonTraverseLogic.MuzzleRelX,
+                    CationCannonTraverseLogic.MuzzleRelY,
+                    CationCannonTraverseLogic.MuzzleRelZ);
+                mpObj.transform.localRotation = Quaternion.identity;
+                muzzlePoint = mpObj.transform;
+            }
 
             ParticleSystem[] ventSteamSystems = new ParticleSystem[]
             {
-                CreateCationVentSteamEmitter("SteamVent_Top", barrelPitchPivot.transform, new Vector3(0f, 0.54f, 4.00f), new Vector3(0f, 1f, -0.20f)),
-                CreateCationVentSteamEmitter("SteamVent_BotLeft", barrelPitchPivot.transform, new Vector3(-0.468f, -0.27f, 4.00f), new Vector3(-0.866f, -0.5f, -0.20f)),
-                CreateCationVentSteamEmitter("SteamVent_BotRight", barrelPitchPivot.transform, new Vector3(0.468f, -0.27f, 4.00f), new Vector3(0.866f, -0.5f, -0.20f))
+                CreateCationVentSteamEmitter("SteamVent_Top", barrelPitchPivot, new Vector3(0f, 0.54f, 4.00f), new Vector3(0f, 1f, -0.20f)),
+                CreateCationVentSteamEmitter("SteamVent_BotLeft", barrelPitchPivot, new Vector3(-0.468f, -0.27f, 4.00f), new Vector3(-0.866f, -0.5f, -0.20f)),
+                CreateCationVentSteamEmitter("SteamVent_BotRight", barrelPitchPivot, new Vector3(0.468f, -0.27f, 4.00f), new Vector3(0.866f, -0.5f, -0.20f))
             };
 
             ParticleSystem[] blueSteamSystems = new ParticleSystem[]
             {
-                CreateCationBlueEnergySteamEmitter("BlueEnergySteam_Left", turretYawPivot.transform, new Vector3(1.84f, 1.00f, -1.14f), new Vector3(1f, 0.28f, 0f)),
-                CreateCationBlueEnergySteamEmitter("BlueEnergySteam_Right", turretYawPivot.transform, new Vector3(-1.84f, 1.00f, -1.14f), new Vector3(-1f, 0.28f, 0f))
+                CreateCationBlueEnergySteamEmitter("BlueEnergySteam_Left", turretYawPivot, new Vector3(1.84f, 1.00f, -1.14f), new Vector3(1f, 0.28f, 0f)),
+                CreateCationBlueEnergySteamEmitter("BlueEnergySteam_Right", turretYawPivot, new Vector3(-1.84f, 1.00f, -1.14f), new Vector3(-1f, 0.28f, 0f))
             };
 
-            node.turretYawPivot = turretYawPivot.transform;
-            node.barrelPitchPivot = barrelPitchPivot.transform;
-            node.muzzlePoint = muzzlePoint.transform;
+            node.turretYawPivot = turretYawPivot;
+            node.barrelPitchPivot = barrelPitchPivot;
+            node.muzzlePoint = muzzlePoint;
             node.shroudTopPivot = shroudTopPivot.transform;
             node.shroudBotLeftPivot = shroudBotLeftPivot.transform;
             node.shroudBotRightPivot = shroudBotRightPivot.transform;

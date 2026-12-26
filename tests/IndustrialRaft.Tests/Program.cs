@@ -69,6 +69,7 @@ namespace IndustrialRaft.Tests
             Run("Mining_DeepVeinLedgerCoolantDrillBitTitaniumAndPersist", TestDeepMiningLogicAndVeins);
             Run("BiofuelFactory_DualIngredientIntakePipeReserveAndBottling", TestBiofuelFactoryLogicAndConfig);
             Run("SlopedRoofDoor_SlopeKinematicsClearanceAndStateCodec", TestSlopedRoofDoorLogic);
+            Run("CationCannon_HitboxSpecsObbCollisionAndTraverseArcLimits", TestCationCannonTraverseLogic);
             Run("ShipSnapshotRemapper_RemapsIndicesAndStripsTech", TestShipSnapshotRemapper);
 
             LoadRealConfigForTests();
@@ -3166,6 +3167,234 @@ namespace IndustrialRaft.Tests
             AssertFalse(SlopedRoofDoorLogic.DecodeOpenState(SlopedRoofDoorLogic.EncodeOpenState(false), true), "decode false");
             AssertTrue(SlopedRoofDoorLogic.DecodeOpenState("", true), "decode fallback true");
             AssertFalse(SlopedRoofDoorLogic.DecodeOpenState("bad", false), "decode fallback false");
+        }
+
+        private static void TestCationCannonTraverseLogic()
+        {
+            CationCannonTraverseLogic.Obb[] scratch = new CationCannonTraverseLogic.Obb[CationCannonTraverseLogic.MovingObbCount];
+
+            // 1. Validate collider specs are well-formed and positive
+            AssertTrue(CationCannonTraverseLogic.BaseColliderSpecs.Length == 8, "base spec count");
+            AssertTrue(CationCannonTraverseLogic.TurretColliderSpecs.Length == 5, "turret spec count");
+            AssertTrue(CationCannonTraverseLogic.BarrelColliderSpecs.Length == 3, "barrel spec count");
+            AssertTrue(
+                CationCannonTraverseLogic.TurretColliderSpecs.Length + CationCannonTraverseLogic.BarrelColliderSpecs.Length
+                == CationCannonTraverseLogic.MovingObbCount,
+                "moving obb count matches specs");
+
+            List<CationCannonTraverseLogic.Obb> baseObbs = new List<CationCannonTraverseLogic.Obb>();
+            for (int i = 0; i < CationCannonTraverseLogic.BaseColliderSpecs.Length; i++)
+            {
+                CationCannonTraverseLogic.BoxSpec s = CationCannonTraverseLogic.BaseColliderSpecs[i];
+                AssertTrue(s.SizeX > 0f && s.SizeY > 0f && s.SizeZ > 0f, "base size > 0: " + s.Name);
+                baseObbs.Add(CationCannonTraverseLogic.Obb.CreateAxisAligned(
+                    new CationCannonTraverseLogic.Vec3(s.CenterX - s.SizeX * 0.5f, s.CenterY - s.SizeY * 0.5f, s.CenterZ - s.SizeZ * 0.5f),
+                    new CationCannonTraverseLogic.Vec3(s.CenterX + s.SizeX * 0.5f, s.CenterY + s.SizeY * 0.5f, s.CenterZ + s.SizeZ * 0.5f)));
+            }
+            for (int i = 0; i < CationCannonTraverseLogic.TurretColliderSpecs.Length; i++)
+            {
+                CationCannonTraverseLogic.BoxSpec s = CationCannonTraverseLogic.TurretColliderSpecs[i];
+                AssertTrue(s.SizeX > 0f && s.SizeY > 0f && s.SizeZ > 0f, "turret size > 0: " + s.Name);
+            }
+            for (int i = 0; i < CationCannonTraverseLogic.BarrelColliderSpecs.Length; i++)
+            {
+                CationCannonTraverseLogic.BoxSpec s = CationCannonTraverseLogic.BarrelColliderSpecs[i];
+                AssertTrue(s.SizeX > 0f && s.SizeY > 0f && s.SizeZ > 0f, "barrel size > 0: " + s.Name);
+            }
+
+            // Turret & barrel must clear own base at yaw=0, pitch=0..65
+            for (int p = 0; p <= 65; p += 5)
+            {
+                float pen = CationCannonTraverseLogic.EvaluatePosePenetration(0f, p, baseObbs, scratch);
+                AssertTrue(pen <= 0f, "self-base clearance at yaw=0 pitch=" + p + " pen=" + pen);
+            }
+
+            // 2. OBB SAT penetration math (aligned, separated, 45-deg rotated overlap, edge separation)
+            CationCannonTraverseLogic.Obb boxA = CationCannonTraverseLogic.Obb.CreateAxisAligned(
+                new CationCannonTraverseLogic.Vec3(-1f, -1f, -1f),
+                new CationCannonTraverseLogic.Vec3(1f, 1f, 1f));
+            CationCannonTraverseLogic.Obb boxBOverlap = CationCannonTraverseLogic.Obb.CreateAxisAligned(
+                new CationCannonTraverseLogic.Vec3(0.5f, -1f, -1f),
+                new CationCannonTraverseLogic.Vec3(2.5f, 1f, 1f));
+            AssertNear(CationCannonTraverseLogic.ComputeObbPenetration(boxA, boxBOverlap), 0.5f, 1e-3f, "AABB overlap depth");
+
+            CationCannonTraverseLogic.Obb boxBSep = CationCannonTraverseLogic.Obb.CreateAxisAligned(
+                new CationCannonTraverseLogic.Vec3(1.1f, -1f, -1f),
+                new CationCannonTraverseLogic.Vec3(3.1f, 1f, 1f));
+            AssertNear(CationCannonTraverseLogic.ComputeObbPenetration(boxA, boxBSep), 0f, 1e-5f, "AABB separated");
+
+            float r45 = 0.70710678f;
+            CationCannonTraverseLogic.Obb boxRotOverlap = CationCannonTraverseLogic.Obb.Create(
+                new CationCannonTraverseLogic.Vec3(2.2f, 0f, 0f),
+                new CationCannonTraverseLogic.Vec3(r45, 0f, r45),
+                new CationCannonTraverseLogic.Vec3(0f, 1f, 0f),
+                new CationCannonTraverseLogic.Vec3(-r45, 0f, r45),
+                1f, 1f, 1f);
+            AssertTrue(CationCannonTraverseLogic.ComputeObbPenetration(boxA, boxRotOverlap) > 0.1f, "rotated 45-deg overlap");
+
+            CationCannonTraverseLogic.Obb boxRotSep = CationCannonTraverseLogic.Obb.Create(
+                new CationCannonTraverseLogic.Vec3(2.45f, 0f, 0f),
+                new CationCannonTraverseLogic.Vec3(r45, 0f, r45),
+                new CationCannonTraverseLogic.Vec3(0f, 1f, 0f),
+                new CationCannonTraverseLogic.Vec3(-r45, 0f, r45),
+                1f, 1f, 1f);
+            AssertNear(CationCannonTraverseLogic.ComputeObbPenetration(boxA, boxRotSep), 0f, 1e-5f, "rotated 45-deg separated");
+
+            // 3. Free 360 yaw & -11..+65 pitch with no obstacles
+            List<CationCannonTraverseLogic.Obb> emptyObs = new List<CationCannonTraverseLogic.Obb>();
+            float fy = 0f, fp = 0f, fyv = 0f, fpv = 0f;
+            bool yb, pb, col;
+            for (int step = 0; step < 300; step++)
+            {
+                CationCannonTraverseLogic.StepConstrainedTurret(
+                    ref fy, ref fp, 175f, 65f, ref fyv, ref fpv, 0.05f, emptyObs, scratch, out yb, out pb, out col);
+                AssertFalse(yb || pb || col, "no block in free space");
+            }
+            AssertTrue(Math.Abs(CationCannonTraverseLogic.DeltaAngle(fy, 175f)) < 1.0f, "reaches yaw 175 free");
+            AssertNear(fp, 65f, 0.5f, "reaches pitch 65 free");
+
+            for (int step = 0; step < 300; step++)
+            {
+                CationCannonTraverseLogic.StepConstrainedTurret(
+                    ref fy, ref fp, -170f, -11f, ref fyv, ref fpv, 0.05f, emptyObs, scratch, out yb, out pb, out col);
+            }
+            AssertTrue(Math.Abs(CationCannonTraverseLogic.DeltaAngle(fy, -170f)) < 1.0f, "reaches yaw -170 free");
+            AssertNear(fp, -11f, 0.5f, "reaches pitch -11 free");
+
+            // 4. Side wall at X = +3.5m physically stops yaw rotation & zeroes yawVel
+            List<CationCannonTraverseLogic.Obb> sideWall = new List<CationCannonTraverseLogic.Obb>
+            {
+                CationCannonTraverseLogic.Obb.CreateAxisAligned(
+                    new CationCannonTraverseLogic.Vec3(3.5f, 0f, 1.5f),
+                    new CationCannonTraverseLogic.Vec3(4.2f, 5.0f, 9.0f))
+            };
+            float wy = 0f, wp = 5f, wyv = 0f, wpv = 0f;
+            bool sawYawBlock = false;
+            for (int step = 0; step < 200; step++)
+            {
+                CationCannonTraverseLogic.StepConstrainedTurret(
+                    ref wy, ref wp, 90f, 5f, ref wyv, ref wpv, 0.05f, sideWall, scratch, out yb, out pb, out col);
+                AssertFalse(col, "side wall never penetrated");
+                if (yb)
+                {
+                    sawYawBlock = true;
+                    AssertNear(wyv, 0f, 1e-4f, "yawVel zeroed when blocked by side wall");
+                }
+            }
+            AssertTrue(sawYawBlock, "side wall blocked yaw");
+            AssertTrue(wy > 10f && wy < 85f, "stopped flush before side wall (wy=" + wy + ")");
+
+            // 5. Rear bridge superstructure blocks 150..180..-150: smart routing via bow & unreachable dead zone
+            List<CationCannonTraverseLogic.Obb> rearBridge = new List<CationCannonTraverseLogic.Obb>
+            {
+                CationCannonTraverseLogic.Obb.CreateAxisAligned(
+                    new CationCannonTraverseLogic.Vec3(-3.0f, 0f, -10.0f),
+                    new CationCannonTraverseLogic.Vec3(3.0f, 6.0f, -5.5f))
+            };
+            AssertTrue(
+                CationCannonTraverseLogic.CanReachTargetPose(120f, 10f, -120f, 10f, rearBridge, scratch),
+                "rear bridge allows routing via forward bow");
+            AssertFalse(
+                CationCannonTraverseLogic.CanReachTargetPose(120f, 10f, 180f, 10f, rearBridge, scratch),
+                "rear bridge 180 deg is dead zone");
+
+            float ry = 120f, rp = 10f, ryv = 0f, rpv = 0f;
+            bool crossedZero = false;
+            for (int step = 0; step < 300; step++)
+            {
+                CationCannonTraverseLogic.StepConstrainedTurret(
+                    ref ry, ref rp, -120f, 10f, ref ryv, ref rpv, 0.05f, rearBridge, scratch, out yb, out pb, out col);
+                AssertFalse(col, "routing around rear bridge never collides");
+                if (Math.Abs(ry) < 15f)
+                {
+                    crossedZero = true;
+                }
+            }
+            AssertTrue(crossedZero, "turret smartly routed across bow (0 deg)");
+            AssertTrue(Math.Abs(CationCannonTraverseLogic.DeltaAngle(ry, -120f)) < 1.0f, "turret reached -120 deg");
+
+            // 6. Low half-wall (Y=0..1.21m) clears at pitch >= 0, blocks depression, and decoupled pitch-up clears barrier
+            List<CationCannonTraverseLogic.Obb> lowWall = new List<CationCannonTraverseLogic.Obb>
+            {
+                CationCannonTraverseLogic.Obb.CreateAxisAligned(
+                    new CationCannonTraverseLogic.Vec3(-4.0f, 0f, 6.5f),
+                    new CationCannonTraverseLogic.Vec3(4.0f, 1.21f, 7.0f))
+            };
+            AssertFalse(CationCannonTraverseLogic.IsPoseBlocked(0f, 0f, lowWall, scratch), "low half-wall clears at pitch=0");
+            AssertTrue(CationCannonTraverseLogic.IsPoseBlocked(0f, -12f, lowWall, scratch), "low half-wall blocks pitch=-12");
+            float ly = 0f, lp = 0f, lyv = 0f, lpv = 0f;
+            bool sawPitchBlock = false;
+            for (int step = 0; step < 100; step++)
+            {
+                CationCannonTraverseLogic.StepConstrainedTurret(
+                    ref ly, ref lp, 0f, -12f, ref lyv, ref lpv, 0.05f, lowWall, scratch, out yb, out pb, out col);
+                AssertFalse(col, "never depresses through low half-wall");
+                if (pb) sawPitchBlock = true;
+            }
+            AssertTrue(sawPitchBlock, "low half-wall blocks depression");
+            AssertTrue(lp > -11.5f, "stopped above low half-wall (lp=" + lp + ")");
+
+            // Decoupled pitch-up clears a mid-height barrier before yawing over it
+            List<CationCannonTraverseLogic.Obb> midBarrier = new List<CationCannonTraverseLogic.Obb>
+            {
+                CationCannonTraverseLogic.Obb.CreateAxisAligned(
+                    new CationCannonTraverseLogic.Vec3(2.8f, 0f, 4.5f),
+                    new CationCannonTraverseLogic.Vec3(3.4f, 3.0f, 6.5f))
+            };
+            AssertTrue(
+                CationCannonTraverseLogic.CanReachTargetPose(0f, 0f, 45f, 35f, midBarrier, scratch),
+                "decoupled pitch-up makes yaw over mid barrier reachable");
+            float my = 0f, mp = 0f, myv = 0f, mpv = 0f;
+            for (int step = 0; step < 160; step++)
+            {
+                CationCannonTraverseLogic.StepConstrainedTurret(
+                    ref my, ref mp, 45f, 35f, ref myv, ref mpv, 0.05f, midBarrier, scratch, out yb, out pb, out col);
+                AssertFalse(col, "decoupled pitch-up never collides");
+            }
+            AssertTrue(mp > 25f, "turret pitched up over mid barrier (mp=" + mp + ")");
+
+            // 7. Extended forward deck stops extreme barrel depression cleanly above deck (physical limit ~ -11.7 deg)
+            List<CationCannonTraverseLogic.Obb> fwdDeck = new List<CationCannonTraverseLogic.Obb>
+            {
+                CationCannonTraverseLogic.Obb.CreateAxisAligned(
+                    new CationCannonTraverseLogic.Vec3(-6.0f, -0.35f, 5.0f),
+                    new CationCannonTraverseLogic.Vec3(6.0f, 0.0f, 12.0f))
+            };
+            AssertTrue(CationCannonTraverseLogic.IsPoseBlocked(0f, -12f, fwdDeck, scratch), "forward deck blocks pitch=-12");
+            AssertFalse(CationCannonTraverseLogic.IsPoseBlocked(0f, -11.5f, fwdDeck, scratch), "forward deck clears pitch=-11.5");
+            float dy = 0f, dp = 5f, dyv = 0f, dpv = 0f;
+            for (int step = 0; step < 120; step++)
+            {
+                CationCannonTraverseLogic.StepConstrainedTurret(
+                    ref dy, ref dp, 0f, -12f, ref dyv, ref dpv, 0.05f, fwdDeck, scratch, out yb, out pb, out col);
+                AssertFalse(col, "never penetrates forward deck");
+            }
+            AssertTrue(dp >= -11.7f && dp <= -11.0f, "barrel stops flush above forward deck (dp=" + dp + ")");
+
+            // 8. Unstick safety: overlapping wall forbids rotating deeper while permitting backing out
+            List<CationCannonTraverseLogic.Obb> overlapWall = new List<CationCannonTraverseLogic.Obb>
+            {
+                CationCannonTraverseLogic.Obb.CreateAxisAligned(
+                    new CationCannonTraverseLogic.Vec3(0.1f, 1.5f, 5.0f),
+                    new CationCannonTraverseLogic.Vec3(2.0f, 3.5f, 8.0f))
+            };
+            float startPen = CationCannonTraverseLogic.EvaluatePosePenetration(0f, 0f, overlapWall, scratch);
+            AssertTrue(startPen > 0f, "setup starts overlapping");
+
+            float uyDeep = 0f, upDeep = 0f, uyvDeep = 0f, upvDeep = 0f;
+            CationCannonTraverseLogic.StepConstrainedTurret(
+                ref uyDeep, ref upDeep, 15f, 0f, ref uyvDeep, ref upvDeep, 0.1f, overlapWall, scratch, out yb, out pb, out col);
+            float deeperPen = CationCannonTraverseLogic.EvaluatePosePenetration(uyDeep, upDeep, overlapWall, scratch);
+            AssertTrue(deeperPen <= startPen + 1e-4f, "unstick forbids rotating deeper into wall");
+
+            float uyOut = 0f, upOut = 0f, uyvOut = 0f, upvOut = 0f;
+            for (int step = 0; step < 40; step++)
+            {
+                CationCannonTraverseLogic.StepConstrainedTurret(
+                    ref uyOut, ref upOut, -30f, 0f, ref uyvOut, ref upvOut, 0.05f, overlapWall, scratch, out yb, out pb, out col);
+            }
+            float outPen = CationCannonTraverseLogic.EvaluatePosePenetration(uyOut, upOut, overlapWall, scratch);
+            AssertTrue(outPen < startPen, "unstick allows backing out (outPen=" + outPen + " < startPen=" + startPen + ")");
         }
     }
 }
