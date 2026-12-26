@@ -4,6 +4,7 @@ using System.IO;
 using System.Text;
 using IndustrialRaft.Core;
 using IndustrialRaft.Machines;
+using IndustrialRaft.Machines.Architecture;
 using IndustrialRaft.Machines.Assembler;
 using IndustrialRaft.Machines.DroneTrading;
 using IndustrialRaft.Machines.Farming;
@@ -67,6 +68,8 @@ namespace IndustrialRaft.Tests
             Run("Mining_ShallowFilterMaskTerminalHitTestHarvestAndPersist", TestShallowMiningLogic);
             Run("Mining_DeepVeinLedgerCoolantDrillBitTitaniumAndPersist", TestDeepMiningLogicAndVeins);
             Run("BiofuelFactory_DualIngredientIntakePipeReserveAndBottling", TestBiofuelFactoryLogicAndConfig);
+            Run("SlopedRoofDoor_SlopeKinematicsClearanceAndStateCodec", TestSlopedRoofDoorLogic);
+            Run("ShipSnapshotRemapper_RemapsIndicesAndStripsTech", TestShipSnapshotRemapper);
 
             LoadRealConfigForTests();
 
@@ -952,7 +955,9 @@ namespace IndustrialRaft.Tests
             AssertTrue(GameConfigStore.GetDeepMiningPlatformConfig() != null, "machines.json -> deepMiningPlatform loaded");
             AssertTrue(GameConfigStore.GetNetExtractorConfig() != null, "machines.json -> netExtractor loaded");
 
-            AssertTrue(GameConfigStore.Items.Items.Count == 55, "expected 55 items, got " + GameConfigStore.Items.Items.Count);
+            AssertTrue(GameConfigStore.Items.Items.Count == 57, "expected 57 items, got " + GameConfigStore.Items.Items.Count);
+            AssertTrue(GameConfigStore.Items.Items.ContainsKey("IR_Block_SlopedRoofDoor"), "IR_Block_SlopedRoofDoor config exists");
+            AssertTrue(GameConfigStore.Items.Items.ContainsKey("IR_Block_SlopedRoofDoorTall"), "IR_Block_SlopedRoofDoorTall config exists");
             AssertTrue(GameConfigStore.Items.Items.ContainsKey("IR_Placeable_FarmBotStation"), "IR_Placeable_FarmBotStation config exists");
             AssertTrue(GameConfigStore.Items.Items.ContainsKey("IR_Placeable_ShallowMiningPlatform"), "IR_Placeable_ShallowMiningPlatform config exists");
             AssertTrue(GameConfigStore.Items.Items.ContainsKey("IR_Placeable_DeepMiningPlatform"), "IR_Placeable_DeepMiningPlatform config exists");
@@ -3073,6 +3078,94 @@ namespace IndustrialRaft.Tests
             TechNodeDefinition hpNode;
             AssertTrue(TechTreeCatalog.TryGetNode("tech_biofuel_factory", out bioNode) && bioNode != null && bioNode.Tier == 2, "tech_biofuel_factory exists at Tier 2");
             AssertTrue(TechTreeCatalog.TryGetNode("tech_high_power", out hpNode) && hpNode != null && Array.IndexOf(hpNode.Prerequisites, "tech_biofuel_factory") >= 0, "tech_high_power requires tech_biofuel_factory");
+        }
+
+        private static void TestShipSnapshotRemapper()
+        {
+            Dictionary<uint, uint> map = new Dictionary<uint, uint>();
+            map[101u] = 901u;
+            map[102u] = 902u;
+            map[201u] = 950u;
+            map[301u] = 999u;
+
+            string input =
+                "VERSION=2\n" +
+                "MACHINE|BANK|101|1|0|2|wh=500;mode=1\n" +
+                "MACHINE|CATION|102|3|0|4|teid=777;mode=2\n" +
+                "LINK|1|101|0|1|0|2|2|102|1|3|0|4\n" +
+                "CONVEYOR|belt1|1,101,out,0,0,0,1,0,0|2,201,in,2,0,0,-1,0,0|0|0|1|10:0.5\n" +
+                "PLANTGENE|301|g1=2\n" +
+                "PLANTGENE|888|unmapped\n" +
+                "TECH_INIT|1\n" +
+                "TECH|tech_high_power\n" +
+                "TRIP_INIT|1\n" +
+                "TRIP|1|101|0|1|0|2\n";
+
+            string output = ShipSnapshotRemapper.RemapSnapshot(input, map, "s2_abc123");
+
+            AssertTrue(output.IndexOf("TECH_INIT", StringComparison.Ordinal) < 0, "TECH_INIT must be stripped");
+            AssertTrue(output.IndexOf("TECH|tech_high_power", StringComparison.Ordinal) < 0, "TECH entries must be stripped");
+            AssertTrue(output.IndexOf("MACHINE|BANK|901|1|0|2|wh=500;mode=1", StringComparison.Ordinal) >= 0, "BANK objectIndex remapped");
+            AssertTrue(output.IndexOf("MACHINE|CATION|902|3|0|4|teid=0;mode=2", StringComparison.Ordinal) >= 0, "CATION objectIndex remapped and teid reset");
+            AssertTrue(output.IndexOf("LINK|1|901|0|1|0|2|2|902|1|3|0|4", StringComparison.Ordinal) >= 0, "LINK endpoints remapped");
+            AssertTrue(output.IndexOf("CONVEYOR|belt1_s2_abc123|1,901,out,0,0,0,1,0,0|2,950,in,2,0,0,-1,0,0|0|0|1|10:0.5", StringComparison.Ordinal) >= 0, "CONVEYOR spanId suffixed and anchor indices remapped");
+            AssertTrue(output.IndexOf("PLANTGENE|999|g1=2", StringComparison.Ordinal) >= 0, "Mapped PLANTGENE remapped");
+            AssertTrue(output.IndexOf("unmapped", StringComparison.Ordinal) < 0, "Unmapped PLANTGENE dropped");
+            AssertTrue(output.IndexOf("TRIP|1|901|0|1|0|2", StringComparison.Ordinal) >= 0, "TRIP objectIndex remapped");
+        }
+
+        private static void TestSlopedRoofDoorLogic()
+        {
+            float ux, uy, uz;
+
+            SlopedRoofDoorLogic.SlopedToLocal(0f, 0f, 0f, out ux, out uy, out uz);
+            AssertNear(ux, 0f, 1e-3f, "origin ux");
+            AssertNear(uy, 0f, 1e-3f, "origin uy");
+            AssertNear(uz, 0f, 1e-3f, "origin uz");
+
+            SlopedRoofDoorLogic.SlopedToLocal(0f, SlopedRoofDoorLogic.SingleRampLength, 0f, out ux, out uy, out uz);
+            AssertNear(ux, 0f, 1e-3f, "single top ux");
+            AssertNear(uy, SlopedRoofDoorLogic.SingleRiseY, 1e-3f, "single top uy");
+            AssertNear(uz, SlopedRoofDoorLogic.SingleRunZ, 1e-3f, "single top uz");
+
+            SlopedRoofDoorLogic.SlopedToLocal(0f, SlopedRoofDoorLogic.TallRampLength, 0f, out ux, out uy, out uz);
+            AssertNear(ux, 0f, 1e-3f, "tall top ux");
+            AssertNear(uy, SlopedRoofDoorLogic.TallRiseY, 1e-3f, "tall top uy");
+            AssertNear(uz, SlopedRoofDoorLogic.TallRunZ, 1e-3f, "tall top uz");
+
+            // Progress stepping & monotonic cubic easing
+            AssertNear(SlopedRoofDoorLogic.EvaluateSmoothAngleDeg(0f), 0f, 1e-4f, "closed angle");
+            AssertNear(SlopedRoofDoorLogic.EvaluateSmoothAngleDeg(1f), SlopedRoofDoorLogic.OpenAngleDeg, 1e-4f, "open angle");
+            float p = 0f;
+            float prevAng = -1f;
+            for (int i = 0; i < 10; i++)
+            {
+                p = SlopedRoofDoorLogic.StepProgress(p, true, SlopedRoofDoorLogic.AnimDurationSec * 0.1f);
+                float ang = SlopedRoofDoorLogic.EvaluateSmoothAngleDeg(p);
+                AssertTrue(ang >= prevAng, "opening angle must be monotonic");
+                prevAng = ang;
+            }
+            AssertNear(p, 1f, 1e-4f, "reaches full open");
+            p = SlopedRoofDoorLogic.StepProgress(p, false, SlopedRoofDoorLogic.AnimDurationSec * 2f);
+            AssertNear(p, 0f, 1e-4f, "clamps cleanly at closed");
+
+            // Clearance invariant across full 0..95 deg swing for both leaves at u = 0.08m
+            for (int deg = 0; deg <= 95; deg += 5)
+            {
+                SlopedRoofDoorLogic.EvaluateLeafFreeEdgePosition(true, 0.08f, deg, out ux, out uy, out uz);
+                AssertTrue(uy > 0.05f, "left leaf clears deck/foundation at deg=" + deg + " (uy=" + uy + ")");
+                AssertTrue(Math.Abs(ux) <= 0.74f, "left leaf clears side roof at deg=" + deg + " (ux=" + ux + ")");
+
+                SlopedRoofDoorLogic.EvaluateLeafFreeEdgePosition(false, 0.08f, deg, out ux, out uy, out uz);
+                AssertTrue(uy > 0.05f, "right leaf clears deck/foundation at deg=" + deg + " (uy=" + uy + ")");
+                AssertTrue(Math.Abs(ux) <= 0.74f, "right leaf clears side roof at deg=" + deg + " (ux=" + ux + ")");
+            }
+
+            // Encode / decode round-trip
+            AssertTrue(SlopedRoofDoorLogic.DecodeOpenState(SlopedRoofDoorLogic.EncodeOpenState(true), false), "decode true");
+            AssertFalse(SlopedRoofDoorLogic.DecodeOpenState(SlopedRoofDoorLogic.EncodeOpenState(false), true), "decode false");
+            AssertTrue(SlopedRoofDoorLogic.DecodeOpenState("", true), "decode fallback true");
+            AssertFalse(SlopedRoofDoorLogic.DecodeOpenState("bad", false), "decode fallback false");
         }
     }
 }

@@ -584,6 +584,12 @@ namespace IndustrialRaft.UI
                         continue;
                     }
 
+                    // 建筑锤结构构件（如斜甲板双开门）不可放进背包手持，从 F7 物品发放器隐藏
+                    if (item.settings_buildable != null && item.settings_buildable.HasBuildablePrefabs && !item.settings_buildable.Placeable)
+                    {
+                        continue;
+                    }
+
                     string label = item.settings_Inventory != null && !string.IsNullOrEmpty(item.settings_Inventory.DisplayName)
                         ? item.settings_Inventory.DisplayName
                         : item.UniqueName;

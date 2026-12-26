@@ -64,6 +64,8 @@ namespace IndustrialRaft.Core
         public const int ItemIndexDeepMiningPlatform = 29054;
         public const int ItemIndexMiningDrillBit = 29055;
         public const int ItemIndexBiofuelFactory = 29056;
+        public const int ItemIndexSlopedRoofDoor = 29057;
+        public const int ItemIndexSlopedRoofDoorTall = 29058;
 
         public const string ItemNameWrench = "IR_IndustrialWrench";
         public const string ItemNamePrototypeGenerator = "IR_Placeable_PrototypeGenerator";
@@ -120,5 +122,7 @@ namespace IndustrialRaft.Core
         public const string ItemNameDeepMiningPlatform = "IR_Placeable_DeepMiningPlatform";
         public const string ItemNameMiningDrillBit = "IR_Item_MiningDrillBit";
         public const string ItemNameBiofuelFactory = "IR_Placeable_BiofuelFactory";
+        public const string ItemNameSlopedRoofDoor = "IR_Block_SlopedRoofDoor";
+        public const string ItemNameSlopedRoofDoorTall = "IR_Block_SlopedRoofDoorTall";
     }
 }

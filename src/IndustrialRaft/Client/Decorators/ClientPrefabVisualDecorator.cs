@@ -134,6 +134,12 @@ namespace IndustrialRaft.Client.Decorators
                 case PluginInfo.ItemIndexBiofuelFactory:
                     DecorateBiofuelFactory(prefabRoot);
                     break;
+                case PluginInfo.ItemIndexSlopedRoofDoor:
+                    DecorateSlopedRoofDoor(prefabRoot, allItems, false);
+                    break;
+                case PluginInfo.ItemIndexSlopedRoofDoorTall:
+                    DecorateSlopedRoofDoor(prefabRoot, allItems, true);
+                    break;
             }
         }
 

@@ -116,8 +116,11 @@ namespace IndustrialRaft.Systems
                 }
             }
 
-            Transform parent = null;
-            if (SingletonGeneric<GameManager>.Singleton != null)
+            Transform anchorTransform = a.Kind == PowerEndpointKind.Battery
+                ? (a.Battery != null ? a.Battery.transform : null)
+                : (a.Node != null ? a.Node.PowerNodeTransform : null);
+            Transform parent = IndustrialRaft.Compat.ShipContextCompat.GetShipPivot(anchorTransform);
+            if (parent == null && SingletonGeneric<GameManager>.Singleton != null)
             {
                 parent = SingletonGeneric<GameManager>.Singleton.lockedPivot;
             }
@@ -344,8 +347,11 @@ namespace IndustrialRaft.Systems
                 }
             }
 
-            Transform parent = null;
-            if (SingletonGeneric<GameManager>.Singleton != null)
+            Transform anchorTransform = a.Kind == PowerEndpointKind.Battery
+                ? (a.Battery != null ? a.Battery.transform : null)
+                : (a.Node != null ? a.Node.PowerNodeTransform : null);
+            Transform parent = IndustrialRaft.Compat.ShipContextCompat.GetShipPivot(anchorTransform);
+            if (parent == null && SingletonGeneric<GameManager>.Singleton != null)
             {
                 parent = SingletonGeneric<GameManager>.Singleton.lockedPivot;
             }

@@ -45,6 +45,7 @@ namespace IndustrialRaft.Machines
                 bool shiftHeld = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
                 if (controlId == "SonarScreen")
                 {
+                    if (!owner.IsScreenInteractive) return;
                     DeepMiningScreenHitKind hitKind;
                     if (TryRaycastScreen(owner, out hitKind))
                     {

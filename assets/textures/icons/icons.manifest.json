@@ -575,6 +575,22 @@
         "Mat_HoneyFill": { "base_color": [0.96, 0.72, 0.10], "emission": [0.40, 0.24, 0.02], "emission_strength": 1.4 },
         "Mat_FuelFill": { "base_color": [0.90, 0.44, 0.08], "emission": [0.38, 0.16, 0.02], "emission_strength": 1.4 }
       }
+    },
+    "IR_Block_SlopedRoofDoor": {
+      "mode": "3d",
+      "source": "assets/models/sloped_roof_door/sloped_roof_door.blend",
+      "azimuth": 148,
+      "elevation": 32,
+      "lens": 50,
+      "padding": 0.06
+    },
+    "IR_Block_SlopedRoofDoorTall": {
+      "mode": "3d",
+      "source": "assets/models/sloped_roof_door_tall/sloped_roof_door_tall.blend",
+      "azimuth": 148,
+      "elevation": 30,
+      "lens": 50,
+      "padding": 0.06
     }
   }
 }

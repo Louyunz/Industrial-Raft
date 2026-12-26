@@ -66,12 +66,19 @@ namespace IndustrialRaft.Items
             Block block = ctx.Block;
             block.snapsToQuads = true;
 
-            // 2×2 (3.0m × 3.0m)，底面抬高至 Y >= 0.14m 允许甲板电缆无碰撞共位
-            BoxCollider mainCol = AddSolidBoxCollider(
+            // 2×2 (3.0m × 3.0m)，底面抬高至 Y >= 0.14m 允许甲板电缆无碰撞共位；
+            // 上部主体碰撞盒前缘收缩至 Z <= 0.92m，确保前方终端屏、电源开关与出料仓完全裸露不被遮挡
+            BoxCollider deckCol = AddSolidBoxCollider(
+                rootObj.transform,
+                "ShallowMineDeckCollider",
+                new Vector3(0f, 0.30f, 0f),
+                new Vector3(2.74f, 0.32f, 2.74f));
+
+            BoxCollider bodyCol = AddSolidBoxCollider(
                 rootObj.transform,
                 "ShallowMineBodyCollider",
-                new Vector3(0f, 0.94f, 0f),
-                new Vector3(2.74f, 1.60f, 2.74f));
+                new Vector3(0f, 1.10f, -0.22f),
+                new Vector3(2.68f, 1.28f, 2.28f));
 
             AddOverlapBox(
                 rootObj.transform,
@@ -97,8 +104,8 @@ namespace IndustrialRaft.Items
             GameObject powerZone = CreateInteractZone<ShallowMiningControlNode>(
                 rootObj.transform,
                 "ShallowMine_PowerToggle",
-                new Vector3(-1.24f, 1.12f, 0.92f),
-                new Vector3(0.32f, 0.44f, 0.34f),
+                new Vector3(-1.25f, 1.12f, 1.10f),
+                new Vector3(0.24f, 0.36f, 0.24f),
                 out powerCtrl);
             powerCtrl.controlId = "PowerToggle";
             powerCtrl.ownerPlatform = node;
@@ -108,7 +115,7 @@ namespace IndustrialRaft.Items
                 rootObj.transform,
                 "ShallowMine_FilterScreen",
                 new Vector3(-0.62f, 1.14f, 1.12f),
-                new Vector3(0.96f, 0.76f, 0.14f),
+                new Vector3(0.96f, 0.76f, 0.10f),
                 out screenCtrl);
             screenCtrl.controlId = "FilterScreen";
             screenCtrl.ownerPlatform = node;
@@ -127,10 +134,11 @@ namespace IndustrialRaft.Items
 
             FinalizePlaceableBlockPrefab(
                 block,
-                new BoxCollider[] { mainCol },
+                new BoxCollider[] { deckCol, bodyCol },
                 new Collider[]
                 {
-                    mainCol,
+                    deckCol,
+                    bodyCol,
                     powerZone.GetComponent<BoxCollider>(),
                     screenZone.GetComponent<BoxCollider>(),
                     outputZone.GetComponent<BoxCollider>()
@@ -199,8 +207,10 @@ namespace IndustrialRaft.Items
             // 放置锚点在后方支撑甲板（0,0,0），平台主体按 CenterLocalOffset (+Z 1.5m) 伸入中央镂空水井
             Vector3 c = DeepMiningPlatformNode.CenterLocalOffset;
 
-            // 3×3 环形碰撞体（中央留空给钻杆入水，底面 >= Y=0.14m 允许电缆共位）
-            BoxCollider colNorth = AddSolidBoxCollider(rootObj.transform, "DeepMineColNorth", c + new Vector3(0f, 1.00f, 1.48f), new Vector3(4.26f, 1.72f, 1.28f));
+            // 3×3 环形碰撞体（中央留空给钻杆入水，底面 >= Y=0.14m 允许电缆共位；
+            // 北侧上部碰撞盒前缘收缩至 Z <= 1.64m，确保前方声呐屏、电源开关与出料仓完全裸露不被遮挡）
+            BoxCollider colNorthDeck = AddSolidBoxCollider(rootObj.transform, "DeepMineColNorthDeck", c + new Vector3(0f, 0.30f, 1.48f), new Vector3(4.26f, 0.32f, 1.28f));
+            BoxCollider colNorthUpper = AddSolidBoxCollider(rootObj.transform, "DeepMineColNorthUpper", c + new Vector3(0f, 1.16f, 1.24f), new Vector3(4.20f, 1.40f, 0.80f));
             BoxCollider colSouth = AddSolidBoxCollider(rootObj.transform, "DeepMineColSouth", c + new Vector3(0f, 1.00f, -1.48f), new Vector3(4.26f, 1.72f, 1.28f));
             BoxCollider colWest = AddSolidBoxCollider(rootObj.transform, "DeepMineColWest", c + new Vector3(-1.48f, 1.00f, 0f), new Vector3(1.28f, 1.72f, 1.68f));
             BoxCollider colEast = AddSolidBoxCollider(rootObj.transform, "DeepMineColEast", c + new Vector3(1.48f, 1.00f, 0f), new Vector3(1.28f, 1.72f, 1.68f));
@@ -240,8 +250,8 @@ namespace IndustrialRaft.Items
             GameObject powerZone = CreateInteractZone<DeepMiningControlNode>(
                 rootObj.transform,
                 "DeepMine_PowerToggle",
-                c + new Vector3(1.48f, 1.08f, 1.68f),
-                new Vector3(0.46f, 0.56f, 0.42f),
+                c + new Vector3(1.48f, 1.08f, 1.92f),
+                new Vector3(0.36f, 0.48f, 0.30f),
                 out powerCtrl);
             powerCtrl.controlId = "PowerToggle";
             powerCtrl.ownerPlatform = node;
@@ -251,7 +261,7 @@ namespace IndustrialRaft.Items
                 rootObj.transform,
                 "DeepMine_SonarScreen",
                 c + new Vector3(-1.38f, 1.24f, 1.87f),
-                new Vector3(1.02f, 0.82f, 0.14f),
+                new Vector3(1.02f, 0.82f, 0.10f),
                 out screenCtrl);
             screenCtrl.controlId = "SonarScreen";
             screenCtrl.ownerPlatform = node;
@@ -280,10 +290,10 @@ namespace IndustrialRaft.Items
 
             FinalizePlaceableBlockPrefab(
                 block,
-                new BoxCollider[] { colNorth, colSouth, colWest, colEast },
+                new BoxCollider[] { colNorthDeck, colNorthUpper, colSouth, colWest, colEast },
                 new Collider[]
                 {
-                    colNorth, colSouth, colWest, colEast,
+                    colNorthDeck, colNorthUpper, colSouth, colWest, colEast,
                     powerZone.GetComponent<BoxCollider>(),
                     screenZone.GetComponent<BoxCollider>(),
                     drillBayZone.GetComponent<BoxCollider>(),

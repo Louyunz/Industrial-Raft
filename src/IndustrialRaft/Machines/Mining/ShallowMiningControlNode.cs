@@ -45,6 +45,7 @@ namespace IndustrialRaft.Machines
                 bool shiftHeld = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
                 if (controlId == "FilterScreen")
                 {
+                    if (!owner.IsScreenInteractive) return;
                     ShallowMiningScreenHitKind hitKind;
                     int hitSlot;
                     if (TryRaycastScreen(owner, out hitKind, out hitSlot))

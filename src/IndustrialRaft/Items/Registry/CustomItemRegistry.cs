@@ -72,6 +72,8 @@ namespace IndustrialRaft.Items
         private static Item_Base _deepMiningPlatformItem;
         private static Item_Base _miningDrillBitItem;
         private static Item_Base _biofuelFactoryItem;
+        private static Item_Base _slopedRoofDoorItem;
+        private static Item_Base _slopedRoofDoorTallItem;
         private static bool _initialized;
 
         private static void RegisterPlacementTemplate(int uniqueIndex, Item_Base templateItem)
@@ -344,6 +346,16 @@ namespace IndustrialRaft.Items
             get { return _biofuelFactoryItem; }
         }
 
+        public static Item_Base SlopedRoofDoorItem
+        {
+            get { return _slopedRoofDoorItem; }
+        }
+
+        public static Item_Base SlopedRoofDoorTallItem
+        {
+            get { return _slopedRoofDoorTallItem; }
+        }
+
         public static void EnsureRegistered()
         {
             GameConfigRuntime.EnsureInitialized();
@@ -427,7 +439,9 @@ namespace IndustrialRaft.Items
                 _shallowMiningPlatformItem,
                 _deepMiningPlatformItem,
                 _miningDrillBitItem,
-                _biofuelFactoryItem
+                _biofuelFactoryItem,
+                _slopedRoofDoorItem,
+                _slopedRoofDoorTallItem
             };
         }
 
@@ -608,6 +622,8 @@ namespace IndustrialRaft.Items
             _shallowMiningPlatformItem = BuildShallowMiningPlatformItem(allItems);
             _deepMiningPlatformItem = BuildDeepMiningPlatformItem(allItems);
             _biofuelFactoryItem = BuildBiofuelFactoryItem(allItems);
+            _slopedRoofDoorItem = BuildSlopedRoofDoorItem(allItems);
+            _slopedRoofDoorTallItem = BuildSlopedRoofDoorTallItem(allItems);
             Systems.Logistics.StorageHopperMountHelper.GetOrCreateHopperQuadType();
             totalSw.Stop();
 
@@ -753,6 +769,51 @@ namespace IndustrialRaft.Items
             if (!craft.LearnedFromBeginning && GameReflection.RecipeHiddenInResearchTable != null)
             {
                 // 所有初始锁定的工业科技均通过超级计算机解锁，禁止出现在原版研究台列表
+                GameReflection.RecipeHiddenInResearchTable.SetValue(recipe, true);
+            }
+            return recipe;
+        }
+
+        /// <summary>
+        /// 为建筑锤结构构件构建配方：固定 CraftingCategory.Nothing、初始已解锁、研究台隐藏，同时保留非空材料消耗 NewCost。
+        /// </summary>
+        internal static ItemInstance_Recipe BuildHammerRecipe(List<Item_Base> allItems, string uniqueName)
+        {
+            ItemInstance_Recipe recipe = new ItemInstance_Recipe(CraftingCategory.Nothing, true, true, string.Empty, 0);
+            recipe.NewCost = new CostMultiple[0];
+
+            ItemConfigEntry cfg = GameConfigStore.GetItemConfig(uniqueName);
+            if (cfg != null && cfg.Crafting != null && cfg.Crafting.Costs != null && cfg.Crafting.Costs.Count > 0)
+            {
+                List<CostMultiple> costs = new List<CostMultiple>(cfg.Crafting.Costs.Count);
+                bool valid = true;
+                for (int i = 0; i < cfg.Crafting.Costs.Count; i++)
+                {
+                    CraftingCostConfig c = cfg.Crafting.Costs[i];
+                    if (c == null || string.IsNullOrEmpty(c.ItemName) || c.Amount <= 0)
+                    {
+                        valid = false;
+                        break;
+                    }
+                    Item_Base mat = ResolveRecipeIngredient(allItems, c.ItemName);
+                    if (mat == null)
+                    {
+                        GameConfigStore.ReportErrorOnce(
+                            "hammer_recipe_missing_mat:" + uniqueName + ":" + c.ItemName,
+                            "items.json -> items." + uniqueName + ".crafting.costs[" + i + "] 引用的材料 '" + c.ItemName + "' 不存在。");
+                        valid = false;
+                        break;
+                    }
+                    costs.Add(new CostMultiple(new Item_Base[] { mat }, c.Amount));
+                }
+                if (valid)
+                {
+                    recipe.NewCost = costs.ToArray();
+                }
+            }
+
+            if (GameReflection.RecipeHiddenInResearchTable != null)
+            {
                 GameReflection.RecipeHiddenInResearchTable.SetValue(recipe, true);
             }
             return recipe;

@@ -883,3 +883,13 @@ item.biofuel_factory.name=工业生物燃料工厂
 item.biofuel_factory.desc=3×3 自动化生物燃料精炼机组，左右双通用进料口可自动分拣生食生物质与蜂蜜，经发酵精馏产出生物燃料；支持后置燃油管道直供原版油箱与涡轮发电机，同时可自动灌装罐装生物燃料送上传送带
 hud.biofuel_factory.insert_item=放入 {0}
 hud.biofuel_factory.take_output=捡到 {0}
+
+# =========================================================================
+# 27. 斜甲板双开门 (item.sloped_roof_door*.* / hud.sloped_roof_door.*)
+# =========================================================================
+item.sloped_roof_door.name=矮斜甲板双开门
+item.sloped_roof_door.desc=单块木质屋顶高度的斜甲板对开门，与原版木质屋顶斜率完全一致，闭合时可无缝融入斜甲板并支持行走
+item.sloped_roof_door_tall.name=斜甲板双开门
+item.sloped_roof_door_tall.desc=两块木质屋顶整层高度的斜甲板对开门，与原版木质屋顶斜率完全一致，一步封堵斜甲板船体缺口并可直立通行
+hud.sloped_roof_door.prompt_open=打开
+hud.sloped_roof_door.prompt_close=关闭

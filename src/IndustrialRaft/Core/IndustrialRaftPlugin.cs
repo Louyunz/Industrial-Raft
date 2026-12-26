@@ -104,6 +104,7 @@ namespace IndustrialRaft.Core
 
             // 若 ItemManager 已经提前初始化，立即补注册
             CustomItemRegistry.EnsureRegistered();
+            ShipContextCompat.EnsureCrossWorldHooksBound();
 
             ClientModule clientImpl = _clientModule as ClientModule;
             if (clientImpl != null)
@@ -122,6 +123,11 @@ namespace IndustrialRaft.Core
 
         private void Update()
         {
+            if (!ShipContextCompat.AreCrossWorldHooksBound)
+            {
+                ShipContextCompat.EnsureCrossWorldHooksBound();
+            }
+
             float dt = Time.deltaTime;
 
             if (_serverModule != null && (RuntimeServices.IsServerOnly || RaftGameFacade.IsHost))

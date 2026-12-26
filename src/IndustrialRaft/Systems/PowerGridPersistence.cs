@@ -269,6 +269,242 @@ namespace IndustrialRaft.Systems
         }
 
         /// <summary>
+        /// 导出指定船只（MultiRaftCore shipId）的工业机器、电网连线、传送带、转基因作物与跳闸状态快照。
+        /// 不包含全局 TECH| 解锁，以免跨世界覆盖目标世界科技进度。
+        /// </summary>
+        public static string ExportShipSnapshotText(ushort shipId, Transform shipPivot)
+        {
+            StringBuilder sb = new StringBuilder();
+            sb.AppendLine("VERSION=2");
+            int exportedCount = 0;
+
+            List<IStatefulMachine> machines = MachineStateRegistry.GetSnapshot();
+            Dictionary<string, string> scratch = new Dictionary<string, string>(StringComparer.Ordinal);
+            for (int i = 0; i < machines.Count; i++)
+            {
+                IStatefulMachine m = machines[i];
+                if (m == null || !m.IsPlaced || m.MachineTransform == null)
+                {
+                    continue;
+                }
+                if (IndustrialRaft.Compat.ShipContextCompat.GetShipId(m.MachineTransform) != shipId)
+                {
+                    continue;
+                }
+                scratch.Clear();
+                m.WriteState(scratch);
+                uint objIdx = MachineStateRegistry.GetBlockObjectIndex(m.MachineTransform);
+                Vector3 pos = ToShipLocalPos(shipPivot, m.MachineTransform.position);
+                sb.AppendFormat(CultureInfo.InvariantCulture,
+                    "MACHINE|{0}|{1}|{2}|{3}|{4}|{5}\n",
+                    StateCodec.EscapeToken(m.MachineTypeId),
+                    objIdx,
+                    StateCodec.FormatFloat(pos.x),
+                    StateCodec.FormatFloat(pos.y),
+                    StateCodec.FormatFloat(pos.z),
+                    StateCodec.EncodeKV(scratch));
+                exportedCount++;
+            }
+
+            List<PowerWireLink> links = PowerGridManager.GetLinksSnapshot();
+            for (int i = 0; i < links.Count; i++)
+            {
+                PowerWireLink link = links[i];
+                if (link == null)
+                {
+                    continue;
+                }
+                SavedEndpointRef refA, refB;
+                if (!TryBuildEndpointRefForShip(link.EndpointA, shipId, shipPivot, out refA)
+                    || !TryBuildEndpointRefForShip(link.EndpointB, shipId, shipPivot, out refB))
+                {
+                    continue;
+                }
+                sb.AppendFormat(CultureInfo.InvariantCulture,
+                    "LINK|{0}|{1}|{2}|{3}|{4}|{5}|{6}|{7}|{8}|{9}|{10}|{11}\n",
+                    (int)refA.Kind, refA.BlockObjectIndex, refA.SubIndex,
+                    StateCodec.FormatFloat(refA.LocalPos.x), StateCodec.FormatFloat(refA.LocalPos.y), StateCodec.FormatFloat(refA.LocalPos.z),
+                    (int)refB.Kind, refB.BlockObjectIndex, refB.SubIndex,
+                    StateCodec.FormatFloat(refB.LocalPos.x), StateCodec.FormatFloat(refB.LocalPos.y), StateCodec.FormatFloat(refB.LocalPos.z));
+                exportedCount++;
+            }
+
+            List<ConveyorBeltSpan> spans = IndustrialRaft.Systems.Logistics.ConveyorNetworkManager.GetSpansSnapshot();
+            for (int i = 0; i < spans.Count; i++)
+            {
+                ConveyorBeltSpan span = spans[i];
+                if (span == null)
+                {
+                    continue;
+                }
+                if (IndustrialRaft.Compat.ShipContextCompat.GetShipId(span.transform) != shipId)
+                {
+                    continue;
+                }
+                sb.Append(span.SerializeStateLine());
+                sb.Append('\n');
+                exportedCount++;
+            }
+
+            List<KeyValuePair<uint, string>> plantGenes = IndustrialRaft.Systems.Genetics.TransgenicPlantRegistry.GetSnapshot();
+            for (int i = 0; i < plantGenes.Count; i++)
+            {
+                uint pIdx = plantGenes[i].Key;
+                Block blk = BlockCreator.GetBlockByObjectIndex(pIdx);
+                if (blk == null || IndustrialRaft.Compat.ShipContextCompat.GetShipId(blk.transform) != shipId)
+                {
+                    continue;
+                }
+                sb.AppendFormat(CultureInfo.InvariantCulture,
+                    "PLANTGENE|{0}|{1}\n",
+                    pIdx,
+                    StateCodec.EscapeToken(plantGenes[i].Value));
+                exportedCount++;
+            }
+
+            List<PowerEndpoint> trippedReps = PowerGridManager.GetTrippedRepresentativeEndpointsSnapshot();
+            List<SavedEndpointRef> shipTrips = new List<SavedEndpointRef>();
+            for (int i = 0; i < trippedReps.Count; i++)
+            {
+                SavedEndpointRef tripRef;
+                if (TryBuildEndpointRefForShip(trippedReps[i], shipId, shipPivot, out tripRef))
+                {
+                    shipTrips.Add(tripRef);
+                }
+            }
+            if (shipTrips.Count > 0)
+            {
+                sb.AppendLine("TRIP_INIT|1");
+                for (int i = 0; i < shipTrips.Count; i++)
+                {
+                    SavedEndpointRef tripRef = shipTrips[i];
+                    sb.AppendFormat(CultureInfo.InvariantCulture,
+                        "TRIP|{0}|{1}|{2}|{3}|{4}|{5}\n",
+                        (int)tripRef.Kind, tripRef.BlockObjectIndex, tripRef.SubIndex,
+                        StateCodec.FormatFloat(tripRef.LocalPos.x), StateCodec.FormatFloat(tripRef.LocalPos.y), StateCodec.FormatFloat(tripRef.LocalPos.z));
+                    exportedCount++;
+                }
+            }
+
+            if (exportedCount == 0)
+            {
+                return string.Empty;
+            }
+            return sb.ToString();
+        }
+
+        /// <summary>
+        /// 增量导入跨世界船只的工业状态快照（使用 oldToNew ObjectIndex 重映射，不覆盖现有电网或全局科技）。
+        /// </summary>
+        public static void ImportShipSnapshotText(
+            ushort shipId,
+            Transform shipPivot,
+            Dictionary<uint, uint> oldToNew,
+            string snapshotText)
+        {
+            if (string.IsNullOrEmpty(snapshotText))
+            {
+                return;
+            }
+
+            string suffix = "s" + shipId.ToString(CultureInfo.InvariantCulture) + "_" + Guid.NewGuid().ToString("N").Substring(0, 6);
+            string remapped = ShipSnapshotRemapper.RemapSnapshot(snapshotText, oldToNew, suffix);
+            WorldStateSnapshot snapshot = DeserializeState(remapped);
+            if (snapshot == null)
+            {
+                return;
+            }
+            snapshot.HasTechSection = false;
+            snapshot.UnlockedTechs.Clear();
+
+            int appliedMachines, appliedLinks, prunedLinks;
+            List<PowerEndpoint> resolvedTrips;
+            ApplySnapshot(snapshot, false, out appliedMachines, out appliedLinks, out prunedLinks, out resolvedTrips);
+
+            if (resolvedTrips.Count > 0)
+            {
+                PowerGridManager.AddTrippedEndpoints(resolvedTrips);
+            }
+
+            if (!snapshot.IsEmpty)
+            {
+                if (_pendingSnapshot == null)
+                {
+                    _pendingSnapshot = snapshot;
+                }
+                else
+                {
+                    _pendingSnapshot.Machines.AddRange(snapshot.Machines);
+                    _pendingSnapshot.Links.AddRange(snapshot.Links);
+                    _pendingSnapshot.Conveyors.AddRange(snapshot.Conveyors);
+                    _pendingSnapshot.PlantGenes.AddRange(snapshot.PlantGenes);
+                    _pendingSnapshot.TrippedEndpoints.AddRange(snapshot.TrippedEndpoints);
+                    if (snapshot.HasTripSection)
+                    {
+                        _pendingSnapshot.HasTripSection = true;
+                    }
+                }
+                _pendingSyncLinksExact = false;
+                _pendingRetryTimer = 0.25f;
+            }
+
+            PowerGridManager.RefreshAllCableVisuals();
+            PowerGridManager.RecalculatePowerGrid(0f);
+
+            if (IndustrialNetworkSync.IsHostAuthority && IndustrialNetworkSync.HasRemotePlayers())
+            {
+                IndustrialNetworkSync.BroadcastFullSnapshot();
+            }
+
+            ModLog.Info(string.Format(
+                "[IndustrialRaft] Imported ship #{0} snapshot: machines={1}, links/belts={2}, pending={3}",
+                shipId, appliedMachines, appliedLinks, snapshot.IsEmpty ? "no" : "yes"));
+        }
+
+        private static Vector3 ToShipLocalPos(Transform shipPivot, Vector3 worldPos)
+        {
+            if (shipPivot != null)
+            {
+                return shipPivot.InverseTransformPoint(worldPos);
+            }
+            return PowerGridManager.GetRaftLocalPosition(worldPos);
+        }
+
+        private static bool TryBuildEndpointRefForShip(PowerEndpoint ep, ushort shipId, Transform shipPivot, out SavedEndpointRef epRef)
+        {
+            epRef = default(SavedEndpointRef);
+            if (!ep.IsValid)
+            {
+                return false;
+            }
+            Transform t = ep.Kind == PowerEndpointKind.Battery
+                ? (ep.Battery != null ? ep.Battery.transform : null)
+                : (ep.Node != null ? ep.Node.PowerNodeTransform : null);
+            if (t == null)
+            {
+                return false;
+            }
+            if (IndustrialRaft.Compat.ShipContextCompat.GetShipId(t) != shipId)
+            {
+                return false;
+            }
+
+            epRef.Kind = ep.Kind;
+            if (ep.Kind == PowerEndpointKind.Battery)
+            {
+                epRef.BlockObjectIndex = MachineStateRegistry.GetBlockObjectIndex(t);
+                epRef.SubIndex = ep.Battery.BatteryIndex;
+            }
+            else
+            {
+                epRef.BlockObjectIndex = MachineStateRegistry.GetBlockObjectIndex(t);
+                epRef.SubIndex = 0;
+            }
+            epRef.LocalPos = ToShipLocalPos(shipPivot, t.position);
+            return true;
+        }
+
+        /// <summary>
         /// 应用一份世界快照文本（本地读档或房主下发的权威快照）。
         /// 当 syncLinksExact 为 true 时，会精确对齐连接头集合（移除不在快照中的陈旧连接）。
         /// </summary>

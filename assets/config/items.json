@@ -966,6 +966,34 @@
           { "item": "CircuitBoard", "amount": 3 }
         ]
       }
+    },
+    "IR_Block_SlopedRoofDoor": {
+      "stackSize": 1,
+      "crafting": {
+        "craftable": false,
+        "category": "Nothing",
+        "learned": true,
+        "learnedFromBeginning": true,
+        "amountToCraft": 1,
+        "costs": [
+          { "item": "Plank", "amount": 4 },
+          { "item": "Hinge", "amount": 2 }
+        ]
+      }
+    },
+    "IR_Block_SlopedRoofDoorTall": {
+      "stackSize": 1,
+      "crafting": {
+        "craftable": false,
+        "category": "Nothing",
+        "learned": true,
+        "learnedFromBeginning": true,
+        "amountToCraft": 1,
+        "costs": [
+          { "item": "Plank", "amount": 6 },
+          { "item": "Hinge", "amount": 2 }
+        ]
+      }
     }
   }
 }

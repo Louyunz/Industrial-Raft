@@ -77,6 +77,22 @@ namespace IndustrialRaft.Compat
             typeof(SO_BlockQuadType).GetField("acceptableBlockTypes", InstancePrivate);
         public static readonly FieldInfo BlockQuadCollider =
             typeof(BlockQuad).GetField("quadCollider", InstancePrivate);
+        public static readonly FieldInfo BuildMenuBuildPanel =
+            typeof(BuildMenu).GetField("buildPanel", InstancePrivate);
+        public static readonly FieldInfo BuildMenuSelectBlockItem =
+            typeof(BuildMenuItem_SelectBlock).GetField("buildableItem", InstancePrivate);
+        public static readonly FieldInfo BuildMenuSelectBlockIcon =
+            typeof(BuildMenuItem_SelectBlock).GetField("icon", InstancePrivate);
+        public static readonly MethodInfo BuildMenuSelectBlockRefreshIcon =
+            typeof(BuildMenuItem_SelectBlock).GetMethod("RefreshIcon", InstanceAny);
+        public static readonly FieldInfo BuildMenuSelectBlockSubCategory =
+            typeof(BuildMenuItem_SelectBlock).GetField("subCategory", InstancePrivate);
+        public static readonly FieldInfo BuildMenuSelectBlockMenu =
+            typeof(BuildMenuItem_SelectBlock).GetField("buildMenu", StaticPrivate);
+        public static readonly FieldInfo BuildMenuSelectSubCategoryItem =
+            typeof(BuildMenuItem_SelectSubCategory).GetField("buildableItem", InstancePrivate);
+        public static readonly FieldInfo BuildMenuSelectSubCategoryVerticalParent =
+            typeof(BuildMenuItem_SelectSubCategory).GetField("verticalParent", InstancePrivate);
         public static readonly MethodInfo StorageSmallUpdateFillRenderers =
             typeof(Storage_Small).GetMethod("UpdateStorageFillRenderers", InstancePrivate);
 
@@ -221,6 +237,14 @@ namespace IndustrialRaft.Compat
             CheckMember(BlockCreatorSelectedBlock, "BlockCreator.selectedBlock", missing);
             CheckMember(SOBlockQuadTypeAcceptableBlocks, "SO_BlockQuadType.acceptableBlockTypes", missing);
             CheckMember(BlockQuadCollider, "BlockQuad.quadCollider", missing);
+            CheckMember(BuildMenuBuildPanel, "BuildMenu.buildPanel", missing);
+            CheckMember(BuildMenuSelectBlockItem, "BuildMenuItem_SelectBlock.buildableItem", missing);
+            CheckMember(BuildMenuSelectBlockIcon, "BuildMenuItem_SelectBlock.icon", missing);
+            CheckMember(BuildMenuSelectBlockRefreshIcon, "BuildMenuItem_SelectBlock.RefreshIcon", missing);
+            CheckMember(BuildMenuSelectBlockSubCategory, "BuildMenuItem_SelectBlock.subCategory", missing);
+            CheckMember(BuildMenuSelectBlockMenu, "BuildMenuItem_SelectBlock.buildMenu", missing);
+            CheckMember(BuildMenuSelectSubCategoryItem, "BuildMenuItem_SelectSubCategory.buildableItem", missing);
+            CheckMember(BuildMenuSelectSubCategoryVerticalParent, "BuildMenuItem_SelectSubCategory.verticalParent", missing);
             CheckMember(StorageSmallUpdateFillRenderers, "Storage_Small.UpdateStorageFillRenderers", missing);
 
             CheckMember(BatteryHolderRenderer, "Battery.batteryHolderRenderer", missing);
