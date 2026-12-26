@@ -175,7 +175,13 @@
     "splashDamage": 220.0,
     "splashRadiusMeters": 12.0,
     "freshWaterCapacity": 200.0,
-    "freshWaterPerShot": 200.0
+    "freshWaterPerShot": 200.0,
+    "hullDamageEnabled": true,
+    "hullDirectDamage": 220.0,
+    "hullSplashDamage": 160.0,
+    "hullSplashRadiusMeters": 5.5,
+    "reinforcedHullDamageMultiplier": 0.40,
+    "preserveLastHostFoundation": true
   },
   "smallSprinkler": {
     "activePowerW": 60.0,

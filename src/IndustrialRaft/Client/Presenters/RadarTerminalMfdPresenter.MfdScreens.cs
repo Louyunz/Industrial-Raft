@@ -145,6 +145,29 @@ namespace IndustrialRaft.Client.Presenters
                     }
                 }
 
+                // MultiRaft 邻近船体回波
+                if (_linkedRadar.DisplayMode == RadarDisplayMode.Combined
+                    || _linkedRadar.DisplayMode == RadarDisplayMode.IslandNav
+                    || _linkedRadar.DisplayMode == RadarDisplayMode.BioTrack)
+                {
+                    List<RadarShipContact> ships = _linkedRadar.ShipContacts;
+                    for (int i = 0; i < ships.Count; i++)
+                    {
+                        RadarShipContact ship = ships[i];
+                        if (ship.Distance > activeRange) continue;
+                        float rad = ship.RelativeBearingDeg * Mathf.Deg2Rad;
+                        float normDist = ship.Distance / activeRange;
+                        int cx = Mathf.RoundToInt(half + Mathf.Sin(rad) * normDist * (scopeRadiusPx - 7f));
+                        int cy = Mathf.RoundToInt(half + Mathf.Cos(rad) * normDist * (scopeRadiusPx - 7f));
+                        PixelCanvasRenderer.DrawDiamond(_mainPx, ScopeSize, ScopeSize, cx, cy, 6, new Color32(255, 112, 42, 255));
+                        PixelCanvasRenderer.DrawDot(_mainPx, ScopeSize, ScopeSize, cx, cy, 3, new Color32(255, 212, 128, 255));
+                        if (_hasSelectedShip && ship.ShipId == _selectedShipId)
+                        {
+                            PixelCanvasRenderer.DrawReticle(_mainPx, ScopeSize, ScopeSize, cx, cy, 12, new Color32(255, 64, 48, 255));
+                        }
+                    }
+                }
+
                 // 定点坐标标记
                 if (_hasMarkedWorldPos)
                 {
@@ -620,6 +643,35 @@ namespace IndustrialRaft.Client.Presenters
                         PixelCanvasRenderer.DrawText(_rightPx, AuxW, AuxH, bannerX + 8, AuxH - 114, LocalizationStore.T("mfd.right.fire.tgt_lost"), orange, 1);
                     }
                 }
+                else if (_hasSelectedShip && IsDataLinkActive)
+                {
+                    RadarShipContact foundShip = default(RadarShipContact);
+                    bool aliveShip = false;
+                    List<RadarShipContact> ships = _linkedRadar.ShipContacts;
+                    for (int i = 0; i < ships.Count; i++)
+                    {
+                        if (ships[i].ShipId == _selectedShipId)
+                        {
+                            foundShip = ships[i];
+                            aliveShip = true;
+                            break;
+                        }
+                    }
+                    if (aliveShip)
+                    {
+                        string sLine = PixelCanvasRenderer.TruncateTextToWidth(
+                            LocalizationStore.T("mfd.right.fire.ship_locked", foundShip.DisplayName),
+                            bannerW - 12, 1);
+                        PixelCanvasRenderer.DrawText(_rightPx, AuxW, AuxH, bannerX + 6, AuxH - 96, sLine, red, 1);
+                        PixelCanvasRenderer.DrawText(_rightPx, AuxW, AuxH, bannerX + 6, AuxH - 118,
+                            LocalizationStore.T("mfd.right.fire.ship_info", foundShip.Distance, foundShip.BlockCount),
+                            orange, 1);
+                    }
+                    else
+                    {
+                        PixelCanvasRenderer.DrawText(_rightPx, AuxW, AuxH, bannerX + 8, AuxH - 114, LocalizationStore.T("mfd.right.fire.tgt_lost"), orange, 1);
+                    }
+                }
                 else if (_hasMarkedWorldPos)
                 {
                     PixelCanvasRenderer.DrawText(_rightPx, AuxW, AuxH, bannerX + 8, AuxH - 102, LocalizationStore.T("mfd.right.fire.coord_locked"), yellow, 1);
@@ -633,7 +685,7 @@ namespace IndustrialRaft.Client.Presenters
                 }
 
                 // 舰炮充能队列
-                List<CationCannonNode> cannons = CationCannonNode.GetActiveCannonsSnapshot();
+                List<CationCannonNode> cannons = _terminal != null ? _terminal.GetShipCannonsSnapshot() : CationCannonNode.GetActiveCannonsSnapshot();
                 string selTag = (_selectedCannonIndex >= 0 && _selectedCannonIndex < cannons.Count)
                     ? LocalizationStore.T("mfd.right.fire.guns_sel", cannons.Count, _selectedCannonIndex + 1)
                     : LocalizationStore.T("mfd.right.fire.guns_auto", cannons.Count);
@@ -761,7 +813,7 @@ namespace IndustrialRaft.Client.Presenters
                 PixelCanvasRenderer.FillRect(_rightPx, AuxW, AuxH, 8, AuxH - 30, AuxW - 20, 24, hdrBg);
                 PixelCanvasRenderer.DrawText(_rightPx, AuxW, AuxH, 14, AuxH - 24, LocalizationStore.T("mfd.right.guns.header"), orange, 1);
 
-                List<CationCannonNode> cannons = CationCannonNode.GetActiveCannonsSnapshot();
+                List<CationCannonNode> cannons = _terminal != null ? _terminal.GetShipCannonsSnapshot() : CationCannonNode.GetActiveCannonsSnapshot();
                 float totalW = 0f;
                 int readyCnt = 0;
                 for (int i = 0; i < cannons.Count; i++)

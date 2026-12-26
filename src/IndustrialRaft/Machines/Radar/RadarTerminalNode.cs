@@ -121,6 +121,9 @@ namespace IndustrialRaft.Machines
         private bool _hasSelectedEntity;
         private uint _selectedEntityIndex;
         private string _selectedEntityName = string.Empty;
+        private bool _hasSelectedShip;
+        private ushort _selectedShipId;
+        private string _selectedShipName = string.Empty;
         private bool _hasMarkedWorldPos;
         private Vector3 _markedWorldPos;
         private string _markedCoordLabel = string.Empty;
@@ -146,7 +149,15 @@ namespace IndustrialRaft.Machines
         internal PhasedArrayRadarNode LinkedRadar { get { return _linkedRadar; } }
         internal bool HasSelectedEntity { get { return _hasSelectedEntity; } }
         internal uint SelectedEntityIndex { get { return _selectedEntityIndex; } }
+        internal bool HasSelectedShip { get { return _hasSelectedShip; } }
+        internal ushort SelectedShipId { get { return _selectedShipId; } }
+        internal string SelectedShipName { get { return _selectedShipName; } }
         internal bool HasMarkedWorldPos { get { return _hasMarkedWorldPos; } }
+
+        internal List<CationCannonNode> GetShipCannonsSnapshot()
+        {
+            return CationCannonNode.GetActiveCannonsSnapshot(RaftGameFacade.GetShipId(transform));
+        }
         internal Vector3 MarkedWorldPos { get { return _markedWorldPos; } }
         internal int SelectedCannonIndex { get { return _selectedCannonIndex; } }
         internal LeftMfdPage CurrentLeftPage { get { return _leftPage; } }
@@ -493,7 +504,7 @@ namespace IndustrialRaft.Machines
         public void WriteState(Dictionary<string, string> data)
         {
             EnsureLinkedRadar();
-            List<CationCannonNode> cannons = CationCannonNode.GetActiveCannonsSnapshot();
+            List<CationCannonNode> cannons = GetShipCannonsSnapshot();
             int resolvedCannonIdx = ResolveSelectedCannonIndex(cannons);
             uint cannonObjIdx = (resolvedCannonIdx >= 0 && resolvedCannonIdx < cannons.Count && cannons[resolvedCannonIdx] != null)
                 ? MachineStateRegistry.GetBlockObjectIndex(cannons[resolvedCannonIdx].transform)
@@ -511,12 +522,17 @@ namespace IndustrialRaft.Machines
             data["cobj"] = StateCodec.FormatUInt(cannonObjIdx);
             data["rad"] = StateCodec.FormatUInt(radarObjIdx);
 
-            int tmode = _hasSelectedEntity ? 1 : (_hasMarkedWorldPos ? 2 : 0);
+            int tmode = _hasSelectedEntity ? 1 : (_hasMarkedWorldPos ? 2 : (_hasSelectedShip ? 3 : 0));
             data["tmode"] = StateCodec.FormatInt(tmode);
             if (tmode == 1)
             {
                 data["teid"] = StateCodec.FormatUInt(_selectedEntityIndex);
                 data["tname"] = _selectedEntityName ?? string.Empty;
+            }
+            else if (tmode == 3)
+            {
+                data["tship"] = StateCodec.FormatInt(_selectedShipId);
+                data["tsname"] = _selectedShipName ?? string.Empty;
             }
             else if (tmode == 2)
             {
@@ -562,7 +578,7 @@ namespace IndustrialRaft.Machines
                 {
                     _selectedCannonIndex = incomingCidx;
                     _selectedCannonObjectIndex = incomingCobj;
-                    List<CationCannonNode> cannons = CationCannonNode.GetActiveCannonsSnapshot();
+                    List<CationCannonNode> cannons = GetShipCannonsSnapshot();
                     if (cannons.Count > 0)
                     {
                         ResolveSelectedCannonIndex(cannons);
@@ -594,6 +610,9 @@ namespace IndustrialRaft.Machines
                     _hasSelectedEntity = true;
                     _selectedEntityIndex = StateCodec.GetUInt(data, "teid", 0u);
                     _selectedEntityName = StateCodec.GetString(data, "tname", string.Empty);
+                    _hasSelectedShip = false;
+                    _selectedShipId = 0;
+                    _selectedShipName = string.Empty;
                     _hasMarkedWorldPos = false;
                     _markedCoordLabel = string.Empty;
                 }
@@ -602,6 +621,9 @@ namespace IndustrialRaft.Machines
                     _hasSelectedEntity = false;
                     _selectedEntityIndex = 0u;
                     _selectedEntityName = string.Empty;
+                    _hasSelectedShip = false;
+                    _selectedShipId = 0;
+                    _selectedShipName = string.Empty;
                     _hasMarkedWorldPos = true;
                     Vector3 markedLocal = new Vector3(
                         StateCodec.GetFloat(data, "mx", 0f),
@@ -610,11 +632,25 @@ namespace IndustrialRaft.Machines
                     _markedWorldPos = RaftGameFacade.RaftLocalToWorld(markedLocal);
                     RefreshMarkedCoordLabel();
                 }
+                else if (tmode == 3)
+                {
+                    _hasSelectedEntity = false;
+                    _selectedEntityIndex = 0u;
+                    _selectedEntityName = string.Empty;
+                    _hasMarkedWorldPos = false;
+                    _markedCoordLabel = string.Empty;
+                    _hasSelectedShip = true;
+                    _selectedShipId = (ushort)Mathf.Clamp(StateCodec.GetInt(data, "tship", 0), 0, ushort.MaxValue);
+                    _selectedShipName = StateCodec.GetString(data, "tsname", string.Empty);
+                }
                 else
                 {
                     _hasSelectedEntity = false;
                     _selectedEntityIndex = 0u;
                     _selectedEntityName = string.Empty;
+                    _hasSelectedShip = false;
+                    _selectedShipId = 0;
+                    _selectedShipName = string.Empty;
                     _hasMarkedWorldPos = false;
                     _markedCoordLabel = string.Empty;
                 }
@@ -624,7 +660,7 @@ namespace IndustrialRaft.Machines
             if (incomingTargetSeq != _targetChangeSeq)
             {
                 _targetChangeSeq = incomingTargetSeq;
-                if (!RaftGameFacade.IsHost && (_hasSelectedEntity || _hasMarkedWorldPos))
+                if (!RaftGameFacade.IsHost && (_hasSelectedEntity || _hasSelectedShip || _hasMarkedWorldPos))
                 {
                     NudgeTrackballVisual(new Vector3(38f, 0f, -45f));
                 }
@@ -823,7 +859,7 @@ namespace IndustrialRaft.Machines
 
             if (command == "cycle_cannon")
             {
-                List<CationCannonNode> cannons = CationCannonNode.GetActiveCannonsSnapshot();
+                List<CationCannonNode> cannons = GetShipCannonsSnapshot();
                 if (cannons.Count == 0)
                 {
                     _selectedCannonIndex = -1;
@@ -857,7 +893,7 @@ namespace IndustrialRaft.Machines
 
             if (command == "select_cannon" && args != null)
             {
-                List<CationCannonNode> cannons = CationCannonNode.GetActiveCannonsSnapshot();
+                List<CationCannonNode> cannons = GetShipCannonsSnapshot();
                 if (cannons.Count == 0)
                 {
                     _selectedCannonIndex = -1;
@@ -938,8 +974,49 @@ namespace IndustrialRaft.Machines
                 _hasSelectedEntity = true;
                 _selectedEntityIndex = eid;
                 _selectedEntityName = name;
+                _hasSelectedShip = false;
+                _selectedShipId = 0;
+                _selectedShipName = string.Empty;
                 _hasMarkedWorldPos = false;
                 _markedCoordLabel = string.Empty;
+                _targetChangeSeq++;
+                NudgeTrackballVisual(new Vector3(tbx, 0f, tbz));
+
+                SyncCannonTrackingTargets();
+                SetFireShortStatus("LOCKED");
+                if (_isPlaced)
+                {
+                    RedrawMainScopeTexture();
+                    RedrawRightFireTexture();
+                    UpdateVisuals(0f);
+                }
+                feedback = string.Empty;
+                return true;
+            }
+
+            if (command == "select_ship" && args != null)
+            {
+                ushort sid = (ushort)Mathf.Clamp(StateCodec.GetInt(args, "sid", 0), 0, ushort.MaxValue);
+                if (sid == RaftGameFacade.GetShipId(transform))
+                {
+                    return false;
+                }
+                string sname = StateCodec.GetString(args, "name", string.Empty);
+                if (string.IsNullOrEmpty(sname))
+                {
+                    sname = LocalizationStore.T("hud.cannon.default_ship");
+                }
+                float tbx = StateCodec.GetFloat(args, "tbx", 38f);
+                float tbz = StateCodec.GetFloat(args, "tbz", -45f);
+
+                _hasSelectedEntity = false;
+                _selectedEntityIndex = 0u;
+                _selectedEntityName = string.Empty;
+                _hasMarkedWorldPos = false;
+                _markedCoordLabel = string.Empty;
+                _hasSelectedShip = true;
+                _selectedShipId = sid;
+                _selectedShipName = sname;
                 _targetChangeSeq++;
                 NudgeTrackballVisual(new Vector3(tbx, 0f, tbz));
 
@@ -969,6 +1046,9 @@ namespace IndustrialRaft.Machines
                 _hasSelectedEntity = false;
                 _selectedEntityIndex = 0u;
                 _selectedEntityName = string.Empty;
+                _hasSelectedShip = false;
+                _selectedShipId = 0;
+                _selectedShipName = string.Empty;
                 RefreshMarkedCoordLabel();
                 _targetChangeSeq++;
                 NudgeTrackballVisual(new Vector3(tbx, 0f, tbz));
@@ -990,6 +1070,9 @@ namespace IndustrialRaft.Machines
                 _hasSelectedEntity = false;
                 _selectedEntityIndex = 0u;
                 _selectedEntityName = string.Empty;
+                _hasSelectedShip = false;
+                _selectedShipId = 0;
+                _selectedShipName = string.Empty;
                 _hasMarkedWorldPos = false;
                 _markedCoordLabel = string.Empty;
                 _targetChangeSeq++;

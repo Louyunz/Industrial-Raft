@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
 using IndustrialRaft.Core;
@@ -7,6 +8,20 @@ using UnityEngine;
 
 namespace IndustrialRaft.Compat
 {
+    public struct ShipContactSnapshot
+    {
+        public ushort ShipId;
+        public ulong OwnerSteamId;
+        public byte FactionId;
+        public bool IsHostShip;
+        public Vector3 Position;
+        public float RotationY;
+        public Vector3 Velocity;
+        public int FoundationCount;
+        public int WalkableBlockCount;
+        public Transform LockedPivot;
+    }
+
     /// <summary>
     /// Soft-reflection bridge to MultiRaftCore (C# 5, zero hard dependency).
     /// When MultiRaftCore is absent, falls back cleanly to ship 0 and RaftGameFacade.RaftLockedPivot.
@@ -20,6 +35,21 @@ namespace IndustrialRaft.Compat
         private static float _nextProbeTime;
         private static Func<Transform, ushort> _getShipId;
         private static Func<Transform, Transform> _getShipPivot;
+        private static Func<uint, ushort> _lookupBlockShipId;
+        private static Action<ushort> _markShipDirty;
+        private static MethodInfo _getActiveShipsMi;
+
+        private static bool _telemetryFieldsBound;
+        private static FieldInfo _tfShipId;
+        private static FieldInfo _tfOwnerSteamId;
+        private static FieldInfo _tfFactionId;
+        private static FieldInfo _tfIsHostShip;
+        private static FieldInfo _tfPosition;
+        private static FieldInfo _tfRotationY;
+        private static FieldInfo _tfVelocity;
+        private static FieldInfo _tfFoundationCount;
+        private static FieldInfo _tfWalkableBlockCount;
+        private static FieldInfo _tfLockedPivot;
 
         private static bool _hooksBound;
         private static float _nextHookProbeTime;
@@ -77,6 +107,57 @@ namespace IndustrialRaft.Compat
                             typeof(Func<Transform, ushort>), getShipIdMi);
                         _getShipPivot = (Func<Transform, Transform>)Delegate.CreateDelegate(
                             typeof(Func<Transform, Transform>), getShipPivotMi);
+
+                        // 可选扩展 API（若旧版 MultiRaftCore 缺失部分方法，不阻断核心绑定）
+                        try
+                        {
+                            MethodInfo lookupMi = regType.GetMethod(
+                                "LookupBlockShipId",
+                                BindingFlags.Public | BindingFlags.Static,
+                                null,
+                                new Type[] { typeof(uint) },
+                                null);
+                            if (lookupMi != null)
+                            {
+                                _lookupBlockShipId = (Func<uint, ushort>)Delegate.CreateDelegate(
+                                    typeof(Func<uint, ushort>), lookupMi);
+                            }
+                        }
+                        catch
+                        {
+                        }
+
+                        try
+                        {
+                            MethodInfo dirtyMi = regType.GetMethod(
+                                "MarkShipDirty",
+                                BindingFlags.Public | BindingFlags.Static,
+                                null,
+                                new Type[] { typeof(ushort) },
+                                null);
+                            if (dirtyMi != null)
+                            {
+                                _markShipDirty = (Action<ushort>)Delegate.CreateDelegate(
+                                    typeof(Action<ushort>), dirtyMi);
+                            }
+                        }
+                        catch
+                        {
+                        }
+
+                        try
+                        {
+                            _getActiveShipsMi = regType.GetMethod(
+                                "GetActiveShips",
+                                BindingFlags.Public | BindingFlags.Static,
+                                null,
+                                Type.EmptyTypes,
+                                null);
+                        }
+                        catch
+                        {
+                        }
+
                         _bound = true;
                         return;
                     }
@@ -136,6 +217,200 @@ namespace IndustrialRaft.Compat
         {
             Transform pivot = GetShipPivot(node);
             return pivot != null ? pivot.InverseTransformPoint(worldPos) : worldPos;
+        }
+
+        public static ushort LookupBlockShipId(uint blockObjectIndex)
+        {
+            if (blockObjectIndex == 0u)
+            {
+                return 0;
+            }
+            EnsureBound();
+            if (_lookupBlockShipId != null)
+            {
+                try
+                {
+                    return _lookupBlockShipId(blockObjectIndex);
+                }
+                catch
+                {
+                    return 0;
+                }
+            }
+            return 0;
+        }
+
+        public static ushort ResolveBlockShipId(Block block)
+        {
+            if (block == null)
+            {
+                return 0;
+            }
+            ushort sid = GetShipId(block.transform);
+            if (sid == 0 && block.ObjectIndex != 0u)
+            {
+                sid = LookupBlockShipId(block.ObjectIndex);
+            }
+            return sid;
+        }
+
+        public static void MarkShipDirty(ushort shipId)
+        {
+            if (shipId == 0)
+            {
+                return;
+            }
+            EnsureBound();
+            if (_markShipDirty != null)
+            {
+                try
+                {
+                    _markShipDirty(shipId);
+                }
+                catch
+                {
+                }
+            }
+        }
+
+        private static void EnsureTelemetryFieldsBound(Type elemType)
+        {
+            if (_telemetryFieldsBound || elemType == null)
+            {
+                return;
+            }
+            BindingFlags bf = BindingFlags.Public | BindingFlags.Instance;
+            _tfShipId = elemType.GetField("ShipId", bf);
+            _tfOwnerSteamId = elemType.GetField("OwnerSteamId", bf);
+            _tfFactionId = elemType.GetField("FactionId", bf);
+            _tfIsHostShip = elemType.GetField("IsHostShip", bf);
+            _tfPosition = elemType.GetField("Position", bf);
+            _tfRotationY = elemType.GetField("RotationY", bf);
+            _tfVelocity = elemType.GetField("Velocity", bf);
+            _tfFoundationCount = elemType.GetField("FoundationCount", bf);
+            _tfWalkableBlockCount = elemType.GetField("WalkableBlockCount", bf);
+            _tfLockedPivot = elemType.GetField("LockedPivot", bf);
+            _telemetryFieldsBound = true;
+        }
+
+        public static void GetActiveShips(List<ShipContactSnapshot> outList)
+        {
+            if (outList == null)
+            {
+                return;
+            }
+            outList.Clear();
+            EnsureBound();
+
+            if (_getActiveShipsMi != null)
+            {
+                try
+                {
+                    IEnumerable raw = _getActiveShipsMi.Invoke(null, null) as IEnumerable;
+                    if (raw != null)
+                    {
+                        foreach (object item in raw)
+                        {
+                            if (item == null) continue;
+                            EnsureTelemetryFieldsBound(item.GetType());
+                            if (_tfShipId == null) continue;
+
+                            ShipContactSnapshot snap = new ShipContactSnapshot();
+                            snap.ShipId = (ushort)_tfShipId.GetValue(item);
+                            if (_tfOwnerSteamId != null) snap.OwnerSteamId = (ulong)_tfOwnerSteamId.GetValue(item);
+                            if (_tfFactionId != null) snap.FactionId = (byte)_tfFactionId.GetValue(item);
+                            if (_tfIsHostShip != null) snap.IsHostShip = (bool)_tfIsHostShip.GetValue(item);
+                            if (_tfPosition != null) snap.Position = (Vector3)_tfPosition.GetValue(item);
+                            if (_tfRotationY != null) snap.RotationY = (float)_tfRotationY.GetValue(item);
+                            if (_tfVelocity != null) snap.Velocity = (Vector3)_tfVelocity.GetValue(item);
+                            if (_tfFoundationCount != null) snap.FoundationCount = (int)_tfFoundationCount.GetValue(item);
+                            if (_tfWalkableBlockCount != null) snap.WalkableBlockCount = (int)_tfWalkableBlockCount.GetValue(item);
+                            if (_tfLockedPivot != null) snap.LockedPivot = _tfLockedPivot.GetValue(item) as Transform;
+                            outList.Add(snap);
+                        }
+                        return;
+                    }
+                }
+                catch
+                {
+                    outList.Clear();
+                }
+            }
+
+            // 未安装 MultiRaftCore 时的单船兜底（Ship 0）
+            Raft hostRaft = RaftGameFacade.RaftInstance;
+            Transform hostPivot = RaftGameFacade.RaftLockedPivot;
+            if (hostRaft != null || hostPivot != null)
+            {
+                ShipContactSnapshot snap = new ShipContactSnapshot();
+                snap.ShipId = 0;
+                snap.IsHostShip = true;
+                snap.Position = hostRaft != null ? hostRaft.transform.position : hostPivot.position;
+                snap.RotationY = hostRaft != null ? hostRaft.transform.eulerAngles.y : hostPivot.eulerAngles.y;
+                snap.Velocity = hostRaft != null ? hostRaft.Velocity : Vector3.zero;
+                snap.LockedPivot = hostPivot;
+                RaftBounds bounds = ComponentManager<RaftBounds>.Value;
+                if (bounds != null)
+                {
+                    snap.FoundationCount = bounds.FoundationCount;
+                    snap.WalkableBlockCount = bounds.WalkableBlocksCount;
+                }
+                outList.Add(snap);
+            }
+        }
+
+        public static bool TryComputeShipWorldAimPoint(ushort shipId, out Vector3 aimPoint, out int blockCount)
+        {
+            aimPoint = Vector3.zero;
+            blockCount = 0;
+
+            List<Block> placed = BlockCreator.GetPlacedBlocks();
+            if (placed != null && placed.Count > 0)
+            {
+                Vector3 sum = Vector3.zero;
+                float minY = float.MaxValue;
+                float maxY = float.MinValue;
+                for (int i = 0; i < placed.Count; i++)
+                {
+                    Block b = placed[i];
+                    if (b == null || !b.hasBeenPlaced || !b.gameObject.activeInHierarchy)
+                    {
+                        continue;
+                    }
+                    if (ResolveBlockShipId(b) != shipId)
+                    {
+                        continue;
+                    }
+                    Vector3 p = b.transform.position;
+                    sum += p;
+                    if (p.y < minY) minY = p.y;
+                    if (p.y > maxY) maxY = p.y;
+                    blockCount++;
+                }
+
+                if (blockCount > 0)
+                {
+                    Vector3 avg = sum / blockCount;
+                    float targetY = Mathf.Clamp(avg.y + 0.35f, minY, Mathf.Max(minY, maxY));
+                    aimPoint = new Vector3(avg.x, targetY, avg.z);
+                    return true;
+                }
+            }
+
+            List<ShipContactSnapshot> ships = new List<ShipContactSnapshot>(4);
+            GetActiveShips(ships);
+            for (int i = 0; i < ships.Count; i++)
+            {
+                ShipContactSnapshot s = ships[i];
+                if (s.ShipId == shipId && (s.FoundationCount > 0 || s.WalkableBlockCount > 0))
+                {
+                    aimPoint = s.Position + Vector3.up * 1.2f;
+                    blockCount = Mathf.Max(s.WalkableBlockCount, s.FoundationCount);
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         public static void EnsureCrossWorldHooksBound()

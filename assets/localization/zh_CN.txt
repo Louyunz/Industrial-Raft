@@ -98,6 +98,8 @@ mfd.right.fire.safe=保险锁定 - 掀开护罩
 mfd.right.fire.tgt_locked=锁定 [{0}/{1}] {2}
 mfd.right.fire.tgt_dist=距离:{0:0}米  方位:{1:000}°
 mfd.right.fire.tgt_lost=目标信号丢失
+mfd.right.fire.ship_locked=锁定: {0}
+mfd.right.fire.ship_info=距:{0:0}米  方块:{1}
 mfd.right.fire.coord_locked=已标记定点打击坐标
 mfd.right.fire.coord_ready=火控就绪 等待开火
 mfd.right.fire.no_tgt=尚未锁定火控目标
@@ -357,6 +359,9 @@ radar.bio.bird=海鸟
 
 hud.cannon.default_coord=指定坐标
 hud.cannon.default_bio=生物目标
+hud.cannon.default_ship=船体目标
+radar.ship.host=主船 #{0}
+radar.ship.guest=客机船体 #{0}
 
 # =========================================================================
 # 10. 工业加工机与面板仪表 HUD (hud.proc.* / hud.instrument.*)

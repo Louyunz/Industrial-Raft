@@ -131,6 +131,60 @@ namespace IndustrialRaft.Machines
             }
         }
 
+        public static bool HullDamageEnabled
+        {
+            get
+            {
+                CationCannonConfig cfg = GameConfigStore.GetCationCannonConfig();
+                return cfg != null ? cfg.HullDamageEnabled : true;
+            }
+        }
+
+        public static float HullDirectDamage
+        {
+            get
+            {
+                CationCannonConfig cfg = GameConfigStore.GetCationCannonConfig();
+                return cfg != null ? cfg.HullDirectDamage : CationCannonHullDamageLogic.DefaultHullDirectDamage;
+            }
+        }
+
+        public static float HullSplashDamage
+        {
+            get
+            {
+                CationCannonConfig cfg = GameConfigStore.GetCationCannonConfig();
+                return cfg != null ? cfg.HullSplashDamage : CationCannonHullDamageLogic.DefaultHullSplashDamage;
+            }
+        }
+
+        public static float HullSplashRadiusMeters
+        {
+            get
+            {
+                CationCannonConfig cfg = GameConfigStore.GetCationCannonConfig();
+                return cfg != null ? cfg.HullSplashRadiusMeters : CationCannonHullDamageLogic.DefaultHullSplashRadiusMeters;
+            }
+        }
+
+        public static float ReinforcedHullDamageMultiplier
+        {
+            get
+            {
+                CationCannonConfig cfg = GameConfigStore.GetCationCannonConfig();
+                return cfg != null ? cfg.ReinforcedHullDamageMultiplier : CationCannonHullDamageLogic.DefaultReinforcedHullDamageMultiplier;
+            }
+        }
+
+        public static bool PreserveLastHostFoundation
+        {
+            get
+            {
+                CationCannonConfig cfg = GameConfigStore.GetCationCannonConfig();
+                return cfg != null ? cfg.PreserveLastHostFoundation : true;
+            }
+        }
+
         // 4x6 甲板 (6.0m x 9.0m)，2 层高 (4.84m)
         public const float FootprintWidth = 6.0f;
         public const float FootprintDepth = 9.0f;
@@ -179,6 +233,8 @@ namespace IndustrialRaft.Machines
 
         private bool _hasTargetEntity;
         private bool _hasTargetPosition;
+        private bool _hasTargetShip;
+        private ushort _targetShipId;
         private uint _targetEntityObjectIndex;
         private Network_Entity _targetEntity;
         private Vector3 _targetWorldPos;
@@ -291,6 +347,28 @@ namespace IndustrialRaft.Machines
                 }
             }
             List<CationCannonNode> snapshot = new List<CationCannonNode>(ActiveCannons);
+            snapshot.Sort(CompareCannonsDeterministic);
+            return snapshot;
+        }
+
+        public static List<CationCannonNode> GetActiveCannonsSnapshot(ushort shipId)
+        {
+            for (int i = ActiveCannons.Count - 1; i >= 0; i--)
+            {
+                if (ActiveCannons[i] == null)
+                {
+                    ActiveCannons.RemoveAt(i);
+                }
+            }
+            List<CationCannonNode> snapshot = new List<CationCannonNode>();
+            for (int i = 0; i < ActiveCannons.Count; i++)
+            {
+                CationCannonNode c = ActiveCannons[i];
+                if (c != null && RaftGameFacade.GetShipId(c.transform) == shipId)
+                {
+                    snapshot.Add(c);
+                }
+            }
             snapshot.Sort(CompareCannonsDeterministic);
             return snapshot;
         }
@@ -576,6 +654,18 @@ namespace IndustrialRaft.Machines
         }
 
         /// <summary>
+        /// 供雷达终端调用：选定 MultiRaft 船体目标后立即通知炮塔持续追踪瞄准（不触发开火）。
+        /// </summary>
+        public bool RequestTrackShip(ushort shipId, string label)
+        {
+            string fb;
+            Dictionary<string, string> args = new Dictionary<string, string>(StringComparer.Ordinal);
+            args["sid"] = shipId.ToString(CultureInfo.InvariantCulture);
+            args["lbl"] = label ?? LocalizationStore.T("hud.cannon.default_ship");
+            return IndustrialNetworkSync.RequestMachineCommand(this, "track_ship", args, out fb);
+        }
+
+        /// <summary>
         /// 供雷达终端调用：清除当前持续追踪目标。
         /// </summary>
         public bool RequestClearTrack()
@@ -593,6 +683,17 @@ namespace IndustrialRaft.Machines
             args["eid"] = entityObjectIndex.ToString(CultureInfo.InvariantCulture);
             args["lbl"] = label ?? string.Empty;
             return IndustrialNetworkSync.RequestMachineCommand(this, "fire_entity", args, out feedback);
+        }
+
+        /// <summary>
+        /// 供雷达终端调用：通过房主权威联机信道下达 MultiRaft 船体锁定炮击指令。
+        /// </summary>
+        public bool RequestFireAtShip(ushort shipId, string label, out string feedback)
+        {
+            Dictionary<string, string> args = new Dictionary<string, string>(StringComparer.Ordinal);
+            args["sid"] = shipId.ToString(CultureInfo.InvariantCulture);
+            args["lbl"] = label ?? LocalizationStore.T("hud.cannon.default_ship");
+            return IndustrialNetworkSync.RequestMachineCommand(this, "fire_ship", args, out feedback);
         }
 
         /// <summary>
@@ -627,8 +728,9 @@ namespace IndustrialRaft.Machines
             data["yaw"] = _currentYawDeg.ToString("F1", CultureInfo.InvariantCulture);
             data["pit"] = _currentPitchDeg.ToString("F1", CultureInfo.InvariantCulture);
             data["blk"] = _isTraverseBlocked ? "1" : "0";
-            data["tmode"] = _hasTargetEntity ? "1" : (_hasTargetPosition ? "2" : "0");
+            data["tmode"] = _hasTargetEntity ? "1" : (_hasTargetPosition ? "2" : (_hasTargetShip ? "3" : "0"));
             data["teid"] = _targetEntityObjectIndex.ToString(CultureInfo.InvariantCulture);
+            data["tship"] = _targetShipId.ToString(CultureInfo.InvariantCulture);
             Vector3 trackLocal = RaftGameFacade.WorldToRaftLocal(_targetWorldPos);
             data["tx"] = trackLocal.x.ToString("F2", CultureInfo.InvariantCulture);
             data["ty"] = trackLocal.y.ToString("F2", CultureInfo.InvariantCulture);
@@ -667,12 +769,16 @@ namespace IndustrialRaft.Machines
                     }
                     _hasTargetEntity = _targetEntity != null && !_targetEntity.IsDead;
                     _hasTargetPosition = false;
+                    _hasTargetShip = false;
+                    _targetShipId = 0;
                 }
                 else if (tmode == 2)
                 {
                     _hasTargetEntity = false;
                     _targetEntity = null;
                     _targetEntityObjectIndex = 0u;
+                    _hasTargetShip = false;
+                    _targetShipId = 0;
                     _hasTargetPosition = true;
                     Vector3 trackLocal = new Vector3(
                         StateCodec.GetFloat(data, "tx", 0f),
@@ -680,10 +786,27 @@ namespace IndustrialRaft.Machines
                         StateCodec.GetFloat(data, "tz", 0f));
                     _targetWorldPos = RaftGameFacade.RaftLocalToWorld(trackLocal);
                 }
+                else if (tmode == 3)
+                {
+                    _hasTargetEntity = false;
+                    _targetEntity = null;
+                    _targetEntityObjectIndex = 0u;
+                    _hasTargetPosition = false;
+                    _targetShipId = (ushort)Mathf.Clamp(StateCodec.GetInt(data, "tship", 0), 0, ushort.MaxValue);
+                    Vector3 shipAim;
+                    int shipBlocks;
+                    _hasTargetShip = ShipContextCompat.TryComputeShipWorldAimPoint(_targetShipId, out shipAim, out shipBlocks);
+                    if (_hasTargetShip)
+                    {
+                        _targetWorldPos = shipAim;
+                    }
+                }
                 else
                 {
                     _hasTargetEntity = false;
                     _hasTargetPosition = false;
+                    _hasTargetShip = false;
+                    _targetShipId = 0;
                     _targetEntity = null;
                     _targetEntityObjectIndex = 0u;
                 }
@@ -767,6 +890,8 @@ namespace IndustrialRaft.Machines
                 {
                     _hasTargetEntity = false;
                     _hasTargetPosition = false;
+                    _hasTargetShip = false;
+                    _targetShipId = 0;
                     _targetEntityObjectIndex = 0u;
                     _targetEntity = null;
                     _targetLabel = string.Empty;
@@ -790,6 +915,8 @@ namespace IndustrialRaft.Machines
 
                 _hasTargetEntity = true;
                 _hasTargetPosition = false;
+                _hasTargetShip = false;
+                _targetShipId = 0;
                 _targetEntityObjectIndex = eid;
                 _targetEntity = target;
                 _targetWorldPos = target.transform.position + Vector3.up * 0.6f;
@@ -811,11 +938,44 @@ namespace IndustrialRaft.Machines
                     StateCodec.GetFloat(args, "lz", 0f));
                 _hasTargetEntity = false;
                 _hasTargetPosition = true;
+                _hasTargetShip = false;
+                _targetShipId = 0;
                 _targetEntityObjectIndex = 0u;
                 _targetEntity = null;
                 _targetWorldPos = RaftGameFacade.RaftLocalToWorld(localPos);
                 string posLbl;
                 _targetLabel = (args.TryGetValue("lbl", out posLbl) && !string.IsNullOrEmpty(posLbl)) ? posLbl : LocalizationStore.T("hud.cannon.default_coord");
+                IndustrialNetworkSync.BroadcastMachineState(this);
+                return true;
+            }
+
+            if (command == "track_ship" && args != null)
+            {
+                if (!_isPlaced || _phase != CationCannonPhase.Idle)
+                {
+                    return false;
+                }
+                ushort sid = (ushort)Mathf.Clamp(StateCodec.GetInt(args, "sid", 0), 0, ushort.MaxValue);
+                if (sid == RaftGameFacade.GetShipId(transform))
+                {
+                    return false;
+                }
+                Vector3 shipAim;
+                int shipBlocks;
+                if (!ShipContextCompat.TryComputeShipWorldAimPoint(sid, out shipAim, out shipBlocks) || shipBlocks <= 0)
+                {
+                    return false;
+                }
+
+                _hasTargetEntity = false;
+                _hasTargetPosition = false;
+                _targetEntityObjectIndex = 0u;
+                _targetEntity = null;
+                _hasTargetShip = true;
+                _targetShipId = sid;
+                _targetWorldPos = shipAim;
+                string shipLbl;
+                _targetLabel = (args.TryGetValue("lbl", out shipLbl) && !string.IsNullOrEmpty(shipLbl)) ? shipLbl : LocalizationStore.T("hud.cannon.default_ship");
                 IndustrialNetworkSync.BroadcastMachineState(this);
                 return true;
             }
@@ -851,6 +1011,8 @@ namespace IndustrialRaft.Machines
 
                 _hasTargetEntity = true;
                 _hasTargetPosition = false;
+                _hasTargetShip = false;
+                _targetShipId = 0;
                 _targetEntityObjectIndex = eid;
                 _targetEntity = target;
                 _targetWorldPos = targetAimPos;
@@ -890,11 +1052,64 @@ namespace IndustrialRaft.Machines
 
                 _hasTargetEntity = false;
                 _hasTargetPosition = true;
+                _hasTargetShip = false;
+                _targetShipId = 0;
                 _targetEntityObjectIndex = 0u;
                 _targetEntity = null;
                 _targetWorldPos = worldPos;
                 string posLbl;
                 _targetLabel = (args.TryGetValue("lbl", out posLbl) && !string.IsNullOrEmpty(posLbl)) ? posLbl : LocalizationStore.T("hud.cannon.default_coord");
+                _phase = CationCannonPhase.Tracking;
+                _phaseTimer = 0f;
+                _blockedTrackingTimer = 0f;
+                IndustrialNetworkSync.BroadcastMachineState(this);
+                return true;
+            }
+
+            if (command == "fire_ship" && args != null)
+            {
+                if (!CanAcceptFireOrder(out feedback))
+                {
+                    return false;
+                }
+
+                ushort sid = (ushort)Mathf.Clamp(StateCodec.GetInt(args, "sid", 0), 0, ushort.MaxValue);
+                if (sid == RaftGameFacade.GetShipId(transform))
+                {
+                    feedback = "TGT LOST";
+                    return false;
+                }
+
+                Vector3 shipAim;
+                int shipBlocks;
+                if (!ShipContextCompat.TryComputeShipWorldAimPoint(sid, out shipAim, out shipBlocks) || shipBlocks <= 0)
+                {
+                    feedback = "TGT LOST";
+                    return false;
+                }
+
+                float dist = Vector3.Distance(transform.position, shipAim);
+                if (dist > MaxRangeMeters + 25f)
+                {
+                    feedback = "OUT RANGE";
+                    return false;
+                }
+
+                if (!CanTraverseToWorldPoint(shipAim))
+                {
+                    feedback = "ARC BLOCKED";
+                    return false;
+                }
+
+                _hasTargetEntity = false;
+                _hasTargetPosition = false;
+                _targetEntityObjectIndex = 0u;
+                _targetEntity = null;
+                _hasTargetShip = true;
+                _targetShipId = sid;
+                _targetWorldPos = shipAim;
+                string shipLbl;
+                _targetLabel = (args.TryGetValue("lbl", out shipLbl) && !string.IsNullOrEmpty(shipLbl)) ? shipLbl : LocalizationStore.T("hud.cannon.default_ship");
                 _phase = CationCannonPhase.Tracking;
                 _phaseTimer = 0f;
                 _blockedTrackingTimer = 0f;
@@ -1408,8 +1623,23 @@ namespace IndustrialRaft.Machines
                     _targetWorldPos = _targetEntity.transform.position + Vector3.up * 0.6f;
                 }
             }
+            else if (_hasTargetShip)
+            {
+                Vector3 shipAim;
+                int shipBlocks;
+                if (!ShipContextCompat.TryComputeShipWorldAimPoint(_targetShipId, out shipAim, out shipBlocks) || shipBlocks <= 0)
+                {
+                    _hasTargetShip = false;
+                    _targetShipId = 0;
+                    _targetLabel = string.Empty;
+                }
+                else
+                {
+                    _targetWorldPos = shipAim;
+                }
+            }
 
-            bool canSlew = _switchOn && _isPowered && !_isGridTripped && (_hasTargetEntity || _hasTargetPosition);
+            bool canSlew = _switchOn && _isPowered && !_isGridTripped && (_hasTargetEntity || _hasTargetPosition || _hasTargetShip);
             if (!canSlew)
             {
                 // 断电、关机或取消锁定时按惯性平稳刹停，且仍遵守船体物理碰撞限位
@@ -1526,7 +1756,7 @@ namespace IndustrialRaft.Machines
                 if (_phaseTimer >= 0.8f)
                 {
                     _phase = CationCannonPhase.Idle;
-                    // 若目标已阵亡则自动解除锁定；若目标仍存活或为定点坐标，则保持持续追踪等待下一次发射
+                    // 若目标已阵亡/船体已不存在则自动解除锁定；否则保持持续追踪等待下一次发射
                     if (_hasTargetEntity && (_targetEntity == null || _targetEntity.IsDead))
                     {
                         _hasTargetEntity = false;
@@ -1535,7 +1765,549 @@ namespace IndustrialRaft.Machines
                         _targetLabel = string.Empty;
                         IndustrialNetworkSync.BroadcastMachineState(this);
                     }
+                    else if (_hasTargetShip)
+                    {
+                        Vector3 shipAim;
+                        int shipBlocks;
+                        if (!ShipContextCompat.TryComputeShipWorldAimPoint(_targetShipId, out shipAim, out shipBlocks) || shipBlocks <= 0)
+                        {
+                            _hasTargetShip = false;
+                            _targetShipId = 0;
+                            _targetLabel = string.Empty;
+                            IndustrialNetworkSync.BroadcastMachineState(this);
+                        }
+                    }
                 }
+            }
+        }
+
+        private struct HullDamageEntry
+        {
+            public Block Block;
+            public float Distance;
+            public int RawDamage;
+            public bool IsFoundation;
+            public float PosY;
+        }
+
+        private static int GetSolidHullMask()
+        {
+            int solidMask = LayerMasks.MASK_Block.value
+                | LayerMasks.MASK_Obstruction.value
+                | LayerMasks.MASK_GroundMask_Raft.value
+                | (1 << 0);
+            int ignoreRayLayer = LayerMask.NameToLayer("Ignore Raycast");
+            int interactLayer = RaftGameFacade.InteractLayer;
+            int excludedMask = LayerMasks.MASK_BuildQuad.value;
+            if (ignoreRayLayer >= 0) excludedMask |= (1 << ignoreRayLayer);
+            if (interactLayer >= 0) excludedMask |= (1 << interactLayer);
+            return solidMask & ~excludedMask;
+        }
+
+        private static bool TryBuildWorldColliderObb(Collider col, out CationCannonTraverseLogic.Obb obb)
+        {
+            obb = default(CationCannonTraverseLogic.Obb);
+            if (col == null)
+            {
+                return false;
+            }
+
+            Transform colTf = col.transform;
+            Vector3 localCenter;
+            Vector3 localSize;
+            bool useWorldAabb = false;
+
+            BoxCollider box = col as BoxCollider;
+            if (box != null)
+            {
+                localCenter = box.center;
+                localSize = box.size;
+            }
+            else
+            {
+                SphereCollider sphere = col as SphereCollider;
+                if (sphere != null)
+                {
+                    localCenter = sphere.center;
+                    float d = sphere.radius * 2f;
+                    localSize = new Vector3(d, d, d);
+                }
+                else
+                {
+                    CapsuleCollider cap = col as CapsuleCollider;
+                    if (cap != null)
+                    {
+                        localCenter = cap.center;
+                        float d = cap.radius * 2f;
+                        float h = Mathf.Max(cap.height, d);
+                        if (cap.direction == 0)
+                        {
+                            localSize = new Vector3(h, d, d);
+                        }
+                        else if (cap.direction == 2)
+                        {
+                            localSize = new Vector3(d, d, h);
+                        }
+                        else
+                        {
+                            localSize = new Vector3(d, h, d);
+                        }
+                    }
+                    else
+                    {
+                        MeshCollider mc = col as MeshCollider;
+                        if (mc != null && mc.sharedMesh != null)
+                        {
+                            Bounds mb = mc.sharedMesh.bounds;
+                            localCenter = mb.center;
+                            localSize = mb.size;
+                        }
+                        else
+                        {
+                            localCenter = Vector3.zero;
+                            localSize = Vector3.zero;
+                            useWorldAabb = true;
+                        }
+                    }
+                }
+            }
+
+            if (!useWorldAabb)
+            {
+                Vector3 centerWorld = colTf.TransformPoint(localCenter);
+                Vector3 vecX = colTf.TransformVector(new Vector3(localSize.x * 0.5f, 0f, 0f));
+                Vector3 vecY = colTf.TransformVector(new Vector3(0f, localSize.y * 0.5f, 0f));
+                Vector3 vecZ = colTf.TransformVector(new Vector3(0f, 0f, localSize.z * 0.5f));
+                float hx = vecX.magnitude;
+                float hy = vecY.magnitude;
+                float hz = vecZ.magnitude;
+                if (hx < 1e-4f && hy < 1e-4f && hz < 1e-4f)
+                {
+                    return false;
+                }
+                obb = CationCannonTraverseLogic.Obb.Create(
+                    new CationCannonTraverseLogic.Vec3(centerWorld.x, centerWorld.y, centerWorld.z),
+                    new CationCannonTraverseLogic.Vec3(vecX.x, vecX.y, vecX.z),
+                    new CationCannonTraverseLogic.Vec3(vecY.x, vecY.y, vecY.z),
+                    new CationCannonTraverseLogic.Vec3(vecZ.x, vecZ.y, vecZ.z),
+                    hx, hy, hz);
+                return true;
+            }
+
+            Bounds wb = col.bounds;
+            Vector3 e = wb.extents;
+            if (e.x < 1e-4f && e.y < 1e-4f && e.z < 1e-4f)
+            {
+                return false;
+            }
+            obb = CationCannonTraverseLogic.Obb.Create(
+                new CationCannonTraverseLogic.Vec3(wb.center.x, wb.center.y, wb.center.z),
+                new CationCannonTraverseLogic.Vec3(1f, 0f, 0f),
+                new CationCannonTraverseLogic.Vec3(0f, 1f, 0f),
+                new CationCannonTraverseLogic.Vec3(0f, 0f, 1f),
+                e.x, e.y, e.z);
+            return true;
+        }
+
+        private static bool IsFoundationBlock(Block b)
+        {
+            if (b == null || b.buildableItem == null)
+            {
+                return false;
+            }
+            int idx = b.buildableItem.UniqueIndex;
+            return Block.IsBlockIndexFoundation(idx) || Block.IsBlockIndexFoundationTriangular(idx);
+        }
+
+        private Vector3 ResolveBeamHullImpact(Vector3 muzzlePos, Vector3 intendedImpactPos, out Block directHitBlock)
+        {
+            directHitBlock = null;
+            if (!HullDamageEnabled)
+            {
+                return intendedImpactPos;
+            }
+
+            Vector3 delta = intendedImpactPos - muzzlePos;
+            float dist = delta.magnitude;
+            if (dist < 0.5f)
+            {
+                return intendedImpactPos;
+            }
+
+            List<Block> placed = BlockCreator.GetPlacedBlocks();
+            if (placed == null || placed.Count == 0)
+            {
+                return intendedImpactPos;
+            }
+
+            Vector3 dir = delta / dist;
+            float maxT = Mathf.Min(dist + 2.0f, MaxRangeMeters);
+            int solidMask = GetSolidHullMask();
+            CationCannonTraverseLogic.Vec3 rayOrigin = new CationCannonTraverseLogic.Vec3(muzzlePos.x, muzzlePos.y, muzzlePos.z);
+            CationCannonTraverseLogic.Vec3 rayDir = new CationCannonTraverseLogic.Vec3(dir.x, dir.y, dir.z);
+
+            float bestT = maxT;
+            Block bestBlock = null;
+            const float broadSphereRadiusSq = 9.5f * 9.5f;
+
+            for (int i = 0; i < placed.Count; i++)
+            {
+                Block b = placed[i];
+                if (b == null || b == _selfBlock || !b.hasBeenPlaced || !b.gameObject.activeInHierarchy)
+                {
+                    continue;
+                }
+                if (b.transform == transform || b.transform.IsChildOf(transform))
+                {
+                    continue;
+                }
+
+                Vector3 toBlock = b.transform.position - muzzlePos;
+                float proj = Vector3.Dot(toBlock, dir);
+                if (proj < -9.5f || proj > bestT + 9.5f)
+                {
+                    continue;
+                }
+                float clampedProj = Mathf.Clamp(proj, 0f, bestT);
+                Vector3 closest = muzzlePos + dir * clampedProj;
+                if ((b.transform.position - closest).sqrMagnitude > broadSphereRadiusSq)
+                {
+                    continue;
+                }
+
+                _seenBlockColliders.Clear();
+                bool testedAny = false;
+
+                if (b.blockColliders != null && b.blockColliders.Length > 0)
+                {
+                    for (int bi = 0; bi < b.blockColliders.Length; bi++)
+                    {
+                        BoxCollider bc = b.blockColliders[bi];
+                        if (bc == null || bc.isTrigger || !bc.gameObject.activeInHierarchy)
+                        {
+                            continue;
+                        }
+                        _seenBlockColliders.Add(bc);
+                        testedAny = true;
+                        CationCannonTraverseLogic.Obb obb;
+                        float hitT;
+                        if (TryBuildWorldColliderObb(bc, out obb) &&
+                            CationCannonHullDamageLogic.TryIntersectRayObb(rayOrigin, rayDir, 0f, bestT, obb, out hitT) &&
+                            hitT < bestT)
+                        {
+                            bestT = hitT;
+                            bestBlock = b;
+                        }
+                    }
+                }
+
+                if (b.onoffColliders != null && b.onoffColliders.Length > 0)
+                {
+                    for (int oi = 0; oi < b.onoffColliders.Length; oi++)
+                    {
+                        Collider col = b.onoffColliders[oi];
+                        if (col == null || _seenBlockColliders.Contains(col) || col.isTrigger || !col.enabled || !col.gameObject.activeInHierarchy)
+                        {
+                            continue;
+                        }
+                        if (((1 << col.gameObject.layer) & solidMask) == 0)
+                        {
+                            continue;
+                        }
+                        _seenBlockColliders.Add(col);
+                        testedAny = true;
+                        CationCannonTraverseLogic.Obb obb;
+                        float hitT;
+                        if (TryBuildWorldColliderObb(col, out obb) &&
+                            CationCannonHullDamageLogic.TryIntersectRayObb(rayOrigin, rayDir, 0f, bestT, obb, out hitT) &&
+                            hitT < bestT)
+                        {
+                            bestT = hitT;
+                            bestBlock = b;
+                        }
+                    }
+                }
+
+                if (!testedAny)
+                {
+                    Collider[] fallbackCols = b.GetComponentsInChildren<Collider>(false);
+                    if (fallbackCols != null)
+                    {
+                        for (int fi = 0; fi < fallbackCols.Length; fi++)
+                        {
+                            Collider col = fallbackCols[fi];
+                            if (col == null || _seenBlockColliders.Contains(col) || col.isTrigger || !col.enabled || !col.gameObject.activeInHierarchy)
+                            {
+                                continue;
+                            }
+                            if (((1 << col.gameObject.layer) & solidMask) == 0)
+                            {
+                                continue;
+                            }
+                            CationCannonTraverseLogic.Obb obb;
+                            float hitT;
+                            if (TryBuildWorldColliderObb(col, out obb) &&
+                                CationCannonHullDamageLogic.TryIntersectRayObb(rayOrigin, rayDir, 0f, bestT, obb, out hitT) &&
+                                hitT < bestT)
+                            {
+                                bestT = hitT;
+                                bestBlock = b;
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (bestBlock != null)
+            {
+                directHitBlock = bestBlock;
+                return muzzlePos + dir * bestT;
+            }
+            return intendedImpactPos;
+        }
+
+        private float ComputeDistanceToBlockWorld(Vector3 point, Block b, int solidMask)
+        {
+            CationCannonTraverseLogic.Vec3 pt = new CationCannonTraverseLogic.Vec3(point.x, point.y, point.z);
+            float minDist = float.MaxValue;
+            _seenBlockColliders.Clear();
+
+            if (b.blockColliders != null && b.blockColliders.Length > 0)
+            {
+                for (int bi = 0; bi < b.blockColliders.Length; bi++)
+                {
+                    BoxCollider bc = b.blockColliders[bi];
+                    if (bc == null || bc.isTrigger || !bc.gameObject.activeInHierarchy)
+                    {
+                        continue;
+                    }
+                    _seenBlockColliders.Add(bc);
+                    CationCannonTraverseLogic.Obb obb;
+                    if (TryBuildWorldColliderObb(bc, out obb))
+                    {
+                        float d = CationCannonHullDamageLogic.ComputePointToObbDistance(pt, obb);
+                        if (d < minDist) minDist = d;
+                    }
+                }
+            }
+
+            if (b.onoffColliders != null && b.onoffColliders.Length > 0)
+            {
+                for (int oi = 0; oi < b.onoffColliders.Length; oi++)
+                {
+                    Collider col = b.onoffColliders[oi];
+                    if (col == null || _seenBlockColliders.Contains(col) || col.isTrigger || !col.enabled || !col.gameObject.activeInHierarchy)
+                    {
+                        continue;
+                    }
+                    if (((1 << col.gameObject.layer) & solidMask) == 0)
+                    {
+                        continue;
+                    }
+                    _seenBlockColliders.Add(col);
+                    CationCannonTraverseLogic.Obb obb;
+                    if (TryBuildWorldColliderObb(col, out obb))
+                    {
+                        float d = CationCannonHullDamageLogic.ComputePointToObbDistance(pt, obb);
+                        if (d < minDist) minDist = d;
+                    }
+                }
+            }
+
+            if (minDist == float.MaxValue)
+            {
+                Collider[] fallbackCols = b.GetComponentsInChildren<Collider>(false);
+                if (fallbackCols != null)
+                {
+                    for (int fi = 0; fi < fallbackCols.Length; fi++)
+                    {
+                        Collider col = fallbackCols[fi];
+                        if (col == null || _seenBlockColliders.Contains(col) || col.isTrigger || !col.enabled || !col.gameObject.activeInHierarchy)
+                        {
+                            continue;
+                        }
+                        if (((1 << col.gameObject.layer) & solidMask) == 0)
+                        {
+                            continue;
+                        }
+                        CationCannonTraverseLogic.Obb obb;
+                        if (TryBuildWorldColliderObb(col, out obb))
+                        {
+                            float d = CationCannonHullDamageLogic.ComputePointToObbDistance(pt, obb);
+                            if (d < minDist) minDist = d;
+                        }
+                    }
+                }
+            }
+
+            if (minDist == float.MaxValue)
+            {
+                return Vector3.Distance(point, b.transform.position);
+            }
+            return minDist;
+        }
+
+        private void ApplyHullDamageHost(Vector3 impactPos, Block directHitBlock)
+        {
+            if (!HullDamageEnabled)
+            {
+                return;
+            }
+
+            List<Block> placed = BlockCreator.GetPlacedBlocks();
+            if (placed == null || placed.Count == 0)
+            {
+                return;
+            }
+
+            float radius = HullSplashRadiusMeters;
+            float directDmg = HullDirectDamage;
+            float splashDmg = HullSplashDamage;
+            float reinforcedMul = ReinforcedHullDamageMultiplier;
+            bool preserveLastHost = PreserveLastHostFoundation;
+            float broadRadiusSq = (radius + 9.0f) * (radius + 9.0f);
+            int solidMask = GetSolidHullMask();
+
+            int hostFoundationsRemaining = 0;
+            List<HullDamageEntry> affected = new List<HullDamageEntry>(16);
+
+            for (int i = 0; i < placed.Count; i++)
+            {
+                Block b = placed[i];
+                if (b == null || !b.hasBeenPlaced || !b.gameObject.activeInHierarchy)
+                {
+                    continue;
+                }
+
+                bool isFoundation = IsFoundationBlock(b);
+                if (preserveLastHost && isFoundation && ShipContextCompat.ResolveBlockShipId(b) == 0)
+                {
+                    hostFoundationsRemaining++;
+                }
+
+                if (b == _selfBlock || b.transform == transform || b.transform.IsChildOf(transform) || !b.canBeRemoved)
+                {
+                    continue;
+                }
+
+                bool isDirect = (b == directHitBlock);
+                if (!isDirect && (b.transform.position - impactPos).sqrMagnitude > broadRadiusSq)
+                {
+                    continue;
+                }
+
+                float dist = ComputeDistanceToBlockWorld(impactPos, b, solidMask);
+                int rawDamage = CationCannonHullDamageLogic.ComputeHullBlockDamage(
+                    dist,
+                    radius,
+                    isDirect,
+                    directDmg,
+                    splashDmg,
+                    b.Reinforced,
+                    reinforcedMul);
+                if (rawDamage <= 0)
+                {
+                    continue;
+                }
+
+                HullDamageEntry entry = new HullDamageEntry();
+                entry.Block = b;
+                entry.Distance = dist;
+                entry.RawDamage = rawDamage;
+                entry.IsFoundation = isFoundation;
+                entry.PosY = b.transform.position.y;
+                affected.Add(entry);
+            }
+
+            if (affected.Count == 0)
+            {
+                return;
+            }
+
+            // 自上而下排序：先损毁非地基上层构件，再按高度降序、距离升序处理
+            affected.Sort(delegate (HullDamageEntry a, HullDamageEntry b)
+            {
+                if (a.IsFoundation != b.IsFoundation)
+                {
+                    return a.IsFoundation ? 1 : -1;
+                }
+                int cmpY = b.PosY.CompareTo(a.PosY);
+                if (cmpY != 0)
+                {
+                    return cmpY;
+                }
+                return a.Distance.CompareTo(b.Distance);
+            });
+
+            int damagedCount = 0;
+            int destroyedCount = 0;
+            HashSet<ushort> hitShips = new HashSet<ushort>();
+
+            for (int i = 0; i < affected.Count; i++)
+            {
+                HullDamageEntry e = affected[i];
+                Block b = e.Block;
+                if (b == null || b.gameObject == null || !b.gameObject.activeInHierarchy)
+                {
+                    continue;
+                }
+
+                ushort targetShipId = ShipContextCompat.ResolveBlockShipId(b);
+                int appliedDamage;
+                bool directRemove;
+                bool willDestroy;
+                int nextHostFoundations;
+
+                CationCannonHullDamageLogic.ResolveAppliedDamage(
+                    e.RawDamage,
+                    b.Health,
+                    b.MaxHealth,
+                    e.IsFoundation,
+                    targetShipId,
+                    preserveLastHost,
+                    hostFoundationsRemaining,
+                    out appliedDamage,
+                    out directRemove,
+                    out willDestroy,
+                    out nextHostFoundations);
+
+                hostFoundationsRemaining = nextHostFoundations;
+
+                if (directRemove)
+                {
+                    BlockCreator.RemoveBlockNetwork(b, null, true);
+                    destroyedCount++;
+                    hitShips.Add(targetShipId);
+                    if (targetShipId != 0)
+                    {
+                        ShipContextCompat.MarkShipDirty(targetShipId);
+                    }
+                }
+                else if (appliedDamage > 0)
+                {
+                    b.Damage(appliedDamage);
+                    damagedCount++;
+                    hitShips.Add(targetShipId);
+                    if (willDestroy)
+                    {
+                        destroyedCount++;
+                    }
+                    else if (b != null && b.gameObject != null && b.gameObject.activeInHierarchy && b.Health > 0)
+                    {
+                        BlockCreator.UpdateHealthNetwork(b);
+                    }
+                    if (targetShipId != 0)
+                    {
+                        ShipContextCompat.MarkShipDirty(targetShipId);
+                    }
+                }
+            }
+
+            if (damagedCount > 0 || destroyedCount > 0)
+            {
+                ModLog.Info(string.Format(
+                    "[IndustrialRaft] CationCannon hull strike damaged {0} block(s), destroyed {1} block(s) across {2} ship(s).",
+                    damagedCount, destroyedCount, hitShips.Count));
             }
         }
 
@@ -1544,24 +2316,36 @@ namespace IndustrialRaft.Machines
             Vector3 muzzlePos = GetMuzzleWorldPosition();
             Vector3 impactPos = _targetWorldPos;
 
-            // 若为实体追踪，确保命中当前实体位置
+            // 若为实体或船体追踪，确保命中当前最新位置
             if (_hasTargetEntity && _targetEntity != null && !_targetEntity.IsDead)
             {
                 impactPos = _targetEntity.transform.position + Vector3.up * 0.6f;
             }
+            else if (_hasTargetShip)
+            {
+                Vector3 shipAim;
+                int shipBlocks;
+                if (ShipContextCompat.TryComputeShipWorldAimPoint(_targetShipId, out shipAim, out shipBlocks) && shipBlocks > 0)
+                {
+                    impactPos = shipAim;
+                }
+            }
+
+            Block directHitBlock;
+            impactPos = ResolveBeamHullImpact(muzzlePos, impactPos, out directHitBlock);
 
             _shotSequence++;
             _lastShotTargetWorld = impactPos;
             _recoilOffset = 0.72f;
 
             SpawnCationBeamVfx(muzzlePos, impactPos);
-            ApplyCationDamageHost(impactPos);
+            ApplyCationDamageHost(impactPos, directHitBlock);
 
             // 立即向所有客机同步本次开火状态与视觉序列
             IndustrialNetworkSync.BroadcastMachineState(this);
         }
 
-        private void ApplyCationDamageHost(Vector3 impactPos)
+        private void ApplyCationDamageHost(Vector3 impactPos, Block directHitBlock)
         {
             Network_Host host = ComponentManager<Network_Host>.Value;
             Vector3 muzzlePos = GetMuzzleWorldPosition();
@@ -1597,6 +2381,9 @@ namespace IndustrialRaft.Machines
                     }
                 }
             }
+
+            // 3. 对主船与 MultiRaft 客机船体施加直击与爆轰溅射毁伤
+            ApplyHullDamageHost(impactPos, directHitBlock);
 
             ModLog.Info(string.Format(
                 "[IndustrialRaft] CationCannon fired at '{0}' ({1}), hit {2} entity(s).",
@@ -1637,7 +2424,7 @@ namespace IndustrialRaft.Machines
                 _ventSteamTimer = 0f;
             }
 
-            RuntimeServices.Vfx.PlayCationFire(this, endPos, _hasTargetEntity || _hasTargetPosition);
+            RuntimeServices.Vfx.PlayCationFire(this, endPos, _hasTargetEntity || _hasTargetPosition || _hasTargetShip);
         }
 
         private void UpdateCoolantWaterTexture(float fillLevel, float boilAmount, bool force)

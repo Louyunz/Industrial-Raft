@@ -1229,6 +1229,14 @@ namespace IndustrialRaft.Systems.Config
                 TryGetRequiredFloat(sec, "splashRadiusMeters", "machines.json -> cationCannon", out c.SplashRadiusMeters);
                 TryGetOptionalFloat(sec, "freshWaterCapacity", "machines.json -> cationCannon", out c.FreshWaterCapacity);
                 TryGetOptionalFloat(sec, "freshWaterPerShot", "machines.json -> cationCannon", out c.FreshWaterPerShot);
+                bool optHullBool;
+                float optHullFloat;
+                if (TryGetOptionalBool(sec, "hullDamageEnabled", "machines.json -> cationCannon", out optHullBool)) c.HullDamageEnabled = optHullBool;
+                if (TryGetOptionalFloat(sec, "hullDirectDamage", "machines.json -> cationCannon", out optHullFloat)) c.HullDirectDamage = optHullFloat;
+                if (TryGetOptionalFloat(sec, "hullSplashDamage", "machines.json -> cationCannon", out optHullFloat)) c.HullSplashDamage = optHullFloat;
+                if (TryGetOptionalFloat(sec, "hullSplashRadiusMeters", "machines.json -> cationCannon", out optHullFloat)) c.HullSplashRadiusMeters = optHullFloat;
+                if (TryGetOptionalFloat(sec, "reinforcedHullDamageMultiplier", "machines.json -> cationCannon", out optHullFloat)) c.ReinforcedHullDamageMultiplier = optHullFloat;
+                if (TryGetOptionalBool(sec, "preserveLastHostFoundation", "machines.json -> cationCannon", out optHullBool)) c.PreserveLastHostFoundation = optHullBool;
                 root.CationCannon = c;
             }
 

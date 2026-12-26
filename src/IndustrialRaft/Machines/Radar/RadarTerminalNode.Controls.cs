@@ -49,7 +49,7 @@ public string HandleControlInteract(string ctrlId, bool shiftHeld)
 
             if (ctrlId == "FireSingle" || ctrlId == "FireSalvo")
             {
-                bool canFire = _weaponsArmed && IsDataLinkActive && (_hasSelectedEntity || _hasMarkedWorldPos);
+                bool canFire = _weaponsArmed && IsDataLinkActive && (_hasSelectedEntity || _hasSelectedShip || _hasMarkedWorldPos);
                 PlayControlAudio(ctrlId, canFire);
                 Dictionary<string, string> args = new Dictionary<string, string>(StringComparer.Ordinal);
                 args["salvo"] = ctrlId == "FireSalvo" ? "1" : "0";
@@ -329,6 +329,19 @@ public string HandleControlInteract(string ctrlId, bool shiftHeld)
             RedrawRightFireTexture();
         }
 
+        private void RequestSelectShipTarget(ushort shipId, string displayName, float tbx, float tbz)
+        {
+            Dictionary<string, string> args = new Dictionary<string, string>(StringComparer.Ordinal);
+            args["sid"] = StateCodec.FormatInt(shipId);
+            args["name"] = displayName ?? string.Empty;
+            args["tbx"] = tbx.ToString("F1", CultureInfo.InvariantCulture);
+            args["tbz"] = tbz.ToString("F1", CultureInfo.InvariantCulture);
+            string fb;
+            IndustrialNetworkSync.RequestMachineCommand(this, "select_ship", args, out fb);
+            RedrawMainScopeTexture();
+            RedrawRightFireTexture();
+        }
+
         private void RequestSelectWorldPosTarget(Vector3 worldPos, float tbx, float tbz)
         {
             Vector3 raftLocal = RaftGameFacade.WorldToRaftLocal(worldPos);
@@ -375,9 +388,26 @@ public string HandleControlInteract(string ctrlId, bool shiftHeld)
             float tbx = nz * 65f;
             float tbz = -nx * 65f;
 
-            // 1. 优先锁定点击点附近的生物光点
+            // 1. 优先锁定点击点附近的 MultiRaft 船体或生物光点
+            float bestDistSq = 0.022f;
+            int bestShipIdx = -1;
+            List<RadarShipContact> ships = _linkedRadar.ShipContacts;
+            for (int i = 0; i < ships.Count; i++)
+            {
+                RadarShipContact s = ships[i];
+                if (s.Distance > activeRange) continue;
+                float rad = s.RelativeBearingDeg * Mathf.Deg2Rad;
+                float sx = Mathf.Sin(rad) * (s.Distance / activeRange);
+                float sz = Mathf.Cos(rad) * (s.Distance / activeRange);
+                float dsq = (sx - nx) * (sx - nx) + (sz - nz) * (sz - nz);
+                if (dsq < bestDistSq)
+                {
+                    bestDistSq = dsq;
+                    bestShipIdx = i;
+                }
+            }
+
             List<RadarBioContact> bios = _linkedRadar.BioContacts;
-            float bestDistSq = 0.018f;
             int bestIdx = -1;
             for (int i = 0; i < bios.Count; i++)
             {
@@ -391,7 +421,15 @@ public string HandleControlInteract(string ctrlId, bool shiftHeld)
                 {
                     bestDistSq = dsq;
                     bestIdx = i;
+                    bestShipIdx = -1;
                 }
+            }
+
+            if (bestShipIdx >= 0)
+            {
+                RadarShipContact hitShip = ships[bestShipIdx];
+                RequestSelectShipTarget(hitShip.ShipId, hitShip.DisplayName, tbx, tbz);
+                return string.Empty;
             }
 
             if (bestIdx >= 0)
@@ -508,7 +546,7 @@ public string HandleControlInteract(string ctrlId, bool shiftHeld)
 
             if (_rightPage == RightMfdPage.GunBay)
             {
-                List<CationCannonNode> cannons = CationCannonNode.GetActiveCannonsSnapshot();
+                List<CationCannonNode> cannons = GetShipCannonsSnapshot();
                 if (cannons.Count == 0) return string.Empty;
                 int row = Mathf.FloorToInt(((normY - 0.18f) / 0.64f) * 4f);
                 row = Mathf.Clamp(row, 0, cannons.Count - 1);
@@ -525,7 +563,7 @@ public string HandleControlInteract(string ctrlId, bool shiftHeld)
             // 火控页：点下半区直接选择对应炮塔，点上半区轮换到生物列表页
             if (normY >= 0.50f)
             {
-                List<CationCannonNode> cannons = CationCannonNode.GetActiveCannonsSnapshot();
+                List<CationCannonNode> cannons = GetShipCannonsSnapshot();
                 if (cannons.Count > 0)
                 {
                     int row = Mathf.FloorToInt(((normY - 0.50f) / 0.36f) * 4f);
@@ -894,7 +932,7 @@ private string ExecuteFleetBreakerResetHost()
 
         private string ExecuteCannonPowerToggleHost(bool forceAll)
         {
-            List<CationCannonNode> cannons = CationCannonNode.GetActiveCannonsSnapshot();
+            List<CationCannonNode> cannons = GetShipCannonsSnapshot();
             if (cannons.Count == 0) return string.Empty;
 
             int selIdx = ResolveSelectedCannonIndex(cannons);
@@ -1025,7 +1063,7 @@ private string ExecuteFleetBreakerResetHost()
 
         private void SyncCannonTrackingTargets()
         {
-            List<CationCannonNode> cannons = CationCannonNode.GetActiveCannonsSnapshot();
+            List<CationCannonNode> cannons = GetShipCannonsSnapshot();
             if (cannons.Count == 0)
             {
                 return;
@@ -1033,7 +1071,7 @@ private string ExecuteFleetBreakerResetHost()
 
             int selIdx = ResolveSelectedCannonIndex(cannons);
             bool hasSpecificCannon = selIdx >= 0 && selIdx < cannons.Count;
-            bool hasTarget = _hasSelectedEntity || _hasMarkedWorldPos;
+            bool hasTarget = _hasSelectedEntity || _hasSelectedShip || _hasMarkedWorldPos;
 
             for (int i = 0; i < cannons.Count; i++)
             {
@@ -1048,6 +1086,10 @@ private string ExecuteFleetBreakerResetHost()
                 else if (_hasSelectedEntity)
                 {
                     c.RequestTrackEntity(_selectedEntityIndex, _selectedEntityName);
+                }
+                else if (_hasSelectedShip)
+                {
+                    c.RequestTrackShip(_selectedShipId, _selectedShipName);
                 }
                 else if (_hasMarkedWorldPos)
                 {
@@ -1070,14 +1112,14 @@ private string ExecuteFleetBreakerResetHost()
                 RedrawRightFireTexture();
                 return string.Empty;
             }
-            if (!_hasSelectedEntity && !_hasMarkedWorldPos)
+            if (!_hasSelectedEntity && !_hasSelectedShip && !_hasMarkedWorldPos)
             {
                 SetFireShortStatus("NO TARGET");
                 RedrawRightFireTexture();
                 return string.Empty;
             }
 
-            List<CationCannonNode> cannons = CationCannonNode.GetActiveCannonsSnapshot();
+            List<CationCannonNode> cannons = GetShipCannonsSnapshot();
             if (cannons.Count == 0)
             {
                 SetFireShortStatus("NO GUNS");
@@ -1227,6 +1269,10 @@ private string ExecuteFleetBreakerResetHost()
             if (_hasSelectedEntity)
             {
                 return cannon.RequestFireAtEntity(_selectedEntityIndex, _selectedEntityName, out fb);
+            }
+            if (_hasSelectedShip)
+            {
+                return cannon.RequestFireAtShip(_selectedShipId, _selectedShipName, out fb);
             }
             return cannon.RequestFireAtWorldPosition(_markedWorldPos, _markedCoordLabel, out fb);
         }

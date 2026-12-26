@@ -39,6 +39,19 @@ namespace IndustrialRaft.Machines
         public string FrequencyCode;
     }
 
+    public struct RadarShipContact
+    {
+        public ushort ShipId;
+        public ulong OwnerSteamId;
+        public bool IsHostShip;
+        public string DisplayName;
+        public Vector3 WorldPosition;
+        public float Distance;
+        public float RelativeBearingDeg;
+        public int FoundationCount;
+        public int BlockCount;
+    }
+
     public struct RadarBioContact
     {
         public uint EntityObjectIndex;
@@ -157,6 +170,8 @@ namespace IndustrialRaft.Machines
 
         private readonly List<RadarIslandContact> _islandContacts = new List<RadarIslandContact>();
         private readonly List<RadarBioContact> _bioContacts = new List<RadarBioContact>();
+        private readonly List<RadarShipContact> _shipContacts = new List<RadarShipContact>();
+        private readonly List<ShipContactSnapshot> _shipSnapScratch = new List<ShipContactSnapshot>(8);
         private int _compatibleVanillaAntennaCount;
         private bool _unlockedNotebookNote;
 
@@ -303,6 +318,7 @@ namespace IndustrialRaft.Machines
         public float TerrainMaxObservedHeight { get { return _terrainMaxObservedHeight; } }
         public List<RadarIslandContact> IslandContacts { get { return _islandContacts; } }
         public List<RadarBioContact> BioContacts { get { return _bioContacts; } }
+        public List<RadarShipContact> ShipContacts { get { return _shipContacts; } }
         public float[] TerrainHeightGrid { get { return _terrainHeightGrid; } }
         public bool[] TerrainValidGrid { get { return _terrainValidGrid; } }
 
@@ -678,6 +694,7 @@ namespace IndustrialRaft.Machines
             {
                 _bioScanTimer = 0f;
                 ScanBioEntities();
+                ScanShipContacts();
             }
 
             _antennaScanTimer += Time.deltaTime;
@@ -768,6 +785,7 @@ namespace IndustrialRaft.Machines
             }
             ScanIslands();
             ScanBioEntities();
+            ScanShipContacts();
             RefreshCompatibleVanillaAntennaCount();
         }
 
@@ -973,6 +991,68 @@ namespace IndustrialRaft.Machines
             });
         }
 
+        private void ScanShipContacts()
+        {
+            _shipContacts.Clear();
+
+            ShipContextCompat.GetActiveShips(_shipSnapScratch);
+            if (_shipSnapScratch.Count == 0)
+            {
+                return;
+            }
+
+            ushort myShipId = RaftGameFacade.GetShipId(transform);
+            Vector3 origin = transform.position;
+            Vector3 fwd = transform.forward;
+            fwd.y = 0f;
+            if (fwd.sqrMagnitude < 0.0001f) fwd = Vector3.forward;
+            fwd.Normalize();
+            Vector3 right = Vector3.Cross(Vector3.up, fwd).normalized;
+
+            for (int i = 0; i < _shipSnapScratch.Count; i++)
+            {
+                ShipContactSnapshot snap = _shipSnapScratch[i];
+                if (snap.ShipId == myShipId)
+                {
+                    continue;
+                }
+
+                Vector3 shipAim;
+                int blockCount;
+                if (!ShipContextCompat.TryComputeShipWorldAimPoint(snap.ShipId, out shipAim, out blockCount) || blockCount <= 0)
+                {
+                    continue;
+                }
+
+                Vector3 flatDelta = shipAim - origin;
+                flatDelta.y = 0f;
+                float dist = flatDelta.magnitude;
+                float x = Vector3.Dot(flatDelta, right);
+                float z = Vector3.Dot(flatDelta, fwd);
+                float bearing = Mathf.Atan2(x, z) * Mathf.Rad2Deg;
+                if (bearing < 0f) bearing += 360f;
+
+                RadarShipContact contact = new RadarShipContact();
+                contact.ShipId = snap.ShipId;
+                contact.OwnerSteamId = snap.OwnerSteamId;
+                contact.IsHostShip = snap.IsHostShip;
+                contact.DisplayName = snap.IsHostShip
+                    ? LocalizationStore.T("radar.ship.host", snap.ShipId)
+                    : LocalizationStore.T("radar.ship.guest", snap.ShipId);
+                contact.WorldPosition = shipAim;
+                contact.Distance = dist;
+                contact.RelativeBearingDeg = bearing;
+                contact.FoundationCount = snap.FoundationCount;
+                contact.BlockCount = blockCount;
+                _shipContacts.Add(contact);
+            }
+
+            _shipContacts.Sort(delegate (RadarShipContact a, RadarShipContact b)
+            {
+                return a.Distance.CompareTo(b.Distance);
+            });
+        }
+
         private void StepTerrainScan(int raysPerFrame)
         {
             Vector3 origin = transform.position;
@@ -1045,12 +1125,31 @@ namespace IndustrialRaft.Machines
             Vector3 right = Vector3.Cross(Vector3.up, fwd).normalized;
 
             Vector3 flat = origin + (right * nx + fwd * nz) * rangeMeters;
-            RaycastHit hit;
-            if (Physics.Raycast(new Vector3(flat.x, 180f, flat.z), Vector3.down, out hit, 240f, _terrainMask, QueryTriggerInteraction.Ignore))
+            ushort myShipId = RaftGameFacade.GetShipId(transform);
+            int queryMask = _terrainMask | LayerMasks.MASK_Block.value;
+            RaycastHit[] hits = Physics.RaycastAll(new Vector3(flat.x, 180f, flat.z), Vector3.down, 240f, queryMask, QueryTriggerInteraction.Ignore);
+            if (hits != null && hits.Length > 0)
             {
-                if (hit.collider == null || hit.collider.GetComponentInParent<Raft>() == null)
+                float bestDist = float.MaxValue;
+                Vector3 bestPoint = Vector3.zero;
+                bool found = false;
+                for (int i = 0; i < hits.Length; i++)
                 {
-                    return hit.point;
+                    RaycastHit h = hits[i];
+                    if (h.collider != null && ShipContextCompat.GetShipId(h.collider.transform) == myShipId)
+                    {
+                        continue;
+                    }
+                    if (h.distance < bestDist)
+                    {
+                        bestDist = h.distance;
+                        bestPoint = h.point;
+                        found = true;
+                    }
+                }
+                if (found)
+                {
+                    return bestPoint;
                 }
             }
             return new Vector3(flat.x, 0.5f, flat.z);

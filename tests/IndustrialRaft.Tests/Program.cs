@@ -70,6 +70,7 @@ namespace IndustrialRaft.Tests
             Run("BiofuelFactory_DualIngredientIntakePipeReserveAndBottling", TestBiofuelFactoryLogicAndConfig);
             Run("SlopedRoofDoor_SlopeKinematicsClearanceAndStateCodec", TestSlopedRoofDoorLogic);
             Run("CationCannon_HitboxSpecsObbCollisionAndTraverseArcLimits", TestCationCannonTraverseLogic);
+            Run("CationCannon_HullDamageRayObbFalloffReinforcedAndMultiRaftShipRules", TestCationCannonHullDamageLogic);
             Run("ShipSnapshotRemapper_RemapsIndicesAndStripsTech", TestShipSnapshotRemapper);
 
             LoadRealConfigForTests();
@@ -3395,6 +3396,129 @@ namespace IndustrialRaft.Tests
             }
             float outPen = CationCannonTraverseLogic.EvaluatePosePenetration(uyOut, upOut, overlapWall, scratch);
             AssertTrue(outPen < startPen, "unstick allows backing out (outPen=" + outPen + " < startPen=" + startPen + ")");
+        }
+
+        private static void TestCationCannonHullDamageLogic()
+        {
+            // 1. Exact Ray-OBB slab intersection (head-on, 45-deg rotated, miss, behind ray, beyond maxT)
+            CationCannonTraverseLogic.Obb aabb = CationCannonTraverseLogic.Obb.CreateAxisAligned(
+                new CationCannonTraverseLogic.Vec3(8f, -1f, -1f),
+                new CationCannonTraverseLogic.Vec3(12f, 3f, 1f));
+            float hitT;
+            AssertTrue(
+                CationCannonHullDamageLogic.TryIntersectRayObb(
+                    new CationCannonTraverseLogic.Vec3(0f, 1f, 0f),
+                    new CationCannonTraverseLogic.Vec3(1f, 0f, 0f),
+                    0f, 50f, aabb, out hitT),
+                "head-on ray hits AABB");
+            AssertNear(hitT, 8f, 1e-4f, "head-on hitT == 8");
+
+            AssertFalse(
+                CationCannonHullDamageLogic.TryIntersectRayObb(
+                    new CationCannonTraverseLogic.Vec3(0f, 1f, 0f),
+                    new CationCannonTraverseLogic.Vec3(1f, 0f, 0f),
+                    0f, 7.5f, aabb, out hitT),
+                "ray stops before maxT");
+
+            AssertFalse(
+                CationCannonHullDamageLogic.TryIntersectRayObb(
+                    new CationCannonTraverseLogic.Vec3(20f, 1f, 0f),
+                    new CationCannonTraverseLogic.Vec3(1f, 0f, 0f),
+                    0f, 50f, aabb, out hitT),
+                "OBB behind ray misses");
+
+            AssertFalse(
+                CationCannonHullDamageLogic.TryIntersectRayObb(
+                    new CationCannonTraverseLogic.Vec3(0f, 5f, 0f),
+                    new CationCannonTraverseLogic.Vec3(1f, 0f, 0f),
+                    0f, 50f, aabb, out hitT),
+                "parallel high ray misses");
+
+            float r45 = 0.70710678f;
+            CationCannonTraverseLogic.Obb rotObb = CationCannonTraverseLogic.Obb.Create(
+                new CationCannonTraverseLogic.Vec3(10f, 1f, 0f),
+                new CationCannonTraverseLogic.Vec3(r45, 0f, r45),
+                new CationCannonTraverseLogic.Vec3(0f, 1f, 0f),
+                new CationCannonTraverseLogic.Vec3(-r45, 0f, r45),
+                1f, 1f, 1f);
+            AssertTrue(
+                CationCannonHullDamageLogic.TryIntersectRayObb(
+                    new CationCannonTraverseLogic.Vec3(0f, 1f, 0f),
+                    new CationCannonTraverseLogic.Vec3(1f, 0f, 0f),
+                    0f, 50f, rotObb, out hitT),
+                "ray hits 45-deg rotated OBB");
+            AssertNear(hitT, 10f - 1.41421356f, 1e-3f, "45-deg rotated OBB entry hitT");
+
+            // 2. Point-to-OBB distance (inside=0, face, corner)
+            AssertNear(
+                CationCannonHullDamageLogic.ComputePointToObbDistance(
+                    new CationCannonTraverseLogic.Vec3(10f, 1f, 0f), aabb),
+                0f, 1e-5f, "point inside OBB has distance 0");
+            AssertNear(
+                CationCannonHullDamageLogic.ComputePointToObbDistance(
+                    new CationCannonTraverseLogic.Vec3(6.5f, 1f, 0f), aabb),
+                1.5f, 1e-4f, "point facing OBB side");
+            AssertNear(
+                CationCannonHullDamageLogic.ComputePointToObbDistance(
+                    new CationCannonTraverseLogic.Vec3(5f, 3f, 5f), aabb),
+                5f, 1e-4f, "point off OBB corner (3-4-5 triangle)");
+
+            // 3. Direct vs splash falloff and Reinforced armor resistance (0.40x)
+            int directNormal = CationCannonHullDamageLogic.ComputeHullBlockDamage(0f, 5.5f, true, 220f, 160f, false, 0.40f);
+            int directReinf = CationCannonHullDamageLogic.ComputeHullBlockDamage(0f, 5.5f, true, 220f, 160f, true, 0.40f);
+            int splashClose = CationCannonHullDamageLogic.ComputeHullBlockDamage(0.5f, 5.5f, false, 220f, 160f, false, 0.40f);
+            int splashFar = CationCannonHullDamageLogic.ComputeHullBlockDamage(5.0f, 5.5f, false, 220f, 160f, false, 0.40f);
+            int splashOut = CationCannonHullDamageLogic.ComputeHullBlockDamage(5.6f, 5.5f, false, 220f, 160f, false, 0.40f);
+            int splashEdge = CationCannonHullDamageLogic.ComputeHullBlockDamage(5.5f, 5.5f, false, 220f, 160f, false, 0.40f);
+
+            AssertTrue(directNormal == 220, "direct normal == 220 (got " + directNormal + ")");
+            AssertTrue(directReinf == 88, "direct reinforced == 88 (got " + directReinf + ")");
+            AssertTrue(splashClose > splashFar && splashFar > 0, "splash falls off monotonically");
+            AssertTrue(splashEdge == 40, "splash at radius edge == 0.25 * 160 (got " + splashEdge + ")");
+            AssertTrue(splashOut == 0, "splash outside radius == 0");
+
+            // 4. ResolveAppliedDamage: Ship 0 preserves last foundation, MultiRaft guest ship allows complete destruction
+            int applied, nextHostFnd;
+            bool directRemove, willDestroy;
+
+            CationCannonHullDamageLogic.ResolveAppliedDamage(
+                220, 100, 100, true, 0, true, 1,
+                out applied, out directRemove, out willDestroy, out nextHostFnd);
+            AssertTrue(applied == 99 && !willDestroy && !directRemove && nextHostFnd == 1,
+                "Ship 0 last foundation clamped to 1 HP");
+
+            CationCannonHullDamageLogic.ResolveAppliedDamage(
+                220, 100, 100, true, 0, true, 2,
+                out applied, out directRemove, out willDestroy, out nextHostFnd);
+            AssertTrue(applied == 220 && willDestroy && nextHostFnd == 1,
+                "Ship 0 destroys foundation when >1 remain and decrements counter");
+
+            CationCannonHullDamageLogic.ResolveAppliedDamage(
+                220, 100, 100, true, 2, true, 1,
+                out applied, out directRemove, out willDestroy, out nextHostFnd);
+            AssertTrue(applied == 220 && willDestroy && !directRemove && nextHostFnd == 1,
+                "MultiRaft guest ship (shipId=2) ignores host last-foundation protection");
+
+            // maxHealth <= 0 blocks only break when rawDamage >= DefaultFallbackBlockMaxHealth
+            CationCannonHullDamageLogic.ResolveAppliedDamage(
+                80, 0, 0, false, 2, true, 1,
+                out applied, out directRemove, out willDestroy, out nextHostFnd);
+            AssertFalse(directRemove || willDestroy, "maxHealth<=0 survives damage below threshold");
+
+            CationCannonHullDamageLogic.ResolveAppliedDamage(
+                120, 0, 0, false, 2, true, 1,
+                out applied, out directRemove, out willDestroy, out nextHostFnd);
+            AssertTrue(directRemove && willDestroy && applied == 0, "maxHealth<=0 removed directly above threshold");
+
+            // 5. Real machines.json config loads all 6 new hull damage fields cleanly
+            CationCannonConfig cfg = GameConfigStore.GetCationCannonConfig();
+            AssertTrue(cfg != null, "cationCannon config loaded");
+            AssertTrue(cfg.HullDamageEnabled, "hullDamageEnabled == true");
+            AssertNear(cfg.HullDirectDamage, 220f, 1e-3f, "hullDirectDamage");
+            AssertNear(cfg.HullSplashDamage, 160f, 1e-3f, "hullSplashDamage");
+            AssertNear(cfg.HullSplashRadiusMeters, 5.5f, 1e-3f, "hullSplashRadiusMeters");
+            AssertNear(cfg.ReinforcedHullDamageMultiplier, 0.40f, 1e-3f, "reinforcedHullDamageMultiplier");
+            AssertTrue(cfg.PreserveLastHostFoundation, "preserveLastHostFoundation == true");
         }
     }
 }

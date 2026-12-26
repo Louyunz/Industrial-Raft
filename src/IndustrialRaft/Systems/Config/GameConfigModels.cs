@@ -217,6 +217,12 @@ namespace IndustrialRaft.Systems.Config
         public float SplashRadiusMeters;
         public float FreshWaterCapacity;
         public float FreshWaterPerShot;
+        public bool HullDamageEnabled = true;
+        public float HullDirectDamage = 220f;
+        public float HullSplashDamage = 160f;
+        public float HullSplashRadiusMeters = 5.5f;
+        public float ReinforcedHullDamageMultiplier = 0.40f;
+        public bool PreserveLastHostFoundation = true;
     }
 
     public sealed class SmallSprinklerConfig

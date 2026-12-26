@@ -71,6 +71,8 @@ namespace IndustrialRaft.Client.Presenters
         private bool _weaponsArmed { get { return _terminal != null && _terminal.IsWeaponsArmed; } }
         private bool _hasSelectedEntity { get { return _terminal != null && _terminal.HasSelectedEntity; } }
         private uint _selectedEntityIndex { get { return _terminal != null ? _terminal.SelectedEntityIndex : 0u; } }
+        private bool _hasSelectedShip { get { return _terminal != null && _terminal.HasSelectedShip; } }
+        private ushort _selectedShipId { get { return _terminal != null ? _terminal.SelectedShipId : (ushort)0; } }
         private bool _hasMarkedWorldPos { get { return _terminal != null && _terminal.HasMarkedWorldPos; } }
         private Vector3 _markedWorldPos { get { return _terminal != null ? _terminal.MarkedWorldPos : Vector3.zero; } }
         private int _selectedCannonIndex { get { return _terminal != null ? _terminal.SelectedCannonIndex : -1; } }
@@ -483,7 +485,7 @@ namespace IndustrialRaft.Client.Presenters
 
             if (id == "FireSingle" || id == "FireSalvo")
             {
-                bool hot = _weaponsArmed && radarOnline && (_hasSelectedEntity || _hasMarkedWorldPos);
+                bool hot = _weaponsArmed && radarOnline && (_hasSelectedEntity || _hasSelectedShip || _hasMarkedWorldPos);
                 if (hot)
                 {
                     float flash = 0.78f + 0.22f * Mathf.Sin(Time.time * 6.5f);
