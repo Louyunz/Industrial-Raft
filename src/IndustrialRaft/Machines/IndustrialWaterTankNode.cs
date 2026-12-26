@@ -14,7 +14,7 @@ namespace IndustrialRaft.Machines
     /// 1. 接入现有工业/原版淡水管网（前后 -Z / +Z 双标准蓝色法兰 Y=0.14m），作为大容量淡水缓冲储罐；
     /// 2. 房主权威周期从连通产水设备（反渗透净水机、原版电动净水器）吸入淡水，并与液位更高的其他储水罐平滑均衡；
     /// 3. 实现通用 IFluidPipeFreshWaterSource（FluidSourceRole.Buffer），电网断电或净水机停机时继续向超算水冷、洗矿机、洒水器等平稳供水；
-    /// 4. 罐体配有大尺寸可视化液位窗随储量实时平滑升降；玩家 HUD 严格遵守 Action-Only（仅显示 加水/取水，空手静默隐藏）。
+    /// 4. 罐体配有大尺寸可视化液位窗随储量实时平滑升降；右前侧设有独立取水口（专司取水），罐体其余区域专司加水，玩家 HUD 严格遵守 Action-Only（仅显示 加水/取水，空手静默隐藏）。
     /// </summary>
     public sealed class IndustrialWaterTankNode : MonoBehaviour,
         IRaycastable, IStatefulMachine, IMachineDisplayName, IFluidPipeFreshWaterSource
@@ -44,6 +44,7 @@ namespace IndustrialRaft.Machines
 
         public Transform waterLevelTransform;
         public GameObject interactTriggerObject;
+        public GameObject spoutInteractTriggerObject;
 
         private bool _isPlaced;
         private FluidTankLogic _waterTank;
@@ -54,7 +55,7 @@ namespace IndustrialRaft.Machines
         private float _pipeRefreshTimer;
         private float _lastBroadcastWater = -1f;
         private float _displayFillRatio;
-        private bool _isHovered;
+        private int _hoverCount;
 
         public string MachineTypeId { get { return TypeId; } }
         public string MachineDisplayName { get { return LocalizationStore.T("item.water_tank.name"); } }
@@ -159,7 +160,7 @@ namespace IndustrialRaft.Machines
             _isPlaced = true;
             EnsureWaterTank();
 
-            EnsureInteractTriggerLayer();
+            EnsureInteractZones();
             _pipeVisualSyncer = WaterPipeVisualSyncer.AttachIfClient(this);
             VanillaFluidSupplyAdapter.RegisterFluidSource(this);
             MachineStateRegistry.Register(this);
@@ -387,32 +388,83 @@ namespace IndustrialRaft.Machines
             return false;
         }
 
-        private void EnsureInteractTriggerLayer()
+        private void EnsureInteractZones()
         {
             if (interactTriggerObject == null)
             {
+                Transform t = transform.Find("WaterTankPourInteractZone");
+                if (t == null)
+                {
+                    t = transform.Find("WaterTankInteractTrigger");
+                }
+                if (t != null)
+                {
+                    interactTriggerObject = t.gameObject;
+                }
+            }
+            if (spoutInteractTriggerObject == null)
+            {
+                Transform t = transform.Find("WaterTankSpoutInteractZone");
+                if (t != null)
+                {
+                    spoutInteractTriggerObject = t.gameObject;
+                }
+            }
+
+            int layer = RaftGameFacade.InteractLayer;
+            ConfigureZoneObject(interactTriggerObject, WaterTankInteractZoneMode.PourOnly, layer);
+            ConfigureZoneObject(spoutInteractTriggerObject, WaterTankInteractZoneMode.TakeOnly, layer);
+        }
+
+        private void ConfigureZoneObject(GameObject zoneObj, WaterTankInteractZoneMode mode, int interactLayer)
+        {
+            if (zoneObj == null)
+            {
                 return;
             }
-            int mask = LayerMasks.MASK_RaycastInteractable.value;
-            if (mask != 0)
+            if (interactLayer >= 0)
             {
-                for (int layer = 0; layer < 32; layer++)
+                zoneObj.layer = interactLayer;
+            }
+
+            WaterTankInteractZone zone = zoneObj.GetComponent<WaterTankInteractZone>();
+            if (zone != null)
+            {
+                zone.ownerNode = this;
+                zone.zoneMode = mode;
+            }
+
+            BoxCollider[] cols = zoneObj.GetComponents<BoxCollider>();
+            if (cols != null)
+            {
+                for (int i = 0; i < cols.Length; i++)
                 {
-                    if ((mask & (1 << layer)) != 0)
+                    if (cols[i] != null)
                     {
-                        interactTriggerObject.layer = layer;
-                        return;
+                        cols[i].isTrigger = true;
+                        cols[i].enabled = true;
                     }
                 }
+            }
+
+            RaycastInteractable rc = zoneObj.GetComponent<RaycastInteractable>();
+            if (rc != null)
+            {
+                rc.InitRaycastables();
             }
         }
 
         public void OnRayEnter()
         {
-            _isHovered = true;
+            _hoverCount++;
         }
 
         public void OnIsRayed()
+        {
+            HandleZoneRayed(WaterTankInteractZoneMode.PourOnly);
+        }
+
+        public void HandleZoneRayed(WaterTankInteractZoneMode zoneMode)
         {
             if (!_isPlaced || RaftGameFacade.IsAnyMenuOpen)
             {
@@ -427,39 +479,54 @@ namespace IndustrialRaft.Machines
 
             EnsureWaterTank();
 
-            FluidContainerSpec pourSpec;
-            Slot pourSlot;
-            string pourName;
-            bool canPour;
-            bool rejectedSalt;
-            bool holdingWater = VanillaFluidSupplyAdapter.InspectHeldWaterContainer(
-                localPlayer,
-                _waterTank,
-                out pourSpec,
-                out pourSlot,
-                out pourName,
-                out canPour,
-                out rejectedSalt);
+            bool holdingWaterAndCanPour = false;
+            if (zoneMode == WaterTankInteractZoneMode.PourOnly)
+            {
+                FluidContainerSpec pourSpec;
+                Slot pourSlot;
+                string pourName;
+                bool canPour;
+                bool rejectedSalt;
+                bool holdingWater = VanillaFluidSupplyAdapter.InspectHeldWaterContainer(
+                    localPlayer,
+                    _waterTank,
+                    out pourSpec,
+                    out pourSlot,
+                    out pourName,
+                    out canPour,
+                    out rejectedSalt);
+                holdingWaterAndCanPour = holdingWater && canPour;
+            }
 
-            FluidContainerSpec fillSpec;
-            Slot fillSlot;
-            bool isEmptyContainer;
-            int missingUses;
-            bool canTake;
-            bool holdingFillable = VanillaFluidSupplyAdapter.InspectHeldFillableWaterContainer(
-                localPlayer,
-                _waterTank,
-                out fillSpec,
-                out fillSlot,
-                out isEmptyContainer,
-                out missingUses,
-                out canTake);
+            bool holdingFillableAndCanTake = false;
+            if (zoneMode == WaterTankInteractZoneMode.TakeOnly)
+            {
+                FluidContainerSpec fillSpec;
+                Slot fillSlot;
+                bool isEmptyContainer;
+                int missingUses;
+                bool canTake;
+                bool holdingFillable = VanillaFluidSupplyAdapter.InspectHeldFillableWaterContainer(
+                    localPlayer,
+                    _waterTank,
+                    out fillSpec,
+                    out fillSlot,
+                    out isEmptyContainer,
+                    out missingUses,
+                    out canTake);
+                holdingFillableAndCanTake = holdingFillable && canTake;
+            }
 
-            if (holdingWater && canPour)
+            WaterTankInteractAction action = IndustrialWaterTankLogic.ResolveZoneAction(
+                zoneMode,
+                holdingWaterAndCanPour,
+                holdingFillableAndCanTake);
+
+            if (action == WaterTankInteractAction.Pour)
             {
                 RaftGameFacade.ShowInteractPrompt(LocalizationStore.T("hud.fluid.prompt_pour"), localPlayer);
             }
-            else if (holdingFillable && canTake)
+            else if (action == WaterTankInteractAction.Take)
             {
                 RaftGameFacade.ShowInteractPrompt(LocalizationStore.T("hud.fluid.prompt_take"), localPlayer);
             }
@@ -473,7 +540,7 @@ namespace IndustrialRaft.Machines
             {
                 bool shiftHeld = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
 
-                if (holdingWater && canPour)
+                if (action == WaterTankInteractAction.Pour)
                 {
                     FluidKind pouredKind;
                     string usedName;
@@ -495,7 +562,7 @@ namespace IndustrialRaft.Machines
                     return;
                 }
 
-                if (holdingFillable && canTake)
+                if (action == WaterTankInteractAction.Take)
                 {
                     float taken = VanillaFluidSupplyAdapter.FillHeldWaterContainer(localPlayer, _waterTank, shiftHeld);
                     if (taken > 0.01f)
@@ -504,7 +571,8 @@ namespace IndustrialRaft.Machines
                         args["amount"] = StateCodec.FormatFloat(taken);
                         string fb;
                         IndustrialNetworkSync.RequestMachineCommand(this, "take_water", args, out fb);
-                        RuntimeServices.Audio.PlayOneShot3D("sprinkler_pour_water.wav", transform.position, 0.72f, 1.5f, 12.0f, 0.03f);
+                        Vector3 soundPos = spoutInteractTriggerObject != null ? spoutInteractTriggerObject.transform.position : transform.position;
+                        RuntimeServices.Audio.PlayOneShot3D("sprinkler_pour_water.wav", soundPos, 0.72f, 1.5f, 12.0f, 0.03f);
                     }
                 }
             }
@@ -512,12 +580,60 @@ namespace IndustrialRaft.Machines
 
         public void OnRayExit()
         {
-            if (!_isHovered)
+            if (_hoverCount > 0)
             {
-                return;
+                _hoverCount--;
             }
-            _isHovered = false;
-            RaftGameFacade.HideHud(ComponentManager<Network_Player>.Value);
+            if (_hoverCount == 0)
+            {
+                RaftGameFacade.HideHud(ComponentManager<Network_Player>.Value);
+            }
+        }
+    }
+
+    /// <summary>
+    /// 工业储水罐分区交互代理：挂在独立取水口（TakeOnly）子物体上，
+    /// 与罐体加水区彻底分离，确保半满水壶/水瓶可连续按 E 取水直至装满。
+    /// </summary>
+    public sealed class WaterTankInteractZone : MonoBehaviour, IRaycastable
+    {
+        public IndustrialWaterTankNode ownerNode;
+        public WaterTankInteractZoneMode zoneMode = WaterTankInteractZoneMode.TakeOnly;
+
+        private IndustrialWaterTankNode ResolveOwner()
+        {
+            if (ownerNode == null)
+            {
+                ownerNode = GetComponentInParent<IndustrialWaterTankNode>();
+            }
+            return ownerNode;
+        }
+
+        public void OnIsRayed()
+        {
+            IndustrialWaterTankNode n = ResolveOwner();
+            if (n != null)
+            {
+                n.HandleZoneRayed(zoneMode);
+            }
+        }
+
+        public void OnRayEnter()
+        {
+            IndustrialWaterTankNode n = ResolveOwner();
+            if (n != null)
+            {
+                n.OnRayEnter();
+            }
+        }
+
+        public void OnRayExit()
+        {
+            IndustrialWaterTankNode n = ResolveOwner();
+            if (n != null)
+            {
+                n.OnRayExit();
+            }
         }
     }
 }

@@ -3,14 +3,43 @@ using IndustrialRaft.Systems.Fluids;
 
 namespace IndustrialRaft.Machines
 {
+    public enum WaterTankInteractZoneMode
+    {
+        PourOnly = 0,
+        TakeOnly = 1
+    }
+
+    public enum WaterTankInteractAction
+    {
+        None = 0,
+        Pour = 1,
+        Take = 2
+    }
+
     /// <summary>
     /// 零 Unity 依赖的工业储水罐纯逻辑（29046）：
     /// 所有数值参数统一从 GameConfigStore（machines.json -> industrialWaterTank）读取，缺失时返回 0。
-    /// 提供储水罐间液位均衡传输纯数学算法（防振荡死区 + 半差收敛）。
+    /// 提供储水罐间液位均衡传输纯数学算法（防振荡死区 + 半差收敛）与分区交互动作判定。
     /// </summary>
     public static class IndustrialWaterTankLogic
     {
         public const float EqualizationDeadbandRatio = 0.02f;
+
+        public static WaterTankInteractAction ResolveZoneAction(
+            WaterTankInteractZoneMode zoneMode,
+            bool holdingWaterAndCanPour,
+            bool holdingFillableAndCanTake)
+        {
+            if (zoneMode == WaterTankInteractZoneMode.TakeOnly)
+            {
+                return holdingFillableAndCanTake ? WaterTankInteractAction.Take : WaterTankInteractAction.None;
+            }
+            if (zoneMode == WaterTankInteractZoneMode.PourOnly)
+            {
+                return holdingWaterAndCanPour ? WaterTankInteractAction.Pour : WaterTankInteractAction.None;
+            }
+            return WaterTankInteractAction.None;
+        }
 
         public static float FreshWaterCapacity
         {

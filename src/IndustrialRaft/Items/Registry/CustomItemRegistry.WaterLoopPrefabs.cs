@@ -196,11 +196,18 @@ namespace IndustrialRaft.Items
                 Axis.Y,
                 true);
 
-            BoxCollider mainCollider = AddSolidBoxCollider(
+            // 内缩底座与圆柱罐体双层实体碰撞箱（留出 6~15cm 交互射线净空，避免遮挡加水区与右前侧取水口）
+            BoxCollider baseCollider = AddSolidBoxCollider(
                 ctx.RootObj.transform,
-                "WaterTankBodyCollider",
-                new Vector3(0f, 1.05f, 0f),
-                new Vector3(1.16f, 2.10f, 1.16f));
+                "WaterTankBaseCollider",
+                new Vector3(0f, 0.22f, 0f),
+                new Vector3(1.08f, 0.44f, 1.08f));
+
+            BoxCollider shellCollider = AddSolidBoxCollider(
+                ctx.RootObj.transform,
+                "WaterTankShellCollider",
+                new Vector3(0f, 1.24f, 0f),
+                new Vector3(0.92f, 1.60f, 0.92f));
 
             AddOverlapBox(
                 ctx.RootObj.transform,
@@ -211,35 +218,57 @@ namespace IndustrialRaft.Items
 
             IndustrialWaterTankNode tankNode = ctx.RootObj.AddComponent<IndustrialWaterTankNode>();
 
-            RaycastInteractable raycast = ctx.RootObj.GetComponent<RaycastInteractable>();
-            if (raycast == null)
-            {
-                raycast = ctx.RootObj.AddComponent<RaycastInteractable>();
-            }
-            raycast.InitRaycastables();
-
-            GameObject interactObj = new GameObject("WaterTankInteractTrigger");
-            interactObj.transform.SetParent(ctx.RootObj.transform, false);
-            interactObj.transform.localPosition = Vector3.zero;
+            // 罐体/视液镜/底座加水交互区（直接挂载 WaterTankInteractZone + RaycastInteractable，与取水口零重叠）
+            GameObject pourZoneObj = new GameObject("WaterTankPourInteractZone");
+            pourZoneObj.transform.SetParent(ctx.RootObj.transform, false);
+            pourZoneObj.transform.localPosition = Vector3.zero;
             int interactLayer = RaftGameFacade.InteractLayer;
             if (interactLayer >= 0)
             {
-                interactObj.layer = interactLayer;
+                pourZoneObj.layer = interactLayer;
             }
-            BoxCollider interactCol = interactObj.AddComponent<BoxCollider>();
-            interactCol.isTrigger = true;
-            interactCol.center = new Vector3(0f, 1.06f, 0f);
-            interactCol.size = new Vector3(1.24f, 2.16f, 1.24f);
-            RaycastInteractable_Redirect redirect = interactObj.AddComponent<RaycastInteractable_Redirect>();
-            redirect.SetRaycastInteractableTarget(raycast);
-            tankNode.interactTriggerObject = interactObj;
+            WaterTankInteractZone pourZone = pourZoneObj.AddComponent<WaterTankInteractZone>();
+            pourZone.ownerNode = tankNode;
+            pourZone.zoneMode = WaterTankInteractZoneMode.PourOnly;
+            RaycastInteractable pourRaycast = pourZoneObj.AddComponent<RaycastInteractable>();
+            pourRaycast.InitRaycastables();
+
+            BoxCollider pourBodyCol = pourZoneObj.AddComponent<BoxCollider>();
+            pourBodyCol.isTrigger = true;
+            pourBodyCol.center = new Vector3(0f, 1.30f, -0.04f);
+            pourBodyCol.size = new Vector3(1.22f, 1.72f, 1.12f);
+
+            BoxCollider pourSightCol = pourZoneObj.AddComponent<BoxCollider>();
+            pourSightCol.isTrigger = true;
+            pourSightCol.center = new Vector3(-0.02f, 1.09f, 0.56f);
+            pourSightCol.size = new Vector3(0.24f, 1.48f, 0.12f);
+
+            BoxCollider pourBaseCol = pourZoneObj.AddComponent<BoxCollider>();
+            pourBaseCol.isTrigger = true;
+            pourBaseCol.center = new Vector3(0f, 0.25f, 0f);
+            pourBaseCol.size = new Vector3(1.22f, 0.50f, 1.22f);
+
+            tankNode.interactTriggerObject = pourZoneObj;
+
+            // 独立右前侧取水口交互区（专司取水 TakeOnly，X in [+0.12, +0.44], Y in [0.63, 1.25], Z in [+0.52, +0.74]）
+            WaterTankInteractZone spoutZone;
+            GameObject spoutZoneObj = CreateInteractZone<WaterTankInteractZone>(
+                ctx.RootObj.transform,
+                "WaterTankSpoutInteractZone",
+                new Vector3(0.28f, 0.94f, 0.63f),
+                new Vector3(0.32f, 0.62f, 0.22f),
+                out spoutZone);
+            spoutZone.ownerNode = tankNode;
+            spoutZone.zoneMode = WaterTankInteractZoneMode.TakeOnly;
+            tankNode.spoutInteractTriggerObject = spoutZoneObj;
+            BoxCollider spoutCol = spoutZoneObj.GetComponent<BoxCollider>();
 
             RuntimeServices.VisualDecorator.DecoratePrefab(item.UniqueIndex, ctx.RootObj, allItems);
 
             FinalizePlaceableBlockPrefab(
                 ctx.Block,
-                new BoxCollider[] { mainCollider },
-                new Collider[] { mainCollider, interactCol });
+                new BoxCollider[] { baseCollider, shellCollider },
+                new Collider[] { baseCollider, shellCollider, pourBodyCol, pourSightCol, pourBaseCol, spoutCol });
 
             return ctx.Block;
         }

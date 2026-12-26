@@ -298,8 +298,9 @@ def build_water_tank():
     mat_dark = make_stylized_bake_mat("Mat_DarkHardware", (0.14, 0.16, 0.19), metallic=0.58, roughness=0.50)
     mat_pipe_blue = make_stylized_bake_mat("Mat_WaterInletBlue", (0.16, 0.46, 0.72), metallic=0.34, roughness=0.42)
     mat_brass = make_stylized_bake_mat("Mat_Brass", (0.80, 0.62, 0.24), metallic=0.84, roughness=0.32)
+    mat_valve_red = make_stylized_bake_mat("Mat_ValveRed", (0.76, 0.16, 0.14), metallic=0.22, roughness=0.45)
 
-    source_bake_mats = [mat_iron, mat_body, mat_trim, mat_dark, mat_pipe_blue, mat_brass]
+    source_bake_mats = [mat_iron, mat_body, mat_trim, mat_dark, mat_pipe_blue, mat_brass, mat_valve_red]
 
     mat_water = make_simple_mat("Mat_WaterFill", (0.14, 0.74, 0.96), metallic=0.05, roughness=0.14, emission=(0.08, 0.60, 0.88), emission_strength=0.7)
     mat_glass = make_simple_mat("Mat_SightGlass", (0.84, 0.95, 0.99), metallic=0.05, roughness=0.08)
@@ -372,6 +373,76 @@ def build_water_tank():
     for vz in (0.39, 1.79):
         add_cyl(bm_brass, (0.12, -0.535, vz), 0.022, 0.022, 0.05, segs=12, rot_euler=(0.0, math.radians(90.0), 0.0))
     bake_objs.append(create_mesh_obj("WaterTank_BrassHardware", bm_brass, mat_brass, smooth=True))
+
+    # 6b. Dedicated Front-Right Draw-Off Spout / Faucet Assembly (Blender bx=-0.28 -> Unity X=+0.28, Z=+0.37..+0.67)
+    SX, SZ = -0.28, 1.04
+
+    bm_spout_mount = bmesh.new()
+    # Mounting boss anchored into curved shell wall (at bx=-0.28, shell wall is at by=-0.390)
+    add_cyl(bm_spout_mount, (SX, -0.41, SZ), 0.072, 0.072, 0.08, segs=18, rot_euler=(math.radians(90.0), 0.0, 0.0))
+    for ang_deg in (45, 135, 225, 315):
+        a = math.radians(ang_deg)
+        add_cyl(
+            bm_spout_mount,
+            (SX + 0.056 * math.cos(a), -0.454, SZ + 0.056 * math.sin(a)),
+            0.009, 0.009, 0.014, segs=6, rot_euler=(math.radians(90.0), 0.0, 0.0),
+        )
+    # Dark grate ribs inside cup drip tray
+    for gy in (-0.50, -0.54, -0.58, -0.62):
+        add_box(bm_spout_mount, (SX, gy, 0.736), (0.165, 0.014, 0.008))
+    # Two angled support struts welded into the shell below the 0.88 band
+    add_pipe_segment(bm_spout_mount, (SX - 0.070, -0.38, 0.59), (SX - 0.070, -0.60, 0.71), 0.013, segs=10)
+    add_pipe_segment(bm_spout_mount, (SX + 0.070, -0.38, 0.59), (SX + 0.070, -0.60, 0.71), 0.013, segs=10)
+    bake_objs.append(create_mesh_obj("WaterTank_SpoutMount", bm_spout_mount, mat_dark, smooth=False))
+
+    bm_spout_tray = bmesh.new()
+    # Drip tray base plate cleanly below the 0.88 band (leaves ~16cm cup clearance under nozzle)
+    add_box(bm_spout_tray, (SX, -0.54, 0.72), (0.20, 0.24, 0.024))
+    # Raised outer lip rim (front spans full width; left/right stop flush behind front rail to avoid Z-fighting)
+    add_box(bm_spout_tray, (SX, -0.652, 0.742), (0.20, 0.016, 0.022))
+    add_box(bm_spout_tray, (SX - 0.092, -0.532, 0.742), (0.016, 0.224, 0.022))
+    add_box(bm_spout_tray, (SX + 0.092, -0.532, 0.742), (0.016, 0.224, 0.022))
+    bake_objs.append(create_mesh_obj("WaterTank_SpoutTray", bm_spout_tray, mat_trim, smooth=False))
+
+    bm_spout_pipe = bmesh.new()
+    add_pipe_segment(bm_spout_pipe, (SX, -0.38, SZ), (SX, -0.52, SZ), 0.032, segs=18)
+    add_cyl(bm_spout_pipe, (SX, -0.46, SZ), 0.048, 0.048, 0.022, segs=18, rot_euler=(math.radians(90.0), 0.0, 0.0))
+    bake_objs.append(create_mesh_obj("WaterTank_SpoutPipe", bm_spout_pipe, mat_pipe_blue, smooth=True))
+
+    bm_spout_brass = bmesh.new()
+    # Horizontal brass valve body & hex union nuts
+    add_pipe_segment(bm_spout_brass, (SX, -0.51, SZ), (SX, -0.60, SZ), 0.040, segs=18)
+    for ny in (-0.515, -0.595):
+        add_cyl(bm_spout_brass, (SX, ny, SZ), 0.048, 0.048, 0.022, segs=6, rot_euler=(math.radians(90.0), 0.0, 0.0))
+    # Vertical valve bonnet, stem & cap nut
+    add_cyl(bm_spout_brass, (SX, -0.555, SZ + 0.055), 0.026, 0.018, 0.06, segs=14)
+    add_cyl(bm_spout_brass, (SX, -0.555, SZ + 0.115), 0.013, 0.013, 0.08, segs=12)
+    add_cyl(bm_spout_brass, (SX, -0.555, SZ + 0.155), 0.020, 0.020, 0.018, segs=6)
+    # Angled/vertical downward spout nozzle & flared lip
+    add_pipe_segment(bm_spout_brass, (SX, -0.595, SZ), (SX, -0.642, SZ - 0.022), 0.024, segs=16)
+    add_uv_sphere(bm_spout_brass, (SX, -0.642, SZ - 0.022), 0.025, u_segs=14, v_segs=10)
+    add_pipe_segment(bm_spout_brass, (SX, -0.642, SZ - 0.022), (SX, -0.642, 0.905), 0.022, segs=16)
+    add_cyl(bm_spout_brass, (SX, -0.642, 0.900), 0.028, 0.024, 0.022, segs=18)
+    bake_objs.append(create_mesh_obj("WaterTank_SpoutBrass", bm_spout_brass, mat_brass, smooth=True))
+
+    bm_spout_wheel = bmesh.new()
+    wheel_z = SZ + 0.135
+    wheel_cy = -0.555
+    wheel_r = 0.072
+    wheel_segs = 20
+    add_cyl(bm_spout_wheel, (SX, wheel_cy, wheel_z), 0.024, 0.024, 0.022, segs=14)
+    for i in range(wheel_segs):
+        a0 = 2.0 * math.pi * i / wheel_segs
+        a1 = 2.0 * math.pi * (i + 1) / wheel_segs
+        p0 = (SX + wheel_r * math.cos(a0), wheel_cy + wheel_r * math.sin(a0), wheel_z)
+        p1 = (SX + wheel_r * math.cos(a1), wheel_cy + wheel_r * math.sin(a1), wheel_z)
+        add_pipe_segment(bm_spout_wheel, p0, p1, 0.012, segs=10)
+        add_uv_sphere(bm_spout_wheel, p0, 0.012, u_segs=8, v_segs=6)
+    for ang_deg in (0, 90, 180, 270):
+        a = math.radians(ang_deg)
+        p_end = (SX + wheel_r * math.cos(a), wheel_cy + wheel_r * math.sin(a), wheel_z)
+        add_pipe_segment(bm_spout_wheel, (SX, wheel_cy, wheel_z), p_end, 0.009, segs=10)
+    bake_objs.append(create_mesh_obj("WaterTank_SpoutWheel", bm_spout_wheel, mat_valve_red, smooth=True))
 
     # 7. Dynamic Visual Sight-Glass Water Column & Glass Cover (OUTSIDE AO UV packing!)
     bm_water = bmesh.new()

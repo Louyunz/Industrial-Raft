@@ -2347,6 +2347,36 @@ namespace IndustrialRaft.Tests
             }
             AssertNear(drawn, 15f, 0.01f, "consumer seamlessly draws 15 freshwater from Buffer when Producer is empty");
             AssertNear(bufferTank.CurrentAmount, 485f, 0.01f, "Buffer tank depleted cleanly from 500 to 485");
+
+            // Dual-zone interaction regression checks:
+            // Partially filled canteen (can both pour and take) must TAKE at the spout so it can fill completely!
+            AssertTrue(
+                IndustrialWaterTankLogic.ResolveZoneAction(WaterTankInteractZoneMode.TakeOnly, true, true) == WaterTankInteractAction.Take,
+                "TakeOnly spout allows continuing to fill partially-filled canteen");
+            AssertTrue(
+                IndustrialWaterTankLogic.ResolveZoneAction(WaterTankInteractZoneMode.PourOnly, true, true) == WaterTankInteractAction.Pour,
+                "PourOnly tank body pours partially-filled canteen");
+            // Empty canteen
+            AssertTrue(
+                IndustrialWaterTankLogic.ResolveZoneAction(WaterTankInteractZoneMode.TakeOnly, false, true) == WaterTankInteractAction.Take,
+                "TakeOnly spout fills empty canteen");
+            AssertTrue(
+                IndustrialWaterTankLogic.ResolveZoneAction(WaterTankInteractZoneMode.PourOnly, false, true) == WaterTankInteractAction.None,
+                "PourOnly tank body hides prompt for empty canteen");
+            // Full canteen
+            AssertTrue(
+                IndustrialWaterTankLogic.ResolveZoneAction(WaterTankInteractZoneMode.TakeOnly, true, false) == WaterTankInteractAction.None,
+                "TakeOnly spout never pours back full canteen");
+            AssertTrue(
+                IndustrialWaterTankLogic.ResolveZoneAction(WaterTankInteractZoneMode.PourOnly, true, false) == WaterTankInteractAction.Pour,
+                "PourOnly tank body pours full canteen");
+            // Empty-handed
+            AssertTrue(
+                IndustrialWaterTankLogic.ResolveZoneAction(WaterTankInteractZoneMode.TakeOnly, false, false) == WaterTankInteractAction.None,
+                "TakeOnly spout hides prompt when empty-handed");
+            AssertTrue(
+                IndustrialWaterTankLogic.ResolveZoneAction(WaterTankInteractZoneMode.PourOnly, false, false) == WaterTankInteractAction.None,
+                "PourOnly tank body hides prompt when empty-handed");
         }
 
         private static void TestWaterLoopPrioritySupplyToConsumersAndVanillaBuffers()

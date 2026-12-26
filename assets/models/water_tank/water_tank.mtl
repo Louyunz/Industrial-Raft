@@ -1,4 +1,4 @@
-# Blender 5.3.0 MTL File: 'water_tank.blend'
+# Blender 5.3.1 MTL File: 'water_tank.blend'
 # www.blender.org
 
 newmtl Mat_Brass
@@ -54,6 +54,16 @@ illum 3
 newmtl Mat_TrimSteel
 Ns 360.000000
 Ka 0.740000 0.740000 0.740000
+Kd 0.800000 0.800000 0.800000
+Ks 0.500000 0.500000 0.500000
+Ke 0.000000 0.000000 0.000000
+Ni 1.500000
+d 1.000000
+illum 3
+
+newmtl Mat_ValveRed
+Ns 302.500000
+Ka 0.220000 0.220000 0.220000
 Kd 0.800000 0.800000 0.800000
 Ks 0.500000 0.500000 0.500000
 Ke 0.000000 0.000000 0.000000

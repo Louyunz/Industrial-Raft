@@ -206,6 +206,11 @@ namespace IndustrialRaft.Client.Decorators
                     "IR_WTank_Brass", new Color(0.80f, 0.62f, 0.24f, 1f), 0.86f, 0.70f,
                     ProceduralAssetFactory.WeatheringStyle.OxidizedCopper, 0.16f, 787, 1.30f),
                 aoOverlay);
+            Material matValveRed = ProceduralAssetFactory.ApplyBakedAoOverlay(
+                ProceduralAssetFactory.CreateWeatheredMaterial(
+                    "IR_WTank_ValveRed", new Color(0.78f, 0.16f, 0.14f, 1f), 0.18f, 0.56f,
+                    ProceduralAssetFactory.WeatheringStyle.WeatheredMetal, 0.18f, 797, 1.20f),
+                aoOverlay);
 
             Material matWater = ProceduralAssetFactory.CreateTransparentMaterial(
                 "IR_WTank_WaterFill", new Color(0.14f, 0.74f, 0.96f, 0.86f), 0.88f, new Color(0.05f, 0.28f, 0.42f, 1f));
@@ -218,6 +223,7 @@ namespace IndustrialRaft.Client.Decorators
             matMap["Mat_DarkHardware"] = matDark;
             matMap["Mat_WaterInletBlue"] = matPipeBlue;
             matMap["Mat_Brass"] = matBrass;
+            matMap["Mat_ValveRed"] = matValveRed;
             matMap["Mat_WaterFill"] = matWater;
             matMap["Mat_SightGlass"] = matGlass;
 

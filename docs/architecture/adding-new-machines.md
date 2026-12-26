@@ -100,6 +100,18 @@ FinalizePlaceableBlockPrefab(ctx.Block, new BoxCollider[] { colBody }, new Colli
 > [!TIP]
 > 若使用侧面附着（如 `DPS.Wall`），将 `useFallbackFloorStability` 设为 `false`，并调用 `ConfigureStabilityGizmo(...)` 定向探测载体碰撞体；若含模块化仪表盘，调用 `IndustrialInstrumentAnimator.BindFromManifestResource("IndustrialRaft.Assets.<name>_instruments.txt", ctx.VisualRoot, parts, node)`。
 
+### Raft 原生射线交互硬约束（严禁省略）
+
+> [!IMPORTANT]
+> 以下 4 条规则来自 Raft `Assembly-CSharp.dll` 原生射线与 HUD 机制，违背任一条都会导致**编译零警告、单测全通过、但游戏内准星完全无法交互**，新增任何可交互建筑或跨 Mod 复用本规范时必须逐条核对：
+
+1. **必须具备 `RaycastInteractable` 图层触发盒**：Raft 玩家交互射线仅检测 `LayerMasks.MASK_RaycastInteractable`（图层 `"RaycastInteractable"`），**不会**命中 `"Block"` 图层。实心物理碰撞盒保持 `"Block"` 图层；交互区必须使用独立触发盒（`BoxCollider.isTrigger = true`，尺寸略大于机身，图层设为 `LayerMask.NameToLayer("RaycastInteractable")`，若返回 `-1` 则扫描 `LayerMasks.MASK_RaycastInteractable.value` 首个置位比特兜底）。
+2. **`RaycastInteractable` 与 `IRaycastable` 绑定规则**：原版 `RaycastInteractable.InitRaycastables()` 只执行**自身 GameObject** 上的 `GetComponents<IRaycastable>()`，不查父物体也不查子物体。合法装配路径仅有两条：
+   - **路径 A（推荐，子触发区）**：使用 `CreateInteractZone<T>`，把 `T : IRaycastable`、`RaycastInteractable` 与 `isTrigger` `BoxCollider` 全部挂在同一个 `RaycastInteractable` 图层子物体上；
+   - **路径 B（节点在 `rootObj`）**：`RaycastInteractable` 与 `IRaycastable` 同挂在 `rootObj` 上，交互触发子物体挂 `RaycastInteractable_Redirect` 并调用 `SetRaycastInteractableTarget(raycast)`。**严禁**把 `RaycastInteractable` 单独挂在 `Block` 碰撞体子物体上而把 `IRaycastable` 留在 `rootObj`。
+3. **`onoffColliders`、`OccupyingComponent` 与放置后层保护**：交互触发盒必须加入 `block.onoffColliders`（严禁加入 `block.blockColliders`），装配完成后调用 `OccupyingComponent.FindRenderers()`；并在机器节点的 `Start()`（检查 `block.hasBeenPlaced`）、`OnBlockPlaced()` 与 `OnBlockPlacedInterface()` 中兜底校验并重设触发盒的 `RaycastInteractable` 图层、`isTrigger` 与 `Redirect` 目标，防止放置或读档时被原版改层。
+4. **标准交互 HUD 重载**：准星按键提示统一使用 `DisplayTextManager.ShowText(text, interactKey, 0, 0, true)`（次要操作用槽位 `1` + `hideOthers: false`），离焦或触发后调用 `HideDisplayTexts()`；禁止误用 `ShowText(msg, 2, false, 0)` 吐司提示槽位。若扩展原版交互建筑（如 `RadioPlayer`），不要只补丁极小的附属按钮（如磁带槽）而漏掉机身 `OnIsRayed`。
+
 ### 实现机器节点与能力接口
 
 1. **生命周期**：跳过 Ghost 预览态后在放置完成时调用 `MachineStateRegistry.Register(this)`，在 `OnDestroy()` 调用 `MachineStateRegistry.Unregister(this)`；若有静态缓存，订阅 `RaftGameFacade.OnSessionCleanup` 清空。
