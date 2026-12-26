@@ -593,44 +593,84 @@
       "padding": 0.06
     },
     "IR_Placeable_DigitalStorageDrive": {
-      "mode": "svg",
-      "source": "assets/textures/icons/svg/IR_Placeable_DigitalStorageDrive.svg"
+      "mode": "3d",
+      "source": "assets/models/digital_storage_drive/digital_storage_drive.blend",
+      "azimuth": 32,
+      "elevation": 18,
+      "lens": 52,
+      "padding": 0.06
     },
     "IR_Placeable_DigitalStorageBus": {
-      "mode": "svg",
-      "source": "assets/textures/icons/svg/IR_Placeable_DigitalStorageBus.svg"
+      "mode": "3d",
+      "source": "assets/models/digital_storage_bus/digital_storage_bus.blend",
+      "azimuth": 36,
+      "elevation": 26,
+      "lens": 52,
+      "padding": 0.06
     },
     "IR_Item_StorageDisk1K": {
-      "mode": "svg",
-      "source": "assets/textures/icons/svg/IR_Item_StorageDisk1K.svg"
+      "mode": "3d",
+      "source": "assets/models/storage_disk_1k/storage_disk_1k.blend",
+      "azimuth": 26,
+      "elevation": 56,
+      "lens": 54,
+      "padding": 0.08
     },
     "IR_Item_StorageDisk4K": {
-      "mode": "svg",
-      "source": "assets/textures/icons/svg/IR_Item_StorageDisk4K.svg"
+      "mode": "3d",
+      "source": "assets/models/storage_disk_4k/storage_disk_4k.blend",
+      "azimuth": 26,
+      "elevation": 56,
+      "lens": 54,
+      "padding": 0.08
     },
     "IR_Item_StorageDisk16K": {
-      "mode": "svg",
-      "source": "assets/textures/icons/svg/IR_Item_StorageDisk16K.svg"
+      "mode": "3d",
+      "source": "assets/models/storage_disk_16k/storage_disk_16k.blend",
+      "azimuth": 26,
+      "elevation": 56,
+      "lens": 54,
+      "padding": 0.08
     },
     "IR_Tool_WirelessStorageTerminal": {
-      "mode": "svg",
-      "source": "assets/textures/icons/svg/IR_Tool_WirelessStorageTerminal.svg"
+      "mode": "3d",
+      "source": "assets/models/wireless_storage_terminal/wireless_storage_terminal.blend",
+      "azimuth": 212,
+      "elevation": 16,
+      "lens": 54,
+      "padding": 0.07
     },
     "IR_Placeable_DigitalStorageTerminal": {
-      "mode": "svg",
-      "source": "assets/textures/icons/svg/IR_Placeable_DigitalStorageTerminal.svg"
+      "mode": "3d",
+      "source": "assets/models/digital_storage_terminal/digital_storage_terminal.blend",
+      "azimuth": 30,
+      "elevation": 18,
+      "lens": 52,
+      "padding": 0.06
     },
     "IR_Placeable_DigitalStorageWirelessAp": {
-      "mode": "svg",
-      "source": "assets/textures/icons/svg/IR_Placeable_DigitalStorageWirelessAp.svg"
+      "mode": "3d",
+      "source": "assets/models/digital_storage_wireless_ap/digital_storage_wireless_ap.blend",
+      "azimuth": 34,
+      "elevation": 20,
+      "lens": 52,
+      "padding": 0.06
     },
     "IR_Placeable_DigitalDataCable": {
-      "mode": "svg",
-      "source": "assets/textures/icons/svg/IR_Placeable_DigitalDataCable.svg"
+      "mode": "3d",
+      "source": "assets/models/digital_data_cable/digital_data_cable.blend",
+      "azimuth": 38,
+      "elevation": 46,
+      "lens": 52,
+      "padding": 0.07
     },
     "IR_Tool_DigitalFiberConnector": {
-      "mode": "svg",
-      "source": "assets/textures/icons/svg/IR_Tool_DigitalFiberConnector.svg"
+      "mode": "3d",
+      "source": "assets/models/digital_fiber_connector/digital_fiber_connector.blend",
+      "azimuth": 122,
+      "elevation": 20,
+      "lens": 54,
+      "padding": 0.07
     }
   }
 }
