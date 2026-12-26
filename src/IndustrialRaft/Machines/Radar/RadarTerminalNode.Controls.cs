@@ -389,7 +389,7 @@ public string HandleControlInteract(string ctrlId, bool shiftHeld)
             float tbz = -nx * 65f;
 
             // 1. 优先锁定点击点附近的 MultiRaft 船体或生物光点
-            float bestDistSq = 0.022f;
+            float bestShipDistSq = 0.036f;
             int bestShipIdx = -1;
             List<RadarShipContact> ships = _linkedRadar.ShipContacts;
             for (int i = 0; i < ships.Count; i++)
@@ -400,13 +400,14 @@ public string HandleControlInteract(string ctrlId, bool shiftHeld)
                 float sx = Mathf.Sin(rad) * (s.Distance / activeRange);
                 float sz = Mathf.Cos(rad) * (s.Distance / activeRange);
                 float dsq = (sx - nx) * (sx - nx) + (sz - nz) * (sz - nz);
-                if (dsq < bestDistSq)
+                if (dsq < bestShipDistSq)
                 {
-                    bestDistSq = dsq;
+                    bestShipDistSq = dsq;
                     bestShipIdx = i;
                 }
             }
 
+            float bestBioDistSq = bestShipIdx >= 0 ? Mathf.Min(0.022f, bestShipDistSq) : 0.022f;
             List<RadarBioContact> bios = _linkedRadar.BioContacts;
             int bestIdx = -1;
             for (int i = 0; i < bios.Count; i++)
@@ -417,9 +418,9 @@ public string HandleControlInteract(string ctrlId, bool shiftHeld)
                 float bx = Mathf.Sin(rad) * (b.Distance / activeRange);
                 float bz = Mathf.Cos(rad) * (b.Distance / activeRange);
                 float dsq = (bx - nx) * (bx - nx) + (bz - nz) * (bz - nz);
-                if (dsq < bestDistSq)
+                if (dsq < bestBioDistSq)
                 {
-                    bestDistSq = dsq;
+                    bestBioDistSq = dsq;
                     bestIdx = i;
                     bestShipIdx = -1;
                 }
@@ -989,10 +990,45 @@ private string ExecuteFleetBreakerResetHost()
             _leftStatusSeq++;
         }
 
+        private List<RadarShipContact> GetInRangeShipContacts()
+        {
+            List<RadarShipContact> result = new List<RadarShipContact>();
+            if (_linkedRadar == null)
+            {
+                return result;
+            }
+            float activeRange = GetEffectiveScopeRange();
+            List<RadarShipContact> ships = _linkedRadar.ShipContacts;
+            for (int i = 0; i < ships.Count; i++)
+            {
+                if (ships[i].Distance <= activeRange)
+                {
+                    result.Add(ships[i]);
+                }
+            }
+            return result;
+        }
+
         private string LockNearestHostileOrBio()
         {
             if (!IsDataLinkActive) return string.Empty;
+            List<RadarShipContact> ships = GetInRangeShipContacts();
             List<RadarBioContact> bios = GetFilteredBioContacts();
+
+            // 优先级：首领 Boss -> 最近船体目标 -> 敌对生物 -> 其余生物
+            for (int i = 0; i < bios.Count; i++)
+            {
+                if (bios[i].Category == RadarBioCategory.Boss)
+                {
+                    return SelectBioContact(bios[i], i + 1, bios.Count);
+                }
+            }
+            if (ships.Count > 0)
+            {
+                RadarShipContact s = ships[0];
+                RequestSelectShipTarget(s.ShipId, s.DisplayName, 38f, -45f);
+                return string.Empty;
+            }
             if (bios.Count == 0)
             {
                 return string.Empty;
@@ -1001,21 +1037,10 @@ private string ExecuteFleetBreakerResetHost()
             int pick = 0;
             for (int i = 0; i < bios.Count; i++)
             {
-                if (bios[i].Category == RadarBioCategory.Boss)
+                if (bios[i].Category == RadarBioCategory.Hostile)
                 {
                     pick = i;
                     break;
-                }
-            }
-            if (bios[pick].Category != RadarBioCategory.Boss)
-            {
-                for (int i = 0; i < bios.Count; i++)
-                {
-                    if (bios[i].Category == RadarBioCategory.Hostile)
-                    {
-                        pick = i;
-                        break;
-                    }
                 }
             }
             return SelectBioContact(bios[pick], pick + 1, bios.Count);
@@ -1024,10 +1049,12 @@ private string ExecuteFleetBreakerResetHost()
         private string CycleBioTarget(int delta)
         {
             if (!IsDataLinkActive) return string.Empty;
+            List<RadarShipContact> ships = GetInRangeShipContacts();
             List<RadarBioContact> bios = GetFilteredBioContacts();
-            if (bios.Count == 0)
+            int total = ships.Count + bios.Count;
+            if (total == 0)
             {
-                if (_hasSelectedEntity)
+                if (_hasSelectedEntity || _hasSelectedShip)
                 {
                     string fb;
                     IndustrialNetworkSync.RequestMachineCommand(this, "clear_target", null, out fb);
@@ -1036,23 +1063,41 @@ private string ExecuteFleetBreakerResetHost()
             }
 
             int curIdx = -1;
-            if (_hasSelectedEntity)
+            if (_hasSelectedShip)
             {
-                for (int i = 0; i < bios.Count; i++)
+                for (int i = 0; i < ships.Count; i++)
                 {
-                    if (bios[i].EntityObjectIndex == _selectedEntityIndex)
+                    if (ships[i].ShipId == _selectedShipId)
                     {
                         curIdx = i;
                         break;
                     }
                 }
             }
+            else if (_hasSelectedEntity)
+            {
+                for (int i = 0; i < bios.Count; i++)
+                {
+                    if (bios[i].EntityObjectIndex == _selectedEntityIndex)
+                    {
+                        curIdx = ships.Count + i;
+                        break;
+                    }
+                }
+            }
 
             int nextIdx = curIdx < 0
-                ? (delta >= 0 ? 0 : bios.Count - 1)
-                : (curIdx + delta + bios.Count) % bios.Count;
+                ? (delta >= 0 ? 0 : total - 1)
+                : (curIdx + delta + total) % total;
 
-            return SelectBioContact(bios[nextIdx], nextIdx + 1, bios.Count);
+            if (nextIdx < ships.Count)
+            {
+                RadarShipContact s = ships[nextIdx];
+                RequestSelectShipTarget(s.ShipId, s.DisplayName, 38f, -45f);
+                return string.Empty;
+            }
+            int bioIdx = nextIdx - ships.Count;
+            return SelectBioContact(bios[bioIdx], bioIdx + 1, bios.Count);
         }
 
         private string SelectBioContact(RadarBioContact bio, int oneBasedIdx, int total)

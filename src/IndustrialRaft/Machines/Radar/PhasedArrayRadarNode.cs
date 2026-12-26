@@ -205,6 +205,28 @@ namespace IndustrialRaft.Machines
             return snapshot;
         }
 
+        public static List<PhasedArrayRadarNode> GetActiveRadarsSnapshot(ushort shipId)
+        {
+            for (int i = ActiveRadars.Count - 1; i >= 0; i--)
+            {
+                if (ActiveRadars[i] == null)
+                {
+                    ActiveRadars.RemoveAt(i);
+                }
+            }
+            List<PhasedArrayRadarNode> snapshot = new List<PhasedArrayRadarNode>();
+            for (int i = 0; i < ActiveRadars.Count; i++)
+            {
+                PhasedArrayRadarNode node = ActiveRadars[i];
+                if (node != null && RaftGameFacade.GetShipId(node.transform) == shipId)
+                {
+                    snapshot.Add(node);
+                }
+            }
+            snapshot.Sort(CompareRadarsDeterministic);
+            return snapshot;
+        }
+
         private static int CompareRadarsDeterministic(PhasedArrayRadarNode a, PhasedArrayRadarNode b)
         {
             if (ReferenceEquals(a, b)) return 0;
@@ -256,6 +278,42 @@ namespace IndustrialRaft.Machines
                     continue;
                 }
                 if (!node.IsPlaced)
+                {
+                    continue;
+                }
+
+                float dSq = (node.transform.position - referenceWorldPos).sqrMagnitude;
+                if (node.IsRunning && dSq < bestRunningDistSq)
+                {
+                    bestRunningDistSq = dSq;
+                    bestRunning = node;
+                }
+                if (dSq < bestAnyDistSq)
+                {
+                    bestAnyDistSq = dSq;
+                    bestAny = node;
+                }
+            }
+
+            return bestRunning != null ? bestRunning : bestAny;
+        }
+
+        public static PhasedArrayRadarNode FindPreferredRadar(Vector3 referenceWorldPos, ushort shipId)
+        {
+            PhasedArrayRadarNode bestRunning = null;
+            float bestRunningDistSq = float.MaxValue;
+            PhasedArrayRadarNode bestAny = null;
+            float bestAnyDistSq = float.MaxValue;
+
+            for (int i = ActiveRadars.Count - 1; i >= 0; i--)
+            {
+                PhasedArrayRadarNode node = ActiveRadars[i];
+                if (node == null)
+                {
+                    ActiveRadars.RemoveAt(i);
+                    continue;
+                }
+                if (!node.IsPlaced || RaftGameFacade.GetShipId(node.transform) != shipId)
                 {
                     continue;
                 }

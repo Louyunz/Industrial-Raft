@@ -176,18 +176,27 @@ namespace IndustrialRaft.Compat
                 return 0;
             }
             EnsureBound();
+            ushort sid = 0;
             if (_getShipId != null)
             {
                 try
                 {
-                    return _getShipId(node);
+                    sid = _getShipId(node);
                 }
                 catch
                 {
-                    return 0;
+                    sid = 0;
                 }
             }
-            return 0;
+            if (sid == 0)
+            {
+                Block blk = node.GetComponentInParent<Block>();
+                if (blk != null && blk.ObjectIndex != 0u)
+                {
+                    sid = LookupBlockShipId(blk.ObjectIndex);
+                }
+            }
+            return sid;
         }
 
         public static Transform GetShipPivot(Transform node)
@@ -328,6 +337,7 @@ namespace IndustrialRaft.Compat
                             if (_tfLockedPivot != null) snap.LockedPivot = _tfLockedPivot.GetValue(item) as Transform;
                             outList.Add(snap);
                         }
+                        EnsureHostShipPresent(outList);
                         return;
                     }
                 }
@@ -338,6 +348,19 @@ namespace IndustrialRaft.Compat
             }
 
             // 未安装 MultiRaftCore 时的单船兜底（Ship 0）
+            EnsureHostShipPresent(outList);
+        }
+
+        private static void EnsureHostShipPresent(List<ShipContactSnapshot> outList)
+        {
+            for (int i = 0; i < outList.Count; i++)
+            {
+                if (outList[i].ShipId == 0)
+                {
+                    return;
+                }
+            }
+
             Raft hostRaft = RaftGameFacade.RaftInstance;
             Transform hostPivot = RaftGameFacade.RaftLockedPivot;
             if (hostRaft != null || hostPivot != null)

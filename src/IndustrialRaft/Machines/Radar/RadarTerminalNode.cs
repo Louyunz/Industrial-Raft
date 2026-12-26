@@ -348,7 +348,13 @@ namespace IndustrialRaft.Machines
 
         private void EnsureLinkedRadar()
         {
-            if (_linkedRadar != null && _linkedRadar.IsPlaced)
+            ushort myShipId = RaftGameFacade.GetShipId(transform);
+            if (_linkedRadar != null && (!_linkedRadar.IsPlaced || RaftGameFacade.GetShipId(_linkedRadar.transform) != myShipId))
+            {
+                _linkedRadar = null;
+                _linkedRadarObjectIndex = 0u;
+            }
+            if (_linkedRadar != null)
             {
                 if (_linkedRadarObjectIndex == 0u)
                 {
@@ -358,7 +364,7 @@ namespace IndustrialRaft.Machines
             }
             if (_linkedRadarObjectIndex > 0u)
             {
-                List<PhasedArrayRadarNode> radars = PhasedArrayRadarNode.GetActiveRadarsSnapshot();
+                List<PhasedArrayRadarNode> radars = PhasedArrayRadarNode.GetActiveRadarsSnapshot(myShipId);
                 for (int i = 0; i < radars.Count; i++)
                 {
                     if (radars[i] != null && radars[i].IsPlaced
@@ -369,7 +375,7 @@ namespace IndustrialRaft.Machines
                     }
                 }
             }
-            _linkedRadar = PhasedArrayRadarNode.FindPreferredRadar(transform.position);
+            _linkedRadar = PhasedArrayRadarNode.FindPreferredRadar(transform.position, myShipId);
             if (_linkedRadar != null)
             {
                 _linkedRadarObjectIndex = MachineStateRegistry.GetBlockObjectIndex(_linkedRadar.transform);
@@ -589,16 +595,24 @@ namespace IndustrialRaft.Machines
             uint incomingRadarObj = StateCodec.GetUInt(data, "rad", 0u);
             if (incomingRadarObj > 0u)
             {
-                _linkedRadarObjectIndex = incomingRadarObj;
-                List<PhasedArrayRadarNode> radars = PhasedArrayRadarNode.GetActiveRadarsSnapshot();
+                ushort myShipId = RaftGameFacade.GetShipId(transform);
+                List<PhasedArrayRadarNode> radars = PhasedArrayRadarNode.GetActiveRadarsSnapshot(myShipId);
+                bool matchedSameShip = false;
                 for (int i = 0; i < radars.Count; i++)
                 {
                     if (radars[i] != null && radars[i].IsPlaced
                         && MachineStateRegistry.GetBlockObjectIndex(radars[i].transform) == incomingRadarObj)
                     {
                         _linkedRadar = radars[i];
+                        _linkedRadarObjectIndex = incomingRadarObj;
+                        matchedSameShip = true;
                         break;
                     }
+                }
+                if (!matchedSameShip && _linkedRadar != null && RaftGameFacade.GetShipId(_linkedRadar.transform) != myShipId)
+                {
+                    _linkedRadar = null;
+                    _linkedRadarObjectIndex = 0u;
                 }
             }
 
@@ -819,7 +833,7 @@ namespace IndustrialRaft.Machines
             if (command == "next_radar")
             {
                 EnsureLinkedRadar();
-                List<PhasedArrayRadarNode> list = PhasedArrayRadarNode.GetActiveRadarsSnapshot();
+                List<PhasedArrayRadarNode> list = PhasedArrayRadarNode.GetActiveRadarsSnapshot(RaftGameFacade.GetShipId(transform));
                 if (list.Count == 0)
                 {
                     feedback = string.Empty;
