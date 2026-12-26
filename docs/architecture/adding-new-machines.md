@@ -1,16 +1,15 @@
 # 新增建筑 / 机器接入速查表
 
-> 面向 Industrial Raft 开发与 AI 协作的单页实战手册。阅读本文即可完成一台新建筑/机器的注册、Prefab 装配、交互/存档/联机/物流接入与构建验证，无需通读全仓代码。
+> [!NOTE]
+> 本文档面向 Industrial Raft 开发与协作。阅读后可完成一台新建筑或机器的注册、Prefab 装配、交互/存档/联机/物流接入与构建验证，无需通读全仓代码。
 
----
+## 最小改动清单
 
-## 1. 最小改动清单
-
-新增一台标准建筑/机器，通常只需改动以下 **4~5 处**：
+新增一台标准建筑或机器，通常只需改动以下 **4–5 处**：
 
 | # | 文件位置 | 改动内容 |
 | :--- | :--- | :--- |
-| 1 | `src/IndustrialRaft/Core/PluginInfo.cs` | 分配连续 `ItemIndex*`（当前已用至 `29033`，安全区间 `29001..29999`）与 `ItemName*`（`IR_Placeable_*`） |
+| 1 | `src/IndustrialRaft/Core/PluginInfo.cs` | 分配连续 `ItemIndex*`（当前已用至 `29068`，安全区间 `29001–29999`）与 `ItemName*`（`IR_Placeable_*`） |
 | 2 | `src/IndustrialRaft/Items/Registry/CustomItemRegistry.cs` + 对应领域 partial + `Client/Decorators/ClientPrefabVisualDecorator.*.cs` | 增加静态字段与属性；在 `GetAllCustomItems()` 与 `CreateCustomItems()` 注册；在 `CustomItemRegistry` 仅构建逻辑骨架与碰撞体，OBJ/PBR/AO 与仪表盘等纯视觉装配放入 `Client/Decorators/`（确保 `ServerOnly` 零视觉开销） |
 | 3 | `src/IndustrialRaft/Items/Registry/CustomItemRegistry.Localization.cs` + `assets/localization/zh_CN.txt` | 在 `RefreshLocalization()` 调用 `ApplyLocalizedItem(_myMachineItem, "my_machine")`，并在 `zh_CN.txt` 补充 `item.<key>.name` / `item.<key>.desc` 与该机器全部 `hud.<machine>.*` 极简操作提示 |
 | 4 | `src/IndustrialRaft/Machines/<YourMachineNode>.cs` | 实现机器 `MonoBehaviour`，按需组合即插即用能力接口与逻辑；所有面向玩家的 HUD 文本统一通过 `LocalizationStore.T(...)` 读取 |
@@ -26,20 +25,18 @@
 - **F8 调试发物面板**：无需修改 `DebugPanelUI.cs`（自动读取 `CustomItemRegistry.GetAllCustomItems()`）。
 - **构建与资源打包**：无需修改 `scripts/build.ps1`（自动递归发现 `src/IndustrialRaft/**/*.cs`、`assets/models/**` 下的模型/PBR 贴图/仪表清单、`icon_*.png`、`assets/config/*.json` 与本地化文件）。
 
----
+## 分步接入流程
 
-## 2. 分步接入流程
+### 分配 ID 与物品注册
 
-### 步骤 1：分配 ID 与物品注册
-
-1. 在 `Core/PluginInfo.cs` 添加常量（例：`ItemIndexMyMachine = 29034`、`ItemNameMyMachine = "IR_Placeable_MyMachine"`）。
+1. 在 `Core/PluginInfo.cs` 添加常量（例如：`ItemIndexMyMachine = 29069`、`ItemNameMyMachine = "IR_Placeable_MyMachine"`）。
 2. 在 `CustomItemRegistry.cs` 声明 `private static Item_Base _myMachineItem;`，暴露只读属性，将 `_myMachineItem` 加入 `GetAllCustomItems()`，并在 `CreateCustomItems()` 中调用 `BuildMyMachineItem(...)`。
 3. 在 `BuildMyMachineItem` 中：
    - 调用 `InitDefaultEmptySettings(item)` 与 `ProceduralAssetFactory.LoadItemIcon(uniqueName)`。
    - 地面建筑调用 `FindCleanPlaceableTemplate(allItems, out templateItem)`（墙面/侧面附着调用 `FindWallPlaceableTemplate`），并注册 `RegisterPlacementTemplate(item.UniqueIndex, templateItem)`。
    - 创建 `item.settings_buildable = new ItemInstance_Buildable(customPrefab, true, true, false);` 与 `ItemInstance_Recipe`（**必须赋值非空 `NewCost`**）。
 
-### 步骤 2：构建 Prefab（使用 `CustomItemRegistry.PrefabHelpers.cs`）
+### 构建 Prefab（使用 `CustomItemRegistry.PrefabHelpers.cs`）
 
 复用内置 Prefab Helpers，约 20 行即可完成干净的骨架、碰撞、端口与交互装配（严格使用 C# 5 语法）：
 
@@ -100,9 +97,10 @@ zone.ownerNode = node;
 FinalizePlaceableBlockPrefab(ctx.Block, new BoxCollider[] { colBody }, new Collider[] { colBody, zoneObj.GetComponent<BoxCollider>() });
 ```
 
+> [!TIP]
 > 若使用侧面附着（如 `DPS.Wall`），将 `useFallbackFloorStability` 设为 `false`，并调用 `ConfigureStabilityGizmo(...)` 定向探测载体碰撞体；若含模块化仪表盘，调用 `IndustrialInstrumentAnimator.BindFromManifestResource("IndustrialRaft.Assets.<name>_instruments.txt", ctx.VisualRoot, parts, node)`。
 
-### 步骤 3：实现机器节点与能力接口
+### 实现机器节点与能力接口
 
 1. **生命周期**：跳过 Ghost 预览态后在放置完成时调用 `MachineStateRegistry.Register(this)`，在 `OnDestroy()` 调用 `MachineStateRegistry.Unregister(this)`；若有静态缓存，订阅 `RaftGameFacade.OnSessionCleanup` 清空。
 2. **状态与房主权威联机**：
@@ -184,20 +182,20 @@ public sealed class MyMachineNode : MonoBehaviour,
 }
 ```
 
-### 步骤 4：3D 模型、双 UV PBR + AO 规范、图标与本地化
+### 3D 模型、双 UV PBR + AO 规范、图标与本地化
 
-- **传送带接口强制尺寸（`Utils/IndustrialItemVisuals.cs`）**：承载面 `StandardConveyorSurfaceY = 0.65f`，内宽 `0.64m`，外框 `0.76m`，通行净高 `0.52m`。
+- **传送带接口强制尺寸（`Utils/IndustrialItemVisuals.cs`）**：承载面 `StandardConveyorSurfaceY = 0.65 m`，内宽 `0.64 m`，外框 `0.76 m`，通行净高 `0.52 m`。
 - **3D 建模与反转双 UV 规范（禁止整机合图 4 通道低清烘焙）**：
   1. **保留分材质槽导出**：模型置于 `assets/models/<snake_name>/`，导出 `<name>.obj` 时**严禁**把所有结构件合并覆盖为单一烘焙材质，必须保留各部件真实的 `usemtl`（如 `Mat_CastIron`、`Mat_WeatheredSteel`、`Mat_Hull`、`Mat_WoodTrim`、`Mat_Brass`、`Mat_HazardYellow`、`Mat_Rubber` 等），使金属、烤漆、木头、橡胶在 Unity 中各自拥有符合真实粗糙度的 `512+ px/m` 高清平铺材质与法线。
   2. **仅烘焙单张 `1024×1024` Cycles 接触 AO 图（`<name>_ao.png`）**：
-     - UV 打包强制采用 `bpy.ops.uv.smart_project(angle_limit=math.radians(66.0), island_margin=0.0, scale_to_bounds=False)` → `bpy.ops.uv.average_islands_scale()` → `bpy.ops.uv.pack_islands(rotate=True, rotate_method='ANY', scale=True, merge_overlap=False, margin_method='FRACTION', margin=0.0015, shape_method='CONCAVE')`（**严禁**直接用 `smart_project(island_margin=0.008)`，否则碎岛边距会吞噬 94%～98% 贴图空间）。
-     - 烘焙参数：`BAKE_RES = 1024`，`samples = 14~16`，`bake.margin = 4`，`margin_type = 'ADJACENT_FACES'`；旋转/移动部件（飞轮、明轮、活塞、转鼓等）AO 节点必须设 `only_local = True`，避免把静态机架影子死烘到运动件上。
+     - UV 打包强制采用 `bpy.ops.uv.smart_project(angle_limit=math.radians(66.0), island_margin=0.0, scale_to_bounds=False)` → `bpy.ops.uv.average_islands_scale()` → `bpy.ops.uv.pack_islands(rotate=True, rotate_method='ANY', scale=True, merge_overlap=False, margin_method='FRACTION', margin=0.0015, shape_method='CONCAVE')`（**严禁**直接用 `smart_project(island_margin=0.008)`，否则碎岛边距会吞噬 94%–98% 贴图空间）。
+     - 烘焙参数：`BAKE_RES = 1024`，`samples = 14–16`，`bake.margin = 4`，`margin_type = 'ADJACENT_FACES'`；旋转/移动部件（飞轮、明轮、活塞、转鼓等）AO 节点必须设 `only_local = True`，避免把静态机架影子静态烘焙到运动件上。
      - 贴花牌（`DecalUV`）、屏幕、按键帽、滚动皮带、流动冷却液等专属 UV0 部件**不参与 AO UV 打包**，保持原始 `[0,1]` UV0。
   3. **Unity 端按真实物理粗糙度配材质**：
-     - 机加工亮金属 / 黄铜 / 不锈钢 / 滚筒：`metallic = 0.85~0.90`、`smoothness = 0.68~0.74`、`bumpScale = 0.14~0.18`（保持干净金属光泽，禁止强噪点打碎高光）。
-     - 结构钢 / 铸铁：`metallic = 0.72~0.80`、`smoothness = 0.48~0.60`、`bumpScale = 0.28~0.46`。
-     - 工业半光烤漆 / 警示条：`metallic = 0.10~0.18`、`smoothness = 0.48~0.54`、`bumpScale = 0.24~0.32`（军用灰白漆优先 `WeatheredCeramic`、`bumpScale = 0.16~0.18`）。
-     - 木甲板 / 木框：`WeatheringStyle.WeatheredWood`、`metallic = 0.02`、`smoothness = 0.16`、`bumpScale = 0.88~0.90`。
+     - 机加工亮金属 / 黄铜 / 不锈钢 / 滚筒：`metallic = 0.85–0.90`、`smoothness = 0.68–0.74`、`bumpScale = 0.14–0.18`（保持干净金属光泽，禁止强噪点打碎高光）。
+     - 结构钢 / 铸铁：`metallic = 0.72–0.80`、`smoothness = 0.48–0.60`、`bumpScale = 0.28–0.46`。
+     - 工业半光烤漆 / 警示条：`metallic = 0.10–0.18`、`smoothness = 0.48–0.54`、`bumpScale = 0.24–0.32`（军用灰白漆优先 `WeatheredCeramic`、`bumpScale = 0.16–0.18`）。
+     - 木甲板 / 木框：`WeatheringStyle.WeatheredWood`、`metallic = 0.02`、`smoothness = 0.16`、`bumpScale = 0.88–0.90`。
      - 橡胶 / 仪表盘：`CreateSolidMaterial`（零金属噪点）。
      - 所有参与 AO 烘焙的结构材质统一包一层 `ProceduralAssetFactory.ApplyBakedAoOverlay(mat, aoOverlay)`，并在 `ObjMeshLoader.InstantiateParts(..., true)` 中启用双 UV 分流。
   4. **通用零件库复用**：电源接线盒、控制台、圆表、功率表、拉闸、急停、警示灯、电机、标准进出料口优先从 `assets/models/common_parts/` 经 `parts_lib.py` 引入并生成 `<name>_instruments.txt`。
@@ -209,17 +207,15 @@ public sealed class MyMachineNode : MonoBehaviour,
   - 在 `CustomItemRegistry.Localization.cs` 的 `RefreshLocalization()` 添加 `ApplyLocalizedItem(_myMachineItem, "my_machine")`，并在 `assets/localization/zh_CN.txt` 补充 `item.my_machine.name`、`item.my_machine.desc` 及所有 `hud.my_machine.*` 极简操作提示（仅拾取/放入类交互附带物品名与数量，不加括号，不写状态栏或操作结果 Toast）。
   - 所有面向玩家的 HUD 文案均通过 `LocalizationStore.T("key")` / `LocalizationStore.T("key", args)` 读取；**严禁**在其他模块各自加载翻译文件，也不要在代码中写死回退中文——缺失翻译文件、缺失条目或格式化失败时，`LocalizationStore` 会直接返回原始键名显示在游戏内，并按 `key` 去重写入错误日志。
 
-### 步骤 5：单元测试与编译部署
+### 单元测试与编译部署
 
 1. 将不依赖 Unity 的核心算法（配方、分拣、状态机、缓冲等）拆为纯 C# 文件，加入 `scripts/test.ps1` 与 `tests/IndustrialRaft.Tests/Program.cs`，运行 `.\scripts\test.ps1`。
 2. 运行 `.\scripts\build.ps1` 编译并自动同步 `IndustrialRaft.dll` 与 `Assets/` 到游戏目录（仅编译加 `-NoDeploy`，顺带导出图标加 `-ExportIcons`）。
 3. 进游戏按 `F8` 打开调试面板领取新物品，并在面板中开启 `ColliderDebugOverlay` 检查实体碰撞体（绿）、交互区（青）、仪表（橙黄）与重叠盒（紫）是否贴合且无遮挡。
 
----
+## 兼容层与扩展 API 速查表
 
-## 3. 兼容层与扩展 API 速查表
-
-### 3.1 `Compat/` 兼容层
+### `Compat/` 兼容层
 
 | 类 | 核心成员 | 用途说明 |
 | :--- | :--- | :--- |
@@ -228,7 +224,7 @@ public sealed class MyMachineNode : MonoBehaviour,
 | `RaftGameFacade` | `LocalPlayer` / `IsHost` / `InMenuScene` / `IsGameLoading` / `RaftLockedPivot` / `WorldToRaftLocal` / `RaftLocalToWorld` / `ShowInteractPrompt` / `HideHud` / `GetItemDisplayName` / `FormatItemAmount` / `GetSelectedHotbarItem` / `OnSessionCleanup` | 高频游戏运行时门面、拾取/放入物品名与数量格式化、唯一离局清理事件 |
 | `VanillaInventoryCompat` | `CountRealItems` / `CanAccept` / `TryAddExact` / `TryRemoveExact` / `PeekFirstMatchingItem` / `RefreshStorageVisuals` | 安全读写原版 `Inventory` / `Storage_Small`，规避创造模式计数陷阱 |
 
-### 3.2 即插即用能力接口
+### 即插即用能力接口
 
 | 接口 / 组件 | 所在路径 | 核心成员与效果 |
 | :--- | :--- | :--- |
@@ -237,9 +233,9 @@ public sealed class MyMachineNode : MonoBehaviour,
 | `IMachineDisplayName` | `Machines/IMachineDisplayName.cs` | `MachineDisplayName`；自动为传送带连接提示与调试工具提供可读名称 |
 | `IControllableMachine` | `Machines/IControllableMachine.cs` | `GetTelemetry()` 与拉闸/急停/切档/启停回调；配合 `IndustrialInstrumentAnimator` 驱动模块化控制面板 |
 | `AutomationPortNode` + `IItemPortHandler` | `Systems/Logistics/AutomationPortNode.cs` & `AutomationPortTypes.cs` | `AttachTo(...)` + `BindAndActivate(this, handler, inputScopeFilter)`（默认拒绝范围外输入）；自动接入传送带吸附、`LogisticsManager`、`DelegateItemPortHandler.CreateMachineInput(...)` 与 `ScopedItemPortHandler` |
-| `FluidTankLogic` + `VanillaFluidSupplyAdapter` | `Systems/Fluids/FluidTankLogic.cs` & `VanillaFluidSupplyAdapter.cs` | `RegisterMachineInlet(...)`、`EvaluateWaterInletConnection(...)`、`ApplyPipeConnectionVisual(...)` 与 `EnsureConnectedPipeVisual(...)`；接入原版淡水管网供水、6 向弯管联动与手动水容器灌水（详见 [water-pipe-system.md](water-pipe-system.md)） |
+| `FluidTankLogic` + `VanillaFluidSupplyAdapter` | `Systems/Fluids/FluidTankLogic.cs` & `VanillaFluidSupplyAdapter.cs` | `RegisterMachineInlet(...)`、`EvaluateWaterInletConnection(...)`、`ApplyPipeConnectionVisual(...)` 与 `EnsureConnectedPipeVisual(...)`；接入原版淡水管网供水、6 向弯管联动与手动水容器灌水（详见[水管与流体供给系统架构](water-pipe-system.md)） |
 
-### 3.3 Prefab Helpers（`CustomItemRegistry.PrefabHelpers.cs`）
+### Prefab Helpers（`CustomItemRegistry.PrefabHelpers.cs`）
 
 | 方法 | 作用 |
 | :--- | :--- |
@@ -250,16 +246,14 @@ public sealed class MyMachineNode : MonoBehaviour,
 | `CreateInteractZone<T>(parent, name, center, size, out T zoneComponent)` | 在 `RaycastInteractable` 层创建交互区并自动执行 `RaycastInteractable.InitRaycastables()` |
 | `FinalizePlaceableBlockPrefab(block, solidColliders, onOffColliders)` | 写回 `blockColliders` / `onoffColliders` 并调用 `OccupyingComponent.FindRenderers()` |
 
----
-
-## 4. 关键避坑清单
+## 关键避坑清单
 
 1. **严格遵守 C# 5 语法（`<LangVersion>5</LangVersion>`）**：`scripts/build.ps1` 使用 .NET Framework 4 `csc.exe`，**禁止** `?.`、`??=`、`$""`、`nameof(...)`、`out var`、表达式体成员（`=>`）及自动属性初始化器；请使用 `string.Format`、显式判空与提前声明 `out` 变量。
 2. **严禁使用 `Inventory.GetItemCount()` 做数量差值校验**：创造模式（`unlimitedResources == true`）下 Raft 会返回常量导致物流误判或无限复制；必须改用 `VanillaInventoryCompat.CountRealItems` / `TryAddExact` / `TryRemoveExact`。
-3. **`RGD_Slot` 的 `short` 截断上限**：自定义 `UniqueIndex` 必须位于 `29001..29999`（严格 `< 32767`，`short.MaxValue` 为空槽哨兵），超限会导致物品进背包/箱子读档后因 `short` 溢出直接消失。
-4. **研究台 `NewCost == null` 崩溃**：所有自定义 `ItemInstance_Recipe` 的 `NewCost` 严禁为 `null`（不可手搓材料必须设为 `CraftingCategory.Nothing` 且 `NewCost = new CostMultiple[0]`），否则会触发 `Inventory_ResearchTable.CreateMenuItems` 空引用，连带摧毁后续原版研究配方。
-5. **`AdvancedCollision` 重叠盒层级与电缆共位**：重叠盒必须放在 `ctx.OverlapLayer`（`Ignore Raycast`，Layer 2）且 `isTrigger = true`，**绝不可放 `Block` 层**，否则会遮挡 `RaycastInteractable` 交互射线；地面机器若需允许 `0.04m` 高甲板电缆从底部穿过，实体碰撞盒与重叠盒底面须抬高至 `Y >= 0.14m`。
-6. **`Placeable = true` 不自动对齐 1.5m 地基网格**：基于家具模板的 `Placeable` 建筑默认自由放置；若大型建筑需要整格（1.5m）或偶数宽半格（0.75m）吸附，须参照 `PropulsionPatches` / `RadarCompatPatches` 拦截 `BlockCreator.SetGhostBlockPositionAndRotation`。
+3. **`RGD_Slot` 的 `short` 截断上限**：自定义 `UniqueIndex` 必须位于 `29001–29999`（严格 `< 32767`，`short.MaxValue` 为空槽哨兵），超限会导致物品进背包/箱子读档后因 `short` 溢出直接消失。
+4. **研究台 `NewCost == null` 崩溃**：所有自定义 `ItemInstance_Recipe` 的 `NewCost` 严禁为 `null`（不可手工合成的材料必须设为 `CraftingCategory.Nothing` 且 `NewCost = new CostMultiple[0]`），否则会触发 `Inventory_ResearchTable.CreateMenuItems` 空引用，连带摧毁后续原版研究配方。
+5. **`AdvancedCollision` 重叠盒层级与电缆共位**：重叠盒必须放在 `ctx.OverlapLayer`（`Ignore Raycast`，Layer 2）且 `isTrigger = true`，**绝不可放 `Block` 层**，否则会遮挡 `RaycastInteractable` 交互射线；地面机器若需允许 `0.04 m` 高甲板电缆从底部穿过，实体碰撞盒与重叠盒底面须抬高至 `Y >= 0.14 m`。
+6. **`Placeable = true` 不自动对齐 `1.5 m` 地基网格**：基于家具模板的 `Placeable` 建筑默认自由放置；若大型建筑需要整格（`1.5 m`）或偶数宽半格（`0.75 m`）吸附，须参照 `PropulsionPatches` / `RadarCompatPatches` 拦截 `BlockCreator.SetGhostBlockPositionAndRotation`。
 7. **Blender → Unity 坐标系转换**：Blender 导出 OBJ 固定使用 `forward_axis='NEGATIVE_Z', up_axis='Y'`，轴向映射为 **Blender `-Y` → Unity `+Z`（Forward）、Blender `+Z` → Unity `+Y`（Up）、Blender `+X` → Unity `-X`（Left）**（注意 `ObjMeshLoader` 会做 `x = -x` 与绕序翻转；若 Prefab 对 `VisualRoot` 额外旋转了 `180°`，定位锚点与交互区后务必进游戏按 `F8` 目视复核）。
 8. **严禁对非结构动态材质启用 UV0/UV1 互换**：`ObjMeshLoader.InstantiateParts(..., true)` 已改为按材质属性自动分流（仅对挂有 `_UVSec > 0.5` 且 `_DetailAlbedoMap != null` 的结构材质切换 `UV0=世界平铺 / UV1=AO`），因此**绝不可**对冷却液水柱、控制台按键文字、MFD 屏幕、滚动皮带、警示贴花调用 `ApplyBakedAoOverlay`。
 9. **玩家 HUD 极简操作原则与单一本地化加载**：

@@ -61,6 +61,7 @@ namespace IndustrialRaft.Tests
             Run("WaterLoop_PrioritySupplyToConsumersAndVanillaBuffers", TestWaterLoopPrioritySupplyToConsumersAndVanillaBuffers);
             Run("DroneTrading_TrashCompactorPointsCyclePowerAndPersist", TestTrashCompactorLogicAndConfig);
             Run("DroneTrading_StationFlightDeliveryHitTestAndPersist", TestDroneTradingStationLogicAndConfig);
+            Run("DroneTrading_ExternalOffersRegisterMergeAndUnregister", TestDroneTradingExternalOffersApi);
             Run("AutoAssembler_FourIngredientRecipesModesScreenHitAndPersist", TestAutoAssemblerLogicAndConfig);
             Run("NetExtractor_CoverageFilterBarrelBackpressureAndPersist", TestNetExtractorLogicAndConfig);
             Run("Logistics_MetadataExclusiveStringPassthroughAndRoundTrip", TestLogisticsMetadataExclusiveStringPassthrough);
@@ -2637,6 +2638,63 @@ namespace IndustrialRaft.Tests
             AssertTrue(restored.CurrencyCount == 7 && restored.IsFlightActive && restored.OutputCount == 4, "station persisted state restored");
             AssertTrue(restored.OrderQuantity == 5 && restored.IsExchangeRunning && restored.RemainingOrders == 3, "persisted order quantity & queue restored");
             AssertNear(restored.FlightElapsedSeconds, 10.5f, 0.01f, "flight elapsed restored");
+        }
+
+        private static void TestDroneTradingExternalOffersApi()
+        {
+            // 1. Pre-load registration (simulates external mod Awake running before Industrial Raft config load)
+            GameConfigStore.ResetForTests();
+            AssertTrue(
+                GameConfigStore.RegisterExternalDroneTradeOffer("nwm_record_press", "NWM_Placeable_RecordPress", 1, 5, 60f, 3),
+                "can register external offer before config load");
+            AssertFalse(
+                GameConfigStore.RegisterExternalDroneTradeOffer("", "NWM_Placeable_RecordPress", 1, 5, 60f, 3),
+                "rejects empty offer id");
+            AssertFalse(
+                GameConfigStore.RegisterExternalDroneTradeOffer("bad_cost", "NWM_Placeable_RecordPress", 1, 0, 60f, 3),
+                "rejects non-positive costCubes");
+
+            LoadRealConfigForTests();
+            DroneTradingStationLogic logic = new DroneTradingStationLogic();
+            DroneTradeOfferConfig extOffer;
+            AssertTrue(logic.TryGetOffer("nwm_record_press", out extOffer), "pre-registered external offer survives config load");
+            AssertTrue(
+                extOffer != null && extOffer.RewardItem == "NWM_Placeable_RecordPress" && extOffer.RewardCount == 1 && extOffer.CostCubes == 5 && extOffer.Tier == 3,
+                "external offer fields preserved");
+            AssertNear(extOffer.FlightSeconds, 60f, 0.01f, "external offer flightSeconds preserved");
+
+            // 2. Built-in offer protection & idempotent update
+            int countBefore = logic.OfferCount;
+            AssertFalse(
+                GameConfigStore.RegisterExternalDroneTradeOffer("metal_ore", "FakeItem", 1, 1, 10f, 1),
+                "cannot overwrite built-in offer id");
+            AssertTrue(
+                GameConfigStore.RegisterExternalDroneTradeOffer("NWM_RECORD_PRESS", "NWM_Placeable_RecordPress", 1, 6, 65f, 3),
+                "idempotent update of existing external offer succeeds");
+            AssertTrue(logic.OfferCount == countBefore, "updating external offer does not duplicate");
+            AssertTrue(logic.TryGetOffer("nwm_record_press", out extOffer) && extOffer.CostCubes == 6, "updated costCubes reflected live");
+
+            // 3. Reload preserves external offers
+            LoadRealConfigForTests();
+            AssertTrue(logic.TryGetOffer("nwm_record_press", out extOffer) && extOffer.CostCubes == 6, "external offer survives config reload");
+
+            // 4. End-to-end trade execution with Trashcube currency
+            AssertTrue(logic.SelectOffer("nwm_record_press"), "can select external offer");
+            AssertTrue(logic.TryInsertCurrency("Trashcube", 6) == 6, "can insert 6 Trashcube");
+            AssertTrue(logic.TryStartExchange(), "can start exchange for external offer");
+            DroneTradingTickResult launch = logic.Tick(1f, true, true, false);
+            AssertTrue(launch.LaunchedFlight && logic.CurrencyCount == 0, "external offer deducts currency and launches");
+            DroneTradingTickResult delivered = logic.Tick(66f, true, true, false);
+            AssertTrue(
+                delivered.DeliveredCargo && delivered.DeliveredItemName == "NWM_Placeable_RecordPress" && delivered.DeliveredCount == 1,
+                "external offer delivers custom reward item");
+
+            // 5. Unregister & clear never affect built-in offers
+            AssertFalse(GameConfigStore.UnregisterExternalDroneTradeOffer("metal_ore"), "cannot unregister built-in offer");
+            AssertTrue(logic.IndexOfOffer("metal_ore") >= 0, "built-in offer intact");
+            AssertTrue(GameConfigStore.UnregisterExternalDroneTradeOffer("nwm_record_press"), "can unregister external offer");
+            AssertTrue(logic.IndexOfOffer("nwm_record_press") < 0, "unregistered external offer removed from live config");
+            GameConfigStore.ClearExternalDroneTradeOffers();
         }
 
         private static void TestAutoAssemblerLogicAndConfig()

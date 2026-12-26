@@ -38,6 +38,7 @@ namespace IndustrialRaft.Systems.Config
         private static DroneTradingConfigRoot _droneTrading = new DroneTradingConfigRoot();
         private static AutoAssemblerConfigRoot _autoAssembler = new AutoAssemblerConfigRoot();
         private static MiningConfigRoot _mining = new MiningConfigRoot();
+        private static readonly List<DroneTradeOfferConfig> _externalDroneTradeOffers = new List<DroneTradeOfferConfig>();
 
         public static void ConfigureProviders(
             Func<string, string> textProvider,
@@ -215,6 +216,7 @@ namespace IndustrialRaft.Systems.Config
                 _droneTrading = new DroneTradingConfigRoot();
                 _autoAssembler = new AutoAssemblerConfigRoot();
                 _mining = new MiningConfigRoot();
+                _externalDroneTradeOffers.Clear();
             }
         }
 
@@ -665,6 +667,211 @@ namespace IndustrialRaft.Systems.Config
             return _droneTrading;
         }
 
+        /// <summary>
+        /// 供外部联动 Mod 注册额外的无人机交易站报价（线程安全、顺序无关、ReloadAll 后自动保留，不覆盖同名内置报价）。
+        /// </summary>
+        public static bool RegisterExternalDroneTradeOffer(
+            string id,
+            string rewardItem,
+            int rewardCount,
+            int costCubes,
+            float flightSeconds,
+            int tier = 3)
+        {
+            if (string.IsNullOrEmpty(id) || string.IsNullOrEmpty(rewardItem))
+            {
+                ReportError("注册外部交易报价失败：id 与 rewardItem 不能为空。");
+                return false;
+            }
+
+            string trimmedId = id.Trim();
+            string trimmedReward = rewardItem.Trim();
+            if (trimmedId.Length == 0 || trimmedReward.Length == 0)
+            {
+                ReportError("注册外部交易报价失败：id 与 rewardItem 不能为空白。");
+                return false;
+            }
+
+            if (rewardCount <= 0 || costCubes <= 0 || flightSeconds <= 0f || float.IsNaN(flightSeconds) || float.IsInfinity(flightSeconds))
+            {
+                ReportError("注册外部交易报价 '" + trimmedId + "' 失败：rewardCount/costCubes/flightSeconds 须为有效正数。");
+                return false;
+            }
+
+            int safeTier = tier >= 1 ? tier : 1;
+
+            lock (SyncLock)
+            {
+                for (int i = 0; i < _externalDroneTradeOffers.Count; i++)
+                {
+                    DroneTradeOfferConfig existing = _externalDroneTradeOffers[i];
+                    if (string.Equals(existing.Id, trimmedId, StringComparison.OrdinalIgnoreCase))
+                    {
+                        existing.RewardItem = trimmedReward;
+                        existing.RewardCount = rewardCount;
+                        existing.CostCubes = costCubes;
+                        existing.FlightSeconds = flightSeconds;
+                        existing.Tier = safeTier;
+
+                        if (_loaded && _droneTrading != null && _droneTrading.IsLoaded && _droneTrading.Offers != null)
+                        {
+                            int liveIdx = FindDroneOfferIndex(_droneTrading.Offers, trimmedId);
+                            if (liveIdx >= 0)
+                            {
+                                _droneTrading.Offers[liveIdx] = CloneDroneTradeOffer(existing);
+                            }
+                            else
+                            {
+                                _droneTrading.Offers.Add(CloneDroneTradeOffer(existing));
+                            }
+                        }
+                        return true;
+                    }
+                }
+
+                if (_loaded && _droneTrading != null && _droneTrading.IsLoaded && _droneTrading.Offers != null)
+                {
+                    if (FindDroneOfferIndex(_droneTrading.Offers, trimmedId) >= 0)
+                    {
+                        ReportError("注册外部交易报价 '" + trimmedId + "' 失败：与内置交易项 ID 冲突。");
+                        return false;
+                    }
+                }
+
+                DroneTradeOfferConfig offer = new DroneTradeOfferConfig();
+                offer.Id = trimmedId;
+                offer.RewardItem = trimmedReward;
+                offer.RewardCount = rewardCount;
+                offer.CostCubes = costCubes;
+                offer.FlightSeconds = flightSeconds;
+                offer.Tier = safeTier;
+
+                _externalDroneTradeOffers.Add(offer);
+
+                if (_loaded && _droneTrading != null && _droneTrading.IsLoaded && _droneTrading.Offers != null)
+                {
+                    _droneTrading.Offers.Add(CloneDroneTradeOffer(offer));
+                }
+
+                if (_infoLogger != null)
+                {
+                    _infoLogger("[IndustrialRaft][Config] Registered external drone trade offer: "
+                        + trimmedId + " (" + costCubes + " cubes -> " + trimmedReward + " x" + rewardCount + ")");
+                }
+                return true;
+            }
+        }
+
+        /// <summary>
+        /// 移除已注册的外部无人机交易站报价（不会影响内置报价）。
+        /// </summary>
+        public static bool UnregisterExternalDroneTradeOffer(string id)
+        {
+            if (string.IsNullOrEmpty(id))
+            {
+                return false;
+            }
+            string trimmedId = id.Trim();
+            if (trimmedId.Length == 0)
+            {
+                return false;
+            }
+
+            lock (SyncLock)
+            {
+                int extIdx = FindDroneOfferIndex(_externalDroneTradeOffers, trimmedId);
+                if (extIdx < 0)
+                {
+                    return false;
+                }
+                _externalDroneTradeOffers.RemoveAt(extIdx);
+
+                if (_droneTrading != null && _droneTrading.Offers != null)
+                {
+                    int liveIdx = FindDroneOfferIndex(_droneTrading.Offers, trimmedId);
+                    if (liveIdx >= 0)
+                    {
+                        _droneTrading.Offers.RemoveAt(liveIdx);
+                    }
+                }
+                return true;
+            }
+        }
+
+        /// <summary>
+        /// 清空所有外部注册的无人机交易站报价（主要供测试与卸载清理使用）。
+        /// </summary>
+        public static void ClearExternalDroneTradeOffers()
+        {
+            lock (SyncLock)
+            {
+                if (_droneTrading != null && _droneTrading.Offers != null)
+                {
+                    for (int i = 0; i < _externalDroneTradeOffers.Count; i++)
+                    {
+                        int liveIdx = FindDroneOfferIndex(_droneTrading.Offers, _externalDroneTradeOffers[i].Id);
+                        if (liveIdx >= 0)
+                        {
+                            _droneTrading.Offers.RemoveAt(liveIdx);
+                        }
+                    }
+                }
+                _externalDroneTradeOffers.Clear();
+            }
+        }
+
+        private static int FindDroneOfferIndex(List<DroneTradeOfferConfig> list, string id)
+        {
+            if (list == null || string.IsNullOrEmpty(id))
+            {
+                return -1;
+            }
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (list[i] != null && string.Equals(list[i].Id, id, StringComparison.OrdinalIgnoreCase))
+                {
+                    return i;
+                }
+            }
+            return -1;
+        }
+
+        private static DroneTradeOfferConfig CloneDroneTradeOffer(DroneTradeOfferConfig src)
+        {
+            DroneTradeOfferConfig copy = new DroneTradeOfferConfig();
+            copy.Id = src.Id;
+            copy.RewardItem = src.RewardItem;
+            copy.RewardCount = src.RewardCount;
+            copy.CostCubes = src.CostCubes;
+            copy.FlightSeconds = src.FlightSeconds;
+            copy.Tier = src.Tier;
+            return copy;
+        }
+
+        private static void MergeExternalDroneTradeOffersLocked(DroneTradingConfigRoot root)
+        {
+            if (root == null || !root.IsLoaded || root.Offers == null || _externalDroneTradeOffers.Count == 0)
+            {
+                return;
+            }
+            for (int i = 0; i < _externalDroneTradeOffers.Count; i++)
+            {
+                DroneTradeOfferConfig ext = _externalDroneTradeOffers[i];
+                if (ext == null || string.IsNullOrEmpty(ext.Id))
+                {
+                    continue;
+                }
+                if (FindDroneOfferIndex(root.Offers, ext.Id) >= 0)
+                {
+                    ReportErrorOnce(
+                        "external_offer_conflict:" + ext.Id,
+                        "外部交易报价 '" + ext.Id + "' 与内置交易项 ID 冲突，已保留内置报价。");
+                    continue;
+                }
+                root.Offers.Add(CloneDroneTradeOffer(ext));
+            }
+        }
+
         public static AutoAssemblerConfigRoot GetAutoAssemblerConfig()
         {
             EnsureLoaded();
@@ -765,6 +972,7 @@ namespace IndustrialRaft.Systems.Config
             _techTree = ParseTechTreeConfig(techTreeJson);
             _trashCompactor = ParseTrashCompactorConfig(trashCompactorJson);
             _droneTrading = ParseDroneTradingConfig(droneTradingJson);
+            MergeExternalDroneTradeOffersLocked(_droneTrading);
             _autoAssembler = ParseAutoAssemblerConfig(autoAssemblerJson);
             _mining = ParseMiningConfig(miningJson);
             _loaded = true;
