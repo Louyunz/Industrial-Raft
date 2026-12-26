@@ -373,12 +373,7 @@ namespace IndustrialRaft.Machines
                     emissionScale = 0.3f;
                 }
 
-                _indicatorMatInstance.color = c;
-                if (_indicatorMatInstance.HasProperty("_EmissionColor"))
-                {
-                    _indicatorMatInstance.EnableKeyword("_EMISSION");
-                    _indicatorMatInstance.SetColor("_EmissionColor", c * emissionScale);
-                }
+                MaterialVisualHelper.SetColorAndEmission(_indicatorMatInstance, c, emissionScale);
             }
 
             if (_chargeBarMats != null && _chargeBarMats.Length > 0)
@@ -397,12 +392,7 @@ namespace IndustrialRaft.Machines
                         ? (ratio > 0.25f ? new Color(0.14f, 0.92f, 0.56f, 1f) : new Color(0.96f, 0.52f, 0.12f, 1f))
                         : new Color(0.16f, 0.18f, 0.22f, 1f);
 
-                    mat.color = barColor;
-                    if (mat.HasProperty("_EmissionColor"))
-                    {
-                        mat.EnableKeyword("_EMISSION");
-                        mat.SetColor("_EmissionColor", lit ? barColor * 1.2f : Color.black);
-                    }
+                    MaterialVisualHelper.SetColorAndEmission(mat, barColor, lit ? barColor * 1.2f : Color.black);
                 }
             }
         }

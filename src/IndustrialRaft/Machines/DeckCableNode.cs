@@ -278,7 +278,11 @@ if (_isPlaced && (_powerState == CablePowerState.Tripped || _powerState == Cable
                 Collider col1 = tube.GetComponent<Collider>();
                 if (col1 != null) DestroyImmediate(col1);
                 Renderer rend1 = tube.GetComponent<Renderer>();
-                if (rend1 != null) rend1.sharedMaterial = _sharedCableMat;
+                if (rend1 != null)
+                {
+                    rend1.sharedMaterial = _sharedCableMat;
+                    MaterialVisualHelper.SetShadowCastingOff(rend1);
+                }
 
                 GameObject clamp = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
                 clamp.name = "Clamp";
@@ -286,7 +290,11 @@ if (_isPlaced && (_powerState == CablePowerState.Tripped || _powerState == Cable
                 Collider col2 = clamp.GetComponent<Collider>();
                 if (col2 != null) DestroyImmediate(col2);
                 Renderer rend2 = clamp.GetComponent<Renderer>();
-                if (rend2 != null) rend2.sharedMaterial = _sharedClampMat;
+                if (rend2 != null)
+                {
+                    rend2.sharedMaterial = _sharedClampMat;
+                    MaterialVisualHelper.SetShadowCastingOff(rend2);
+                }
 
                 armRoot.SetActive(false);
                 _armRoots.Add(armRoot.transform);
@@ -329,12 +337,7 @@ if (_isPlaced && (_powerState == CablePowerState.Tripped || _powerState == Cable
                     break;
             }
 
-            _indicatorMatInstance.color = c;
-            if (_indicatorMatInstance.HasProperty("_EmissionColor"))
-            {
-                _indicatorMatInstance.EnableKeyword("_EMISSION");
-                _indicatorMatInstance.SetColor("_EmissionColor", c * emissionScale);
-            }
+            MaterialVisualHelper.SetColorAndEmission(_indicatorMatInstance, c, emissionScale);
         }
 
         private void EnsureInteractTriggerLayer()

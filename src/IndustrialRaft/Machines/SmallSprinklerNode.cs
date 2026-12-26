@@ -560,12 +560,7 @@ if (!_isPlaced)
                     emissionScale = 1.4f;
                 }
 
-                _statusLedMat.color = ledColor;
-                if (_statusLedMat.HasProperty("_EmissionColor"))
-                {
-                    _statusLedMat.EnableKeyword("_EMISSION");
-                    _statusLedMat.SetColor("_EmissionColor", ledColor * emissionScale);
-                }
+                MaterialVisualHelper.SetColorAndEmission(_statusLedMat, ledColor, emissionScale);
             }
         }
 

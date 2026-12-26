@@ -500,13 +500,7 @@ namespace IndustrialRaft.Machines
 
         private static void ApplyLedColor(Material mat, Color col, float emission)
         {
-            if (mat == null) return;
-            mat.color = col;
-            if (mat.HasProperty("_EmissionColor"))
-            {
-                mat.EnableKeyword("_EMISSION");
-                mat.SetColor("_EmissionColor", col * emission);
-            }
+            MaterialVisualHelper.SetColorAndEmission(mat, col, emission);
         }
 
         private void SyncFilterPreview()

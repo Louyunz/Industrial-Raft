@@ -601,12 +601,7 @@ namespace IndustrialRaft.Machines
                 else if (_logic.LastStatus == DeepMiningStatus.Deploying || _logic.LastStatus == DeepMiningStatus.Retracting) c = new Color(0.24f, 0.82f, 1f, 1f);
                 else c = new Color(0.95f, 0.72f, 0.16f, 1f);
 
-                _statusLedMat.color = c;
-                if (_statusLedMat.HasProperty("_EmissionColor"))
-                {
-                    _statusLedMat.EnableKeyword("_EMISSION");
-                    _statusLedMat.SetColor("_EmissionColor", c * 1.4f);
-                }
+                MaterialVisualHelper.SetColorAndEmission(_statusLedMat, c, 1.4f);
             }
         }
 

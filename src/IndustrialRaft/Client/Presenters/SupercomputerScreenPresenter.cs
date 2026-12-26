@@ -36,6 +36,12 @@ namespace IndustrialRaft.Client.Presenters
         private Material _detailMat;
         private Material _statusLedMat;
         private Material _computeLedMat;
+        private bool _statusLedCached;
+        private Color _lastStatusLedCol;
+        private Color _lastStatusLedEmis;
+        private bool _computeLedCached;
+        private Color _lastComputeLedCol;
+        private Color _lastComputeLedEmis;
 
         private Vector3 _waterBaseScale;
         private bool _waterBaseCaptured;
@@ -98,10 +104,18 @@ namespace IndustrialRaft.Client.Presenters
             if (_computer.statusLedRenderer != null)
             {
                 _statusLedMat = _computer.statusLedRenderer.material;
+                if (_statusLedMat != null && _statusLedMat.HasProperty("_EmissionColor"))
+                {
+                    _statusLedMat.EnableKeyword("_EMISSION");
+                }
             }
             if (_computer.computeLedRenderer != null)
             {
                 _computeLedMat = _computer.computeLedRenderer.material;
+                if (_computeLedMat != null && _computeLedMat.HasProperty("_EmissionColor"))
+                {
+                    _computeLedMat.EnableKeyword("_EMISSION");
+                }
             }
             if (_computer.waterLevelTransform != null && !_waterBaseCaptured)
             {
@@ -171,9 +185,17 @@ namespace IndustrialRaft.Client.Presenters
             }
 
             float dt = Time.deltaTime;
-            UpdateHardwareIndicators(Time.time);
+            Camera cam = Helper.MainCamera;
+            float sqrDist = cam != null ? (cam.transform.position - transform.position).sqrMagnitude : 0f;
+            bool withinIndicators = cam == null || sqrDist <= 1024f;
+            bool withinScreen = cam == null || sqrDist <= 576f;
 
-            if (_computer.HasActiveResearch && _computer.IsScreenInteractive)
+            if (withinIndicators || _dirty)
+            {
+                UpdateHardwareIndicators(Time.time);
+            }
+
+            if (withinScreen && _computer.HasActiveResearch && _computer.IsScreenInteractive)
             {
                 _refreshTimer += dt;
                 if (_refreshTimer >= ActiveRefreshInterval)
@@ -182,7 +204,7 @@ namespace IndustrialRaft.Client.Presenters
                     _dirty = true;
                 }
             }
-            else
+            else if (!_computer.HasActiveResearch || !_computer.IsScreenInteractive)
             {
                 _refreshTimer = 0f;
             }
@@ -246,7 +268,7 @@ namespace IndustrialRaft.Client.Presenters
                     c = new Color(0.18f, 0.94f, 0.56f, 1f);
                     em = 1.35f;
                 }
-                ApplyLedColor(_statusLedMat, c, em);
+                ApplyLedColorCached(_statusLedMat, c, em, ref _lastStatusLedCol, ref _lastStatusLedEmis, ref _statusLedCached);
             }
 
             if (_computeLedMat != null)
@@ -269,7 +291,7 @@ namespace IndustrialRaft.Client.Presenters
                     c = new Color(0.12f, 0.16f, 0.20f, 1f);
                     em = 0f;
                 }
-                ApplyLedColor(_computeLedMat, c, em);
+                ApplyLedColorCached(_computeLedMat, c, em, ref _lastComputeLedCol, ref _lastComputeLedEmis, ref _computeLedCached);
             }
 
             if (_computer.waterLevelTransform != null && _waterBaseCaptured)
@@ -282,20 +304,26 @@ namespace IndustrialRaft.Client.Presenters
             }
         }
 
-        private static void ApplyLedColor(Material mat, Color col, float emission)
+        private static void ApplyLedColorCached(Material mat, Color col, float emission, ref Color lastCol, ref Color lastEmis, ref bool hasCache)
         {
+            Color emis = emission > 0.01f ? col * emission : Color.black;
+            if (hasCache
+                && Mathf.Abs(col.r - lastCol.r) < 0.004f
+                && Mathf.Abs(col.g - lastCol.g) < 0.004f
+                && Mathf.Abs(col.b - lastCol.b) < 0.004f
+                && Mathf.Abs(emis.r - lastEmis.r) < 0.004f
+                && Mathf.Abs(emis.g - lastEmis.g) < 0.004f
+                && Mathf.Abs(emis.b - lastEmis.b) < 0.004f)
+            {
+                return;
+            }
+            lastCol = col;
+            lastEmis = emis;
+            hasCache = true;
             mat.color = col;
             if (mat.HasProperty("_EmissionColor"))
             {
-                if (emission > 0.01f)
-                {
-                    mat.EnableKeyword("_EMISSION");
-                    mat.SetColor("_EmissionColor", col * emission);
-                }
-                else
-                {
-                    mat.SetColor("_EmissionColor", Color.black);
-                }
+                mat.SetColor("_EmissionColor", emis);
             }
         }
 

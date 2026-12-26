@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using IndustrialRaft.Client.Presenters;
 using IndustrialRaft.Core;
 using IndustrialRaft.Machines;
 using IndustrialRaft.Machines.Architecture;
@@ -84,6 +85,7 @@ namespace IndustrialRaft.Tests
             Run("DigitalStorage_DataGraphIsolationAndAdjacency", TestDigitalDataGraphIsolationAndAdjacency);
             Run("DigitalStorage_PooledPowerAndNoFlickerTrip", TestDigitalDataGraphPooledPowerAndTrip);
             Run("DigitalStorage_ShipSnapshotRemapperMeLink", TestDigitalStorageMeLinkRemapper);
+            Run("RadarScopeLut_MaskGridAndQuantizedAngle", TestRadarScopeLut);
 
             LoadRealConfigForTests();
 
@@ -4280,6 +4282,52 @@ namespace IndustrialRaft.Tests
             AssertTrue(remapped.IndexOf("MACHINE|MEWAP|8102|10|2|0|en=1", StringComparison.Ordinal) >= 0, "MEWAP remapped");
             AssertTrue(remapped.IndexOf("MELINK|3|8101|0|0|0|4|8102|10|2|0", StringComparison.Ordinal) >= 0, "MELINK both endpoints remapped");
             AssertTrue(remapped.IndexOf("MELINK|5|8103|1.5|0|0|1|0|3|0|0", StringComparison.Ordinal) >= 0, "MELINK unmapped endpoint zeroed cleanly");
+        }
+
+        private static void TestRadarScopeLut()
+        {
+            RadarScopeLut lut = RadarScopeLut.Shared384;
+            int size = lut.Size;
+            AssertTrue(size == 384, "Default scope size is 384");
+            AssertTrue(lut.PixelFlags.Length == size * size, "PixelFlags length matches size^2");
+            AssertTrue(lut.AngleQuantized.Length == size * size, "AngleQuantized length matches size^2");
+
+            // Corners must be outside circle; center must be on crosshair grid
+            AssertTrue(lut.PixelFlags[0] == RadarScopeLut.FlagOutside, "Top-left/bottom-left corner outside");
+            AssertTrue(lut.PixelFlags[size - 1] == RadarScopeLut.FlagOutside, "Adjacent corner outside");
+            int centerIdx = (size / 2) * size + (size / 2);
+            AssertTrue(lut.PixelFlags[centerIdx] == RadarScopeLut.FlagGrid, "Center pixel is crosshair grid");
+
+            // Circle mask symmetry
+            int gridCount = 0;
+            int insideCount = 0;
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    byte f = lut.PixelFlags[y * size + x];
+                    if (f == RadarScopeLut.FlagGrid) gridCount++;
+                    else if (f == RadarScopeLut.FlagInside) insideCount++;
+                    int mx = size - x;
+                    if (mx >= 0 && mx < size)
+                    {
+                        byte fm = lut.PixelFlags[y * size + mx];
+                        AssertTrue((f == RadarScopeLut.FlagOutside) == (fm == RadarScopeLut.FlagOutside), "Horizontal circle symmetry");
+                    }
+                }
+            }
+            AssertTrue(gridCount > 1000, "Grid mask contains rings and crosshairs");
+            AssertTrue(insideCount > 50000, "Inside circle covers main scope area");
+
+            // Quantized angle wrap-around accuracy
+            ushort q0 = RadarScopeLut.QuantizeAngle(0f);
+            ushort q2pi = RadarScopeLut.QuantizeAngle((float)(Math.PI * 2.0));
+            AssertTrue(q0 == q2pi, "0 and 2*pi quantize identically");
+            ushort qPos = RadarScopeLut.QuantizeAngle(0.1f);
+            ushort qNeg = RadarScopeLut.QuantizeAngle(-0.1f);
+            int wrapDiff = (qPos - qNeg) & 0xFFFF;
+            int expectedWrap = RadarScopeLut.QuantizeSweepWidth(0.2f);
+            AssertTrue(Math.Abs(wrapDiff - expectedWrap) <= 2, "Angle wrap-around difference matches sweep width");
         }
     }
 }

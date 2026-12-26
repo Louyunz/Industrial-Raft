@@ -26,73 +26,86 @@ namespace IndustrialRaft.Client.Presenters
             Color32 amber = new Color32(255, 190, 62, 255);
 
             bool running = IsDataLinkActive;
+            bool terminalOn = IsRunning;
+            RadarScopeLut lut = RadarScopeLut.Shared384;
+            byte[] flags = lut.PixelFlags;
+            int totalPx = ScopeSize * ScopeSize;
+
+            if (!terminalOn)
+            {
+                Color32 offBg = new Color32(5, 8, 10, 255);
+                for (int i = 0; i < totalPx; i++)
+                {
+                    byte f = flags[i];
+                    _mainPx[i] = f == RadarScopeLut.FlagOutside ? bgOut : (f == RadarScopeLut.FlagGrid ? dimCol : offBg);
+                }
+                _mainTex.SetPixels32(_mainPx);
+                _mainTex.Apply(false);
+                return;
+            }
+
             float half = ScopeSize * 0.5f;
-            float scopeRadiusPx = ScopeSize * 0.415f;
-            float invR = 1f / scopeRadiusPx;
+            float scopeRadiusPx = lut.RadiusPx;
             float activeRange = GetEffectiveScopeRange();
             bool showTerrain = running && (_linkedRadar.DisplayMode == RadarDisplayMode.Terrain || _linkedRadar.DisplayMode == RadarDisplayMode.Combined);
             float terrainRadius = _linkedRadar != null ? _linkedRadar.TerrainScanRadius : 300f;
+            float terrainScale = activeRange / Mathf.Max(1f, terrainRadius);
             float[] terrainHeights = _linkedRadar != null ? _linkedRadar.TerrainHeightGrid : null;
             bool[] terrainValid = _linkedRadar != null ? _linkedRadar.TerrainValidGrid : null;
             int gridRes = PhasedArrayRadarNode.TerrainGridResolution;
+            float gridMax = gridRes - 1;
             float sweepRad = Mathf.Repeat(Time.time * 1.6f, Mathf.PI * 2f);
+            int sweepQ = RadarScopeLut.QuantizeAngle(sweepRad);
+            int sweepWidthQ = RadarScopeLut.QuantizeSweepWidth(0.52f);
+            float invSweepWidthQ = sweepWidthQ > 0 ? (1f / sweepWidthQ) : 0f;
+            ushort[] angleQ = lut.AngleQuantized;
+            float[] normX = lut.NormX;
+            float[] normY = lut.NormY;
 
-            for (int py = 0; py < ScopeSize; py++)
+            for (int i = 0; i < totalPx; i++)
             {
-                float ny = (py - half) * invR;
-                int rowOff = py * ScopeSize;
-                for (int px = 0; px < ScopeSize; px++)
+                byte f = flags[i];
+                if (f == RadarScopeLut.FlagOutside)
                 {
-                    float nx = (px - half) * invR;
-                    float r2 = nx * nx + ny * ny;
-                    if (r2 > 1.0f)
-                    {
-                        _mainPx[rowOff + px] = bgOut;
-                        continue;
-                    }
-
-                    Color32 col = IsRunning ? bgIn : new Color32(5, 8, 10, 255);
-
-                    if (showTerrain && terrainHeights != null && terrainValid != null)
-                    {
-                        float wx = nx * (activeRange / Mathf.Max(1f, terrainRadius));
-                        float wz = ny * (activeRange / Mathf.Max(1f, terrainRadius));
-                        if (Mathf.Abs(wx) <= 1f && Mathf.Abs(wz) <= 1f)
-                        {
-                            int gx = Mathf.Clamp(Mathf.RoundToInt((wx * 0.5f + 0.5f) * (gridRes - 1)), 0, gridRes - 1);
-                            int gz = Mathf.Clamp(Mathf.RoundToInt((wz * 0.5f + 0.5f) * (gridRes - 1)), 0, gridRes - 1);
-                            int gi = gz * gridRes + gx;
-                            if (terrainValid[gi]) col = EvaluateTerrainColor(terrainHeights[gi]);
-                        }
-                    }
-
-                    if (running)
-                    {
-                        float ang = Mathf.Atan2(nx, ny);
-                        if (ang < 0f) ang += Mathf.PI * 2f;
-                        float diff = sweepRad - ang;
-                        if (diff < 0f) diff += Mathf.PI * 2f;
-                        if (diff < 0.52f)
-                        {
-                            float glow = (1f - diff / 0.52f) * 0.36f;
-                            col.r = (byte)Mathf.Min(255, col.r + Mathf.RoundToInt(42f * glow));
-                            col.g = (byte)Mathf.Min(255, col.g + Mathf.RoundToInt(225f * glow));
-                            col.b = (byte)Mathf.Min(255, col.b + Mathf.RoundToInt(215f * glow));
-                        }
-                    }
-
-                    float r = Mathf.Sqrt(r2);
-                    if (Mathf.Abs(r - 0.33f) < 0.009f
-                        || Mathf.Abs(r - 0.66f) < 0.009f
-                        || Mathf.Abs(r - 0.99f) < 0.013f
-                        || Mathf.Abs(nx) < 0.0065f
-                        || Mathf.Abs(ny) < 0.0065f)
-                    {
-                        col = IsRunning ? gridCol : dimCol;
-                    }
-
-                    _mainPx[rowOff + px] = col;
+                    _mainPx[i] = bgOut;
+                    continue;
                 }
+                if (f == RadarScopeLut.FlagGrid)
+                {
+                    _mainPx[i] = gridCol;
+                    continue;
+                }
+
+                Color32 col = bgIn;
+                if (showTerrain && terrainHeights != null && terrainValid != null)
+                {
+                    float wx = normX[i] * terrainScale;
+                    float wz = normY[i] * terrainScale;
+                    if (wx >= -1f && wx <= 1f && wz >= -1f && wz <= 1f)
+                    {
+                        int gx = Mathf.Clamp((int)((wx * 0.5f + 0.5f) * gridMax + 0.5f), 0, gridRes - 1);
+                        int gz = Mathf.Clamp((int)((wz * 0.5f + 0.5f) * gridMax + 0.5f), 0, gridRes - 1);
+                        int gi = gz * gridRes + gx;
+                        if (terrainValid[gi]) col = EvaluateTerrainColor(terrainHeights[gi]);
+                    }
+                }
+
+                if (running)
+                {
+                    int diff = (sweepQ - angleQ[i]) & 0xFFFF;
+                    if (diff < sweepWidthQ)
+                    {
+                        float glow = (1f - diff * invSweepWidthQ) * 0.36f;
+                        int nr = col.r + (int)(42f * glow);
+                        int ng = col.g + (int)(225f * glow);
+                        int nb = col.b + (int)(215f * glow);
+                        col.r = (byte)(nr > 255 ? 255 : nr);
+                        col.g = (byte)(ng > 255 ? 255 : ng);
+                        col.b = (byte)(nb > 255 ? 255 : nb);
+                    }
+                }
+
+                _mainPx[i] = col;
             }
 
             if (running)

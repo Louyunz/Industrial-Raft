@@ -1,4 +1,5 @@
 using IndustrialRaft.Systems;
+using IndustrialRaft.Utils;
 using UnityEngine;
 
 namespace IndustrialRaft.Machines
@@ -333,7 +334,8 @@ namespace IndustrialRaft.Machines
             }
 
             _fluidAnimTimer += (dt > 0f ? dt : 0f);
-            if (!firstBuild && _fluidAnimTimer < 0.08f)
+            float interval = active ? 0.08f : (lowWater ? 0.16f : 0.33f);
+            if (!firstBuild && (_fluidAnimTimer < interval || !MaterialVisualHelper.IsWithinCameraDistance(transform.position, 576f)))
             {
                 return _fluidAnimTex;
             }
@@ -488,13 +490,7 @@ namespace IndustrialRaft.Machines
 
         protected static void SetMatColor(Material mat, Color baseCol, Color emisCol)
         {
-            if (mat == null) return;
-            if (mat.HasProperty("_Color")) mat.color = baseCol;
-            if (mat.HasProperty("_EmissionColor"))
-            {
-                mat.EnableKeyword("_EMISSION");
-                mat.SetColor("_EmissionColor", emisCol);
-            }
+            MaterialVisualHelper.SetColorAndEmission(mat, baseCol, emisCol);
         }
 
         protected static void SetParticleEmission(ParticleSystem ps, bool shouldPlay, float? rateOverride)

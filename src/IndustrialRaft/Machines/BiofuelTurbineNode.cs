@@ -549,12 +549,7 @@ namespace IndustrialRaft.Machines
                     emissionScale = 1.6f;
                 }
 
-                _indicatorMatInstance.color = baseColor;
-                if (_indicatorMatInstance.HasProperty("_EmissionColor"))
-                {
-                    _indicatorMatInstance.EnableKeyword("_EMISSION");
-                    _indicatorMatInstance.SetColor("_EmissionColor", baseColor * emissionScale);
-                }
+                MaterialVisualHelper.SetColorAndEmission(_indicatorMatInstance, baseColor, emissionScale);
             }
 
             if (_fuelBarMatInstances != null)
@@ -570,12 +565,7 @@ namespace IndustrialRaft.Machines
                     Material m = _fuelBarMatInstances[i];
                     if (m == null) continue;
                     bool lit = i < litCount;
-                    m.color = lit ? fuelColor : offColor;
-                    if (m.HasProperty("_EmissionColor"))
-                    {
-                        m.EnableKeyword("_EMISSION");
-                        m.SetColor("_EmissionColor", lit ? fuelColor * 1.35f : Color.black);
-                    }
+                    MaterialVisualHelper.SetColorAndEmission(m, lit ? fuelColor : offColor, lit ? fuelColor * 1.35f : Color.black);
                 }
             }
         }

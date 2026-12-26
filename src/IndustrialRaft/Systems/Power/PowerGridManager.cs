@@ -62,6 +62,8 @@ namespace IndustrialRaft.Systems
         private static float _recalcTimer;
         private static float _tripToastCooldown;
 
+        public static int TopologyVersion { get; private set; }
+
         public static PowerGridNetworkState GetNetworkState(PowerEndpoint ep)
         {
             PowerGridNetworkState state;
@@ -207,6 +209,7 @@ namespace IndustrialRaft.Systems
             link.EndpointB = b;
             link.Visual = visual;
             Links.Add(link);
+            TopologyVersion++;
             return true;
         }
 
@@ -240,6 +243,10 @@ namespace IndustrialRaft.Systems
                     Links.RemoveAt(i);
                     removed++;
                 }
+            }
+            if (removed > 0)
+            {
+                TopologyVersion++;
             }
             return removed;
         }
@@ -309,6 +316,7 @@ namespace IndustrialRaft.Systems
             {
                 CableNodes.Add(cable);
             }
+            TopologyVersion++;
             RefreshAllCableVisuals();
             RecalculatePowerGrid(0f);
         }
@@ -327,6 +335,7 @@ namespace IndustrialRaft.Systems
             }
             PowerEndpoint ep = PowerEndpoint.FromNode(node);
             TrippedEndpoints.Remove(ep);
+            TopologyVersion++;
             DisconnectAllFrom(ep);
             RefreshAllCableVisuals();
             RecalculatePowerGrid(0f);
@@ -339,6 +348,7 @@ namespace IndustrialRaft.Systems
                 return;
             }
             ConnectedBatteries.Add(battery);
+            TopologyVersion++;
             RefreshAllCableVisuals();
             RecalculatePowerGrid(0f);
         }
@@ -353,6 +363,7 @@ namespace IndustrialRaft.Systems
             AutoPausedSwitchBatteries.Remove(battery);
             PowerEndpoint ep = PowerEndpoint.FromBattery(battery);
             TrippedEndpoints.Remove(ep);
+            TopologyVersion++;
             DisconnectAllFrom(ep);
             RefreshAllCableVisuals();
             RecalculatePowerGrid(0f);
@@ -442,6 +453,7 @@ namespace IndustrialRaft.Systems
             link.EndpointB = b;
             link.Visual = visual;
             Links.Add(link);
+            TopologyVersion++;
 
             RefreshAllCableVisuals();
             RecalculatePowerGrid(0f);
@@ -466,8 +478,13 @@ namespace IndustrialRaft.Systems
 
             if (removed > 0)
             {
+                TopologyVersion++;
                 RefreshAllCableVisuals();
                 RecalculatePowerGrid(0f);
+            }
+            if (removed > 0)
+            {
+                TopologyVersion++;
             }
             return removed;
         }
@@ -561,6 +578,7 @@ namespace IndustrialRaft.Systems
                     TrippedEndpoints.Remove(liveComp[i]);
                 }
             }
+            TopologyVersion++;
         }
 
         public static void ClearAllTrips()
@@ -568,6 +586,7 @@ namespace IndustrialRaft.Systems
             PendingBreakerCloses.Clear();
             TrippedEndpoints.Clear();
             TrippedBatteries.Clear();
+            TopologyVersion++;
         }
 
         /// <summary>
@@ -623,6 +642,7 @@ namespace IndustrialRaft.Systems
             TrippedEndpoints.Clear();
             TrippedBatteries.Clear();
             AddTrippedEndpoints(endpoints);
+            TopologyVersion++;
         }
 
         /// <summary>
@@ -634,12 +654,17 @@ namespace IndustrialRaft.Systems
             {
                 return;
             }
+            bool added = false;
             for (int i = 0; i < endpoints.Count; i++)
             {
-                if (endpoints[i].IsValid)
+                if (endpoints[i].IsValid && TrippedEndpoints.Add(endpoints[i]))
                 {
-                    TrippedEndpoints.Add(endpoints[i]);
+                    added = true;
                 }
+            }
+            if (added)
+            {
+                TopologyVersion++;
             }
         }
 
@@ -664,6 +689,7 @@ namespace IndustrialRaft.Systems
             TrippedEndpoints.Clear();
             EndpointNetworkStates.Clear();
             ChargerFuelUseAccumulator.Clear();
+            TopologyVersion++;
         }
 
         public static void Tick()

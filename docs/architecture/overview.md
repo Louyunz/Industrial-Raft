@@ -24,7 +24,7 @@ Industrial Raft（木筏重工）是面向《Raft》的 BepInEx + Harmony 工业
 | `Core/GameConfigRuntime.cs` | 统一外部配置与本地化运行时桥接器，在 `Awake` 阶段绑定读取器与日志并执行一次性加载 |
 | `Core/IndustrialRaftPlugin.cs` | BepInEx 入口：解析运行角色、初始化配置、绑定 `F8` 调试面板、执行反射自检并装配模块 |
 | `Core/RuntimeRole.cs` 等 | S-C 分离骨架：`ServerModule` 承接权威 Tick、持久化与同步；`ClientModule` 承接视觉、HUD、音效与特效 |
-| `Client/Decorators/*` | 客户端 Prefab 视觉装饰层，负责 OBJ/PBR/AO 装配与仪表绑定（`ServerOnly` 下零加载） |
+| `Client/Decorators/*` | 客户端 Prefab 视觉装饰层，负责 OBJ/PBR/AO 装配、仪表绑定，以及 `PrefabVisualBatchOptimizer` 静态子网格合批与智能阴影剔除（`ServerOnly` 下零加载） |
 | `Client/Presenters/*` | 客户端表现呈现器层，解耦 MFD/交易屏/终端渲染、水管/燃油管弯管联动与视觉同步 |
 | `Client/Services/*` & `NullServices.cs` | 离散服务（`ClientAudioService`、`ClientHudService`、`ClientVfxService`）与服务端零开销空实现 |
 | `Compat/*` | 原版私有反射集中适配（`GameReflection`）、安全号段与存档迁移（`ItemRegistryCompat`）、高频运行时门面（`RaftGameFacade`）与原版物品模型解析 |
@@ -41,7 +41,7 @@ Industrial Raft（木筏重工）是面向《Raft》的 BepInEx + Harmony 工业
 | `Systems/IStatefulMachine.cs` 等 | 通用有状态机器契约、`MachineStateRegistry`、`PowerGridPersistence` 与 `IndustrialNetworkSync` |
 | `Machines/*` | 各类工业机器节点、控制面板契约（`IControllableMachine`）与纯逻辑子模块 |
 | `UI/DebugPanelUI.cs` & `ColliderDebugOverlay.cs` | `F8` 统一调试面板与 `GL` 双通道碰撞体/交互体实时线框调试层 |
-| `Utils/*` | 统一资源加载器、单一本地化加载器、软件光栅点阵渲染器、高性能 OBJ 加载器与 PBR 材质工厂 |
+| `Utils/*` | 统一资源加载器、单一本地化加载器、软件光栅点阵渲染器、高性能 OBJ 加载器、PBR 材质工厂与 `MaterialVisualHelper`（材质脏写缓存/阴影剔除/视距剔除） |
 
 ## 核心交互与数据流
 

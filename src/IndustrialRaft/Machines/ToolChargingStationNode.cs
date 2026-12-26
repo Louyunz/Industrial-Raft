@@ -447,12 +447,7 @@ if (IsActivelyCharging && ChargeRateFractionPerSec > 0f)
                     em = 0.2f;
                 }
 
-                _statusLedMat.color = c;
-                if (_statusLedMat.HasProperty("_EmissionColor"))
-                {
-                    _statusLedMat.EnableKeyword("_EMISSION");
-                    _statusLedMat.SetColor("_EmissionColor", c * em);
-                }
+                MaterialVisualHelper.SetColorAndEmission(_statusLedMat, c, em);
             }
 
             if (_chargePadMat != null)
@@ -480,12 +475,7 @@ if (IsActivelyCharging && ChargeRateFractionPerSec > 0f)
                     padColor = new Color(0.14f, 0.18f, 0.20f, 1f);
                     padEm = Color.black;
                 }
-                _chargePadMat.color = padColor;
-                if (_chargePadMat.HasProperty("_EmissionColor"))
-                {
-                    _chargePadMat.EnableKeyword("_EMISSION");
-                    _chargePadMat.SetColor("_EmissionColor", padEm);
-                }
+                MaterialVisualHelper.SetColorAndEmission(_chargePadMat, padColor, padEm);
             }
 
             if (chargingLight != null)
@@ -532,12 +522,7 @@ if (IsActivelyCharging && ChargeRateFractionPerSec > 0f)
                         barColor = new Color(0.14f, 0.16f, 0.20f, 1f);
                     }
 
-                    mat.color = barColor;
-                    if (mat.HasProperty("_EmissionColor"))
-                    {
-                        mat.EnableKeyword("_EMISSION");
-                        mat.SetColor("_EmissionColor", lit ? barColor * 1.4f : Color.black);
-                    }
+                    MaterialVisualHelper.SetColorAndEmission(mat, barColor, lit ? barColor * 1.4f : Color.black);
                 }
             }
         }

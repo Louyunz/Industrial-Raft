@@ -150,7 +150,9 @@ namespace IndustrialRaft.Machines
                 ? new Color(0.84f, 0.90f, 1.00f, 1f)
                 : new Color(0.66f, 0.92f, 1.00f, 1f);
 
-            Texture2D animTex = UpdateAnimatedFluidTexture(dt, active, lowWater, deepCol, brightCol, bubbleCol);
+            Texture2D animTex = fillRatio > 0.005f
+                ? UpdateAnimatedFluidTexture(dt, active, lowWater, deepCol, brightCol, bubbleCol)
+                : null;
 
             // 前右酸浸罐高对比度玻璃液位计（待机水蓝青色，通电电解紫青色，缺水琥珀脉动）
             UpdateVerticalSightGauge(

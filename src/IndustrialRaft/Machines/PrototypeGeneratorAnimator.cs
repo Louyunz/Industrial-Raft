@@ -596,12 +596,7 @@ namespace IndustrialRaft.Machines
                 emissionScale = 1.5f;
             }
 
-            _indicatorMatInstance.color = baseColor;
-            if (_indicatorMatInstance.HasProperty("_EmissionColor"))
-            {
-                _indicatorMatInstance.EnableKeyword("_EMISSION");
-                _indicatorMatInstance.SetColor("_EmissionColor", baseColor * emissionScale);
-            }
+            MaterialVisualHelper.SetColorAndEmission(_indicatorMatInstance, baseColor, emissionScale);
         }
 
         public void OnRayEnter()

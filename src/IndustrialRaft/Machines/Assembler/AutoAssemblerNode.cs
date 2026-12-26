@@ -540,12 +540,7 @@ namespace IndustrialRaft.Machines
                 Color tipCol = working
                     ? Color.Lerp(new Color(0.22f, 0.88f, 1.0f), new Color(1.0f, 0.82f, 0.38f), strokeDepth * 0.6f)
                     : new Color(0.14f, 0.22f, 0.26f);
-                _workTipGlowMat.color = tipCol;
-                if (_workTipGlowMat.HasProperty("_EmissionColor"))
-                {
-                    _workTipGlowMat.EnableKeyword("_EMISSION");
-                    _workTipGlowMat.SetColor("_EmissionColor", working ? tipCol * (1.2f + strokeDepth * 1.6f) : Color.black);
-                }
+                MaterialVisualHelper.SetColorAndEmission(_workTipGlowMat, tipCol, working ? tipCol * (1.2f + strokeDepth * 1.6f) : Color.black);
             }
 
             if (progressBarTransform != null)
@@ -577,12 +572,7 @@ namespace IndustrialRaft.Machines
                 {
                     c = new Color(0.96f, 0.76f, 0.18f);
                 }
-                _statusLedMat.color = c;
-                if (_statusLedMat.HasProperty("_EmissionColor"))
-                {
-                    _statusLedMat.EnableKeyword("_EMISSION");
-                    _statusLedMat.SetColor("_EmissionColor", (_switchOn && _isPowered) || _isGridTripped ? c * 1.15f : Color.black);
-                }
+                MaterialVisualHelper.SetColorAndEmission(_statusLedMat, c, (_switchOn && _isPowered) || _isGridTripped ? c * 1.15f : Color.black);
             }
 
             if (outputItemPreviewSlot != null)

@@ -123,6 +123,12 @@ namespace IndustrialRaft.Machines
         public const float StructureHeight = 7.26f;
 
         private static readonly List<PhasedArrayRadarNode> ActiveRadars = new List<PhasedArrayRadarNode>();
+        private static AI_NetworkBehaviour[] _sharedAiCache;
+        private static float _sharedAiCacheTime = -999f;
+        private static Seagull[] _sharedGullCache;
+        private static float _sharedGullCacheTime = -999f;
+        private static Reciever_Antenna[] _sharedAntennaCache;
+        private static float _sharedAntennaCacheTime = -999f;
 
         private static readonly ChunkPointType[] TrackedIslandTypes = new ChunkPointType[]
         {
@@ -184,6 +190,8 @@ namespace IndustrialRaft.Machines
         private readonly bool[] _terrainValidGrid = new bool[TerrainGridResolution * TerrainGridResolution];
         private int _terrainScanCursor;
         private float _terrainMaxObservedHeight;
+        private bool _terrainSweepComplete;
+        private Vector3 _lastTerrainSweepOrigin;
         private int _terrainMask;
 
         private Material _indicatorMat;
@@ -337,6 +345,12 @@ namespace IndustrialRaft.Machines
         public static void ClearStaticCache()
         {
             ActiveRadars.Clear();
+            _sharedAiCache = null;
+            _sharedAiCacheTime = -999f;
+            _sharedGullCache = null;
+            _sharedGullCacheTime = -999f;
+            _sharedAntennaCache = null;
+            _sharedAntennaCacheTime = -999f;
         }
 
         public bool IsPlaced { get { return _isPlaced; } }
@@ -426,14 +440,17 @@ namespace IndustrialRaft.Machines
                 if (indicatorRenderer != null)
                 {
                     _indicatorMat = indicatorRenderer.material;
+                    if (_indicatorMat != null && _indicatorMat.HasProperty("_EmissionColor")) _indicatorMat.EnableKeyword("_EMISSION");
                 }
                 if (localLedRenderer != null)
                 {
                     _localLedMat = localLedRenderer.material;
+                    if (_localLedMat != null && _localLedMat.HasProperty("_EmissionColor")) _localLedMat.EnableKeyword("_EMISSION");
                 }
                 if (arrayTrimRenderer != null)
                 {
                     _arrayTrimMat = arrayTrimRenderer.material;
+                    if (_arrayTrimMat != null && _arrayTrimMat.HasProperty("_EmissionColor")) _arrayTrimMat.EnableKeyword("_EMISSION");
                 }
             }
 
@@ -520,6 +537,7 @@ namespace IndustrialRaft.Machines
             Array.Clear(_terrainHeightGrid, 0, _terrainHeightGrid.Length);
             _terrainScanCursor = 0;
             _terrainMaxObservedHeight = 0f;
+            _terrainSweepComplete = false;
         }
 
         public RecieverFrequency GetCurrentMatchingVanillaFrequency()
@@ -740,7 +758,7 @@ namespace IndustrialRaft.Machines
             }
 
             _islandScanTimer += Time.deltaTime;
-            if (_islandScanTimer >= 0.75f)
+            if (_islandScanTimer >= 1.25f)
             {
                 _islandScanTimer = 0f;
                 EnsureMatchedStoryChunkSpawned();
@@ -748,7 +766,7 @@ namespace IndustrialRaft.Machines
             }
 
             _bioScanTimer += Time.deltaTime;
-            if (_bioScanTimer >= 0.35f)
+            if (_bioScanTimer >= 0.50f)
             {
                 _bioScanTimer = 0f;
                 ScanBioEntities();
@@ -756,18 +774,29 @@ namespace IndustrialRaft.Machines
             }
 
             _antennaScanTimer += Time.deltaTime;
-            if (_antennaScanTimer >= 2.0f)
+            if (_antennaScanTimer >= 3.0f)
             {
                 _antennaScanTimer = 0f;
                 RefreshCompatibleVanillaAntennaCount();
             }
 
-            // 48x48 分帧高程射线采样仅服务于客户端 MFD 地形屏渲染，ServerOnly 无头服彻底跳过
+            // 48x48 分帧高程射线采样仅服务于客户端 MFD 地形屏渲染，ServerOnly 无头服彻底跳过；
+            // 一轮扫描完成后自动休眠，直到雷达移动超过 8m 或手动重扫才重新启动。
             if (RuntimeServices.HasClient
                 && RadarTerminalNode.HasAnyRunningTerminal()
                 && (_displayMode == RadarDisplayMode.Terrain || _displayMode == RadarDisplayMode.Combined))
             {
-                StepTerrainScan(12);
+                if (_terrainSweepComplete)
+                {
+                    if ((transform.position - _lastTerrainSweepOrigin).sqrMagnitude >= 64f)
+                    {
+                        _terrainSweepComplete = false;
+                    }
+                }
+                if (!_terrainSweepComplete)
+                {
+                    StepTerrainScan(4);
+                }
             }
         }
 
@@ -816,7 +845,13 @@ namespace IndustrialRaft.Machines
 
         private void RefreshCompatibleVanillaAntennaCount()
         {
-            Reciever_Antenna[] antennas = UnityEngine.Object.FindObjectsOfType<Reciever_Antenna>();
+            float now = Time.unscaledTime;
+            if (_sharedAntennaCache == null || now - _sharedAntennaCacheTime >= 3.0f)
+            {
+                _sharedAntennaCache = UnityEngine.Object.FindObjectsOfType<Reciever_Antenna>();
+                _sharedAntennaCacheTime = now;
+            }
+            Reciever_Antenna[] antennas = _sharedAntennaCache;
             int count = 0;
             if (antennas != null)
             {
@@ -935,7 +970,13 @@ namespace IndustrialRaft.Machines
 
             HashSet<Network_Entity> seen = new HashSet<Network_Entity>();
 
-            AI_NetworkBehaviour[] ais = UnityEngine.Object.FindObjectsOfType<AI_NetworkBehaviour>();
+            float now = Time.unscaledTime;
+            if (_sharedAiCache == null || now - _sharedAiCacheTime >= 0.5f)
+            {
+                _sharedAiCache = UnityEngine.Object.FindObjectsOfType<AI_NetworkBehaviour>();
+                _sharedAiCacheTime = now;
+            }
+            AI_NetworkBehaviour[] ais = _sharedAiCache;
             if (ais != null)
             {
                 for (int i = 0; i < ais.Length; i++)
@@ -993,7 +1034,12 @@ namespace IndustrialRaft.Machines
                 }
             }
 
-            Seagull[] gulls = UnityEngine.Object.FindObjectsOfType<Seagull>();
+            if (_sharedGullCache == null || now - _sharedGullCacheTime >= 0.5f)
+            {
+                _sharedGullCache = UnityEngine.Object.FindObjectsOfType<Seagull>();
+                _sharedGullCacheTime = now;
+            }
+            Seagull[] gulls = _sharedGullCache;
             if (gulls != null)
             {
                 for (int i = 0; i < gulls.Length; i++)
@@ -1127,6 +1173,11 @@ namespace IndustrialRaft.Machines
             {
                 int idx = _terrainScanCursor;
                 _terrainScanCursor = (_terrainScanCursor + 1) % totalCells;
+                if (_terrainScanCursor == 0)
+                {
+                    _terrainSweepComplete = true;
+                    _lastTerrainSweepOrigin = transform.position;
+                }
 
                 int gx = idx % TerrainGridResolution;
                 int gz = idx / TerrainGridResolution;
@@ -1277,7 +1328,6 @@ namespace IndustrialRaft.Machines
             if (mat.HasProperty("_Color")) mat.color = baseCol;
             if (mat.HasProperty("_EmissionColor"))
             {
-                mat.EnableKeyword("_EMISSION");
                 mat.SetColor("_EmissionColor", emisCol);
             }
         }

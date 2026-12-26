@@ -440,12 +440,7 @@ namespace IndustrialRaft.Machines
                     emission = 1.2f;
                 }
 
-                _statusLedMat.color = ledColor;
-                if (_statusLedMat.HasProperty("_EmissionColor"))
-                {
-                    _statusLedMat.EnableKeyword("_EMISSION");
-                    _statusLedMat.SetColor("_EmissionColor", ledColor * emission);
-                }
+                MaterialVisualHelper.SetColorAndEmission(_statusLedMat, ledColor, emission);
             }
         }
 

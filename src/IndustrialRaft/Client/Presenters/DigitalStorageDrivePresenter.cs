@@ -152,6 +152,7 @@ namespace IndustrialRaft.Client.Presenters
                     if (_cartridgeRends[i] != null)
                     {
                         _cartridgeMats[i] = _cartridgeRends[i].material;
+                        EnableEmissionKeywordOnce(_cartridgeMats[i]);
                     }
                 }
 
@@ -162,6 +163,7 @@ namespace IndustrialRaft.Client.Presenters
                     if (_bayLeds[i] != null)
                     {
                         _bayLedMats[i] = _bayLeds[i].material;
+                        EnableEmissionKeywordOnce(_bayLedMats[i]);
                     }
                 }
             }
@@ -240,7 +242,11 @@ namespace IndustrialRaft.Client.Presenters
             }
             else if (_drive.IsTripped)
             {
-                UpdateBayLedBlink();
+                Camera cam = Helper.MainCamera;
+                if (cam == null || (cam.transform.position - transform.position).sqrMagnitude <= 784f)
+                {
+                    UpdateBayLedBlink();
+                }
             }
         }
 
@@ -467,6 +473,14 @@ namespace IndustrialRaft.Client.Presenters
             return null;
         }
 
+        internal static void EnableEmissionKeywordOnce(Material mat)
+        {
+            if (mat != null && mat.HasProperty("_EmissionColor"))
+            {
+                mat.EnableKeyword("_EMISSION");
+            }
+        }
+
         internal static void ApplyEmission(Material mat, Color emission)
         {
             if (mat == null || !mat.HasProperty("_EmissionColor"))
@@ -475,7 +489,6 @@ namespace IndustrialRaft.Client.Presenters
             }
             if (emission.r > 0.005f || emission.g > 0.005f || emission.b > 0.005f)
             {
-                mat.EnableKeyword("_EMISSION");
                 mat.SetColor("_EmissionColor", emission);
             }
             else
@@ -588,7 +601,9 @@ namespace IndustrialRaft.Client.Presenters
                 {
                     if (rends[i] != null)
                     {
-                        _coreMats.Add(rends[i].material);
+                        Material m = rends[i].material;
+                        DigitalStorageDrivePresenter.EnableEmissionKeywordOnce(m);
+                        _coreMats.Add(m);
                     }
                 }
             }
@@ -600,6 +615,7 @@ namespace IndustrialRaft.Client.Presenters
                 if (ledRend != null)
                 {
                     _ledMat = ledRend.material;
+                    DigitalStorageDrivePresenter.EnableEmissionKeywordOnce(_ledMat);
                 }
             }
 
@@ -663,15 +679,22 @@ namespace IndustrialRaft.Client.Presenters
             {
                 RefreshImmediate();
             }
-            else if (_bus.IsTripped)
+            else if (_bus.IsTripped || _bus.IsOnline)
             {
-                float blink = Mathf.Sin(Time.time * 10f) > 0f ? 1.4f : 0.15f;
-                ApplyColors(blink);
-            }
-            else if (_bus.IsOnline)
-            {
-                float pulse = 0.85f + 0.18f * Mathf.Sin(Time.time * 3.0f);
-                ApplyColors(pulse);
+                Camera cam = Helper.MainCamera;
+                if (cam == null || (cam.transform.position - transform.position).sqrMagnitude <= 784f)
+                {
+                    if (_bus.IsTripped)
+                    {
+                        float blink = Mathf.Sin(Time.time * 10f) > 0f ? 1.4f : 0.15f;
+                        ApplyColors(blink);
+                    }
+                    else
+                    {
+                        float pulse = 0.85f + 0.18f * Mathf.Sin(Time.time * 3.0f);
+                        ApplyColors(pulse);
+                    }
+                }
             }
         }
 
@@ -826,7 +849,11 @@ namespace IndustrialRaft.Client.Presenters
             if (ledTr != null)
             {
                 Renderer r = ledTr.GetComponent<Renderer>();
-                if (r != null) _ledMat = r.material;
+                if (r != null)
+                {
+                    _ledMat = r.material;
+                    DigitalStorageDrivePresenter.EnableEmissionKeywordOnce(_ledMat);
+                }
             }
 
             _terminal.OnVisualStateChanged += HandleChanged;
@@ -873,7 +900,11 @@ namespace IndustrialRaft.Client.Presenters
             if (_refreshTimer >= SlowRefreshInterval)
             {
                 _refreshTimer = 0f;
-                _dirty = true;
+                Camera cam = Helper.MainCamera;
+                if (cam == null || (cam.transform.position - transform.position).sqrMagnitude <= 576f)
+                {
+                    _dirty = true;
+                }
             }
             if (_dirty)
             {
@@ -1035,14 +1066,23 @@ namespace IndustrialRaft.Client.Presenters
                 Renderer[] rends = coreTr.GetComponentsInChildren<Renderer>(true);
                 for (int i = 0; i < rends.Length; i++)
                 {
-                    if (rends[i] != null) _coreMats.Add(rends[i].material);
+                    if (rends[i] != null)
+                    {
+                        Material m = rends[i].material;
+                        DigitalStorageDrivePresenter.EnableEmissionKeywordOnce(m);
+                        _coreMats.Add(m);
+                    }
                 }
             }
             Transform ledTr = DigitalStorageDrivePresenter.FindChildRecursive(searchRoot, "WirelessApBeaconLed");
             if (ledTr != null)
             {
                 Renderer lr = ledTr.GetComponent<Renderer>();
-                if (lr != null) _beaconMat = lr.material;
+                if (lr != null)
+                {
+                    _beaconMat = lr.material;
+                    DigitalStorageDrivePresenter.EnableEmissionKeywordOnce(_beaconMat);
+                }
             }
 
             _initialized = true;
@@ -1054,6 +1094,11 @@ namespace IndustrialRaft.Client.Presenters
             if (!_initialized)
             {
                 BindFromSelf();
+                return;
+            }
+            Camera cam = Helper.MainCamera;
+            if (cam != null && (cam.transform.position - transform.position).sqrMagnitude > 784f)
+            {
                 return;
             }
             RefreshImmediate();

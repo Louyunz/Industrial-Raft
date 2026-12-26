@@ -551,6 +551,7 @@ namespace IndustrialRaft.Items
             System.Diagnostics.Stopwatch totalSw = System.Diagnostics.Stopwatch.StartNew();
             ObjMeshLoader.ResetStartupProfilingStats();
             ProceduralAssetFactory.ResetStartupProfilingStats();
+            IndustrialRaft.Client.Decorators.PrefabVisualBatchOptimizer.ResetStats();
 
             EnsurePrefabVault();
 
@@ -724,7 +725,7 @@ namespace IndustrialRaft.Items
 
             ModLog.Info(
                 string.Format(
-                    "[IndustrialRaft] Startup asset init finished in {0} ms | OBJ parse/cache: {1} ms (hits={2}, misses={3}), Mesh+Tangents: {4} ms (built={5}) | WeatheredMat: {6} ms (hits={7}, misses={8}) | BakedAO LUT: {9} ms (count={10}) | CacheDir='{11}'",
+                    "[IndustrialRaft] Startup asset init finished in {0} ms | OBJ parse/cache: {1} ms (hits={2}, misses={3}), Mesh+Tangents: {4} ms (built={5}) | WeatheredMat: {6} ms (hits={7}, misses={8}) | BakedAO LUT: {9} ms (count={10}) | {11} | CacheDir='{12}'",
                     totalSw.ElapsedMilliseconds,
                     ObjMeshLoader.ObjLoadTotalMs,
                     ObjMeshLoader.ObjCacheHits,
@@ -736,6 +737,7 @@ namespace IndustrialRaft.Items
                     ProceduralAssetFactory.WeatheredMaterialCacheMisses,
                     ProceduralAssetFactory.AoLutTotalMs,
                     ProceduralAssetFactory.AoLutCount,
+                    IndustrialRaft.Client.Decorators.PrefabVisualBatchOptimizer.FormatStartupSummary(),
                     AssetResourceLoader.GetCacheDirectory() ?? "disabled"));
 
             ModLog.Info(

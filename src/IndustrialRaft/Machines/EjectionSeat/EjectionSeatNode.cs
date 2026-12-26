@@ -690,11 +690,7 @@ namespace IndustrialRaft.Machines
                 else if (_chargeFraction >= 0.999f) c = new Color(0.20f, 0.92f, 0.45f, 1f);
                 else c = new Color(0.92f, 0.65f, 0.12f, 1f);
 
-                statusLedRenderer.material.color = c;
-                if (statusLedRenderer.material.HasProperty("_EmissionColor"))
-                {
-                    statusLedRenderer.material.SetColor("_EmissionColor", powered ? c * 1.4f : Color.black);
-                }
+                MaterialVisualHelper.SetColorAndEmission(statusLedRenderer.material, c, powered ? c * 1.4f : Color.black);
             }
 
             // 4 格脉冲电容充能条
@@ -707,11 +703,7 @@ namespace IndustrialRaft.Machines
                     float thresh = (i + 0.5f) / (float)chargeBarRenderers.Length;
                     bool lit = powered && _chargeFraction >= thresh;
                     Color baseCol = lit ? new Color(0.24f, 0.88f, 1.0f, 1f) : new Color(0.08f, 0.12f, 0.15f, 1f);
-                    r.material.color = baseCol;
-                    if (r.material.HasProperty("_EmissionColor"))
-                    {
-                        r.material.SetColor("_EmissionColor", lit ? baseCol * 1.3f : Color.black);
-                    }
+                    MaterialVisualHelper.SetColorAndEmission(r.material, baseCol, lit ? baseCol * 1.3f : Color.black);
                 }
             }
 
@@ -743,11 +735,7 @@ namespace IndustrialRaft.Machines
                         emit = new Color(0.10f, 0.44f, 0.62f, 1f);
                     }
 
-                    r.material.color = baseCol;
-                    if (r.material.HasProperty("_EmissionColor"))
-                    {
-                        r.material.SetColor("_EmissionColor", emit);
-                    }
+                    MaterialVisualHelper.SetColorAndEmission(r.material, baseCol, emit);
                 }
             }
         }

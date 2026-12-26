@@ -323,12 +323,7 @@ namespace IndustrialRaft.Machines.DigitalStorage
                     c = new Color(0.18f, 0.30f, 0.36f, 1f);
                     e = Color.black;
                 }
-                _indicatorMatInstance.color = c;
-                if (_indicatorMatInstance.HasProperty("_EmissionColor"))
-                {
-                    _indicatorMatInstance.EnableKeyword("_EMISSION");
-                    _indicatorMatInstance.SetColor("_EmissionColor", e);
-                }
+                MaterialVisualHelper.SetColorAndEmission(_indicatorMatInstance, c, e);
             }
         }
 
@@ -411,7 +406,11 @@ namespace IndustrialRaft.Machines.DigitalStorage
                 Collider sc = shaft.GetComponent<Collider>();
                 if (sc != null) DestroyImmediate(sc);
                 Renderer sr = shaft.GetComponent<Renderer>();
-                if (sr != null) sr.sharedMaterial = _sharedJacketMat;
+                if (sr != null)
+                {
+                    sr.sharedMaterial = _sharedJacketMat;
+                    MaterialVisualHelper.SetShadowCastingOff(sr);
+                }
 
                 GameObject glow = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
                 glow.name = "RiserGlow";
@@ -421,7 +420,11 @@ namespace IndustrialRaft.Machines.DigitalStorage
                 Collider gc = glow.GetComponent<Collider>();
                 if (gc != null) DestroyImmediate(gc);
                 Renderer gr = glow.GetComponent<Renderer>();
-                if (gr != null) gr.sharedMaterial = _sharedTraceOfflineMat;
+                if (gr != null)
+                {
+                    gr.sharedMaterial = _sharedTraceOfflineMat;
+                    MaterialVisualHelper.SetShadowCastingOff(gr);
+                }
 
                 riser.SetActive(false);
                 _verticalRiserObj = riser;
@@ -438,7 +441,11 @@ namespace IndustrialRaft.Machines.DigitalStorage
                 Collider col1 = tube.GetComponent<Collider>();
                 if (col1 != null) DestroyImmediate(col1);
                 Renderer rend1 = tube.GetComponent<Renderer>();
-                if (rend1 != null) rend1.sharedMaterial = _sharedJacketMat;
+                if (rend1 != null)
+                {
+                    rend1.sharedMaterial = _sharedJacketMat;
+                    MaterialVisualHelper.SetShadowCastingOff(rend1);
+                }
 
                 GameObject trace = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
                 trace.name = "Trace";
@@ -446,7 +453,11 @@ namespace IndustrialRaft.Machines.DigitalStorage
                 Collider col2 = trace.GetComponent<Collider>();
                 if (col2 != null) DestroyImmediate(col2);
                 Renderer rend2 = trace.GetComponent<Renderer>();
-                if (rend2 != null) rend2.sharedMaterial = _sharedTraceOfflineMat;
+                if (rend2 != null)
+                {
+                    rend2.sharedMaterial = _sharedTraceOfflineMat;
+                    MaterialVisualHelper.SetShadowCastingOff(rend2);
+                }
 
                 armRoot.SetActive(false);
                 _armRoots.Add(armRoot.transform);

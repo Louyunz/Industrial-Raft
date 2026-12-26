@@ -31,6 +31,9 @@ namespace IndustrialRaft.Client.Presenters
             public Renderer Rend;
             public Material Mat;
             public float PressAnim;
+            public Color LastBaseCol;
+            public Color LastEmisCol;
+            public bool HasGlowCache;
         }
 
         private RadarTerminalNode _terminal;
@@ -57,8 +60,25 @@ namespace IndustrialRaft.Client.Presenters
         private Material _statusLedMat;
         private Material _rackLedsMat;
 
+        private bool _mainMatGlowCached, _leftMatGlowCached, _rightMatGlowCached, _statusMatGlowCached, _rackMatGlowCached;
+        private Color _mainMatBase, _mainMatEmis;
+        private Color _leftMatBase, _leftMatEmis;
+        private Color _rightMatBase, _rightMatEmis;
+        private Color _statusMatBase, _statusMatEmis;
+        private Color _rackMatBase, _rackMatEmis;
+
         private float _screenRedrawTimer;
         private float _auxRedrawTimer;
+        private bool _mainDirty = true;
+        private bool _leftDirty = true;
+        private bool _rightDirty = true;
+        private bool _lastDrawnRunning;
+        private bool _lastDrawnDataLink;
+        private bool _lastVisualRunning;
+        private bool _lastVisualTripped;
+        private bool _lastVisualArmed;
+        private bool _lastVisualDataLink;
+        private bool _hasVisualState;
 
         [NonSerialized]
         private Dictionary<string, ControlRigRuntime> _controlRigs;
@@ -114,24 +134,29 @@ namespace IndustrialRaft.Client.Presenters
             {
                 _mainScreenMat = _terminal.mainScreenRenderer.material;
                 BindScreenTexture(_mainScreenMat, _mainTex);
+                EnableEmissionOnce(_mainScreenMat);
             }
             if (_terminal.leftScreenRenderer != null)
             {
                 _leftScreenMat = _terminal.leftScreenRenderer.material;
                 BindScreenTexture(_leftScreenMat, _leftTex);
+                EnableEmissionOnce(_leftScreenMat);
             }
             if (_terminal.rightScreenRenderer != null)
             {
                 _rightScreenMat = _terminal.rightScreenRenderer.material;
                 BindScreenTexture(_rightScreenMat, _rightTex);
+                EnableEmissionOnce(_rightScreenMat);
             }
             if (_terminal.statusLedRenderer != null)
             {
                 _statusLedMat = _terminal.statusLedRenderer.material;
+                EnableEmissionOnce(_statusLedMat);
             }
             if (_terminal.rackLedsRenderer != null)
             {
                 _rackLedsMat = _terminal.rackLedsRenderer.material;
+                EnableEmissionOnce(_rackLedsMat);
             }
 
             RefreshImmediate();
@@ -153,9 +178,21 @@ namespace IndustrialRaft.Client.Presenters
             {
                 return;
             }
+            _mainDirty = false;
+            _leftDirty = false;
+            _rightDirty = false;
+            _lastDrawnRunning = IsRunning;
+            _lastDrawnDataLink = IsDataLinkActive;
             RedrawMainScopeTexture();
             RedrawLeftNavTexture();
             RedrawRightFireTexture();
+        }
+
+        public void MarkAllScreensDirty()
+        {
+            _mainDirty = true;
+            _leftDirty = true;
+            _rightDirty = true;
         }
 
         public void TriggerControlPressAnim(string ctrlId)
@@ -184,32 +221,90 @@ namespace IndustrialRaft.Client.Presenters
             }
 
             float dt = Time.deltaTime;
-            UpdateVisuals(dt);
-
-            // 仅在玩家位于 22m 内时实时刷屏，兼顾沉浸感与帧率
             Camera cam = Helper.MainCamera;
             if (cam == null)
             {
                 return;
             }
-            bool playerNear = (cam.transform.position - transform.position).sqrMagnitude <= 484f;
-            if (!playerNear)
+
+            float sqrDist = (cam.transform.position - transform.position).sqrMagnitude;
+            bool running = IsRunning;
+            bool dataLink = IsDataLinkActive;
+            bool visualStateChanged = !_hasVisualState
+                || running != _lastVisualRunning
+                || _isGridTripped != _lastVisualTripped
+                || _weaponsArmed != _lastVisualArmed
+                || dataLink != _lastVisualDataLink;
+
+            if (sqrDist <= 1024f || visualStateChanged)
+            {
+                UpdateVisuals(dt);
+            }
+
+            // 仅在玩家位于 22m 内时实时刷屏，兼顾沉浸感与帧率
+            if (sqrDist > 484f)
             {
                 return;
             }
 
-            _screenRedrawTimer += dt;
-            if (_screenRedrawTimer >= 0.09f)
+            if (running != _lastDrawnRunning || dataLink != _lastDrawnDataLink)
             {
-                _screenRedrawTimer = 0f;
-                RedrawMainScopeTexture();
+                _mainDirty = true;
+                _leftDirty = true;
+                _rightDirty = true;
+                _lastDrawnRunning = running;
+                _lastDrawnDataLink = dataLink;
             }
 
-            _auxRedrawTimer += dt;
-            if (_auxRedrawTimer >= 0.25f)
+            if (running && dataLink)
             {
+                _screenRedrawTimer += dt;
+                if (_screenRedrawTimer >= 0.125f)
+                {
+                    _screenRedrawTimer = 0f;
+                    _mainDirty = true;
+                }
+
+                _auxRedrawTimer += dt;
+                if (_auxRedrawTimer >= 0.33f)
+                {
+                    _auxRedrawTimer = 0f;
+                    _leftDirty = true;
+                    _rightDirty = true;
+                }
+            }
+            else if (running)
+            {
+                // 终端开机但雷达离线：主屏静止仅在 dirty 时重绘；副屏低频刷新电网/舰船/炮塔
+                _screenRedrawTimer = 0f;
+                _auxRedrawTimer += dt;
+                if (_auxRedrawTimer >= 1.0f)
+                {
+                    _auxRedrawTimer = 0f;
+                    _leftDirty = true;
+                    _rightDirty = true;
+                }
+            }
+            else
+            {
+                // 离线/关机：仅在首次或状态变化时画一次黑屏，之后零 CPU 开销
+                _screenRedrawTimer = 0f;
                 _auxRedrawTimer = 0f;
+            }
+
+            if (_mainDirty)
+            {
+                _mainDirty = false;
+                RedrawMainScopeTexture();
+            }
+            if (_leftDirty)
+            {
+                _leftDirty = false;
                 RedrawLeftNavTexture();
+            }
+            if (_rightDirty)
+            {
+                _rightDirty = false;
                 RedrawRightFireTexture();
             }
         }
@@ -277,6 +372,7 @@ namespace IndustrialRaft.Client.Presenters
                 rig.LocalAxis = e.LocalAxis;
                 rig.Rend = rend;
                 rig.Mat = rend != null ? rend.material : null;
+                EnableEmissionOnce(rig.Mat);
                 TryBindDeskButtonLegend(rig);
                 _controlRigs[e.ControlId] = rig;
             }
@@ -300,6 +396,12 @@ namespace IndustrialRaft.Client.Presenters
             }
 
             bool radarOnline = IsDataLinkActive;
+            _hasVisualState = true;
+            _lastVisualRunning = IsRunning;
+            _lastVisualTripped = _isGridTripped;
+            _lastVisualArmed = _weaponsArmed;
+            _lastVisualDataLink = radarOnline;
+
             float pulse = 0.88f + 0.12f * Mathf.Sin(Time.time * 2.6f);
 
             // 1. 顶部眉灯与机柜灯
@@ -334,68 +436,93 @@ namespace IndustrialRaft.Client.Presenters
                     baseCol = new Color(0.14f, 0.16f, 0.18f, 1f);
                     emisCol = Color.black;
                 }
-                ApplyMatGlow(_statusLedMat, baseCol, emisCol);
+                ApplyMatGlowCached(_statusLedMat, baseCol, emisCol, ref _statusMatBase, ref _statusMatEmis, ref _statusMatGlowCached);
             }
 
             if (_rackLedsMat != null)
             {
-                ApplyMatGlow(_rackLedsMat,
+                ApplyMatGlowCached(_rackLedsMat,
                     IsRunning ? new Color(0.14f, 0.88f, 0.96f, 1f) : new Color(0.10f, 0.12f, 0.14f, 1f),
-                    IsRunning ? new Color(0.10f, 0.72f, 0.92f, 1f) * pulse : Color.black);
+                    IsRunning ? new Color(0.10f, 0.72f, 0.92f, 1f) * pulse : Color.black,
+                    ref _rackMatBase, ref _rackMatEmis, ref _rackMatGlowCached);
             }
 
             // 2. 三块显示屏材质亮度（由离屏动态纹理提供全部像素内容）
             Color scrCol = IsRunning ? Color.white : new Color(0.10f, 0.12f, 0.14f, 1f);
             Color scrEmis = IsRunning ? new Color(0.88f, 0.94f, 0.96f, 1f) : Color.black;
-            ApplyMatGlow(_mainScreenMat, scrCol, scrEmis);
-            ApplyMatGlow(_leftScreenMat, scrCol, scrEmis);
-            ApplyMatGlow(_rightScreenMat, scrCol, scrEmis);
+            ApplyMatGlowCached(_mainScreenMat, scrCol, scrEmis, ref _mainMatBase, ref _mainMatEmis, ref _mainMatGlowCached);
+            ApplyMatGlowCached(_leftScreenMat, scrCol, scrEmis, ref _leftMatBase, ref _leftMatEmis, ref _leftMatGlowCached);
+            ApplyMatGlowCached(_rightScreenMat, scrCol, scrEmis, ref _rightMatBase, ref _rightMatEmis, ref _rightMatGlowCached);
 
             // 3. 物理控件机械动画 + 背光状态灯
             if (_controlRigs == null) return;
 
             float targetArmDeg = _weaponsArmed ? 98f : 0f;
+            float prevArmDeg = _armGuardAngleDeg;
             _armGuardAngleDeg = dt > 0f ? Mathf.MoveTowards(_armGuardAngleDeg, targetArmDeg, 380f * dt) : targetArmDeg;
+            bool armGuardChanged = dt <= 0f || Mathf.Abs(_armGuardAngleDeg - prevArmDeg) >= 0.01f;
+
             float targetToggleDeg = _weaponsArmed ? 24f : -32f;
+            float prevToggleDeg = _armToggleAngleDeg;
             _armToggleAngleDeg = dt > 0f ? Mathf.MoveTowards(_armToggleAngleDeg, targetToggleDeg, 420f * dt) : targetToggleDeg;
+            bool armToggleChanged = dt <= 0f || Mathf.Abs(_armToggleAngleDeg - prevToggleDeg) >= 0.01f;
 
             int[] freq = _linkedRadar != null ? _linkedRadar.GetFrequencyCopy() : new int[4];
+            bool[] dialChanged = new bool[4];
             for (int d = 0; d < 4; d++)
             {
                 float targetDial = freq[d] * 36f;
+                float prevDial = _dialAngleDeg[d];
                 _dialAngleDeg[d] = dt > 0f ? Mathf.LerpAngle(_dialAngleDeg[d], targetDial, Mathf.Clamp01(dt * 12f)) : targetDial;
+                dialChanged[d] = dt <= 0f || Mathf.Abs(Mathf.DeltaAngle(_dialAngleDeg[d], prevDial)) >= 0.01f;
             }
 
+            Vector3 prevTb = _trackballEuler;
             _trackballEuler = dt > 0f ? Vector3.Lerp(_trackballEuler, _trackballTargetEuler, Mathf.Clamp01(dt * 8f)) : _trackballTargetEuler;
+            bool tbChanged = dt <= 0f || (_trackballEuler - prevTb).sqrMagnitude >= 0.0001f;
 
             foreach (KeyValuePair<string, ControlRigRuntime> kv in _controlRigs)
             {
                 ControlRigRuntime rig = kv.Value;
                 if (rig.Pivot == null) continue;
 
+                bool pressChanged = false;
                 if (rig.PressAnim > 0f && dt > 0f)
                 {
                     rig.PressAnim = Mathf.Max(0f, rig.PressAnim - dt * 5.5f);
+                    pressChanged = true;
                 }
 
                 if (rig.ControlId == "ArmGuard")
                 {
-                    rig.Pivot.localRotation = rig.BaseLocalRot * Quaternion.AngleAxis(_armGuardAngleDeg, rig.LocalAxis);
+                    if (armGuardChanged)
+                    {
+                        rig.Pivot.localRotation = rig.BaseLocalRot * Quaternion.AngleAxis(_armGuardAngleDeg, rig.LocalAxis);
+                    }
                 }
                 else if (rig.ControlId == "ArmToggleLever")
                 {
-                    rig.Pivot.localRotation = rig.BaseLocalRot * Quaternion.AngleAxis(_armToggleAngleDeg, rig.LocalAxis);
+                    if (armToggleChanged)
+                    {
+                        rig.Pivot.localRotation = rig.BaseLocalRot * Quaternion.AngleAxis(_armToggleAngleDeg, rig.LocalAxis);
+                    }
                 }
                 else if (rig.ControlId.StartsWith("FreqDial_"))
                 {
                     int d = rig.ControlId[rig.ControlId.Length - 1] - '0';
-                    rig.Pivot.localRotation = rig.BaseLocalRot * Quaternion.AngleAxis(_dialAngleDeg[d], rig.LocalAxis);
+                    if (dialChanged[d])
+                    {
+                        rig.Pivot.localRotation = rig.BaseLocalRot * Quaternion.AngleAxis(_dialAngleDeg[d], rig.LocalAxis);
+                    }
                 }
                 else if (rig.ControlId == "Trackball")
                 {
-                    rig.Pivot.localRotation = rig.BaseLocalRot * Quaternion.Euler(_trackballEuler);
+                    if (tbChanged)
+                    {
+                        rig.Pivot.localRotation = rig.BaseLocalRot * Quaternion.Euler(_trackballEuler);
+                    }
                 }
-                else
+                else if (pressChanged || dt <= 0f)
                 {
                     rig.Pivot.localPosition = rig.BaseLocalPos + rig.LocalAxis * (rig.PressAnim * 0.013f);
                 }
@@ -412,7 +539,7 @@ namespace IndustrialRaft.Client.Presenters
 
             if (!IsRunning && id != "TermPower")
             {
-                ApplyMatGlow(rig.Mat, new Color(0.14f, 0.16f, 0.19f, 1f), Color.black);
+                ApplyMatGlow(rig, new Color(0.14f, 0.16f, 0.19f, 1f), Color.black);
                 return;
             }
 
@@ -421,15 +548,15 @@ namespace IndustrialRaft.Client.Presenters
                 if (_isGridTripped)
                 {
                     float fl = Mathf.PingPong(Time.time * 6f, 1f) > 0.5f ? 1f : 0.1f;
-                    ApplyMatGlow(rig.Mat, new Color(1.0f, 0.22f, 0.10f, 1f), new Color(1.0f, 0.18f, 0.06f, 1f) * fl);
+                    ApplyMatGlow(rig, new Color(1.0f, 0.22f, 0.10f, 1f), new Color(1.0f, 0.18f, 0.06f, 1f) * fl);
                 }
                 else if (IsRunning)
                 {
-                    ApplyMatGlow(rig.Mat, new Color(0.18f, 0.88f, 0.46f, 1f), new Color(0.14f, 0.76f, 0.36f, 1f));
+                    ApplyMatGlow(rig, new Color(0.18f, 0.88f, 0.46f, 1f), new Color(0.14f, 0.76f, 0.36f, 1f));
                 }
                 else
                 {
-                    ApplyMatGlow(rig.Mat, new Color(0.42f, 0.16f, 0.14f, 1f), new Color(0.24f, 0.06f, 0.05f, 1f));
+                    ApplyMatGlow(rig, new Color(0.42f, 0.16f, 0.14f, 1f), new Color(0.24f, 0.06f, 0.05f, 1f));
                 }
                 return;
             }
@@ -443,11 +570,11 @@ namespace IndustrialRaft.Client.Presenters
                     || (id == "ModeTerrain" && _linkedRadar.DisplayMode == RadarDisplayMode.Terrain));
                 if (active)
                 {
-                    ApplyMatGlow(rig.Mat, new Color(0.32f, 0.98f, 1.0f, 1f), new Color(0.24f, 0.94f, 1.0f, 1f) * 1.35f);
+                    ApplyMatGlow(rig, new Color(0.32f, 0.98f, 1.0f, 1f), new Color(0.24f, 0.94f, 1.0f, 1f) * 1.35f);
                 }
                 else
                 {
-                    ApplyMatGlow(rig.Mat, new Color(0.14f, 0.32f, 0.42f, 1f), new Color(0.05f, 0.18f, 0.26f, 1f));
+                    ApplyMatGlow(rig, new Color(0.14f, 0.32f, 0.42f, 1f), new Color(0.05f, 0.18f, 0.26f, 1f));
                 }
                 return;
             }
@@ -457,7 +584,7 @@ namespace IndustrialRaft.Client.Presenters
                 bool active = (id == "LeftPageNav" && _leftPage == RadarTerminalNode.LeftMfdPage.Nav)
                     || (id == "LeftPageGrid" && _leftPage == RadarTerminalNode.LeftMfdPage.Grid)
                     || (id == "LeftPageShip" && _leftPage == RadarTerminalNode.LeftMfdPage.Ship);
-                ApplyMatGlow(rig.Mat,
+                ApplyMatGlow(rig,
                     active ? new Color(0.32f, 0.98f, 1.0f, 1f) : new Color(0.14f, 0.30f, 0.42f, 1f),
                     active ? new Color(0.24f, 0.94f, 1.0f, 1f) * 1.35f : new Color(0.05f, 0.16f, 0.24f, 1f));
                 return;
@@ -468,7 +595,7 @@ namespace IndustrialRaft.Client.Presenters
                 bool active = (id == "RightPageFire" && _rightPage == RadarTerminalNode.RightMfdPage.Fire)
                     || (id == "RightPageBio" && _rightPage == RadarTerminalNode.RightMfdPage.BioList)
                     || (id == "RightPageGuns" && _rightPage == RadarTerminalNode.RightMfdPage.GunBay);
-                ApplyMatGlow(rig.Mat,
+                ApplyMatGlow(rig,
                     active ? new Color(1.0f, 0.72f, 0.28f, 1f) : new Color(0.42f, 0.24f, 0.12f, 1f),
                     active ? new Color(1.0f, 0.58f, 0.14f, 1f) * 1.35f : new Color(0.22f, 0.10f, 0.04f, 1f));
                 return;
@@ -477,7 +604,7 @@ namespace IndustrialRaft.Client.Presenters
             if (id == "RemoteRadarPower")
             {
                 bool rOn = _linkedRadar != null && _linkedRadar.IsRunning;
-                ApplyMatGlow(rig.Mat,
+                ApplyMatGlow(rig,
                     rOn ? new Color(0.20f, 0.92f, 0.72f, 1f) : new Color(0.86f, 0.50f, 0.12f, 1f),
                     rOn ? new Color(0.14f, 0.78f, 0.58f, 1f) : new Color(0.45f, 0.24f, 0.04f, 1f));
                 return;
@@ -490,37 +617,63 @@ namespace IndustrialRaft.Client.Presenters
                 {
                     float flash = 0.78f + 0.22f * Mathf.Sin(Time.time * 6.5f);
                     Color c = id == "FireSalvo" ? new Color(1.0f, 0.20f, 0.12f, 1f) : new Color(1.0f, 0.56f, 0.14f, 1f);
-                    ApplyMatGlow(rig.Mat, c, c * (1.35f * flash));
+                    ApplyMatGlow(rig, c, c * (1.35f * flash));
                 }
                 else if (_weaponsArmed)
                 {
                     Color c = id == "FireSalvo" ? new Color(0.82f, 0.20f, 0.14f, 1f) : new Color(0.82f, 0.48f, 0.16f, 1f);
-                    ApplyMatGlow(rig.Mat, c, c * 0.55f);
+                    ApplyMatGlow(rig, c, c * 0.55f);
                 }
                 else
                 {
-                    ApplyMatGlow(rig.Mat, new Color(0.26f, 0.18f, 0.16f, 1f), new Color(0.08f, 0.04f, 0.03f, 1f));
+                    ApplyMatGlow(rig, new Color(0.26f, 0.18f, 0.16f, 1f), new Color(0.08f, 0.04f, 0.03f, 1f));
                 }
                 return;
             }
 
             if (id.StartsWith("Freq") || id == "RangeCycle" || id == "RescanTerrain" || id == "TargetPrev" || id == "TargetNext")
             {
-                ApplyMatGlow(rig.Mat, new Color(0.20f, 0.62f, 0.78f, 1f), new Color(0.08f, 0.36f, 0.48f, 1f));
+                ApplyMatGlow(rig, new Color(0.20f, 0.62f, 0.78f, 1f), new Color(0.08f, 0.36f, 0.48f, 1f));
             }
             else
             {
-                ApplyMatGlow(rig.Mat, new Color(0.84f, 0.52f, 0.16f, 1f), new Color(0.42f, 0.24f, 0.06f, 1f));
+                ApplyMatGlow(rig, new Color(0.84f, 0.52f, 0.16f, 1f), new Color(0.42f, 0.24f, 0.06f, 1f));
             }
         }
 
-        private static void ApplyMatGlow(Material mat, Color baseCol, Color emisCol)
+        private static bool ColorNear(Color a, Color b)
+        {
+            return Mathf.Abs(a.r - b.r) < 0.004f
+                && Mathf.Abs(a.g - b.g) < 0.004f
+                && Mathf.Abs(a.b - b.b) < 0.004f;
+        }
+
+        private static void EnableEmissionOnce(Material mat)
+        {
+            if (mat != null && mat.HasProperty("_EmissionColor"))
+            {
+                mat.EnableKeyword("_EMISSION");
+            }
+        }
+
+        private static void ApplyMatGlow(ControlRigRuntime rig, Color baseCol, Color emisCol)
+        {
+            ApplyMatGlowCached(rig.Mat, baseCol, emisCol, ref rig.LastBaseCol, ref rig.LastEmisCol, ref rig.HasGlowCache);
+        }
+
+        private static void ApplyMatGlowCached(Material mat, Color baseCol, Color emisCol, ref Color lastBase, ref Color lastEmis, ref bool hasCache)
         {
             if (mat == null) return;
+            if (hasCache && ColorNear(baseCol, lastBase) && ColorNear(emisCol, lastEmis))
+            {
+                return;
+            }
+            lastBase = baseCol;
+            lastEmis = emisCol;
+            hasCache = true;
             if (mat.HasProperty("_Color")) mat.color = baseCol;
             if (mat.HasProperty("_EmissionColor"))
             {
-                mat.EnableKeyword("_EMISSION");
                 mat.SetColor("_EmissionColor", emisCol);
             }
         }

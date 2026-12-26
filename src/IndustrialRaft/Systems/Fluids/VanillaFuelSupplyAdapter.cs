@@ -190,7 +190,7 @@ namespace IndustrialRaft.Systems.Fluids
     /// </summary>
     public static class VanillaFuelSupplyAdapter
     {
-        private const float SnapshotCacheTtlSeconds = 0.2f;
+        private const float SnapshotCacheTtlSeconds = 0.75f;
         private const float PipeCenterlineHeight = 0.14f;
 
         private sealed class RegisteredFuelInlet
@@ -204,6 +204,7 @@ namespace IndustrialRaft.Systems.Fluids
         internal sealed class RaftFuelNetworkSnapshot
         {
             public float Timestamp;
+            public int LastPlacedBlockCount;
             public Transform Pivot;
             public readonly List<WaterPipeNode> PipeNodes = new List<WaterPipeNode>();
             public readonly List<Block> PipeBlocks = new List<Block>();
@@ -225,6 +226,8 @@ namespace IndustrialRaft.Systems.Fluids
         private static readonly List<FluidPipePortDescriptor> _scratchPortList = new List<FluidPipePortDescriptor>();
         private static readonly Dictionary<Transform, RaftFuelNetworkSnapshot> _cachedSnapshots =
             new Dictionary<Transform, RaftFuelNetworkSnapshot>();
+        private static readonly Dictionary<int, byte> _vanillaItemFuelKindCache =
+            new Dictionary<int, byte>();
         private static bool _cleanupHooked;
 
         private static void EnsureCleanupHooked()
@@ -240,6 +243,7 @@ namespace IndustrialRaft.Systems.Fluids
         public static void ClearRuntimeCaches()
         {
             _cachedSnapshots.Clear();
+            _vanillaItemFuelKindCache.Clear();
             _registeredFuelInlets.Clear();
             _registeredBiofuelSources.Clear();
             FuelPipeVisualSyncer.ClearStaticCache();
@@ -474,9 +478,12 @@ namespace IndustrialRaft.Systems.Fluids
                 return null;
             }
             float now = Time.unscaledTime;
+            List<Block> placed = BlockCreator.GetPlacedBlocks();
+            int placedCount = placed != null ? placed.Count : 0;
             RaftFuelNetworkSnapshot cached;
             if (_cachedSnapshots.TryGetValue(pivot, out cached)
                 && cached != null
+                && cached.LastPlacedBlockCount == placedCount
                 && (now - cached.Timestamp) <= SnapshotCacheTtlSeconds)
             {
                 return cached;
@@ -496,6 +503,8 @@ namespace IndustrialRaft.Systems.Fluids
             bool buildVisualPorts = RuntimeServices.HasClient;
 
             List<Block> placedBlocks = BlockCreator.GetPlacedBlocks();
+            snap.LastPlacedBlockCount = placedBlocks != null ? placedBlocks.Count : 0;
+            bool skipShipCheck = !ShipContextCompat.HasMultipleShips && targetShipId == 0;
             if (placedBlocks != null)
             {
                 for (int i = 0; i < placedBlocks.Count; i++)
@@ -509,7 +518,7 @@ namespace IndustrialRaft.Systems.Fluids
                     {
                         continue;
                     }
-                    if (RaftGameFacade.GetShipId(b.transform) != targetShipId)
+                    if (!skipShipCheck && RaftGameFacade.GetShipId(b.transform) != targetShipId)
                     {
                         continue;
                     }
@@ -562,9 +571,44 @@ namespace IndustrialRaft.Systems.Fluids
                     }
                     else
                     {
+                        int itemIdx = b.buildableItem.UniqueIndex;
+                        if (itemIdx >= 29000 || (!string.IsNullOrEmpty(uname) && uname.StartsWith("IR_", StringComparison.Ordinal)))
+                        {
+                            continue;
+                        }
+                        byte cachedKind;
+                        if (_vanillaItemFuelKindCache.TryGetValue(itemIdx, out cachedKind))
+                        {
+                            if (cachedKind == 0)
+                            {
+                                continue;
+                            }
+                            if (cachedKind == 1)
+                            {
+                                Placeable_BiofuelExtractor cachedExt = b.GetComponent<Placeable_BiofuelExtractor>();
+                                if (cachedExt != null)
+                                {
+                                    Tank outTank = cachedExt.outputTank;
+                                    int sourceId = -1;
+                                    if (outTank != null)
+                                    {
+                                        sourceId = snap.SourcesById.Count;
+                                        BiofuelSourceHandle handle = new BiofuelSourceHandle();
+                                        handle.VanillaTank = outTank;
+                                        handle.OwnerTransform = b.transform;
+                                        handle.Role = FluidSourceRole.Producer;
+                                        snap.SourcesById.Add(handle);
+                                    }
+                                    AddVanillaFuelSocketPorts(snap, pivot, b.transform, sourceId, -1, FluidSourceRole.Producer, buildVisualPorts);
+                                }
+                                continue;
+                            }
+                        }
+
                         Placeable_BiofuelExtractor extractor = b.GetComponent<Placeable_BiofuelExtractor>();
                         if (extractor != null)
                         {
+                            _vanillaItemFuelKindCache[itemIdx] = 1;
                             Tank outTank = extractor.outputTank;
                             int sourceId = -1;
                             if (outTank != null)
@@ -583,35 +627,46 @@ namespace IndustrialRaft.Systems.Fluids
                         {
                             // 其他原版燃油用电器（如引擎 MotorWheel、充电器 BatteryCharger）：登记受油目标与视觉端口
                             int sinkId = -1;
-                            Tank consumerTank = b.GetComponentInChildren<Tank>();
-                            if (consumerTank != null)
+                            bool hasAnyFuelSocket = false;
+                            PipeSocket[] checkSockets = b.GetComponentsInChildren<PipeSocket>(true);
+                            if (checkSockets != null && checkSockets.Length > 0)
                             {
-                                PipeSocket[] checkSockets = b.GetComponentsInChildren<PipeSocket>(true);
                                 bool hasFuelInSocket = false;
-                                if (checkSockets != null)
+                                for (int s = 0; s < checkSockets.Length; s++)
                                 {
-                                    for (int s = 0; s < checkSockets.Length; s++)
+                                    PipeSocket cs = checkSockets[s];
+                                    if (cs == null) continue;
+                                    if (cs.socketType == PipeSocketType.Input_Fuel
+                                        || cs.socketType == PipeSocketType.Output_Fuel
+                                        || cs.socketType == PipeSocketType.InputOutput_Fuel)
                                     {
-                                        if (checkSockets[s] != null
-                                            && (checkSockets[s].socketType == PipeSocketType.Input_Fuel
-                                                || checkSockets[s].socketType == PipeSocketType.InputOutput_Fuel))
+                                        hasAnyFuelSocket = true;
+                                        if (cs.socketType == PipeSocketType.Input_Fuel
+                                            || cs.socketType == PipeSocketType.InputOutput_Fuel)
                                         {
                                             hasFuelInSocket = true;
-                                            break;
                                         }
                                     }
                                 }
                                 if (hasFuelInSocket)
                                 {
-                                    sinkId = snap.VanillaSinksById.Count;
-                                    VanillaFuelSinkHandle sinkHandle = new VanillaFuelSinkHandle();
-                                    sinkHandle.VanillaTank = consumerTank;
-                                    sinkHandle.OwnerTransform = b.transform;
-                                    sinkHandle.Priority = 80;
-                                    snap.VanillaSinksById.Add(sinkHandle);
+                                    Tank consumerTank = b.GetComponentInChildren<Tank>();
+                                    if (consumerTank != null)
+                                    {
+                                        sinkId = snap.VanillaSinksById.Count;
+                                        VanillaFuelSinkHandle sinkHandle = new VanillaFuelSinkHandle();
+                                        sinkHandle.VanillaTank = consumerTank;
+                                        sinkHandle.OwnerTransform = b.transform;
+                                        sinkHandle.Priority = 80;
+                                        snap.VanillaSinksById.Add(sinkHandle);
+                                    }
                                 }
                             }
-                            AddVanillaFuelSocketPorts(snap, pivot, b.transform, -1, sinkId, FluidSourceRole.Buffer, buildVisualPorts);
+                            _vanillaItemFuelKindCache[itemIdx] = (byte)(hasAnyFuelSocket ? 2 : 0);
+                            if (hasAnyFuelSocket)
+                            {
+                                AddVanillaFuelSocketPorts(snap, pivot, b.transform, -1, sinkId, FluidSourceRole.Buffer, buildVisualPorts);
+                            }
                         }
                     }
                 }

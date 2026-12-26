@@ -117,11 +117,15 @@ namespace IndustrialRaft.Client.Presenters
             bool needPeriodic = _station.Logic.IsFlightActive && _station.IsScreenInteractive;
             if (needPeriodic)
             {
-                _refreshTimer += Time.deltaTime;
-                if (_refreshTimer >= ActiveRefreshInterval)
+                Camera cam = Helper.MainCamera;
+                if (cam == null || (cam.transform.position - transform.position).sqrMagnitude <= 576f)
                 {
-                    _refreshTimer = 0f;
-                    _dirty = true;
+                    _refreshTimer += Time.deltaTime;
+                    if (_refreshTimer >= ActiveRefreshInterval)
+                    {
+                        _refreshTimer = 0f;
+                        _dirty = true;
+                    }
                 }
             }
 

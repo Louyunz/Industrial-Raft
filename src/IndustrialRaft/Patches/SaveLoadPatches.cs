@@ -21,6 +21,8 @@ namespace IndustrialRaft.Patches
         private static void SaveAndLoad_RestoreRGDGame_Prefix()
         {
             PowerGridPersistence.ClearPendingRestore();
+            PowerGridPersistence.ClearClientSyncDiffCache();
+            IndustrialRaft.Utils.MaterialVisualHelper.ClearCache();
             IndustrialNetworkSync.ResetSession();
             MachineStateRegistry.Clear();
             IndustrialRaft.Systems.DigitalStorage.DigitalStorageNetworkManager.ResetSession();

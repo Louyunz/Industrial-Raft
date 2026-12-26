@@ -809,6 +809,7 @@ namespace IndustrialRaft.Systems
                         if (machine != null)
                         {
                             machine.ApplyState(data);
+                            PowerGridPersistence.RecordAppliedMachineKv(machine, parts[6]);
                             PowerGridManager.RecalculatePowerGrid(0f);
                         }
                     }

@@ -241,13 +241,7 @@ namespace IndustrialRaft.Machines
 
         private static void ApplyEmission(Material mat, Color col, float intensity)
         {
-            if (mat == null) return;
-            mat.color = col;
-            if (mat.HasProperty("_EmissionColor"))
-            {
-                mat.EnableKeyword("_EMISSION");
-                mat.SetColor("_EmissionColor", col * intensity);
-            }
+            MaterialVisualHelper.SetColorAndEmission(mat, col, intensity);
         }
 
         public void OnRayEnter() { }

@@ -145,7 +145,9 @@ namespace IndustrialRaft.Machines
                 ? new Color(0.78f, 0.98f, 1.00f, 1f)
                 : new Color(0.58f, 0.90f, 0.96f, 1f);
 
-            Texture2D animTex = UpdateAnimatedFluidTexture(dt, active, lowWater, deepCol, brightCol, bubbleCol);
+            Texture2D animTex = fillRatio > 0.005f
+                ? UpdateAnimatedFluidTexture(dt, active, lowWater, deepCol, brightCol, bubbleCol)
+                : null;
 
             UpdateVerticalSightGauge(
                 sightGaugeLiquidPivot,

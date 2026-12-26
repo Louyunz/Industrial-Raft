@@ -477,7 +477,12 @@ namespace IndustrialRaft.Machines
             GameObject go = GameObject.CreatePrimitive(PrimitiveType.Cube);
             go.name = "IR_FurnaceSpark";
             Destroy(go.GetComponent<Collider>());
-            go.GetComponent<Renderer>().sharedMaterial = _sharedSparkMat;
+            Renderer sparkRend = go.GetComponent<Renderer>();
+            if (sparkRend != null)
+            {
+                sparkRend.sharedMaterial = _sharedSparkMat;
+                MaterialVisualHelper.SetShadowCastingOff(sparkRend);
+            }
             go.transform.SetParent(transform, false);
 
             FurnaceParticle p = new FurnaceParticle();

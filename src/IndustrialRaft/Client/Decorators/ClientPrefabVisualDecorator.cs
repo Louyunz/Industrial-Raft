@@ -156,6 +156,8 @@ namespace IndustrialRaft.Client.Decorators
                     DecorateDigitalDataCable(prefabRoot);
                     break;
             }
+
+            PrefabVisualBatchOptimizer.OptimizeBuildingPrefab(prefabRoot);
         }
 
         public void AttachHeldToolVisual(UseItemController controller, Transform handBone)

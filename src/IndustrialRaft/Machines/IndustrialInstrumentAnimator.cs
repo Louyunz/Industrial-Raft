@@ -42,6 +42,9 @@ namespace IndustrialRaft.Machines
         [NonSerialized]
         public List<InstrumentRig> rigs = new List<InstrumentRig>();
 
+        private static readonly Dictionary<string, string> ManifestTextCache =
+            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
         private float _animTime;
         private bool _runtimeResolved;
 
@@ -399,6 +402,12 @@ namespace IndustrialRaft.Machines
                 return;
             }
 
+            Camera cam = Helper.MainCamera;
+            if (cam != null && (cam.transform.position - transform.position).sqrMagnitude > 784f)
+            {
+                return;
+            }
+
             _animTime += dt;
             float clampedLoad = Mathf.Clamp01(telemetry.LoadRatio);
             float powerRatio = telemetry.RatedPowerW > 0.01f
@@ -518,9 +527,13 @@ namespace IndustrialRaft.Machines
                     }
                 }
 
+                float prevVal = rig.CurrentValue;
                 float t = 1f - Mathf.Exp(-smoothSpeed * Mathf.Max(0.0001f, dt));
                 rig.CurrentValue = Mathf.Lerp(rig.CurrentValue, target, t);
-                ApplyRigTransform(rig);
+                if (Mathf.Abs(rig.CurrentValue - prevVal) >= 0.0005f)
+                {
+                    ApplyRigTransform(rig);
+                }
             }
         }
 
@@ -614,7 +627,18 @@ namespace IndustrialRaft.Machines
 
         private static string ReadEmbeddedText(string resourceName)
         {
-            return IndustrialRaft.Utils.AssetResourceLoader.ReadAllText(resourceName);
+            if (string.IsNullOrEmpty(resourceName))
+            {
+                return null;
+            }
+            string cached;
+            if (ManifestTextCache.TryGetValue(resourceName, out cached))
+            {
+                return cached;
+            }
+            string text = IndustrialRaft.Utils.AssetResourceLoader.ReadAllText(resourceName);
+            ManifestTextCache[resourceName] = text;
+            return text;
         }
     }
 }

@@ -25,6 +25,7 @@ namespace IndustrialRaft.Systems
             public uint BlockObjectIndex;
             public Vector3 LocalPos;
             public Dictionary<string, string> Data;
+            public string RawKv;
         }
 
         internal struct SavedEndpointRef
@@ -82,6 +83,10 @@ namespace IndustrialRaft.Systems
             public bool HasTechSection;
             public List<SavedEndpointRef> TrippedEndpoints = new List<SavedEndpointRef>();
             public bool HasTripSection;
+            public string PowerTopologySignature = string.Empty;
+            public string MeLinkSignature = string.Empty;
+            public string TechSignature = string.Empty;
+            public bool AnyLinkOrTripUsesBattery;
 
             public bool IsEmpty
             {
@@ -93,6 +98,13 @@ namespace IndustrialRaft.Systems
         private static bool _pendingSyncLinksExact;
         private static float _pendingRetryTimer;
 
+        private static readonly Dictionary<IStatefulMachine, string> _lastAppliedMachineKv =
+            new Dictionary<IStatefulMachine, string>();
+        private static string _lastAppliedPowerTopologySig;
+        private static int _lastAppliedPowerTopologyVersion = -1;
+        private static string _lastAppliedMeLinkSig;
+        private static string _lastAppliedTechSig;
+
         public static bool HasPendingRestore
         {
             get { return _pendingSnapshot != null && !_pendingSnapshot.IsEmpty; }
@@ -103,6 +115,23 @@ namespace IndustrialRaft.Systems
             _pendingSnapshot = null;
             _pendingSyncLinksExact = false;
             _pendingRetryTimer = 0f;
+        }
+
+        internal static void RecordAppliedMachineKv(IStatefulMachine machine, string rawKv)
+        {
+            if (machine != null)
+            {
+                _lastAppliedMachineKv[machine] = rawKv ?? string.Empty;
+            }
+        }
+
+        internal static void ClearClientSyncDiffCache()
+        {
+            _lastAppliedMachineKv.Clear();
+            _lastAppliedPowerTopologySig = null;
+            _lastAppliedPowerTopologyVersion = -1;
+            _lastAppliedMeLinkSig = null;
+            _lastAppliedTechSig = null;
         }
 
         public static void SaveCurrentWorldState()
@@ -151,6 +180,7 @@ namespace IndustrialRaft.Systems
         public static void RestoreCurrentWorldState()
         {
             ClearPendingRestore();
+            ClearClientSyncDiffCache();
             try
             {
                 string statePath = ResolveStateFileForLoad();
@@ -477,7 +507,8 @@ namespace IndustrialRaft.Systems
 
             int appliedMachines, appliedLinks, prunedLinks;
             List<PowerEndpoint> resolvedTrips;
-            ApplySnapshot(snapshot, false, out appliedMachines, out appliedLinks, out prunedLinks, out resolvedTrips);
+            bool powerTopologyChanged, meLinksChanged;
+            ApplySnapshot(snapshot, false, out appliedMachines, out appliedLinks, out prunedLinks, out resolvedTrips, out powerTopologyChanged, out meLinksChanged);
 
             if (resolvedTrips.Count > 0)
             {
@@ -587,7 +618,8 @@ namespace IndustrialRaft.Systems
 
             int prunedLinks;
             List<PowerEndpoint> resolvedTrips;
-            ApplySnapshot(snapshot, syncLinksExact, out appliedMachines, out appliedLinks, out prunedLinks, out resolvedTrips);
+            bool powerTopologyChanged, meLinksChanged;
+            ApplySnapshot(snapshot, syncLinksExact, out appliedMachines, out appliedLinks, out prunedLinks, out resolvedTrips, out powerTopologyChanged, out meLinksChanged);
 
             if (!snapshot.IsEmpty)
             {
@@ -601,17 +633,35 @@ namespace IndustrialRaft.Systems
                 ClearPendingRestore();
             }
 
-            if (snapshot.HasTripSection)
+            if (powerTopologyChanged)
             {
-                PowerGridManager.ReplaceTrippedEndpoints(resolvedTrips);
+                if (snapshot.HasTripSection)
+                {
+                    PowerGridManager.ReplaceTrippedEndpoints(resolvedTrips);
+                }
+                else
+                {
+                    PowerGridManager.ClearAllTrips();
+                }
             }
-            else
+
+            if (syncLinksExact && snapshot.IsEmpty)
             {
-                PowerGridManager.ClearAllTrips();
+                _lastAppliedPowerTopologyVersion = PowerGridManager.TopologyVersion;
             }
-            PowerGridManager.RefreshAllCableVisuals();
-            IndustrialRaft.Systems.DigitalStorage.DigitalStorageNetworkManager.RefreshDataCableVisuals();
-            PowerGridManager.RecalculatePowerGrid(0f);
+
+            if (powerTopologyChanged || appliedLinks > 0 || prunedLinks > 0)
+            {
+                PowerGridManager.RefreshAllCableVisuals();
+            }
+            if (meLinksChanged)
+            {
+                IndustrialRaft.Systems.DigitalStorage.DigitalStorageNetworkManager.RefreshDataCableVisuals();
+            }
+            if (appliedMachines > 0 || appliedLinks > 0 || prunedLinks > 0 || powerTopologyChanged || meLinksChanged || hasPending)
+            {
+                PowerGridManager.RecalculatePowerGrid(0f);
+            }
         }
 
         public static void TickPendingRestore()
@@ -638,7 +688,8 @@ namespace IndustrialRaft.Systems
 
             int appliedMachines, appliedLinks, prunedLinks;
             List<PowerEndpoint> resolvedTrips;
-            ApplySnapshot(snapshot, syncExact, out appliedMachines, out appliedLinks, out prunedLinks, out resolvedTrips);
+            bool powerTopologyChanged, meLinksChanged;
+            ApplySnapshot(snapshot, syncExact, out appliedMachines, out appliedLinks, out prunedLinks, out resolvedTrips, out powerTopologyChanged, out meLinksChanged);
 
             if (snapshot.HasTripSection)
             {
@@ -951,6 +1002,10 @@ namespace IndustrialRaft.Systems
                 return snapshot;
             }
 
+            StringBuilder powerSigSb = new StringBuilder();
+            StringBuilder meSigSb = new StringBuilder();
+            StringBuilder techSigSb = new StringBuilder();
+
             string[] lines = content.Split(new char[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
             for (int i = 0; i < lines.Length; i++)
             {
@@ -973,6 +1028,7 @@ namespace IndustrialRaft.Systems
                     s.MachineTypeId = StateCodec.UnescapeToken(parts[1]);
                     s.BlockObjectIndex = ParseUInt(parts[2], 0u);
                     s.LocalPos = new Vector3(ParseFloat(parts[3], 0f), ParseFloat(parts[4], 0f), ParseFloat(parts[5], 0f));
+                    s.RawKv = parts[6];
                     s.Data = StateCodec.DecodeKV(parts[6]);
                     snapshot.Machines.Add(s);
                 }
@@ -987,7 +1043,8 @@ namespace IndustrialRaft.Systems
                         MachineTypeId = "BANK",
                         BlockObjectIndex = ParseUInt(parts[1], 0u),
                         LocalPos = new Vector3(ParseFloat(parts[2], 0f), ParseFloat(parts[3], 0f), ParseFloat(parts[4], 0f)),
-                        Data = d
+                        Data = d,
+                        RawKv = StateCodec.EncodeKV(d)
                     });
                 }
                 else if (tag == "LAMP" && parts.Length >= 6)
@@ -999,7 +1056,8 @@ namespace IndustrialRaft.Systems
                         MachineTypeId = "LAMP",
                         BlockObjectIndex = ParseUInt(parts[1], 0u),
                         LocalPos = new Vector3(ParseFloat(parts[2], 0f), ParseFloat(parts[3], 0f), ParseFloat(parts[4], 0f)),
-                        Data = d
+                        Data = d,
+                        RawKv = StateCodec.EncodeKV(d)
                     });
                 }
                 else if (tag == "GEN" && parts.Length >= 7)
@@ -1012,7 +1070,8 @@ namespace IndustrialRaft.Systems
                         MachineTypeId = "GEN",
                         BlockObjectIndex = ParseUInt(parts[1], 0u),
                         LocalPos = new Vector3(ParseFloat(parts[2], 0f), ParseFloat(parts[3], 0f), ParseFloat(parts[4], 0f)),
-                        Data = d
+                        Data = d,
+                        RawKv = StateCodec.EncodeKV(d)
                     });
                 }
                 else if (tag == "LINK" && parts.Length >= 13)
@@ -1032,7 +1091,13 @@ namespace IndustrialRaft.Systems
                         SubIndex = ParseInt(parts[9], 0),
                         LocalPos = new Vector3(ParseFloat(parts[10], 0f), ParseFloat(parts[11], 0f), ParseFloat(parts[12], 0f))
                     };
+                    if (s.EndpointA.Kind == PowerEndpointKind.Battery || s.EndpointB.Kind == PowerEndpointKind.Battery)
+                    {
+                        snapshot.AnyLinkOrTripUsesBattery = true;
+                    }
                     snapshot.Links.Add(s);
+                    powerSigSb.Append(line);
+                    powerSigSb.Append('\n');
                 }
                 else if (tag == "MELINK" && parts.Length >= 11)
                 {
@@ -1050,6 +1115,8 @@ namespace IndustrialRaft.Systems
                         LocalPos = new Vector3(ParseFloat(parts[8], 0f), ParseFloat(parts[9], 0f), ParseFloat(parts[10], 0f))
                     };
                     snapshot.MeLinks.Add(ml);
+                    meSigSb.Append(line);
+                    meSigSb.Append('\n');
                 }
                 else if (tag == "CONVEYOR" && parts.Length >= 8)
                 {
@@ -1091,6 +1158,8 @@ namespace IndustrialRaft.Systems
                     if (!string.IsNullOrEmpty(tid))
                     {
                         snapshot.UnlockedTechs.Add(tid);
+                        techSigSb.Append(line);
+                        techSigSb.Append('\n');
                     }
                 }
                 else if (tag == "TRIP_INIT")
@@ -1107,9 +1176,20 @@ namespace IndustrialRaft.Systems
                         SubIndex = ParseInt(parts[3], 0),
                         LocalPos = new Vector3(ParseFloat(parts[4], 0f), ParseFloat(parts[5], 0f), ParseFloat(parts[6], 0f))
                     };
+                    if (tripRef.Kind == PowerEndpointKind.Battery)
+                    {
+                        snapshot.AnyLinkOrTripUsesBattery = true;
+                    }
                     snapshot.TrippedEndpoints.Add(tripRef);
+                    powerSigSb.Append(line);
+                    powerSigSb.Append('\n');
                 }
             }
+
+            powerSigSb.Append(snapshot.HasTripSection ? "T1" : "T0");
+            snapshot.PowerTopologySignature = powerSigSb.ToString();
+            snapshot.MeLinkSignature = meSigSb.ToString();
+            snapshot.TechSignature = (snapshot.HasTechSection ? "T1\n" : "T0\n") + techSigSb.ToString();
 
             return snapshot;
         }
@@ -1120,12 +1200,16 @@ namespace IndustrialRaft.Systems
             out int appliedMachines,
             out int appliedLinks,
             out int prunedLinks,
-            out List<PowerEndpoint> resolvedTrips)
+            out List<PowerEndpoint> resolvedTrips,
+            out bool powerTopologyChanged,
+            out bool meLinksChanged)
         {
             appliedMachines = 0;
             appliedLinks = 0;
             prunedLinks = 0;
             resolvedTrips = new List<PowerEndpoint>();
+            powerTopologyChanged = true;
+            meLinksChanged = true;
 
             for (int i = snapshot.Machines.Count - 1; i >= 0; i--)
             {
@@ -1133,47 +1217,97 @@ namespace IndustrialRaft.Systems
                 IStatefulMachine matched = MachineStateRegistry.FindMachine(s.MachineTypeId, s.BlockObjectIndex, s.LocalPos);
                 if (matched != null)
                 {
+                    if (syncLinksExact)
+                    {
+                        string prevKv;
+                        if (_lastAppliedMachineKv.TryGetValue(matched, out prevKv)
+                            && string.Equals(prevKv, s.RawKv, StringComparison.Ordinal))
+                        {
+                            snapshot.Machines.RemoveAt(i);
+                            continue;
+                        }
+                    }
                     matched.ApplyState(s.Data);
+                    _lastAppliedMachineKv[matched] = s.RawKv ?? string.Empty;
                     snapshot.Machines.RemoveAt(i);
                     appliedMachines++;
                 }
             }
 
-            bool needEndpointResolve = snapshot.Links.Count > 0 || snapshot.TrippedEndpoints.Count > 0;
-            List<IPowerGridNode> nodes = needEndpointResolve ? PowerGridManager.GetNodesSnapshot() : null;
-            Battery[] allBatteries = needEndpointResolve
-                ? UnityEngine.Object.FindObjectsOfType<Battery>()
-                : null;
+            bool canSkipPowerTopology = syncLinksExact
+                && !HasPendingRestore
+                && _lastAppliedPowerTopologyVersion == PowerGridManager.TopologyVersion
+                && string.Equals(_lastAppliedPowerTopologySig, snapshot.PowerTopologySignature, StringComparison.Ordinal);
 
-            List<KeyValuePair<PowerEndpoint, PowerEndpoint>> resolvedPairs = syncLinksExact
-                ? new List<KeyValuePair<PowerEndpoint, PowerEndpoint>>(snapshot.Links.Count)
-                : null;
-
-            for (int i = snapshot.Links.Count - 1; i >= 0; i--)
+            if (canSkipPowerTopology)
             {
-                SavedLinkState s = snapshot.Links[i];
-                PowerEndpoint epA, epB;
-                if (TryResolveEndpoint(s.EndpointA, nodes, allBatteries, out epA)
-                    && TryResolveEndpoint(s.EndpointB, nodes, allBatteries, out epB))
+                snapshot.Links.Clear();
+                snapshot.TrippedEndpoints.Clear();
+                powerTopologyChanged = false;
+            }
+            else
+            {
+                bool needEndpointResolve = snapshot.Links.Count > 0 || snapshot.TrippedEndpoints.Count > 0;
+                List<IPowerGridNode> nodes = needEndpointResolve ? PowerGridManager.GetNodesSnapshot() : null;
+                Battery[] allBatteries = (needEndpointResolve && snapshot.AnyLinkOrTripUsesBattery)
+                    ? UnityEngine.Object.FindObjectsOfType<Battery>()
+                    : null;
+
+                List<KeyValuePair<PowerEndpoint, PowerEndpoint>> resolvedPairs = syncLinksExact
+                    ? new List<KeyValuePair<PowerEndpoint, PowerEndpoint>>(snapshot.Links.Count)
+                    : null;
+
+                for (int i = snapshot.Links.Count - 1; i >= 0; i--)
                 {
-                    if (resolvedPairs != null)
+                    SavedLinkState s = snapshot.Links[i];
+                    PowerEndpoint epA, epB;
+                    if (TryResolveEndpoint(s.EndpointA, nodes, allBatteries, out epA)
+                        && TryResolveEndpoint(s.EndpointB, nodes, allBatteries, out epB))
                     {
-                        resolvedPairs.Add(new KeyValuePair<PowerEndpoint, PowerEndpoint>(epA, epB));
+                        if (resolvedPairs != null)
+                        {
+                            resolvedPairs.Add(new KeyValuePair<PowerEndpoint, PowerEndpoint>(epA, epB));
+                        }
+                        if (PowerGridManager.RestoreLink(epA, epB))
+                        {
+                            appliedLinks++;
+                        }
+                        snapshot.Links.RemoveAt(i);
                     }
-                    if (PowerGridManager.RestoreLink(epA, epB))
+                }
+
+                if (syncLinksExact && snapshot.Links.Count == 0)
+                {
+                    prunedLinks = PowerGridManager.PruneLinksNotIn(resolvedPairs);
+                }
+
+                for (int i = snapshot.TrippedEndpoints.Count - 1; i >= 0; i--)
+                {
+                    PowerEndpoint trippedEp;
+                    if (TryResolveEndpoint(snapshot.TrippedEndpoints[i], nodes, allBatteries, out trippedEp))
                     {
-                        appliedLinks++;
+                        resolvedTrips.Add(trippedEp);
+                        snapshot.TrippedEndpoints.RemoveAt(i);
                     }
-                    snapshot.Links.RemoveAt(i);
+                }
+
+                if (syncLinksExact && snapshot.Links.Count == 0 && snapshot.TrippedEndpoints.Count == 0)
+                {
+                    _lastAppliedPowerTopologySig = snapshot.PowerTopologySignature;
                 }
             }
 
-            if (syncLinksExact && snapshot.Links.Count == 0)
-            {
-                prunedLinks = PowerGridManager.PruneLinksNotIn(resolvedPairs);
-            }
+            bool canSkipMeLinks = syncLinksExact
+                && !HasPendingRestore
+                && _lastAppliedPowerTopologyVersion == PowerGridManager.TopologyVersion
+                && string.Equals(_lastAppliedMeLinkSig, snapshot.MeLinkSignature, StringComparison.Ordinal);
 
-            if (snapshot.MeLinks.Count > 0 || syncLinksExact)
+            if (canSkipMeLinks)
+            {
+                snapshot.MeLinks.Clear();
+                meLinksChanged = false;
+            }
+            else if (snapshot.MeLinks.Count > 0 || syncLinksExact)
             {
                 List<IndustrialRaft.Systems.DigitalStorage.IMeNetworkNode> meNodes =
                     IndustrialRaft.Systems.DigitalStorage.DigitalStorageNetworkManager.GetMeNodesSnapshot();
@@ -1202,17 +1336,12 @@ namespace IndustrialRaft.Systems
                 if (syncLinksExact && snapshot.MeLinks.Count == 0)
                 {
                     prunedLinks += IndustrialRaft.Systems.DigitalStorage.DigitalStorageNetworkManager.PruneFiberLinksNotIn(resolvedMePairs);
+                    _lastAppliedMeLinkSig = snapshot.MeLinkSignature;
                 }
             }
-
-            for (int i = snapshot.TrippedEndpoints.Count - 1; i >= 0; i--)
+            else
             {
-                PowerEndpoint trippedEp;
-                if (TryResolveEndpoint(snapshot.TrippedEndpoints[i], nodes, allBatteries, out trippedEp))
-                {
-                    resolvedTrips.Add(trippedEp);
-                    snapshot.TrippedEndpoints.RemoveAt(i);
-                }
+                meLinksChanged = false;
             }
 
             if (snapshot.Conveyors.Count > 0 || syncLinksExact)
@@ -1258,9 +1387,18 @@ namespace IndustrialRaft.Systems
 
             if (snapshot.HasTechSection || snapshot.UnlockedTechs.Count > 0)
             {
-                IndustrialRaft.Systems.TechTree.TechTreeRuntime.ApplyUnlockedFromSnapshot(snapshot.UnlockedTechs);
-                snapshot.UnlockedTechs.Clear();
-                snapshot.HasTechSection = false;
+                if (syncLinksExact && string.Equals(_lastAppliedTechSig, snapshot.TechSignature, StringComparison.Ordinal))
+                {
+                    snapshot.UnlockedTechs.Clear();
+                    snapshot.HasTechSection = false;
+                }
+                else
+                {
+                    IndustrialRaft.Systems.TechTree.TechTreeRuntime.ApplyUnlockedFromSnapshot(snapshot.UnlockedTechs);
+                    _lastAppliedTechSig = snapshot.TechSignature;
+                    snapshot.UnlockedTechs.Clear();
+                    snapshot.HasTechSection = false;
+                }
             }
         }
 

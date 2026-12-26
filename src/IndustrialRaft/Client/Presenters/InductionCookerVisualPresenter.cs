@@ -236,12 +236,7 @@ namespace IndustrialRaft.Client.Presenters
                     baseCol = new Color(0.14f, 0.08f, 0.07f, 1f);
                     emisCol = Color.black;
                 }
-                _coilGlowMat.color = baseCol;
-                if (_coilGlowMat.HasProperty("_EmissionColor"))
-                {
-                    _coilGlowMat.EnableKeyword("_EMISSION");
-                    _coilGlowMat.SetColor("_EmissionColor", emisCol);
-                }
+                IndustrialRaft.Utils.MaterialVisualHelper.SetColorAndEmission(_coilGlowMat, baseCol, emisCol);
             }
 
             if (_statusLedMat != null)
@@ -269,12 +264,7 @@ namespace IndustrialRaft.Client.Presenters
                     ledCol = new Color(0.55f, 0.14f, 0.14f, 1f);
                     emisScale = 0.30f;
                 }
-                _statusLedMat.color = ledCol;
-                if (_statusLedMat.HasProperty("_EmissionColor"))
-                {
-                    _statusLedMat.EnableKeyword("_EMISSION");
-                    _statusLedMat.SetColor("_EmissionColor", ledCol * emisScale);
-                }
+                IndustrialRaft.Utils.MaterialVisualHelper.SetColorAndEmission(_statusLedMat, ledCol, emisScale);
             }
 
             if (_powerBarMat != null)
@@ -296,12 +286,7 @@ namespace IndustrialRaft.Client.Presenters
                     barCol = new Color(0.08f, 0.12f, 0.15f, 1f);
                     barScale = 0f;
                 }
-                _powerBarMat.color = barCol;
-                if (_powerBarMat.HasProperty("_EmissionColor"))
-                {
-                    _powerBarMat.EnableKeyword("_EMISSION");
-                    _powerBarMat.SetColor("_EmissionColor", barCol * barScale);
-                }
+                IndustrialRaft.Utils.MaterialVisualHelper.SetColorAndEmission(_powerBarMat, barCol, barScale);
             }
         }
     }

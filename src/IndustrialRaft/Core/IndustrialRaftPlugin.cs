@@ -180,6 +180,8 @@ namespace IndustrialRaft.Core
             Compat.ShipContextCompat.ClearRuntimeCaches();
             Machines.InductionCookerNode.ClearStaticCache();
             PowerGridPersistence.ClearPendingRestore();
+            PowerGridPersistence.ClearClientSyncDiffCache();
+            Utils.MaterialVisualHelper.ClearCache();
             IndustrialNetworkSync.ResetSession();
             MachineStateRegistry.Clear();
             Systems.Logistics.ConveyorNetworkManager.ClearAll();

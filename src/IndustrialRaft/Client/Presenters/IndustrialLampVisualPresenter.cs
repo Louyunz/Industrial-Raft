@@ -106,12 +106,10 @@ namespace IndustrialRaft.Client.Presenters
             if (_filamentMat != null)
             {
                 Color filColor = lit ? new Color(1.0f, 0.85f, 0.42f, 1f) : new Color(0.28f, 0.24f, 0.20f, 1f);
-                _filamentMat.color = filColor;
-                if (_filamentMat.HasProperty("_EmissionColor"))
-                {
-                    _filamentMat.EnableKeyword("_EMISSION");
-                    _filamentMat.SetColor("_EmissionColor", lit ? new Color(1.0f, 0.78f, 0.28f, 1f) * 3.5f : Color.black);
-                }
+                IndustrialRaft.Utils.MaterialVisualHelper.SetColorAndEmission(
+                    _filamentMat,
+                    filColor,
+                    lit ? new Color(1.0f, 0.78f, 0.28f, 1f) * 3.5f : Color.black);
             }
 
             if (_bulbMat != null)
@@ -119,21 +117,19 @@ namespace IndustrialRaft.Client.Presenters
                 Color bulbColor = lit
                     ? new Color(1.0f, 0.92f, 0.72f, 0.65f)
                     : new Color(0.75f, 0.80f, 0.82f, 0.32f);
-                _bulbMat.color = bulbColor;
-                if (_bulbMat.HasProperty("_EmissionColor"))
-                {
-                    _bulbMat.EnableKeyword("_EMISSION");
-                    _bulbMat.SetColor("_EmissionColor", lit ? new Color(1.0f, 0.80f, 0.42f, 1f) * 1.15f : Color.black);
-                }
+                IndustrialRaft.Utils.MaterialVisualHelper.SetColorAndEmission(
+                    _bulbMat,
+                    bulbColor,
+                    lit ? new Color(1.0f, 0.80f, 0.42f, 1f) * 1.15f : Color.black);
             }
 
             if (_shadeInnerMat != null)
             {
-                if (_shadeInnerMat.HasProperty("_EmissionColor"))
-                {
-                    _shadeInnerMat.EnableKeyword("_EMISSION");
-                    _shadeInnerMat.SetColor("_EmissionColor", lit ? new Color(1.0f, 0.84f, 0.54f, 1f) * 0.45f : Color.black);
-                }
+                Color shadeCol = _shadeInnerMat.HasProperty("_Color") ? _shadeInnerMat.color : Color.white;
+                IndustrialRaft.Utils.MaterialVisualHelper.SetColorAndEmission(
+                    _shadeInnerMat,
+                    shadeCol,
+                    lit ? new Color(1.0f, 0.84f, 0.54f, 1f) * 0.45f : Color.black);
             }
 
             if (_indicatorMat != null)
@@ -163,12 +159,7 @@ namespace IndustrialRaft.Client.Presenters
                     emissionScale = 0.30f;
                 }
 
-                _indicatorMat.color = ledColor;
-                if (_indicatorMat.HasProperty("_EmissionColor"))
-                {
-                    _indicatorMat.EnableKeyword("_EMISSION");
-                    _indicatorMat.SetColor("_EmissionColor", ledColor * emissionScale);
-                }
+                IndustrialRaft.Utils.MaterialVisualHelper.SetColorAndEmission(_indicatorMat, ledColor, emissionScale);
             }
         }
     }

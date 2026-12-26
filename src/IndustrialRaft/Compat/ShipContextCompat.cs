@@ -38,6 +38,7 @@ namespace IndustrialRaft.Compat
         private static Func<uint, ushort> _lookupBlockShipId;
         private static Func<ushort> _getLocalPlayerShipId;
         private static Func<ulong, ushort> _getPlayerShip;
+        private static Func<int> _getShipCount;
         private static Action<ushort> _markShipDirty;
         private static MethodInfo _getActiveShipsMi;
 
@@ -229,6 +230,24 @@ namespace IndustrialRaft.Compat
                         {
                         }
 
+                        try
+                        {
+                            MethodInfo shipCountMi = regType.GetMethod(
+                                "get_ShipCount",
+                                BindingFlags.Public | BindingFlags.Static,
+                                null,
+                                Type.EmptyTypes,
+                                null);
+                            if (shipCountMi != null)
+                            {
+                                _getShipCount = (Func<int>)Delegate.CreateDelegate(
+                                    typeof(Func<int>), shipCountMi);
+                            }
+                        }
+                        catch
+                        {
+                        }
+
                         _bound = true;
                         return;
                     }
@@ -237,6 +256,25 @@ namespace IndustrialRaft.Compat
             catch
             {
                 // Keep soft fallback if MultiRaftCore is unavailable or incompatible.
+            }
+        }
+
+        public static bool HasMultipleShips
+        {
+            get
+            {
+                if (!_bound || _getShipCount == null)
+                {
+                    return false;
+                }
+                try
+                {
+                    return _getShipCount() > 1;
+                }
+                catch
+                {
+                    return false;
+                }
             }
         }
 

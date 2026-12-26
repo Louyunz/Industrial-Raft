@@ -563,11 +563,7 @@ namespace IndustrialRaft.Machines.Biofuel
                     baseCol = new Color(0.32f, 0.34f, 0.36f, 1f);
                     emisCol = Color.black;
                 }
-                _statusLedMat.color = baseCol;
-                if (_statusLedMat.HasProperty("_EmissionColor"))
-                {
-                    _statusLedMat.SetColor("_EmissionColor", emisCol);
-                }
+                MaterialVisualHelper.SetColorAndEmission(_statusLedMat, baseCol, emisCol);
             }
         }
 

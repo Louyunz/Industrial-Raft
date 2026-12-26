@@ -561,13 +561,7 @@ if (filterPreviewSlot != null && filterPreviewSlot.gameObject.activeSelf)
 
         private static void ApplyLed(Material mat, Color c, float em)
         {
-            if (mat == null) return;
-            mat.color = c;
-            if (mat.HasProperty("_EmissionColor"))
-            {
-                mat.EnableKeyword("_EMISSION");
-                mat.SetColor("_EmissionColor", c * em);
-            }
+            MaterialVisualHelper.SetColorAndEmission(mat, c, em);
         }
 
         private void OnDestroy()

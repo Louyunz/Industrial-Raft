@@ -234,8 +234,7 @@ namespace IndustrialRaft.Machines
                 }
                 if (term._isPlaced && term._linkedRadar == radar)
                 {
-                    term.RedrawAllScreensNow();
-                    term.UpdateVisuals(0f);
+                    term.MarkAllScreensDirty();
                 }
             }
         }
@@ -328,9 +327,7 @@ namespace IndustrialRaft.Machines
             }
             if (changed && _isPlaced)
             {
-                RedrawMainScopeTexture();
-                RedrawLeftNavTexture();
-                RedrawRightFireTexture();
+                MarkAllScreensDirty();
                 UpdateVisuals(0f);
                 SyncArmedAudio(false);
             }
@@ -718,9 +715,7 @@ namespace IndustrialRaft.Machines
 
             if (_isPlaced)
             {
-                RedrawMainScopeTexture();
-                RedrawLeftNavTexture();
-                RedrawRightFireTexture();
+                MarkAllScreensDirty();
                 UpdateVisuals(0f);
                 SyncArmedAudio(false);
             }
@@ -1264,6 +1259,11 @@ namespace IndustrialRaft.Machines
         private void RedrawAllScreensNow()
         {
             if (_mfdPresenter != null) _mfdPresenter.RedrawAllScreensNow();
+        }
+
+        internal void MarkAllScreensDirty()
+        {
+            if (_mfdPresenter != null) _mfdPresenter.MarkAllScreensDirty();
         }
 
         private void UpdateVisuals(float dt)

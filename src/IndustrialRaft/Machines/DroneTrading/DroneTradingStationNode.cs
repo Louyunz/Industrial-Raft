@@ -474,12 +474,7 @@ namespace IndustrialRaft.Machines
                     emission = 1.3f;
                 }
 
-                _statusLedMat.color = ledColor;
-                if (_statusLedMat.HasProperty("_EmissionColor"))
-                {
-                    _statusLedMat.EnableKeyword("_EMISSION");
-                    _statusLedMat.SetColor("_EmissionColor", ledColor * emission);
-                }
+                MaterialVisualHelper.SetColorAndEmission(_statusLedMat, ledColor, emission);
             }
 
             if (_beaconLedMat != null || _padBeaconMat != null)
@@ -488,24 +483,8 @@ namespace IndustrialRaft.Machines
                 bool pulse = active && (Mathf.Sin(time * (Logic.IsFlightActive ? 8f : 2.5f)) > 0f);
                 Color col = pulse ? new Color(1.0f, 0.56f, 0.08f, 1f) : new Color(0.22f, 0.10f, 0.02f, 1f);
                 Color emissive = col * (pulse ? 2.4f : 0.15f);
-                if (_beaconLedMat != null)
-                {
-                    _beaconLedMat.color = col;
-                    if (_beaconLedMat.HasProperty("_EmissionColor"))
-                    {
-                        _beaconLedMat.EnableKeyword("_EMISSION");
-                        _beaconLedMat.SetColor("_EmissionColor", emissive);
-                    }
-                }
-                if (_padBeaconMat != null)
-                {
-                    _padBeaconMat.color = col;
-                    if (_padBeaconMat.HasProperty("_EmissionColor"))
-                    {
-                        _padBeaconMat.EnableKeyword("_EMISSION");
-                        _padBeaconMat.SetColor("_EmissionColor", emissive);
-                    }
-                }
+                MaterialVisualHelper.SetColorAndEmission(_beaconLedMat, col, emissive);
+                MaterialVisualHelper.SetColorAndEmission(_padBeaconMat, col, emissive);
             }
         }
 

@@ -245,6 +245,9 @@ namespace IndustrialRaft.Machines
         private float _yawVelocityDeg;
         private float _pitchVelocityDeg;
         private float _recoilOffset;
+        private float _lastAppliedYaw = float.NaN;
+        private float _lastAppliedPitch = float.NaN;
+        private float _lastAppliedRecoil = float.NaN;
 
         private Block _selfBlock;
         private readonly List<CationCannonTraverseLogic.Obb> _hullObstacles = new List<CationCannonTraverseLogic.Obb>(64);
@@ -499,30 +502,37 @@ namespace IndustrialRaft.Machines
                 if (indicatorRenderer != null)
                 {
                     _indicatorMat = indicatorRenderer.material;
+                    EnableEmissionOnce(_indicatorMat);
                 }
                 if (muzzleGlowRenderer != null)
                 {
                     _muzzleGlowMat = muzzleGlowRenderer.material;
+                    EnableEmissionOnce(_muzzleGlowMat);
                 }
                 if (coilGlowCoreRenderer != null)
                 {
                     _coilGlowCoreMat = coilGlowCoreRenderer.material;
+                    EnableEmissionOnce(_coilGlowCoreMat);
                 }
                 if (coilGlowMidRenderer != null)
                 {
                     _coilGlowMidMat = coilGlowMidRenderer.material;
+                    EnableEmissionOnce(_coilGlowMidMat);
                 }
                 if (coilGlowEdgeRenderer != null)
                 {
                     _coilGlowEdgeMat = coilGlowEdgeRenderer.material;
+                    EnableEmissionOnce(_coilGlowEdgeMat);
                 }
                 if (ionChannelRenderer != null)
                 {
                     _ionChannelMat = ionChannelRenderer.material;
+                    EnableEmissionOnce(_ionChannelMat);
                 }
                 if (sideEnergyGrilleRenderer != null)
                 {
                     _sideEnergyGrilleMat = sideEnergyGrilleRenderer.material;
+                    EnableEmissionOnce(_sideEnergyGrilleMat);
                 }
                 if (frontHeatFinRenderers != null && frontHeatFinRenderers.Length > 0)
                 {
@@ -532,6 +542,7 @@ namespace IndustrialRaft.Machines
                         if (frontHeatFinRenderers[i] != null)
                         {
                             _frontHeatFinMats[i] = frontHeatFinRenderers[i].material;
+                            EnableEmissionOnce(_frontHeatFinMats[i]);
                         }
                     }
                 }
@@ -551,6 +562,7 @@ namespace IndustrialRaft.Machines
                             Material wm = coolantWaterRenderers[i].material;
                             wm.mainTexture = _coolantWaterTex;
                             wm.color = Color.white;
+                            EnableEmissionOnce(wm);
                             _coolantWaterMats[i] = wm;
                         }
                     }
@@ -564,6 +576,7 @@ namespace IndustrialRaft.Machines
                         if (ventGlowRenderers[i] != null)
                         {
                             _ventGlowMats[i] = ventGlowRenderers[i].material;
+                            EnableEmissionOnce(_ventGlowMats[i]);
                         }
                     }
                 }
@@ -575,6 +588,7 @@ namespace IndustrialRaft.Machines
                         if (chargeBarRenderers[i] != null)
                         {
                             _chargeBarMats[i] = chargeBarRenderers[i].material;
+                            EnableEmissionOnce(_chargeBarMats[i]);
                         }
                     }
                 }
@@ -1237,7 +1251,8 @@ namespace IndustrialRaft.Machines
             if (RequiresFreshWater)
             {
                 _pipeDrawTimer += dt;
-                if (_pipeDrawTimer >= 0.5f)
+                float pipeInterval = RaftGameFacade.IsHost ? 0.5f : 1.5f;
+                if (_pipeDrawTimer >= pipeInterval)
                 {
                     _pipeDrawTimer = 0f;
                     RefreshWaterPipeConnectionAndSupply();
@@ -1359,7 +1374,7 @@ namespace IndustrialRaft.Machines
             if (!force)
             {
                 bool countChanged = placedCount != _lastPlacedBlockCount;
-                float minInterval = countChanged ? 0.25f : 0.60f;
+                float minInterval = countChanged ? 0.25f : 1.50f;
                 if (_obstacleRefreshTimer < minInterval)
                 {
                     return;
@@ -1376,6 +1391,7 @@ namespace IndustrialRaft.Machines
             }
 
             ushort selfShipId = RaftGameFacade.GetShipId(transform);
+            bool skipShipCheck = !ShipContextCompat.HasMultipleShips && selfShipId == 0;
             Vector3 selfPos = transform.position;
             float maxDistSq = CationCannonTraverseLogic.BroadPhaseBlockSearchRadiusMeters *
                               CationCannonTraverseLogic.BroadPhaseBlockSearchRadiusMeters;
@@ -1407,7 +1423,7 @@ namespace IndustrialRaft.Machines
                 {
                     continue;
                 }
-                if (ShipContextCompat.ResolveBlockShipId(other) != selfShipId)
+                if (!skipShipCheck && ShipContextCompat.ResolveBlockShipId(other) != selfShipId)
                 {
                     continue;
                 }
@@ -1609,8 +1625,28 @@ namespace IndustrialRaft.Machines
             return true;
         }
 
+        private static void EnableEmissionOnce(Material mat)
+        {
+            if (mat != null && mat.HasProperty("_EmissionColor"))
+            {
+                mat.EnableKeyword("_EMISSION");
+            }
+        }
+
         private void ApplyTurretPivotTransforms()
         {
+            float recoil = RuntimeServices.HasClient ? _recoilOffset : 0f;
+            if (!float.IsNaN(_lastAppliedYaw)
+                && Mathf.Abs(_currentYawDeg - _lastAppliedYaw) < 0.001f
+                && Mathf.Abs(_currentPitchDeg - _lastAppliedPitch) < 0.001f
+                && Mathf.Abs(recoil - _lastAppliedRecoil) < 0.0005f)
+            {
+                return;
+            }
+            _lastAppliedYaw = _currentYawDeg;
+            _lastAppliedPitch = _currentPitchDeg;
+            _lastAppliedRecoil = recoil;
+
             if (turretYawPivot != null)
             {
                 turretYawPivot.localRotation = Quaternion.Euler(0f, _currentYawDeg, 0f);
@@ -1623,7 +1659,6 @@ namespace IndustrialRaft.Machines
                     CationCannonTraverseLogic.BarrelPivotRelX,
                     CationCannonTraverseLogic.BarrelPivotRelY,
                     CationCannonTraverseLogic.BarrelPivotRelZ);
-                float recoil = RuntimeServices.HasClient ? _recoilOffset : 0f;
                 barrelPitchPivot.localPosition = basePos - barrelPitchPivot.localRotation * Vector3.forward * recoil;
             }
         }
@@ -1633,12 +1668,10 @@ namespace IndustrialRaft.Machines
             yawErr = 999f;
             pitchErr = 999f;
 
-            _obstacleRefreshTimer += dt;
             if (_blockedSyncCooldown > 0f)
             {
                 _blockedSyncCooldown = Mathf.Max(0f, _blockedSyncCooldown - dt);
             }
-            RefreshHullObstacles(false);
 
             bool prevBlocked = _isTraverseBlocked;
 
@@ -1673,10 +1706,21 @@ namespace IndustrialRaft.Machines
             }
 
             bool canSlew = _switchOn && _isPowered && !_isGridTripped && (_hasTargetEntity || _hasTargetPosition || _hasTargetShip);
+            bool needsPhysicsStep = canSlew
+                || Mathf.Abs(_yawVelocityDeg) >= 0.01f
+                || Mathf.Abs(_pitchVelocityDeg) >= 0.01f
+                || _isCurrentPoseColliding;
+
+            if (needsPhysicsStep)
+            {
+                _obstacleRefreshTimer += dt;
+                RefreshHullObstacles(false);
+            }
+
             if (!canSlew)
             {
                 // 断电、关机或取消锁定时按惯性平稳刹停，且仍遵守船体物理碰撞限位；完全静止且无碰撞时跳过 OBB 求解
-                if (Mathf.Abs(_yawVelocityDeg) >= 0.01f || Mathf.Abs(_pitchVelocityDeg) >= 0.01f || _isCurrentPoseColliding)
+                if (needsPhysicsStep)
                 {
                     CationCannonTraverseLogic.StepConstrainedCoast(
                         ref _currentYawDeg,
@@ -2663,7 +2707,15 @@ namespace IndustrialRaft.Machines
             {
                 return;
             }
-            ApplyTurretPivotTransforms();
+
+            Camera cam = Helper.MainCamera;
+            if (dt > 0f && cam != null && _phase == CationCannonPhase.Idle && _ventDelayTimer <= 0f && _ventSteamTimer <= 0f)
+            {
+                if ((cam.transform.position - transform.position).sqrMagnitude > 40f * 40f)
+                {
+                    return;
+                }
+            }
 
             // 炮管保持闭合固定；射击完成后延迟 VentStartDelay 秒，再翻开三片装甲散热盖板（48°）并喷出高压冷却蒸汽
             if (_ventDelayTimer > 0f && dt > 0f)
@@ -2735,23 +2787,19 @@ namespace IndustrialRaft.Machines
             // 3 级渐变发光电磁加速线圈：中心亮白金 -> 中层炽橙 -> 边缘暗红（告别纯色平涂）
             if (_coilGlowCoreMat != null && _coilGlowCoreMat.HasProperty("_EmissionColor"))
             {
-                _coilGlowCoreMat.EnableKeyword("_EMISSION");
                 _coilGlowCoreMat.SetColor("_EmissionColor", new Color(1.00f, 0.94f, 0.74f, 1f) * (coreIntensity * 1.45f));
             }
             if (_coilGlowMidMat != null && _coilGlowMidMat.HasProperty("_EmissionColor"))
             {
-                _coilGlowMidMat.EnableKeyword("_EMISSION");
                 _coilGlowMidMat.SetColor("_EmissionColor", new Color(1.00f, 0.44f, 0.08f, 1f) * (coreIntensity * 1.10f));
             }
             if (_coilGlowEdgeMat != null && _coilGlowEdgeMat.HasProperty("_EmissionColor"))
             {
-                _coilGlowEdgeMat.EnableKeyword("_EMISSION");
                 _coilGlowEdgeMat.SetColor("_EmissionColor", new Color(0.68f, 0.10f, 0.04f, 1f) * (coreIntensity * 0.72f));
             }
             // 中央等离子导轨：冰蓝辉光
             if (_ionChannelMat != null && _ionChannelMat.HasProperty("_EmissionColor"))
             {
-                _ionChannelMat.EnableKeyword("_EMISSION");
                 _ionChannelMat.SetColor("_EmissionColor", new Color(0.34f, 0.88f, 1.00f, 1f) * (coreIntensity * 1.15f));
             }
             if (_ventGlowMats != null)
@@ -2765,7 +2813,6 @@ namespace IndustrialRaft.Machines
                     Material vm = _ventGlowMats[i];
                     if (vm != null && vm.HasProperty("_EmissionColor"))
                     {
-                        vm.EnableKeyword("_EMISSION");
                         vm.SetColor("_EmissionColor", heatEmis);
                     }
                 }
@@ -2796,7 +2843,6 @@ namespace IndustrialRaft.Machines
                     if (fm.HasProperty("_Color")) fm.color = finBase;
                     if (fm.HasProperty("_EmissionColor"))
                     {
-                        fm.EnableKeyword("_EMISSION");
                         fm.SetColor("_EmissionColor", finEmis);
                     }
                 }
@@ -2837,12 +2883,12 @@ namespace IndustrialRaft.Machines
 
                 _waterTexTimer += dt;
                 bool stateChanged = Mathf.Abs(fillLevel - _lastWaterFill) > 0.01f || Mathf.Abs(boilAmount - _lastWaterBoil) > 0.05f;
-                float targetInterval = (boilAmount > 0.2f || stateChanged) ? 0.10f : 0.25f;
+                float targetInterval = (boilAmount > 0.2f || stateChanged) ? 0.10f : 0.45f;
                 bool withinView = true;
-                if (dt > 0f && Camera.main != null)
+                if (dt > 0f && cam != null)
                 {
-                    Vector3 camDelta = Camera.main.transform.position - transform.position;
-                    if (camDelta.sqrMagnitude > 35f * 35f)
+                    Vector3 camDelta = cam.transform.position - transform.position;
+                    if (camDelta.sqrMagnitude > 25f * 25f)
                     {
                         withinView = false;
                     }
@@ -2863,7 +2909,6 @@ namespace IndustrialRaft.Machines
                     if (wm == null) continue;
                     if (wm.HasProperty("_EmissionColor"))
                     {
-                        wm.EnableKeyword("_EMISSION");
                         wm.SetColor("_EmissionColor", waterEmis);
                     }
                 }
@@ -2896,7 +2941,6 @@ namespace IndustrialRaft.Machines
                 if (_sideEnergyGrilleMat.HasProperty("_Color")) _sideEnergyGrilleMat.color = grilleBase;
                 if (_sideEnergyGrilleMat.HasProperty("_EmissionColor"))
                 {
-                    _sideEnergyGrilleMat.EnableKeyword("_EMISSION");
                     _sideEnergyGrilleMat.SetColor("_EmissionColor", grilleEmis);
                 }
             }
@@ -2966,7 +3010,6 @@ namespace IndustrialRaft.Machines
                 if (_indicatorMat.HasProperty("_Color")) _indicatorMat.color = baseCol;
                 if (_indicatorMat.HasProperty("_EmissionColor"))
                 {
-                    _indicatorMat.EnableKeyword("_EMISSION");
                     _indicatorMat.SetColor("_EmissionColor", emisCol);
                 }
             }
@@ -2992,7 +3035,6 @@ namespace IndustrialRaft.Machines
                 if (_muzzleGlowMat.HasProperty("_Color")) _muzzleGlowMat.color = c;
                 if (_muzzleGlowMat.HasProperty("_EmissionColor"))
                 {
-                    _muzzleGlowMat.EnableKeyword("_EMISSION");
                     _muzzleGlowMat.SetColor("_EmissionColor", new Color(0.32f, 0.75f, 1.0f, 1f) * glow);
                 }
             }
@@ -3016,7 +3058,6 @@ namespace IndustrialRaft.Machines
                     if (m.HasProperty("_Color")) m.color = baseCol;
                     if (m.HasProperty("_EmissionColor"))
                     {
-                        m.EnableKeyword("_EMISSION");
                         m.SetColor("_EmissionColor", emisCol);
                     }
                 }

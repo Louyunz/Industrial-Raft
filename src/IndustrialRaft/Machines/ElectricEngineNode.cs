@@ -429,15 +429,7 @@ RuntimeServices.Audio.UpdateElectricEngineAudio(this, IsRunning, false);
                     emisCol = new Color(0.18f, 0.04f, 0.04f, 1f);
                 }
 
-                if (_indicatorMat.HasProperty("_Color"))
-                {
-                    _indicatorMat.color = baseCol;
-                }
-                if (_indicatorMat.HasProperty("_EmissionColor"))
-                {
-                    _indicatorMat.EnableKeyword("_EMISSION");
-                    _indicatorMat.SetColor("_EmissionColor", emisCol);
-                }
+                MaterialVisualHelper.SetColorAndEmission(_indicatorMat, baseCol, emisCol);
             }
         }
 

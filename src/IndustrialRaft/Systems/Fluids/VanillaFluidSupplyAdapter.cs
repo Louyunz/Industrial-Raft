@@ -310,7 +310,7 @@ namespace IndustrialRaft.Systems.Fluids
     /// </summary>
     public static class VanillaFluidSupplyAdapter
     {
-        private const float SnapshotCacheTtlSeconds = 0.2f;
+        private const float SnapshotCacheTtlSeconds = 0.75f;
         private const float PipeCenterlineHeight = 0.14f;
 
         private sealed class RegisteredMachineInlet
@@ -324,6 +324,7 @@ namespace IndustrialRaft.Systems.Fluids
         internal sealed class RaftWaterNetworkSnapshot
         {
             public float Timestamp;
+            public int LastPlacedBlockCount;
             public Transform Pivot;
             public readonly List<WaterPipeNode> PipeNodes = new List<WaterPipeNode>();
             public readonly List<Block> PipeBlocks = new List<Block>();
@@ -342,6 +343,8 @@ namespace IndustrialRaft.Systems.Fluids
 
         private static readonly Dictionary<Transform, RaftWaterNetworkSnapshot> _cachedSnapshots =
             new Dictionary<Transform, RaftWaterNetworkSnapshot>();
+        private static readonly Dictionary<int, bool> _vanillaItemHasWaterSinkSocket =
+            new Dictionary<int, bool>();
         private static readonly List<RegisteredMachineInlet> _registeredMachineInlets = new List<RegisteredMachineInlet>();
         private static readonly List<IFluidPipeFreshWaterSource> _registeredFluidSources = new List<IFluidPipeFreshWaterSource>();
 
@@ -353,6 +356,7 @@ namespace IndustrialRaft.Systems.Fluids
         private static void HandleSessionCleanup()
         {
             _cachedSnapshots.Clear();
+            _vanillaItemHasWaterSinkSocket.Clear();
             _registeredMachineInlets.Clear();
             _registeredFluidSources.Clear();
         }
@@ -471,9 +475,12 @@ namespace IndustrialRaft.Systems.Fluids
             }
 
             float now = Time.unscaledTime;
+            List<Block> placed = BlockCreator.GetPlacedBlocks();
+            int placedCount = placed != null ? placed.Count : 0;
             RaftWaterNetworkSnapshot cached;
             if (_cachedSnapshots.TryGetValue(pivot, out cached)
                 && cached != null
+                && cached.LastPlacedBlockCount == placedCount
                 && (now - cached.Timestamp) <= SnapshotCacheTtlSeconds)
             {
                 return cached;
@@ -499,6 +506,8 @@ namespace IndustrialRaft.Systems.Fluids
             snap.Pivot = pivot;
 
             List<Block> placed = BlockCreator.GetPlacedBlocks();
+            snap.LastPlacedBlockCount = placed != null ? placed.Count : 0;
+            bool skipShipCheck = !ShipContextCompat.HasMultipleShips && targetShipId == 0;
             if (placed != null)
             {
                 for (int i = 0; i < placed.Count; i++)
@@ -508,7 +517,7 @@ namespace IndustrialRaft.Systems.Fluids
                     {
                         continue;
                     }
-                    if (RaftGameFacade.GetShipId(b.transform) != targetShipId)
+                    if (!skipShipCheck && RaftGameFacade.GetShipId(b.transform) != targetShipId)
                     {
                         continue;
                     }
@@ -615,8 +624,22 @@ namespace IndustrialRaft.Systems.Fluids
                     }
                     else
                     {
-                        // 兜底发现其他带 PipeSocketType.Input_Water 的原版/兼容用水设备
-                        AddGenericVanillaWaterSinkSockets(snap, pivot, b.transform, uname, waterCfg, buildVisualPorts);
+                        // 跳过 IndustrialRaft 自定义物品，并按原版 UniqueIndex 缓存是否含 PipeSocket_Tank，避免对 ~1000 个普通方块每帧 GetComponentsInChildren
+                        int itemIdx = b.buildableItem.UniqueIndex;
+                        if (itemIdx >= 29000 || (!string.IsNullOrEmpty(uname) && uname.StartsWith("IR_", StringComparison.Ordinal)))
+                        {
+                            continue;
+                        }
+                        bool mayHaveSocket;
+                        if (_vanillaItemHasWaterSinkSocket.TryGetValue(itemIdx, out mayHaveSocket) && !mayHaveSocket)
+                        {
+                            continue;
+                        }
+                        bool foundAny = AddGenericVanillaWaterSinkSockets(snap, pivot, b.transform, uname, waterCfg, buildVisualPorts);
+                        if (!_vanillaItemHasWaterSinkSocket.ContainsKey(itemIdx))
+                        {
+                            _vanillaItemHasWaterSinkSocket[itemIdx] = foundAny;
+                        }
                     }
                 }
             }
@@ -728,7 +751,7 @@ namespace IndustrialRaft.Systems.Fluids
             snap.SinkPortRayTargets.Add(rayTargetWorld);
         }
 
-        private static void AddGenericVanillaWaterSinkSockets(
+        private static bool AddGenericVanillaWaterSinkSockets(
             RaftWaterNetworkSnapshot snap,
             Transform pivot,
             Transform ownerTransform,
@@ -739,7 +762,7 @@ namespace IndustrialRaft.Systems.Fluids
             PipeSocket_Tank[] sockets = ownerTransform.GetComponentsInChildren<PipeSocket_Tank>(true);
             if (sockets == null || sockets.Length == 0)
             {
-                return;
+                return false;
             }
 
             Vector3 upOffset = ownerTransform.up * PipeCenterlineHeight;
@@ -811,6 +834,7 @@ namespace IndustrialRaft.Systems.Fluids
                     }
                 }
             }
+            return true;
         }
 
         internal static float PushToVanillaSinkListHost(

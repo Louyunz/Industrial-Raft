@@ -789,20 +789,11 @@ namespace IndustrialRaft.Machines
 
         private static void ApplyEmissive(Renderer r, Color col, float strength)
         {
-            if (r == null || r.material == null)
+            if (r == null)
             {
                 return;
             }
-            r.material.color = col;
-            if (strength <= 0.001f)
-            {
-                r.material.SetColor("_EmissionColor", Color.black);
-            }
-            else
-            {
-                r.material.EnableKeyword("_EMISSION");
-                r.material.SetColor("_EmissionColor", col * strength);
-            }
+            MaterialVisualHelper.SetColorAndEmission(r.material, col, strength);
         }
 
         private void InitScreenSurface()
