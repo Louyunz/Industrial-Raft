@@ -334,11 +334,7 @@ namespace IndustrialRaft.Machines
                 }
 
                 PickupItem pickup = netItem.PickupItem;
-                if (pickup == null || !pickup.canBePickedUp || pickup.isDropped)
-                {
-                    continue;
-                }
-                if (pickup.pickupItemType != PickupItemType.Default)
+                if (!IsCollectibleUnderwaterPickup(pickup))
                 {
                     continue;
                 }
@@ -390,7 +386,7 @@ namespace IndustrialRaft.Machines
                     continue;
                 }
                 PickupItem pickup = netItem.PickupItem;
-                if (pickup == null || !pickup.canBePickedUp)
+                if (!IsCollectibleUnderwaterPickup(pickup))
                 {
                     continue;
                 }
@@ -459,6 +455,25 @@ namespace IndustrialRaft.Machines
             }
             _nearbyCandidates.Remove(target);
             ScanNearbyUnderwaterNodes();
+        }
+
+        private static bool IsCollectibleUnderwaterPickup(PickupItem pickup)
+        {
+            if (pickup == null || pickup.isDropped)
+            {
+                return false;
+            }
+            if (pickup.pickupItemType != PickupItemType.Default)
+            {
+                return false;
+            }
+            if (pickup.CompareTag("NotPickupable"))
+            {
+                return false;
+            }
+            // 原版水下矿点（铁/铜/沙/黏土/海底废料/水下石块）带 PickupHook 标签且 canBePickedUp=false，
+            // 仅允许钩子采集；海草与巨蛤则是 canBePickedUp=true 的徒手拾取物。
+            return pickup.canBePickedUp || pickup.CompareTag("PickupHook");
         }
 
         private static string ResolvePickupPrimaryItemName(PickupItem pickup)

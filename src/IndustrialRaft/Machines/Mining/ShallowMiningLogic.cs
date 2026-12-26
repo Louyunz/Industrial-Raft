@@ -59,8 +59,8 @@ namespace IndustrialRaft.Machines.Mining
             "Clay",
             "Scrap",
             "Stone",
-            "Seaweed",
-            "GiantClam"
+            "SeaVine",
+            "Placeable_GiantClam"
         };
 
         public const uint AllFiltersMask = (1u << 8) - 1u;

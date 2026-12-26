@@ -2911,7 +2911,10 @@ namespace IndustrialRaft.Tests
         {
             ShallowMiningLogic logic = new ShallowMiningLogic();
             AssertTrue(logic.IsItemAllowed("MetalOre"), "MetalOre enabled by default");
-            AssertTrue(logic.IsItemAllowed("GiantClam"), "GiantClam enabled by default");
+            AssertTrue(logic.IsItemAllowed("SeaVine"), "SeaVine enabled by default");
+            AssertTrue(logic.IsItemAllowed("Placeable_GiantClam"), "Placeable_GiantClam enabled by default");
+            AssertFalse(logic.IsItemAllowed("Seaweed"), "Legacy wrong name Seaweed is rejected");
+            AssertFalse(logic.IsItemAllowed("GiantClam"), "Legacy wrong name GiantClam is rejected");
             AssertFalse(logic.IsItemAllowed("TitaniumOre"), "TitaniumOre is not a shallow target");
 
             logic.ClearAllFilters();
