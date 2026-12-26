@@ -87,7 +87,8 @@ namespace IndustrialRaft.Client
                 return;
             }
 
-            if (RaftGameFacade.IsAnyMenuOpen)
+            if (RaftGameFacade.IsAnyMenuOpen
+                || (IndustrialRaft.UI.DigitalStorageTerminalUI.Instance != null && IndustrialRaft.UI.DigitalStorageTerminalUI.Instance.IsOpen))
             {
                 if (_previewWire != null && _previewWire.gameObject.activeSelf)
                 {
@@ -105,6 +106,16 @@ namespace IndustrialRaft.Client
             bool holdingWrench = selectedItem != null && selectedItem.UniqueIndex == PluginInfo.ItemIndexWrench;
             bool holdingConveyor = selectedItem != null && selectedItem.UniqueIndex == PluginInfo.ItemIndexConveyorBelt;
             bool holdingMultimeter = selectedItem != null && selectedItem.UniqueIndex == PluginInfo.ItemIndexMultimeter;
+            bool holdingFiber = selectedItem != null && selectedItem.UniqueIndex == PluginInfo.ItemIndexDigitalFiberConnector;
+
+            if (holdingFiber)
+            {
+                if (_hasStartEndpoint)
+                {
+                    CancelSelection();
+                }
+                return;
+            }
 
             PowerEndpoint aimed;
             bool hasAimed = TryRaycastEndpoint(player, out aimed);
@@ -192,6 +203,7 @@ namespace IndustrialRaft.Client
                     || BatteryPowerPatches.IsConnectorInstalled(aimed.Battery);
                 bool canConnect = hasAimed && !aimed.Equals(_startEndpoint)
                     && aimedBatteryReady
+                    && PowerGridManager.AreEndpointsOnSameShip(_startEndpoint, aimed)
                     && Vector3.Distance(_startEndpoint.GetWorldCenter(), aimed.GetWorldCenter()) <= PowerGridManager.MaxConnectorLength;
 
                 _previewWire.UpdatePreview(

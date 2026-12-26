@@ -300,5 +300,22 @@
     "maxBufferedDrillBits": 10,
     "maxOutputBuffer": 32,
     "sonarGridRadius": 2
+  },
+  "digitalStorage": {
+    "driveBasePowerW": 40.0,
+    "drivePerDiskPowerW": 10.0,
+    "busBasePowerW": 25.0,
+    "terminalBasePowerW": 15.0,
+    "wirelessApBasePowerW": 30.0,
+    "dataCablePowerW": 0.0,
+    "wirelessApRangeM": 120.0,
+    "fiberMaxLengthM": 24.0,
+    "disk1KMaxItems": 1024,
+    "disk1KMaxTypes": 16,
+    "disk4KMaxItems": 4096,
+    "disk4KMaxTypes": 32,
+    "disk16KMaxItems": 16384,
+    "disk16KMaxTypes": 64,
+    "stateBroadcastThrottleSeconds": 0.5
   }
 }

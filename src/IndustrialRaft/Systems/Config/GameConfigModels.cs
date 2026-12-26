@@ -384,6 +384,27 @@ namespace IndustrialRaft.Systems.Config
             new Dictionary<string, float>(System.StringComparer.OrdinalIgnoreCase);
     }
 
+    public sealed class DigitalStorageConfig
+    {
+        public float DriveBasePowerW = 40f;
+        public float DrivePerDiskPowerW = 10f;
+        public float BusBasePowerW = 25f;
+        public float TerminalBasePowerW = 15f;
+        public float WirelessApBasePowerW = 30f;
+        public float DataCablePowerW = 0f;
+        public float WirelessApRangeM = 120f;
+        public float FiberMaxLengthM = 24f;
+        public float DriveWirelessRangeM = 45f;
+        public float BusWirelessRangeM = 120f;
+        public int Disk1KMaxItems = 1024;
+        public int Disk1KMaxTypes = 16;
+        public int Disk4KMaxItems = 4096;
+        public int Disk4KMaxTypes = 32;
+        public int Disk16KMaxItems = 16384;
+        public int Disk16KMaxTypes = 64;
+        public float StateBroadcastThrottleSeconds = 0.5f;
+    }
+
     public sealed class MachinesConfigRoot
     {
         public bool IsLoaded;
@@ -415,6 +436,7 @@ namespace IndustrialRaft.Systems.Config
         public FarmBotStationConfig FarmBotStation;
         public ShallowMiningPlatformConfig ShallowMiningPlatform;
         public DeepMiningPlatformConfig DeepMiningPlatform;
+        public DigitalStorageConfig DigitalStorage;
     }
 
     public sealed class ProcessingRecipeConfig

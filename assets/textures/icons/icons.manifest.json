@@ -591,6 +591,46 @@
       "elevation": 30,
       "lens": 50,
       "padding": 0.06
+    },
+    "IR_Placeable_DigitalStorageDrive": {
+      "mode": "svg",
+      "source": "assets/textures/icons/svg/IR_Placeable_DigitalStorageDrive.svg"
+    },
+    "IR_Placeable_DigitalStorageBus": {
+      "mode": "svg",
+      "source": "assets/textures/icons/svg/IR_Placeable_DigitalStorageBus.svg"
+    },
+    "IR_Item_StorageDisk1K": {
+      "mode": "svg",
+      "source": "assets/textures/icons/svg/IR_Item_StorageDisk1K.svg"
+    },
+    "IR_Item_StorageDisk4K": {
+      "mode": "svg",
+      "source": "assets/textures/icons/svg/IR_Item_StorageDisk4K.svg"
+    },
+    "IR_Item_StorageDisk16K": {
+      "mode": "svg",
+      "source": "assets/textures/icons/svg/IR_Item_StorageDisk16K.svg"
+    },
+    "IR_Tool_WirelessStorageTerminal": {
+      "mode": "svg",
+      "source": "assets/textures/icons/svg/IR_Tool_WirelessStorageTerminal.svg"
+    },
+    "IR_Placeable_DigitalStorageTerminal": {
+      "mode": "svg",
+      "source": "assets/textures/icons/svg/IR_Placeable_DigitalStorageTerminal.svg"
+    },
+    "IR_Placeable_DigitalStorageWirelessAp": {
+      "mode": "svg",
+      "source": "assets/textures/icons/svg/IR_Placeable_DigitalStorageWirelessAp.svg"
+    },
+    "IR_Placeable_DigitalDataCable": {
+      "mode": "svg",
+      "source": "assets/textures/icons/svg/IR_Placeable_DigitalDataCable.svg"
+    },
+    "IR_Tool_DigitalFiberConnector": {
+      "mode": "svg",
+      "source": "assets/textures/icons/svg/IR_Tool_DigitalFiberConnector.svg"
     }
   }
 }

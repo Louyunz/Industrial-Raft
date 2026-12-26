@@ -63,6 +63,16 @@ namespace IndustrialRaft.Items
             ApplyLocalizedItem(_biofuelFactoryItem, "biofuel_factory");
             ApplyLocalizedItem(_slopedRoofDoorItem, "sloped_roof_door");
             ApplyLocalizedItem(_slopedRoofDoorTallItem, "sloped_roof_door_tall");
+            ApplyLocalizedItem(_digitalStorageDriveItem, "digital_storage_drive");
+            ApplyLocalizedItem(_digitalStorageBusItem, "digital_storage_bus");
+            ApplyLocalizedItem(_storageDisk1KItem, "storage_disk_1k");
+            ApplyLocalizedItem(_storageDisk4KItem, "storage_disk_4k");
+            ApplyLocalizedItem(_storageDisk16KItem, "storage_disk_16k");
+            ApplyLocalizedItem(_wirelessStorageTerminalItem, "wireless_storage_terminal");
+            ApplyLocalizedItem(_digitalStorageTerminalItem, "digital_storage_terminal");
+            ApplyLocalizedItem(_digitalStorageWirelessApItem, "digital_storage_wireless_ap");
+            ApplyLocalizedItem(_digitalDataCableItem, "digital_data_cable");
+            ApplyLocalizedItem(_digitalFiberConnectorItem, "digital_fiber_connector");
         }
 
         private static void ApplyLocalizedItem(Item_Base item, string itemId)

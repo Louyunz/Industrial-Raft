@@ -34,7 +34,11 @@ namespace IndustrialRaft.Systems
         FarmBotStation = 26,
         ShallowMiningPlatform = 27,
         DeepMiningPlatform = 28,
-        BiofuelFactory = 29
+        BiofuelFactory = 29,
+        DigitalStorageDrive = 30,
+        DigitalStorageBus = 31,
+        DigitalStorageTerminal = 32,
+        DigitalStorageWirelessAp = 33
     }
 
     public class PowerGridNetworkState
@@ -44,6 +48,7 @@ namespace IndustrialRaft.Systems
         public float ConsumedW;
         public float LoadRatio;
         public float SupplyCapacityRatio;
+        public bool IsPowered;
         public bool IsTripped;
         public bool HasAnyGenerator;
         public int ActiveGeneratorCount;

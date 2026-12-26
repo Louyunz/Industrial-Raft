@@ -2135,6 +2135,14 @@ namespace IndustrialRaft.Items
                     return LocalizationStore.T("item.solar_panel.name");
                 case PowerEndpointKind.BiofuelTurbine:
                     return LocalizationStore.T("item.biofuel_turbine.name");
+                case PowerEndpointKind.DigitalStorageDrive:
+                    return LocalizationStore.T("item.digital_storage_drive.name");
+                case PowerEndpointKind.DigitalStorageBus:
+                    return LocalizationStore.T("item.digital_storage_bus.name");
+                case PowerEndpointKind.DigitalStorageTerminal:
+                    return LocalizationStore.T("item.digital_storage_terminal.name");
+                case PowerEndpointKind.DigitalStorageWirelessAp:
+                    return LocalizationStore.T("item.digital_storage_wireless_ap.name");
                 case PowerEndpointKind.Battery:
                 {
                     if (ep.Battery != null)

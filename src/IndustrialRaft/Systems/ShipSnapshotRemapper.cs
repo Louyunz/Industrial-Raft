@@ -95,6 +95,25 @@ namespace IndustrialRaft.Systems
                     continue;
                 }
 
+                if (tag == "MELINK" && parts.Length >= 11)
+                {
+                    uint newIdxA = MapIndex(ParseUInt(parts[2]), oldToNew);
+                    uint newIdxB = MapIndex(ParseUInt(parts[7]), oldToNew);
+                    sb.Append("MELINK|")
+                      .Append(parts[1]).Append('|')
+                      .Append(newIdxA.ToString(CultureInfo.InvariantCulture)).Append('|')
+                      .Append(parts[3]).Append('|')
+                      .Append(parts[4]).Append('|')
+                      .Append(parts[5]).Append('|')
+                      .Append(parts[6]).Append('|')
+                      .Append(newIdxB.ToString(CultureInfo.InvariantCulture)).Append('|')
+                      .Append(parts[8]).Append('|')
+                      .Append(parts[9]).Append('|')
+                      .Append(parts[10])
+                      .Append('\n');
+                    continue;
+                }
+
                 if (tag == "CONVEYOR" && parts.Length >= 8)
                 {
                     string rawSpanId = UnescapeToken(parts[1]);

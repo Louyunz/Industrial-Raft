@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <filter id="ds" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#050b12" flood-opacity="0.6"/>
+    </filter>
+    <filter id="glowCyan" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="3" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <linearGradient id="hubTop" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#879bad"/>
+      <stop offset="100%" stop-color="#485664"/>
+    </linearGradient>
+    <linearGradient id="hubLeft" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#536373"/>
+      <stop offset="100%" stop-color="#28323d"/>
+    </linearGradient>
+    <linearGradient id="hubRight" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#313d49"/>
+      <stop offset="100%" stop-color="#171e26"/>
+    </linearGradient>
+    <radialGradient id="coreGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#d4fbff"/>
+      <stop offset="45%" stop-color="#1ee6ff"/>
+      <stop offset="100%" stop-color="#074d6e"/>
+    </radialGradient>
+  </defs>
+
+  <g transform="translate(128,136) scale(0.90) translate(-128,-128)">
+  <!-- Wireless signal arcs around antenna tip -->
+  <g fill="none" stroke="#22e4ff" stroke-linecap="round" filter="url(#glowCyan)">
+    <path d="M 96,48 A 36,36 0 0,1 160,48" stroke-width="4" stroke-opacity="0.9"/>
+    <path d="M 74,34 A 62,62 0 0,1 182,34" stroke-width="3.5" stroke-opacity="0.55"/>
+    <ellipse cx="128" cy="84" rx="54" ry="15" stroke-width="3" stroke-opacity="0.65"/>
+  </g>
+
+  <g filter="url(#ds)">
+    <!-- Vertical antenna mast -->
+    <rect x="123" y="42" width="10" height="72" rx="3" fill="#465564" stroke="#141a21" stroke-width="3.5"/>
+    <rect x="118" y="96" width="20" height="16" rx="3" fill="#2c3641" stroke="#141a21" stroke-width="3"/>
+    <!-- Glowing antenna beacon tip -->
+    <circle cx="128" cy="40" r="9" fill="url(#coreGlow)" stroke="#12212c" stroke-width="3"/>
+
+    <!-- Stilt feet -->
+    <rect x="64" y="204" width="16" height="22" rx="2" fill="#232c36" stroke="#12171d" stroke-width="3"/>
+    <rect x="176" y="204" width="16" height="22" rx="2" fill="#182028" stroke="#12171d" stroke-width="3"/>
+
+    <!-- Isometric compact armored junction block -->
+    <!-- Top face -->
+    <polygon points="128,96 206,128 128,160 50,128" fill="url(#hubTop)" stroke="#131920" stroke-width="4" stroke-linejoin="round"/>
+    <!-- Left face -->
+    <polygon points="50,128 128,160 128,224 50,192" fill="url(#hubLeft)" stroke="#131920" stroke-width="4" stroke-linejoin="round"/>
+    <!-- Right face -->
+    <polygon points="128,160 206,128 206,192 128,224" fill="url(#hubRight)" stroke="#131920" stroke-width="4" stroke-linejoin="round"/>
+
+    <!-- Glowing top base collar ring -->
+    <ellipse cx="128" cy="126" rx="28" ry="12" fill="#10212b" stroke="#22e4ff" stroke-width="3"/>
+
+    <!-- Left side hopper docking port flange -->
+    <polygon points="62,148 112,169 112,205 62,184" fill="#1a222b" stroke="#10161c" stroke-width="3" stroke-linejoin="round"/>
+    <!-- Glowing data core window (left) -->
+    <polygon points="74,160 100,171 100,193 74,182" fill="url(#coreGlow)" stroke="#0d2a38" stroke-width="2.5"/>
+    <!-- Port guide brackets -->
+    <line x1="67" y1="154" x2="67" y2="180" stroke="#7c8f9f" stroke-width="3" stroke-linecap="round"/>
+    <line x1="107" y1="171" x2="107" y2="197" stroke="#7c8f9f" stroke-width="3" stroke-linecap="round"/>
+
+    <!-- Right side hopper docking port flange -->
+    <polygon points="144,169 194,148 194,184 144,205" fill="#131a22" stroke="#10161c" stroke-width="3" stroke-linejoin="round"/>
+    <!-- Glowing data core window (right) -->
+    <polygon points="156,171 182,160 182,182 156,193" fill="url(#coreGlow)" stroke="#0d2a38" stroke-width="2.5"/>
+    <!-- Port guide brackets -->
+    <line x1="149" y1="171" x2="149" y2="197" stroke="#5c6e7f" stroke-width="3" stroke-linecap="round"/>
+    <line x1="189" y1="154" x2="189" y2="180" stroke="#5c6e7f" stroke-width="3" stroke-linecap="round"/>
+
+    <!-- Center vertical glowing status strip -->
+    <rect x="124" y="164" width="8" height="48" rx="2" fill="#1ee6ff" filter="url(#glowCyan)"/>
+
+    <!-- Metallic corner guards / bolts -->
+    <g fill="#d9a13b" stroke="#1b222a" stroke-width="1.5">
+      <circle cx="58" cy="134" r="3"/>
+      <circle cx="198" cy="134" r="3"/>
+      <circle cx="58" cy="186" r="3"/>
+      <circle cx="198" cy="186" r="3"/>
+    </g>
+  </g>
+  </g>
+</svg>

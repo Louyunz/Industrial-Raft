@@ -33,6 +33,10 @@ namespace IndustrialRaft.Systems
             HashSet<IPowerGridNode> handledNodes = new HashSet<IPowerGridNode>();
             List<PowerEndpoint> newlyTrippedBroadcasts = null;
 
+            List<List<PowerEndpoint>> components = new List<List<PowerEndpoint>>();
+            Dictionary<PowerEndpoint, int> endpointToGridId = new Dictionary<PowerEndpoint, int>();
+            List<Systems.DigitalStorage.ElectricalGridSummary> gridSummaries = new List<Systems.DigitalStorage.ElectricalGridSummary>();
+
             foreach (PowerEndpoint root in adj.Keys)
             {
                 if (!globalVisited.Add(root))
@@ -61,7 +65,47 @@ namespace IndustrialRaft.Systems
                     }
                 }
 
-                EvaluateSubnetwork(comp, dt, handledNodes, ref newlyTrippedBroadcasts);
+                int gridId = components.Count;
+                components.Add(comp);
+
+                Systems.DigitalStorage.ElectricalGridSummary summary = new Systems.DigitalStorage.ElectricalGridSummary();
+                float genW = 0f;
+                float dischargeW = 0f;
+                for (int i = 0; i < comp.Count; i++)
+                {
+                    PowerEndpoint ep = comp[i];
+                    endpointToGridId[ep] = gridId;
+                    if (TrippedEndpoints.Contains(ep))
+                    {
+                        summary.IsAlreadyTripped = true;
+                    }
+                    IPowerStorageNode st = ep.Node as IPowerStorageNode;
+                    if (st != null && PowerEndpoint.IsNodeAlive(st) && st.IsPowerNodePlaced)
+                    {
+                        dischargeW += st.GetAvailableDischargeW();
+                    }
+                    else if (PowerRatings.IsGeneratorEndpoint(ep))
+                    {
+                        summary.HasAnyPowerSource = true;
+                        float ratedMaxW;
+                        genW += PowerRatings.GetGeneratorOutputW(ep, out ratedMaxW);
+                    }
+                }
+                if (dischargeW > PowerBalanceSolver.EpsilonW)
+                {
+                    summary.HasAnyPowerSource = true;
+                }
+                summary.HasActiveSupply = (genW + dischargeW) > PowerBalanceSolver.EpsilonW;
+                gridSummaries.Add(summary);
+            }
+
+            // Two-phase ME data network power pooling (pre-solve hook):
+            // deterministically distributes each ME data component's total wattage across its highest-tier electrical grids.
+            Systems.DigitalStorage.DigitalStorageNetworkManager.PrepareMeNetworkPowerFeeds(endpointToGridId, gridSummaries);
+
+            for (int c = 0; c < components.Count; c++)
+            {
+                EvaluateSubnetwork(components[c], dt, handledNodes, ref newlyTrippedBroadcasts);
             }
 
             // 未连接任何电网的独立设备恢复离线/单机状态
@@ -93,6 +137,10 @@ namespace IndustrialRaft.Systems
                     consumer.SetGridPowerState(false, false);
                 }
             }
+
+            // Two-phase ME data network power pooling (post-solve hook):
+            // propagates unified HasMePower / IsMeTripped across all devices and data cables in each ME component.
+            Systems.DigitalStorage.DigitalStorageNetworkManager.FinalizeMeNetworkPowerStates();
 
             // 原版用电器失去供电时立刻停机（防止跳闸或断线后残余运行）
             foreach (Battery bat in prevPowered)
@@ -273,6 +321,7 @@ namespace IndustrialRaft.Systems
                 SuppressTrip = PowerGridPersistence.HasPendingRestore || !IndustrialNetworkSync.IsHostAuthority
             });
 
+            state.IsPowered = balance.IsPowered;
             state.IsTripped = balance.IsTripped;
             state.ConsumedW = balance.ConsumedW;
             state.StorageChargeW = balance.StorageChargeW;

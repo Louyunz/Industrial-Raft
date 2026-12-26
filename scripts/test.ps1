@@ -50,6 +50,11 @@ $sources = @(
     (Join-Path $repoRoot 'src\IndustrialRaft\Machines\CationCannon\CationCannonTraverseLogic.cs'),
     (Join-Path $repoRoot 'src\IndustrialRaft\Machines\CationCannon\CationCannonHullDamageLogic.cs'),
     (Join-Path $repoRoot 'src\IndustrialRaft\Systems\ShipSnapshotRemapper.cs'),
+    (Join-Path $repoRoot 'src\IndustrialRaft\Systems\DigitalStorage\StorageDiskCodec.cs'),
+    (Join-Path $repoRoot 'src\IndustrialRaft\Systems\DigitalStorage\StorageDiskData.cs'),
+    (Join-Path $repoRoot 'src\IndustrialRaft\Systems\DigitalStorage\DigitalStorageDriveLogic.cs'),
+    (Join-Path $repoRoot 'src\IndustrialRaft\Systems\DigitalStorage\DigitalStorageNetworkLogic.cs'),
+    (Join-Path $repoRoot 'src\IndustrialRaft\Systems\DigitalStorage\DigitalDataNetworkGraphLogic.cs'),
     (Join-Path $repoRoot 'tests\IndustrialRaft.Tests\Program.cs')
 )
 

@@ -41,6 +41,19 @@ namespace IndustrialRaft.Systems
             public SavedEndpointRef EndpointB;
         }
 
+        private struct SavedMeNodeRef
+        {
+            public IndustrialRaft.Systems.DigitalStorage.MeNodeKind Kind;
+            public uint BlockObjectIndex;
+            public Vector3 LocalPos;
+        }
+
+        private class SavedMeFiberLinkState
+        {
+            public SavedMeNodeRef NodeA;
+            public SavedMeNodeRef NodeB;
+        }
+
         private class SavedConveyorState
         {
             public string SpanId;
@@ -62,6 +75,7 @@ namespace IndustrialRaft.Systems
         {
             public List<SavedMachineState> Machines = new List<SavedMachineState>();
             public List<SavedLinkState> Links = new List<SavedLinkState>();
+            public List<SavedMeFiberLinkState> MeLinks = new List<SavedMeFiberLinkState>();
             public List<SavedConveyorState> Conveyors = new List<SavedConveyorState>();
             public List<SavedPlantGeneState> PlantGenes = new List<SavedPlantGeneState>();
             public List<string> UnlockedTechs = new List<string>();
@@ -71,7 +85,7 @@ namespace IndustrialRaft.Systems
 
             public bool IsEmpty
             {
-                get { return Machines.Count == 0 && Links.Count == 0 && Conveyors.Count == 0 && PlantGenes.Count == 0 && TrippedEndpoints.Count == 0; }
+                get { return Machines.Count == 0 && Links.Count == 0 && MeLinks.Count == 0 && Conveyors.Count == 0 && PlantGenes.Count == 0 && TrippedEndpoints.Count == 0; }
             }
         }
 
@@ -219,6 +233,27 @@ namespace IndustrialRaft.Systems
                     StateCodec.FormatFloat(refB.LocalPos.x), StateCodec.FormatFloat(refB.LocalPos.y), StateCodec.FormatFloat(refB.LocalPos.z));
             }
 
+            List<IndustrialRaft.Systems.DigitalStorage.MeFiberLink> meLinks = IndustrialRaft.Systems.DigitalStorage.DigitalStorageNetworkManager.GetFiberLinksSnapshot();
+            for (int i = 0; i < meLinks.Count; i++)
+            {
+                IndustrialRaft.Systems.DigitalStorage.MeFiberLink ml = meLinks[i];
+                if (ml == null)
+                {
+                    continue;
+                }
+                SavedMeNodeRef mrA, mrB;
+                if (!TryBuildMeNodeRef(ml.NodeA, out mrA) || !TryBuildMeNodeRef(ml.NodeB, out mrB))
+                {
+                    continue;
+                }
+                sb.AppendFormat(CultureInfo.InvariantCulture,
+                    "MELINK|{0}|{1}|{2}|{3}|{4}|{5}|{6}|{7}|{8}|{9}\n",
+                    (int)mrA.Kind, mrA.BlockObjectIndex,
+                    StateCodec.FormatFloat(mrA.LocalPos.x), StateCodec.FormatFloat(mrA.LocalPos.y), StateCodec.FormatFloat(mrA.LocalPos.z),
+                    (int)mrB.Kind, mrB.BlockObjectIndex,
+                    StateCodec.FormatFloat(mrB.LocalPos.x), StateCodec.FormatFloat(mrB.LocalPos.y), StateCodec.FormatFloat(mrB.LocalPos.z));
+            }
+
             List<ConveyorBeltSpan> spans = IndustrialRaft.Systems.Logistics.ConveyorNetworkManager.GetSpansSnapshot();
             for (int i = 0; i < spans.Count; i++)
             {
@@ -329,6 +364,29 @@ namespace IndustrialRaft.Systems
                 exportedCount++;
             }
 
+            List<IndustrialRaft.Systems.DigitalStorage.MeFiberLink> shipMeLinks = IndustrialRaft.Systems.DigitalStorage.DigitalStorageNetworkManager.GetFiberLinksSnapshot();
+            for (int i = 0; i < shipMeLinks.Count; i++)
+            {
+                IndustrialRaft.Systems.DigitalStorage.MeFiberLink ml = shipMeLinks[i];
+                if (ml == null)
+                {
+                    continue;
+                }
+                SavedMeNodeRef mrA, mrB;
+                if (!TryBuildMeNodeRefForShip(ml.NodeA, shipId, shipPivot, out mrA)
+                    || !TryBuildMeNodeRefForShip(ml.NodeB, shipId, shipPivot, out mrB))
+                {
+                    continue;
+                }
+                sb.AppendFormat(CultureInfo.InvariantCulture,
+                    "MELINK|{0}|{1}|{2}|{3}|{4}|{5}|{6}|{7}|{8}|{9}\n",
+                    (int)mrA.Kind, mrA.BlockObjectIndex,
+                    StateCodec.FormatFloat(mrA.LocalPos.x), StateCodec.FormatFloat(mrA.LocalPos.y), StateCodec.FormatFloat(mrA.LocalPos.z),
+                    (int)mrB.Kind, mrB.BlockObjectIndex,
+                    StateCodec.FormatFloat(mrB.LocalPos.x), StateCodec.FormatFloat(mrB.LocalPos.y), StateCodec.FormatFloat(mrB.LocalPos.z));
+                exportedCount++;
+            }
+
             List<ConveyorBeltSpan> spans = IndustrialRaft.Systems.Logistics.ConveyorNetworkManager.GetSpansSnapshot();
             for (int i = 0; i < spans.Count; i++)
             {
@@ -436,6 +494,7 @@ namespace IndustrialRaft.Systems
                 {
                     _pendingSnapshot.Machines.AddRange(snapshot.Machines);
                     _pendingSnapshot.Links.AddRange(snapshot.Links);
+                    _pendingSnapshot.MeLinks.AddRange(snapshot.MeLinks);
                     _pendingSnapshot.Conveyors.AddRange(snapshot.Conveyors);
                     _pendingSnapshot.PlantGenes.AddRange(snapshot.PlantGenes);
                     _pendingSnapshot.TrippedEndpoints.AddRange(snapshot.TrippedEndpoints);
@@ -449,6 +508,7 @@ namespace IndustrialRaft.Systems
             }
 
             PowerGridManager.RefreshAllCableVisuals();
+            IndustrialRaft.Systems.DigitalStorage.DigitalStorageNetworkManager.RefreshDataCableVisuals();
             PowerGridManager.RecalculatePowerGrid(0f);
 
             if (IndustrialNetworkSync.IsHostAuthority && IndustrialNetworkSync.HasRemotePlayers())
@@ -550,6 +610,7 @@ namespace IndustrialRaft.Systems
                 PowerGridManager.ClearAllTrips();
             }
             PowerGridManager.RefreshAllCableVisuals();
+            IndustrialRaft.Systems.DigitalStorage.DigitalStorageNetworkManager.RefreshDataCableVisuals();
             PowerGridManager.RecalculatePowerGrid(0f);
         }
 
@@ -590,6 +651,7 @@ namespace IndustrialRaft.Systems
             if (appliedMachines > 0 || appliedLinks > 0 || prunedLinks > 0)
             {
                 PowerGridManager.RefreshAllCableVisuals();
+                IndustrialRaft.Systems.DigitalStorage.DigitalStorageNetworkManager.RefreshDataCableVisuals();
                 ModLog.Info(string.Format(
                     "[IndustrialRaft] Deferred restore pass applied: machines={0}, links={1}",
                     appliedMachines, appliedLinks));
@@ -640,6 +702,133 @@ namespace IndustrialRaft.Systems
             Battery[] allBatteries = r.Kind == PowerEndpointKind.Battery ? UnityEngine.Object.FindObjectsOfType<Battery>() : null;
 
             return TryResolveEndpoint(r, nodes, allBatteries, out endpoint);
+        }
+
+        private static bool TryBuildMeNodeRef(IndustrialRaft.Systems.DigitalStorage.IMeNetworkNode node, out SavedMeNodeRef nodeRef)
+        {
+            nodeRef = default(SavedMeNodeRef);
+            if (!IndustrialRaft.Systems.DigitalStorage.DigitalStorageNetworkManager.IsNodeAlive(node))
+            {
+                return false;
+            }
+            Transform t = node.MeNodeTransform;
+            if (t == null)
+            {
+                return false;
+            }
+            int shipId = node.ShipId;
+            nodeRef.Kind = node.MeKind;
+            nodeRef.BlockObjectIndex = node.MeBlockObjectIndex;
+            nodeRef.LocalPos = IndustrialRaft.Compat.ShipContextCompat.WorldToShipLocal(t, t.position);
+            return true;
+        }
+
+        private static bool TryBuildMeNodeRefForShip(
+            IndustrialRaft.Systems.DigitalStorage.IMeNetworkNode node,
+            ushort shipId,
+            Transform shipPivot,
+            out SavedMeNodeRef nodeRef)
+        {
+            nodeRef = default(SavedMeNodeRef);
+            if (!IndustrialRaft.Systems.DigitalStorage.DigitalStorageNetworkManager.IsNodeAlive(node))
+            {
+                return false;
+            }
+            if (node.ShipId != shipId)
+            {
+                return false;
+            }
+            Transform t = node.MeNodeTransform;
+            if (t == null)
+            {
+                return false;
+            }
+            nodeRef.Kind = node.MeKind;
+            nodeRef.BlockObjectIndex = node.MeBlockObjectIndex;
+            nodeRef.LocalPos = ToShipLocalPos(shipPivot, t.position);
+            return true;
+        }
+
+        private static bool TryResolveMeNode(
+            SavedMeNodeRef nodeRef,
+            List<IndustrialRaft.Systems.DigitalStorage.IMeNetworkNode> allNodes,
+            out IndustrialRaft.Systems.DigitalStorage.IMeNetworkNode result)
+        {
+            result = null;
+            if (allNodes == null || allNodes.Count == 0 || nodeRef.Kind == IndustrialRaft.Systems.DigitalStorage.MeNodeKind.None)
+            {
+                return false;
+            }
+
+            if (nodeRef.BlockObjectIndex > 0u)
+            {
+                for (int i = 0; i < allNodes.Count; i++)
+                {
+                    IndustrialRaft.Systems.DigitalStorage.IMeNetworkNode n = allNodes[i];
+                    if (n != null && n.MeKind == nodeRef.Kind && n.MeBlockObjectIndex == nodeRef.BlockObjectIndex)
+                    {
+                        result = n;
+                        return true;
+                    }
+                }
+            }
+
+            float bestDistSq = 0.65f * 0.65f;
+            for (int i = 0; i < allNodes.Count; i++)
+            {
+                IndustrialRaft.Systems.DigitalStorage.IMeNetworkNode n = allNodes[i];
+                if (n == null || n.MeKind != nodeRef.Kind || n.MeNodeTransform == null)
+                {
+                    continue;
+                }
+                Vector3 localPos = IndustrialRaft.Compat.ShipContextCompat.WorldToShipLocal(n.MeNodeTransform, n.MeNodeTransform.position);
+                float distSq = (localPos - nodeRef.LocalPos).sqrMagnitude;
+                if (distSq < bestDistSq)
+                {
+                    bestDistSq = distSq;
+                    result = n;
+                }
+            }
+            return result != null;
+        }
+
+        internal static string EncodeMeNodeToken(IndustrialRaft.Systems.DigitalStorage.IMeNetworkNode node)
+        {
+            SavedMeNodeRef r;
+            if (!TryBuildMeNodeRef(node, out r))
+            {
+                return string.Empty;
+            }
+            return string.Format(CultureInfo.InvariantCulture,
+                "{0},{1},{2},{3},{4}",
+                (int)r.Kind,
+                r.BlockObjectIndex,
+                StateCodec.FormatFloat(r.LocalPos.x),
+                StateCodec.FormatFloat(r.LocalPos.y),
+                StateCodec.FormatFloat(r.LocalPos.z));
+        }
+
+        internal static bool TryDecodeAndResolveMeNode(string token, out IndustrialRaft.Systems.DigitalStorage.IMeNetworkNode node)
+        {
+            node = null;
+            if (string.IsNullOrEmpty(token))
+            {
+                return false;
+            }
+            string[] p = token.Split(',');
+            if (p.Length < 5)
+            {
+                return false;
+            }
+            SavedMeNodeRef r = new SavedMeNodeRef
+            {
+                Kind = (IndustrialRaft.Systems.DigitalStorage.MeNodeKind)ParseInt(p[0], 0),
+                BlockObjectIndex = ParseUInt(p[1], 0u),
+                LocalPos = new Vector3(ParseFloat(p[2], 0f), ParseFloat(p[3], 0f), ParseFloat(p[4], 0f))
+            };
+            List<IndustrialRaft.Systems.DigitalStorage.IMeNetworkNode> nodes =
+                IndustrialRaft.Systems.DigitalStorage.DigitalStorageNetworkManager.GetMeNodesSnapshot();
+            return TryResolveMeNode(r, nodes, out node);
         }
 
         private static string GetCurrentWorldDirectory()
@@ -845,6 +1034,23 @@ namespace IndustrialRaft.Systems
                     };
                     snapshot.Links.Add(s);
                 }
+                else if (tag == "MELINK" && parts.Length >= 11)
+                {
+                    SavedMeFiberLinkState ml = new SavedMeFiberLinkState();
+                    ml.NodeA = new SavedMeNodeRef
+                    {
+                        Kind = (IndustrialRaft.Systems.DigitalStorage.MeNodeKind)ParseInt(parts[1], 0),
+                        BlockObjectIndex = ParseUInt(parts[2], 0u),
+                        LocalPos = new Vector3(ParseFloat(parts[3], 0f), ParseFloat(parts[4], 0f), ParseFloat(parts[5], 0f))
+                    };
+                    ml.NodeB = new SavedMeNodeRef
+                    {
+                        Kind = (IndustrialRaft.Systems.DigitalStorage.MeNodeKind)ParseInt(parts[6], 0),
+                        BlockObjectIndex = ParseUInt(parts[7], 0u),
+                        LocalPos = new Vector3(ParseFloat(parts[8], 0f), ParseFloat(parts[9], 0f), ParseFloat(parts[10], 0f))
+                    };
+                    snapshot.MeLinks.Add(ml);
+                }
                 else if (tag == "CONVEYOR" && parts.Length >= 8)
                 {
                     ConveyorAnchorSpec startSpec, endSpec;
@@ -965,6 +1171,38 @@ namespace IndustrialRaft.Systems
             if (syncLinksExact && snapshot.Links.Count == 0)
             {
                 prunedLinks = PowerGridManager.PruneLinksNotIn(resolvedPairs);
+            }
+
+            if (snapshot.MeLinks.Count > 0 || syncLinksExact)
+            {
+                List<IndustrialRaft.Systems.DigitalStorage.IMeNetworkNode> meNodes =
+                    IndustrialRaft.Systems.DigitalStorage.DigitalStorageNetworkManager.GetMeNodesSnapshot();
+                List<KeyValuePair<IndustrialRaft.Systems.DigitalStorage.IMeNetworkNode, IndustrialRaft.Systems.DigitalStorage.IMeNetworkNode>> resolvedMePairs =
+                    syncLinksExact
+                        ? new List<KeyValuePair<IndustrialRaft.Systems.DigitalStorage.IMeNetworkNode, IndustrialRaft.Systems.DigitalStorage.IMeNetworkNode>>(snapshot.MeLinks.Count)
+                        : null;
+
+                for (int i = snapshot.MeLinks.Count - 1; i >= 0; i--)
+                {
+                    SavedMeFiberLinkState ml = snapshot.MeLinks[i];
+                    IndustrialRaft.Systems.DigitalStorage.IMeNetworkNode nA, nB;
+                    if (TryResolveMeNode(ml.NodeA, meNodes, out nA)
+                        && TryResolveMeNode(ml.NodeB, meNodes, out nB))
+                    {
+                        if (resolvedMePairs != null)
+                        {
+                            resolvedMePairs.Add(new KeyValuePair<IndustrialRaft.Systems.DigitalStorage.IMeNetworkNode, IndustrialRaft.Systems.DigitalStorage.IMeNetworkNode>(nA, nB));
+                        }
+                        IndustrialRaft.Systems.DigitalStorage.DigitalStorageNetworkManager.RestoreFiberLink(nA, nB);
+                        appliedLinks++;
+                        snapshot.MeLinks.RemoveAt(i);
+                    }
+                }
+
+                if (syncLinksExact && snapshot.MeLinks.Count == 0)
+                {
+                    prunedLinks += IndustrialRaft.Systems.DigitalStorage.DigitalStorageNetworkManager.PruneFiberLinksNotIn(resolvedMePairs);
+                }
             }
 
             for (int i = snapshot.TrippedEndpoints.Count - 1; i >= 0; i--)

@@ -994,6 +994,201 @@
           { "item": "Hinge", "amount": 2 }
         ]
       }
+    },
+    "IR_Placeable_DigitalStorageDrive": {
+      "stackSize": 2,
+      "crafting": {
+        "craftable": true,
+        "category": "Other",
+        "subCategory": "IR_DigitalStorage",
+        "subCategoryOrder": 1,
+        "learned": false,
+        "learnedFromBeginning": false,
+        "amountToCraft": 1,
+        "costs": [
+          { "item": "MetalIngot", "amount": 10 },
+          { "item": "CopperIngot", "amount": 8 },
+          { "item": "TitaniumIngot", "amount": 4 },
+          { "item": "CircuitBoard", "amount": 4 },
+          { "item": "IR_Item_AdvancedChip", "amount": 2 },
+          { "item": "Glass", "amount": 4 },
+          { "item": "Plastic", "amount": 8 }
+        ]
+      }
+    },
+    "IR_Placeable_DigitalStorageBus": {
+      "stackSize": 5,
+      "crafting": {
+        "craftable": true,
+        "category": "Other",
+        "subCategory": "IR_DigitalStorage",
+        "subCategoryOrder": 2,
+        "learned": false,
+        "learnedFromBeginning": false,
+        "amountToCraft": 1,
+        "costs": [
+          { "item": "MetalIngot", "amount": 6 },
+          { "item": "CopperIngot", "amount": 6 },
+          { "item": "TitaniumIngot", "amount": 2 },
+          { "item": "CircuitBoard", "amount": 2 },
+          { "item": "IR_Item_AdvancedChip", "amount": 1 },
+          { "item": "Plastic", "amount": 6 }
+        ]
+      }
+    },
+    "IR_Placeable_DigitalStorageTerminal": {
+      "stackSize": 2,
+      "crafting": {
+        "craftable": true,
+        "category": "Other",
+        "subCategory": "IR_DigitalStorage",
+        "subCategoryOrder": 3,
+        "learned": false,
+        "learnedFromBeginning": false,
+        "amountToCraft": 1,
+        "costs": [
+          { "item": "MetalIngot", "amount": 6 },
+          { "item": "CopperIngot", "amount": 4 },
+          { "item": "CircuitBoard", "amount": 2 },
+          { "item": "IR_Item_AdvancedChip", "amount": 1 },
+          { "item": "Glass", "amount": 4 },
+          { "item": "Plastic", "amount": 4 }
+        ]
+      }
+    },
+    "IR_Placeable_DigitalStorageWirelessAp": {
+      "stackSize": 2,
+      "crafting": {
+        "craftable": true,
+        "category": "Other",
+        "subCategory": "IR_DigitalStorage",
+        "subCategoryOrder": 4,
+        "learned": false,
+        "learnedFromBeginning": false,
+        "amountToCraft": 1,
+        "costs": [
+          { "item": "MetalIngot", "amount": 6 },
+          { "item": "CopperIngot", "amount": 6 },
+          { "item": "TitaniumIngot", "amount": 2 },
+          { "item": "CircuitBoard", "amount": 2 },
+          { "item": "IR_Item_AdvancedChip", "amount": 1 },
+          { "item": "Glass", "amount": 2 },
+          { "item": "Plastic", "amount": 4 }
+        ]
+      }
+    },
+    "IR_Placeable_DigitalDataCable": {
+      "stackSize": 40,
+      "crafting": {
+        "craftable": true,
+        "category": "Other",
+        "subCategory": "IR_DigitalStorage",
+        "subCategoryOrder": 5,
+        "learned": false,
+        "learnedFromBeginning": false,
+        "amountToCraft": 6,
+        "costs": [
+          { "item": "Plastic", "amount": 4 },
+          { "item": "Glass", "amount": 4 },
+          { "item": "CopperIngot", "amount": 2 },
+          { "item": "CircuitBoard", "amount": 1 }
+        ]
+      }
+    },
+    "IR_Tool_DigitalFiberConnector": {
+      "stackSize": 1,
+      "crafting": {
+        "craftable": true,
+        "category": "Other",
+        "subCategory": "IR_DigitalStorage",
+        "subCategoryOrder": 6,
+        "learned": false,
+        "learnedFromBeginning": false,
+        "amountToCraft": 1,
+        "costs": [
+          { "item": "Plastic", "amount": 4 },
+          { "item": "Glass", "amount": 4 },
+          { "item": "CopperIngot", "amount": 4 },
+          { "item": "CircuitBoard", "amount": 2 },
+          { "item": "MetalIngot", "amount": 2 }
+        ]
+      }
+    },
+    "IR_Item_StorageDisk1K": {
+      "stackSize": 1,
+      "crafting": {
+        "craftable": true,
+        "category": "Other",
+        "subCategory": "IR_DigitalStorage",
+        "subCategoryOrder": 7,
+        "learned": false,
+        "learnedFromBeginning": false,
+        "amountToCraft": 1,
+        "costs": [
+          { "item": "Plastic", "amount": 4 },
+          { "item": "CopperIngot", "amount": 4 },
+          { "item": "CircuitBoard", "amount": 2 },
+          { "item": "Glass", "amount": 1 }
+        ]
+      }
+    },
+    "IR_Item_StorageDisk4K": {
+      "stackSize": 1,
+      "crafting": {
+        "craftable": true,
+        "category": "Other",
+        "subCategory": "IR_DigitalStorage",
+        "subCategoryOrder": 8,
+        "learned": false,
+        "learnedFromBeginning": false,
+        "amountToCraft": 1,
+        "costs": [
+          { "item": "MetalIngot", "amount": 4 },
+          { "item": "CopperIngot", "amount": 4 },
+          { "item": "CircuitBoard", "amount": 2 },
+          { "item": "IR_Item_AdvancedChip", "amount": 1 },
+          { "item": "Glass", "amount": 2 }
+        ]
+      }
+    },
+    "IR_Item_StorageDisk16K": {
+      "stackSize": 1,
+      "crafting": {
+        "craftable": true,
+        "category": "Other",
+        "subCategory": "IR_DigitalStorage",
+        "subCategoryOrder": 9,
+        "learned": false,
+        "learnedFromBeginning": false,
+        "amountToCraft": 1,
+        "costs": [
+          { "item": "TitaniumIngot", "amount": 4 },
+          { "item": "CopperIngot", "amount": 6 },
+          { "item": "IR_Item_AdvancedChip", "amount": 3 },
+          { "item": "Glass", "amount": 4 }
+        ]
+      }
+    },
+    "IR_Tool_WirelessStorageTerminal": {
+      "stackSize": 1,
+      "crafting": {
+        "craftable": true,
+        "category": "Other",
+        "subCategory": "IR_DigitalStorage",
+        "subCategoryOrder": 10,
+        "learned": false,
+        "learnedFromBeginning": false,
+        "amountToCraft": 1,
+        "costs": [
+          { "item": "MetalIngot", "amount": 4 },
+          { "item": "CopperIngot", "amount": 4 },
+          { "item": "TitaniumIngot", "amount": 2 },
+          { "item": "CircuitBoard", "amount": 2 },
+          { "item": "IR_Item_AdvancedChip", "amount": 1 },
+          { "item": "Battery", "amount": 1 },
+          { "item": "Glass", "amount": 2 }
+        ]
+      }
     }
   }
 }

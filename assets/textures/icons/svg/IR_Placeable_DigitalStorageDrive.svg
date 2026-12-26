@@ -1,0 +1,127 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <filter id="ds" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#050b12" flood-opacity="0.6"/>
+    </filter>
+    <filter id="glowCyan" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="2.5" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <linearGradient id="cabFront" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#4e5d6c"/>
+      <stop offset="45%" stop-color="#333e49"/>
+      <stop offset="100%" stop-color="#1e252d"/>
+    </linearGradient>
+    <linearGradient id="cabSide" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#2c3640"/>
+      <stop offset="100%" stop-color="#151b21"/>
+    </linearGradient>
+    <linearGradient id="cabTop" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#7c8e9e"/>
+      <stop offset="100%" stop-color="#465463"/>
+    </linearGradient>
+    <linearGradient id="lcdBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0d3544"/>
+      <stop offset="100%" stop-color="#061924"/>
+    </linearGradient>
+    <linearGradient id="cyanBar" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#1ce6ff"/>
+      <stop offset="100%" stop-color="#10a8e0"/>
+    </linearGradient>
+  </defs>
+
+  <g filter="url(#ds)">
+    <!-- Stilt feet (bottom gap for cable pass-through) -->
+    <polygon points="62,212 78,212 78,232 62,226" fill="#252e37" stroke="#11161c" stroke-width="3" stroke-linejoin="round"/>
+    <polygon points="150,212 166,212 166,226 150,232" fill="#1a2128" stroke="#11161c" stroke-width="3" stroke-linejoin="round"/>
+    <polygon points="196,196 208,192 208,208 196,214" fill="#161c22" stroke="#11161c" stroke-width="3" stroke-linejoin="round"/>
+
+    <!-- Top bevel face -->
+    <polygon points="48,46 102,22 212,28 164,54" fill="url(#cabTop)" stroke="#141a21" stroke-width="4" stroke-linejoin="round"/>
+    <!-- Top vent slits -->
+    <g stroke="#222b34" stroke-width="3" stroke-linecap="round">
+      <line x1="88" y1="36" x2="144" y2="39"/>
+      <line x1="106" y1="29" x2="162" y2="32"/>
+      <line x1="74" y1="43" x2="128" y2="46"/>
+    </g>
+
+    <!-- Right isometric side face -->
+    <polygon points="164,54 212,28 212,190 164,218" fill="url(#cabSide)" stroke="#141a21" stroke-width="4" stroke-linejoin="round"/>
+    <!-- Side hopper rail flange -->
+    <polygon points="174,88 202,72 202,162 174,178" fill="#232c35" stroke="#11171d" stroke-width="2.5" stroke-linejoin="round"/>
+    <g stroke="#394958" stroke-width="2.5">
+      <line x1="178" y1="104" x2="198" y2="92"/>
+      <line x1="178" y1="120" x2="198" y2="108"/>
+      <line x1="178" y1="136" x2="198" y2="124"/>
+      <line x1="178" y1="152" x2="198" y2="140"/>
+    </g>
+
+    <!-- Front armor cabinet face -->
+    <polygon points="48,46 164,54 164,218 48,210" fill="url(#cabFront)" stroke="#141a21" stroke-width="4" stroke-linejoin="round"/>
+
+    <!-- Subtle top highlight bevel -->
+    <line x1="52" y1="50" x2="160" y2="57" stroke="#96abbd" stroke-opacity="0.55" stroke-width="2.5" stroke-linecap="round"/>
+
+    <!-- Status LCD display panel -->
+    <polygon points="60,60 152,66 152,96 60,90" fill="url(#lcdBg)" stroke="#101820" stroke-width="3" stroke-linejoin="round"/>
+    <!-- LCD content lines -->
+    <g filter="url(#glowCyan)">
+      <line x1="68" y1="71" x2="112" y2="74" stroke="#28e8ff" stroke-width="3.5" stroke-linecap="round"/>
+      <line x1="68" y1="81" x2="136" y2="85.5" stroke="#14b8d4" stroke-width="2.5" stroke-linecap="round"/>
+      <circle cx="140" cy="75" r="3.8" fill="#2bff99"/>
+    </g>
+    <!-- LCD glass sheen -->
+    <polygon points="63,62 96,64 78,89 63,88" fill="#ffffff" fill-opacity="0.1"/>
+
+    <!-- 6 Recessed Disk Bays (2 columns x 3 rows) -->
+    <!-- Left Column Bays -->
+    <g>
+      <!-- Bay 1 (Emerald 1K) -->
+      <polygon points="60,103 102,106 102,130 60,127" fill="#182028" stroke="#10151b" stroke-width="2.5"/>
+      <polygon points="65,112 87,113.5 87,119.5 65,118" fill="#32404e"/>
+      <circle cx="94" cy="117" r="3.5" fill="#2bff8c" filter="url(#glowCyan)"/>
+
+      <!-- Bay 2 (Cyan 4K) -->
+      <polygon points="60,136 102,139 102,163 60,160" fill="#182028" stroke="#10151b" stroke-width="2.5"/>
+      <polygon points="65,145 87,146.5 87,152.5 65,151" fill="#32404e"/>
+      <circle cx="94" cy="150" r="3.5" fill="#24dcff" filter="url(#glowCyan)"/>
+
+      <!-- Bay 3 (Amber 16K) -->
+      <polygon points="60,169 102,172 102,196 60,193" fill="#182028" stroke="#10151b" stroke-width="2.5"/>
+      <polygon points="65,178 87,179.5 87,185.5 65,184" fill="#32404e"/>
+      <circle cx="94" cy="183" r="3.5" fill="#ffbe33" filter="url(#glowCyan)"/>
+    </g>
+
+    <!-- Right Column Bays -->
+    <g>
+      <!-- Bay 4 (Cyan 4K) -->
+      <polygon points="110,106.5 152,109.5 152,133.5 110,130.5" fill="#182028" stroke="#10151b" stroke-width="2.5"/>
+      <polygon points="115,115.5 137,117 137,123 115,121.5" fill="#32404e"/>
+      <circle cx="144" cy="120.5" r="3.5" fill="#24dcff" filter="url(#glowCyan)"/>
+
+      <!-- Bay 5 (Emerald 1K) -->
+      <polygon points="110,139.5 152,142.5 152,166.5 110,163.5" fill="#182028" stroke="#10151b" stroke-width="2.5"/>
+      <polygon points="115,148.5 137,150 137,156 115,154.5" fill="#32404e"/>
+      <circle cx="144" cy="153.5" r="3.5" fill="#2bff8c" filter="url(#glowCyan)"/>
+
+      <!-- Bay 6 (Empty standby slot) -->
+      <polygon points="110,172.5 152,175.5 152,199.5 110,196.5" fill="#11171e" stroke="#10151b" stroke-width="2.5"/>
+      <line x1="117" y1="185" x2="136" y2="186.5" stroke="#2c3844" stroke-width="2.5" stroke-linecap="round"/>
+      <circle cx="144" cy="186.5" r="3" fill="#415263"/>
+    </g>
+
+    <!-- Bottom cyan power accent trim -->
+    <polygon points="56,202 156,209 156,213 56,206" fill="url(#cyanBar)"/>
+
+    <!-- Corner rivet bolts -->
+    <g fill="#8a9bad" stroke="#141a21" stroke-width="1">
+      <circle cx="55" cy="54" r="2.2"/>
+      <circle cx="157" cy="61" r="2.2"/>
+      <circle cx="55" cy="203" r="2.2"/>
+      <circle cx="157" cy="210" r="2.2"/>
+    </g>
+  </g>
+</svg>

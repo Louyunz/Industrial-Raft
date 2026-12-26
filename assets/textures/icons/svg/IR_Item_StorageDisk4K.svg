@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <filter id="ds" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#040a14" flood-opacity="0.62"/>
+    </filter>
+    <filter id="glow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="3" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <linearGradient id="bodySteel" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#8da0b5"/>
+      <stop offset="35%" stop-color="#4e6175"/>
+      <stop offset="100%" stop-color="#25313e"/>
+    </linearGradient>
+    <linearGradient id="accentCyan" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#6ef2ff"/>
+      <stop offset="50%" stop-color="#14b8e8"/>
+      <stop offset="100%" stop-color="#0b6794"/>
+    </linearGradient>
+    <linearGradient id="goldPin" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffe27a"/>
+      <stop offset="100%" stop-color="#b87e14"/>
+    </linearGradient>
+  </defs>
+
+  <g filter="url(#ds)">
+    <!-- Rugged chamfered cartridge casing -->
+    <polygon points="62,28 194,28 210,46 210,206 196,220 60,220 46,206 46,46"
+             fill="url(#bodySteel)" stroke="#121822" stroke-width="5" stroke-linejoin="round"/>
+    <!-- Inner armor bevel -->
+    <polygon points="68,38 188,38 199,50 199,192 57,192 57,50"
+             fill="#1d2936" stroke="#131c26" stroke-width="3" stroke-linejoin="round"/>
+    <!-- Top highlight ridge -->
+    <line x1="72" y1="34" x2="184" y2="34" stroke="#dcebff" stroke-opacity="0.6" stroke-width="3" stroke-linecap="round"/>
+
+    <!-- Top cyan tier stripe & grip notches -->
+    <rect x="68" y="46" width="120" height="18" rx="4" fill="url(#accentCyan)" stroke="#082336" stroke-width="2.5"/>
+    <g fill="#062133" fill-opacity="0.55">
+      <rect x="78" y="51" width="10" height="8" rx="1.5"/>
+      <rect x="94" y="51" width="10" height="8" rx="1.5"/>
+      <rect x="152" y="51" width="10" height="8" rx="1.5"/>
+      <rect x="168" y="51" width="10" height="8" rx="1.5"/>
+    </g>
+
+    <!-- Recessed data core window with glowing cyan grid matrix -->
+    <rect x="68" y="74" width="120" height="62" rx="6" fill="#071a26" stroke="#101822" stroke-width="3"/>
+    <g filter="url(#glow)">
+      <!-- Dual-layer cyan chip matrix -->
+      <rect x="78" y="83" width="24" height="12" rx="2" fill="#32ecff"/>
+      <rect x="108" y="83" width="38" height="12" rx="2" fill="#18c5f0"/>
+      <rect x="152" y="83" width="26" height="12" rx="2" fill="#32ecff"/>
+      <rect x="78" y="100" width="46" height="12" rx="2" fill="#1ab7eb"/>
+      <rect x="130" y="100" width="48" height="12" rx="2" fill="#50f4ff"/>
+      <rect x="78" y="117" width="30" height="11" rx="2" fill="#50f4ff"/>
+      <rect x="114" y="117" width="28" height="11" rx="2" fill="#1088bf"/>
+      <rect x="148" y="117" width="30" height="11" rx="2" fill="#2bdfff"/>
+    </g>
+    <!-- Diagonal glass reflection -->
+    <polygon points="72,76 112,76 86,134 72,134" fill="#ffffff" fill-opacity="0.11"/>
+
+    <!-- Side anti-slip grip grooves -->
+    <g fill="#16202b">
+      <rect x="46" y="74" width="8" height="10" rx="1.5"/>
+      <rect x="46" y="92" width="8" height="10" rx="1.5"/>
+      <rect x="46" y="110" width="8" height="10" rx="1.5"/>
+      <rect x="202" y="74" width="8" height="10" rx="1.5"/>
+      <rect x="202" y="92" width="8" height="10" rx="1.5"/>
+      <rect x="202" y="110" width="8" height="10" rx="1.5"/>
+    </g>
+
+    <!-- High-contrast tier badge "4K" -->
+    <rect x="76" y="145" width="104" height="38" rx="6" fill="url(#accentCyan)" stroke="#082336" stroke-width="3"/>
+    <text x="128" y="173" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-weight="900" font-size="28" fill="#041928" letter-spacing="1">4K</text>
+
+    <!-- Gold contact edge pins -->
+    <g fill="url(#goldPin)" stroke="#3d2804" stroke-width="1.5">
+      <rect x="68" y="198" width="12" height="22" rx="1.5"/>
+      <rect x="86" y="198" width="12" height="22" rx="1.5"/>
+      <rect x="104" y="198" width="12" height="22" rx="1.5"/>
+      <rect x="122" y="198" width="12" height="22" rx="1.5"/>
+      <rect x="140" y="198" width="12" height="22" rx="1.5"/>
+      <rect x="158" y="198" width="12" height="22" rx="1.5"/>
+      <rect x="176" y="198" width="12" height="22" rx="1.5"/>
+    </g>
+  </g>
+</svg>

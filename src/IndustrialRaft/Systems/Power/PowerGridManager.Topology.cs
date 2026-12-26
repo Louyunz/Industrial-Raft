@@ -16,19 +16,40 @@ namespace IndustrialRaft.Systems
             return worldPos;
         }
 
-        private static bool AreRaftNeighbors(Vector3 worldPosA, Vector3 worldPosB, bool isGeneratorLink)
+        private static bool AreRaftNeighbors(
+            Transform nodeTransformA,
+            Vector3 worldPosA,
+            Transform nodeTransformB,
+            Vector3 worldPosB,
+            bool isGeneratorLink)
         {
-            Vector3 delta = WorldToRaftLocal(worldPosB) - WorldToRaftLocal(worldPosA);
+            if (nodeTransformA == null || nodeTransformB == null)
+            {
+                return false;
+            }
+            if (IndustrialRaft.Compat.ShipContextCompat.GetShipId(nodeTransformA)
+                != IndustrialRaft.Compat.ShipContextCompat.GetShipId(nodeTransformB))
+            {
+                return false;
+            }
+            Vector3 localA = IndustrialRaft.Compat.ShipContextCompat.WorldToShipLocal(nodeTransformA, worldPosA);
+            Vector3 localB = IndustrialRaft.Compat.ShipContextCompat.WorldToShipLocal(nodeTransformA, worldPosB);
+            Vector3 delta = localB - localA;
             return PowerTopologyMath.AreRaftNeighbors(delta.x, delta.y, delta.z, isGeneratorLink);
         }
 
         /// <summary>
-        /// 为任意可自动并网的电器/机器寻找最近的有效甲板电缆节点：
+        /// 为任意可自动并网的电器/机器寻找最近的有效甲板电缆节点（按 ShipId 严格隔离，使用本船 pivot 坐标）：
         /// 同层电缆不再受 0.70m 下限与正交走廊限制，按真实三维欧氏距离选取最近节点（同层优先于跨层）。
         /// </summary>
-        private static IPowerCableNode FindNearestCableNodeForAppliance(Vector3 applianceBaseWorldPos)
+        private static IPowerCableNode FindNearestCableNodeForAppliance(Transform applianceTransform, Vector3 applianceBaseWorldPos)
         {
-            Vector3 appLocal = WorldToRaftLocal(applianceBaseWorldPos);
+            if (applianceTransform == null)
+            {
+                return null;
+            }
+            ushort appShipId = IndustrialRaft.Compat.ShipContextCompat.GetShipId(applianceTransform);
+            Vector3 appLocal = IndustrialRaft.Compat.ShipContextCompat.WorldToShipLocal(applianceTransform, applianceBaseWorldPos);
             IPowerCableNode bestNode = null;
             float bestScore = float.MaxValue;
 
@@ -39,8 +60,14 @@ namespace IndustrialRaft.Systems
                 {
                     continue;
                 }
+                Transform cableTransform = node.PowerNodeTransform;
+                if (cableTransform == null
+                    || IndustrialRaft.Compat.ShipContextCompat.GetShipId(cableTransform) != appShipId)
+                {
+                    continue;
+                }
 
-                Vector3 nodeLocal = WorldToRaftLocal(node.GetCableCenterWorldPosition());
+                Vector3 nodeLocal = IndustrialRaft.Compat.ShipContextCompat.WorldToShipLocal(applianceTransform, node.GetCableCenterWorldPosition());
                 Vector3 delta = appLocal - nodeLocal;
                 float ay = Mathf.Abs(delta.y);
                 float horizSq = delta.x * delta.x + delta.z * delta.z;
@@ -97,7 +124,7 @@ namespace IndustrialRaft.Systems
                     continue;
                 }
                 Vector3 basePos = node.GetPowerCableBaseWorldPosition();
-                AddApplianceArmTarget(applianceArmsByCable, FindNearestCableNodeForAppliance(basePos), basePos);
+                AddApplianceArmTarget(applianceArmsByCable, FindNearestCableNodeForAppliance(node.PowerNodeTransform, basePos), basePos);
             }
 
             for (int cb = 0; cb < ConnectedBatteries.Count; cb++)
@@ -108,7 +135,7 @@ namespace IndustrialRaft.Systems
                     continue;
                 }
                 Vector3 batAnchorPos = bat.transform.TransformPoint(new Vector3(0f, 0.014f, 0.025f));
-                AddApplianceArmTarget(applianceArmsByCable, FindNearestCableNodeForAppliance(batAnchorPos), batAnchorPos);
+                AddApplianceArmTarget(applianceArmsByCable, FindNearestCableNodeForAppliance(bat.transform, batAnchorPos), batAnchorPos);
             }
 
             for (int i = 0; i < CableNodes.Count; i++)
@@ -128,7 +155,7 @@ namespace IndustrialRaft.Systems
                     IPowerCableNode other = CableNodes[j];
                     if (!PowerEndpoint.IsNodeAlive(other) || !other.IsPowerNodePlaced) continue;
                     Vector3 posB = other.GetCableCenterWorldPosition();
-                    if (AreRaftNeighbors(posA, posB, false))
+                    if (AreRaftNeighbors(node.PowerNodeTransform, posA, other.PowerNodeTransform, posB, false))
                     {
                         neighborTargets.Add(new CableArmTarget(posB, false));
                     }
@@ -164,7 +191,7 @@ namespace IndustrialRaft.Systems
                 {
                     IPowerCableNode nodeB = CableNodes[j];
                     if (!PowerEndpoint.IsNodeAlive(nodeB) || !nodeB.IsPowerNodePlaced) continue;
-                    if (AreRaftNeighbors(posA, nodeB.GetCableCenterWorldPosition(), false))
+                    if (AreRaftNeighbors(nodeA.PowerNodeTransform, posA, nodeB.PowerNodeTransform, nodeB.GetCableCenterWorldPosition(), false))
                     {
                         PowerEndpoint epB = PowerEndpoint.FromNode(nodeB);
                         AddEdge(adj, epA, epB);
@@ -180,7 +207,7 @@ namespace IndustrialRaft.Systems
                 {
                     continue;
                 }
-                IPowerCableNode nearest = FindNearestCableNodeForAppliance(node.GetPowerCableBaseWorldPosition());
+                IPowerCableNode nearest = FindNearestCableNodeForAppliance(node.PowerNodeTransform, node.GetPowerCableBaseWorldPosition());
                 if (nearest != null)
                 {
                     PowerEndpoint epCable = PowerEndpoint.FromNode(nearest);
@@ -195,7 +222,7 @@ namespace IndustrialRaft.Systems
                 Battery bat = ConnectedBatteries[cb];
                 if (bat == null || !BatteryPowerPatches.IsConnectorInstalled(bat)) continue;
                 Vector3 batAnchorPos = bat.transform.TransformPoint(new Vector3(0f, 0.014f, 0.025f));
-                IPowerCableNode nearest = FindNearestCableNodeForAppliance(batAnchorPos);
+                IPowerCableNode nearest = FindNearestCableNodeForAppliance(bat.transform, batAnchorPos);
                 if (nearest != null)
                 {
                     PowerEndpoint epCable = PowerEndpoint.FromNode(nearest);
@@ -208,7 +235,7 @@ namespace IndustrialRaft.Systems
             for (int i = 0; i < Links.Count; i++)
             {
                 PowerWireLink l = Links[i];
-                if (!l.EndpointA.IsValid || !l.EndpointB.IsValid)
+                if (!l.EndpointA.IsValid || !l.EndpointB.IsValid || !AreEndpointsOnSameShip(l.EndpointA, l.EndpointB))
                 {
                     continue;
                 }

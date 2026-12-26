@@ -322,6 +322,18 @@ namespace IndustrialRaft.Systems.Config
             return _machines.DeepMiningPlatform;
         }
 
+        public static DigitalStorageConfig GetDigitalStorageConfig()
+        {
+            EnsureLoaded();
+            if (_machines.DigitalStorage == null)
+            {
+                ReportErrorOnce(
+                    "missing_section:machines.digitalStorage",
+                    "machines.json 中缺少 'digitalStorage' 配置，数字存储网络参数将留空。");
+            }
+            return _machines.DigitalStorage;
+        }
+
         public static PrototypeGeneratorConfig GetPrototypeGeneratorConfig()
         {
             EnsureLoaded();
@@ -1427,6 +1439,62 @@ namespace IndustrialRaft.Systems.Config
                 TryGetRequiredInt(sec, "maxOutputBuffer", "machines.json -> deepMiningPlatform", out dp.MaxOutputBuffer);
                 TryGetRequiredInt(sec, "sonarGridRadius", "machines.json -> deepMiningPlatform", out dp.SonarGridRadius);
                 root.DeepMiningPlatform = dp;
+            }
+
+            if (TryGetRequiredObject(obj, "digitalStorage", "machines.json", out sec))
+            {
+                DigitalStorageConfig ds = new DigitalStorageConfig();
+                TryGetRequiredFloat(sec, "driveBasePowerW", "machines.json -> digitalStorage", out ds.DriveBasePowerW);
+                TryGetRequiredFloat(sec, "drivePerDiskPowerW", "machines.json -> digitalStorage", out ds.DrivePerDiskPowerW);
+                TryGetRequiredFloat(sec, "busBasePowerW", "machines.json -> digitalStorage", out ds.BusBasePowerW);
+                float terminalPower;
+                if (TryGetOptionalFloat(sec, "terminalBasePowerW", "machines.json -> digitalStorage", out terminalPower))
+                {
+                    ds.TerminalBasePowerW = terminalPower;
+                }
+                float wirelessApPower;
+                if (TryGetOptionalFloat(sec, "wirelessApBasePowerW", "machines.json -> digitalStorage", out wirelessApPower))
+                {
+                    ds.WirelessApBasePowerW = wirelessApPower;
+                }
+                float dataCablePower;
+                if (TryGetOptionalFloat(sec, "dataCablePowerW", "machines.json -> digitalStorage", out dataCablePower))
+                {
+                    ds.DataCablePowerW = dataCablePower;
+                }
+                float wirelessApRange;
+                if (TryGetOptionalFloat(sec, "wirelessApRangeM", "machines.json -> digitalStorage", out wirelessApRange))
+                {
+                    ds.WirelessApRangeM = wirelessApRange;
+                    ds.BusWirelessRangeM = wirelessApRange;
+                }
+                float fiberMaxLen;
+                if (TryGetOptionalFloat(sec, "fiberMaxLengthM", "machines.json -> digitalStorage", out fiberMaxLen))
+                {
+                    ds.FiberMaxLengthM = fiberMaxLen;
+                }
+                float legacyDriveRange;
+                if (TryGetOptionalFloat(sec, "driveWirelessRangeM", "machines.json -> digitalStorage", out legacyDriveRange))
+                {
+                    ds.DriveWirelessRangeM = legacyDriveRange;
+                }
+                float legacyBusRange;
+                if (TryGetOptionalFloat(sec, "busWirelessRangeM", "machines.json -> digitalStorage", out legacyBusRange))
+                {
+                    ds.BusWirelessRangeM = legacyBusRange;
+                    if (wirelessApRange <= 0f)
+                    {
+                        ds.WirelessApRangeM = legacyBusRange;
+                    }
+                }
+                TryGetRequiredInt(sec, "disk1KMaxItems", "machines.json -> digitalStorage", out ds.Disk1KMaxItems);
+                TryGetRequiredInt(sec, "disk1KMaxTypes", "machines.json -> digitalStorage", out ds.Disk1KMaxTypes);
+                TryGetRequiredInt(sec, "disk4KMaxItems", "machines.json -> digitalStorage", out ds.Disk4KMaxItems);
+                TryGetRequiredInt(sec, "disk4KMaxTypes", "machines.json -> digitalStorage", out ds.Disk4KMaxTypes);
+                TryGetRequiredInt(sec, "disk16KMaxItems", "machines.json -> digitalStorage", out ds.Disk16KMaxItems);
+                TryGetRequiredInt(sec, "disk16KMaxTypes", "machines.json -> digitalStorage", out ds.Disk16KMaxTypes);
+                TryGetRequiredFloat(sec, "stateBroadcastThrottleSeconds", "machines.json -> digitalStorage", out ds.StateBroadcastThrottleSeconds);
+                root.DigitalStorage = ds;
             }
 
             root.IsLoaded = true;

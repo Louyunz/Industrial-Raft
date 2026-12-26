@@ -36,6 +36,8 @@ namespace IndustrialRaft.Compat
         private static Func<Transform, ushort> _getShipId;
         private static Func<Transform, Transform> _getShipPivot;
         private static Func<uint, ushort> _lookupBlockShipId;
+        private static Func<ushort> _getLocalPlayerShipId;
+        private static Func<ulong, ushort> _getPlayerShip;
         private static Action<ushort> _markShipDirty;
         private static MethodInfo _getActiveShipsMi;
 
@@ -81,6 +83,15 @@ namespace IndustrialRaft.Compat
         public static bool AreCrossWorldHooksBound
         {
             get { return _hooksBound; }
+        }
+
+        public static bool IsMultiRaftBound
+        {
+            get
+            {
+                EnsureBound();
+                return _bound;
+            }
         }
 
         private static void EnsureBound()
@@ -182,6 +193,42 @@ namespace IndustrialRaft.Compat
                         {
                         }
 
+                        try
+                        {
+                            MethodInfo localPlayerShipMi = regType.GetMethod(
+                                "get_LocalPlayerShipId",
+                                BindingFlags.Public | BindingFlags.Static,
+                                null,
+                                Type.EmptyTypes,
+                                null);
+                            if (localPlayerShipMi != null)
+                            {
+                                _getLocalPlayerShipId = (Func<ushort>)Delegate.CreateDelegate(
+                                    typeof(Func<ushort>), localPlayerShipMi);
+                            }
+                        }
+                        catch
+                        {
+                        }
+
+                        try
+                        {
+                            MethodInfo playerShipMi = regType.GetMethod(
+                                "GetPlayerShip",
+                                BindingFlags.Public | BindingFlags.Static,
+                                null,
+                                new Type[] { typeof(ulong) },
+                                null);
+                            if (playerShipMi != null)
+                            {
+                                _getPlayerShip = (Func<ulong, ushort>)Delegate.CreateDelegate(
+                                    typeof(Func<ulong, ushort>), playerShipMi);
+                            }
+                        }
+                        catch
+                        {
+                        }
+
                         _bound = true;
                         return;
                     }
@@ -191,6 +238,42 @@ namespace IndustrialRaft.Compat
             {
                 // Keep soft fallback if MultiRaftCore is unavailable or incompatible.
             }
+        }
+
+        public static ushort GetLocalPlayerShipId()
+        {
+            EnsureBound();
+            if (_getLocalPlayerShipId != null)
+            {
+                try
+                {
+                    return _getLocalPlayerShipId();
+                }
+                catch
+                {
+                }
+            }
+            return 0;
+        }
+
+        public static ushort GetPlayerShipId(ulong userId)
+        {
+            if (userId == 0UL)
+            {
+                return 0;
+            }
+            EnsureBound();
+            if (_getPlayerShip != null)
+            {
+                try
+                {
+                    return _getPlayerShip(userId);
+                }
+                catch
+                {
+                }
+            }
+            return 0;
         }
 
         public static ushort GetShipId(Transform node)

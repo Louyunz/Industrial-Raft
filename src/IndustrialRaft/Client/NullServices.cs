@@ -80,6 +80,8 @@ namespace IndustrialRaft.Client
             RegisterServerLogicStub(controller, dict, logicParent, CustomItemRegistry.CableConnectorItem);
             RegisterServerLogicStub(controller, dict, logicParent, CustomItemRegistry.ConveyorBeltItem);
             RegisterServerLogicStub(controller, dict, logicParent, CustomItemRegistry.MultimeterItem);
+            RegisterServerLogicStub(controller, dict, logicParent, CustomItemRegistry.WirelessStorageTerminalItem);
+            RegisterServerLogicStub(controller, dict, logicParent, CustomItemRegistry.DigitalFiberConnectorItem);
 
             // 电动工具（特别是带 MonoBehaviour_ID_Network 的电动弓 ThrowableComponent_Bow）必须在无头服以相同层级顺序注册，
             // 否则客户端与服务端 Network_Player 的子组件 ObjectIndex 会错位，导致手持同步失效且电动弓无法射箭。

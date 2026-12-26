@@ -13,6 +13,7 @@ using IndustrialRaft.Machines.Logistics;
 using IndustrialRaft.Machines.Mining;
 using IndustrialRaft.Systems;
 using IndustrialRaft.Systems.Config;
+using IndustrialRaft.Systems.DigitalStorage;
 using IndustrialRaft.Systems.Fluids;
 using IndustrialRaft.Systems.Genetics;
 using IndustrialRaft.Systems.Logistics;
@@ -73,6 +74,15 @@ namespace IndustrialRaft.Tests
             Run("CationCannon_HitboxSpecsObbCollisionAndTraverseArcLimits", TestCationCannonTraverseLogic);
             Run("CationCannon_HullDamageRayObbFalloffReinforcedAndMultiRaftShipRules", TestCationCannonHullDamageLogic);
             Run("ShipSnapshotRemapper_RemapsIndicesAndStripsTech", TestShipSnapshotRemapper);
+            Run("DigitalStorage_ConfigAndCodecRoundTripAndSummary", TestDigitalStorageConfigAndCodec);
+            Run("DigitalStorage_DiskCapsMetadataAndAntiNesting", TestDigitalStorageDiskCapsAndAntiNesting);
+            Run("DigitalStorage_DriveBaysPowerAndStateDictRoundTrip", TestDigitalStorageDriveLogic);
+            Run("DigitalStorage_NetworkPoolingConsolidationExtractAndHopper", TestDigitalStorageNetworkLogic);
+            Run("DigitalStorage_MultiShipWirelessAnchorIsolation", TestDigitalStorageMultiShipWirelessAnchorIsolation);
+            Run("DigitalStorage_ShipSnapshotRemapperMedrvMebusRoundTrip", TestDigitalStorageShipSnapshotRemapper);
+            Run("DigitalStorage_DataGraphIsolationAndAdjacency", TestDigitalDataGraphIsolationAndAdjacency);
+            Run("DigitalStorage_PooledPowerAndNoFlickerTrip", TestDigitalDataGraphPooledPowerAndTrip);
+            Run("DigitalStorage_ShipSnapshotRemapperMeLink", TestDigitalStorageMeLinkRemapper);
 
             LoadRealConfigForTests();
 
@@ -947,7 +957,7 @@ namespace IndustrialRaft.Tests
             AssertTrue(GameConfigStore.Machines.IsLoaded, "machines.json loaded");
             AssertTrue(GameConfigStore.Recipes.IsLoaded, "recipes.json loaded");
             AssertTrue(GameConfigStore.TechTree.IsLoaded, "tech_tree.json loaded");
-            AssertTrue(GameConfigStore.TechTree.Nodes.Count == 22, "expected 22 tech nodes, got " + GameConfigStore.TechTree.Nodes.Count);
+            AssertTrue(GameConfigStore.TechTree.Nodes.Count == 23, "expected 23 tech nodes, got " + GameConfigStore.TechTree.Nodes.Count);
             AssertTrue(GameConfigStore.TrashCompactor.IsLoaded, "trash_compactor.json loaded");
             AssertTrue(GameConfigStore.TrashCompactor.Rules.Count >= 25, "trash_compactor.json rules loaded");
             AssertTrue(GameConfigStore.DroneTrading.IsLoaded, "drone_trading.json loaded");
@@ -961,7 +971,7 @@ namespace IndustrialRaft.Tests
             AssertTrue(GameConfigStore.GetDeepMiningPlatformConfig() != null, "machines.json -> deepMiningPlatform loaded");
             AssertTrue(GameConfigStore.GetNetExtractorConfig() != null, "machines.json -> netExtractor loaded");
 
-            AssertTrue(GameConfigStore.Items.Items.Count == 57, "expected 57 items, got " + GameConfigStore.Items.Items.Count);
+            AssertTrue(GameConfigStore.Items.Items.Count == 67, "expected 67 items, got " + GameConfigStore.Items.Items.Count);
             AssertTrue(GameConfigStore.Items.Items.ContainsKey("IR_Block_SlopedRoofDoor"), "IR_Block_SlopedRoofDoor config exists");
             AssertTrue(GameConfigStore.Items.Items.ContainsKey("IR_Block_SlopedRoofDoorTall"), "IR_Block_SlopedRoofDoorTall config exists");
             AssertTrue(GameConfigStore.Items.Items.ContainsKey("IR_Placeable_FarmBotStation"), "IR_Placeable_FarmBotStation config exists");
@@ -1797,7 +1807,7 @@ namespace IndustrialRaft.Tests
 
             // 1. Catalog integrity: 16 nodes loaded from tech_tree.json (including T2 tech_solar_power & T2-T3 transition tech_advanced_chip)
             TechNodeDefinition[] nodes = TechTreeCatalog.GetAllNodes();
-            AssertTrue(nodes.Length == 22, "22 tech nodes in catalog");
+            AssertTrue(nodes.Length == 23, "23 tech nodes in catalog");
             AssertTrue(string.Equals(TechTreeCatalog.AdvancedChipItemName, "IR_Item_AdvancedChip", StringComparison.OrdinalIgnoreCase),
                 "advancedChipItem == IR_Item_AdvancedChip");
             HashSet<string> allUnlockedItems = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -1830,7 +1840,7 @@ namespace IndustrialRaft.Tests
                     AssertTrue(allUnlockedItems.Add(n.UnlockedItemNames[k]), "no duplicate unlocked item: " + n.UnlockedItemNames[k]);
                 }
             }
-            AssertTrue(allUnlockedItems.Count == 43, "43 locked craftable items covered by tech tree");
+            AssertTrue(allUnlockedItems.Count == 53, "53 locked craftable items covered by tech tree");
             AssertTrue(allUnlockedItems.Contains("IR_Placeable_ShallowMiningPlatform"), "ShallowMiningPlatform unlocked via tech tree");
             AssertTrue(allUnlockedItems.Contains("IR_Placeable_DeepMiningPlatform"), "DeepMiningPlatform unlocked via tech tree");
             AssertTrue(allUnlockedItems.Contains("IR_Item_MiningDrillBit"), "MiningDrillBit unlocked via tech tree");
@@ -3685,6 +3695,503 @@ namespace IndustrialRaft.Tests
             AssertFalse(hopper.CanAcceptExternalInput(202, chest), "StorageHopper rejects out-of-filter input");
             AssertTrue(hopper.TryAcceptExternalInput(202, 1, chest) == 0, "StorageHopper TryAcceptExternalInput rejects out-of-filter");
             AssertTrue(hopper.BufferedItemIndex == 0 && chestAccepted == 0, "StorageHopper buffer and chest untouched");
+        }
+
+        private static void TestDigitalStorageConfigAndCodec()
+        {
+            LoadRealConfigForTests();
+            DigitalStorageConfig cfg = GameConfigStore.GetDigitalStorageConfig();
+            AssertTrue(cfg != null, "machines.json -> digitalStorage loaded");
+            AssertNear(cfg.DriveBasePowerW, 40f, 0.01f, "DriveBasePowerW");
+            AssertNear(cfg.DrivePerDiskPowerW, 10f, 0.01f, "DrivePerDiskPowerW");
+            AssertNear(cfg.BusBasePowerW, 25f, 0.01f, "BusBasePowerW");
+            AssertNear(cfg.DriveWirelessRangeM, 45f, 0.01f, "DriveWirelessRangeM");
+            AssertNear(cfg.BusWirelessRangeM, 120f, 0.01f, "BusWirelessRangeM");
+            AssertTrue(cfg.Disk1KMaxItems == 1024 && cfg.Disk1KMaxTypes == 16, "1K capacity");
+            AssertTrue(cfg.Disk4KMaxItems == 4096 && cfg.Disk4KMaxTypes == 32, "4K capacity");
+            AssertTrue(cfg.Disk16KMaxItems == 16384 && cfg.Disk16KMaxTypes == 64, "16K capacity");
+            AssertNear(cfg.StateBroadcastThrottleSeconds, 0.5f, 0.01f, "StateBroadcastThrottleSeconds");
+
+            // Tier <-> ItemIndex mapping & anti-nesting helper
+            AssertTrue(StorageDiskCodec.IsStorageDiskItem(StorageDiskCodec.ItemIndexDisk1K), "1K is disk item");
+            AssertTrue(StorageDiskCodec.IsStorageDiskItem(StorageDiskCodec.ItemIndexDisk4K), "4K is disk item");
+            AssertTrue(StorageDiskCodec.IsStorageDiskItem(StorageDiskCodec.ItemIndexDisk16K), "16K is disk item");
+            AssertFalse(StorageDiskCodec.IsStorageDiskItem(101), "regular item is not disk");
+            AssertTrue(StorageDiskCodec.GetTierForItemIndex(29061) == 1, "29061 -> tier 1");
+            AssertTrue(StorageDiskCodec.GetTierForItemIndex(29062) == 2, "29062 -> tier 2");
+            AssertTrue(StorageDiskCodec.GetTierForItemIndex(29063) == 3, "29063 -> tier 3");
+            AssertTrue(StorageDiskCodec.GetItemIndexForTier(1) == 29061, "tier 1 -> 29061");
+            AssertTrue(StorageDiskCodec.GetItemIndexForTier(2) == 29062, "tier 2 -> 29062");
+            AssertTrue(StorageDiskCodec.GetItemIndexForTier(3) == 29063, "tier 3 -> 29063");
+
+            // Empty / null payload handling
+            StorageDiskData emptyDisk;
+            AssertFalse(StorageDiskCodec.TryDeserialize(null, out emptyDisk), "null without fallback tier fails");
+            AssertTrue(StorageDiskCodec.TryDeserialize(null, StorageDiskCodec.Tier1K, out emptyDisk) && emptyDisk != null, "null with fallback creates empty 1K disk");
+            AssertTrue(emptyDisk.Tier == 1 && emptyDisk.MaxItems == 1024 && emptyDisk.MaxTypes == 16 && emptyDisk.TotalItems == 0, "empty 1K stats");
+            AssertTrue(StorageDiskCodec.Serialize(emptyDisk) == "IRME1|1|", "empty serialize format");
+
+            StorageDiskData emptyFromHeader;
+            AssertTrue(StorageDiskCodec.TryDeserialize("IRME1|2|", out emptyFromHeader) && emptyFromHeader.Tier == 2 && emptyFromHeader.MaxItems == 4096, "empty 4K header deserializes");
+
+            // Round-trip with plain items and IRG2 metadata (contains '|', ';', '=', UTF-8)
+            StorageDiskData src = StorageDiskCodec.CreateEmptyDisk(StorageDiskCodec.Tier4K, cfg);
+            string geneMeta = "IRG2|v=2;s=FastGrowth:2|lbl=速生";
+            AssertTrue(src.TryInsert(101, 25, "") == 25, "insert plain item");
+            AssertTrue(src.TryInsert(202, 7, geneMeta) == 7, "insert meta item");
+            AssertTrue(src.TryInsert(202, 3, null) == 3, "insert same itemId with empty meta as separate key");
+
+            string encoded = StorageDiskCodec.Serialize(src);
+            AssertTrue(encoded.StartsWith("IRME1|2|", StringComparison.Ordinal), "serialized prefix and tier");
+
+            StorageDiskData decoded;
+            AssertTrue(StorageDiskCodec.TryDeserialize(encoded, 0, cfg, out decoded) && decoded != null, "round-trip deserialize succeeds");
+            AssertTrue(decoded.Tier == 2 && decoded.TotalItems == 35 && decoded.UsedTypes == 3, "round-trip totals match");
+            AssertTrue(decoded.GetCount(101, "") == 25, "plain item count restored");
+            AssertTrue(decoded.GetCount(202, geneMeta) == 7, "metadata item count & exact IRG2 payload restored");
+            AssertTrue(decoded.GetCount(202, "") == 3, "same itemId empty-meta key kept distinct");
+
+            // Fast summary parser
+            StorageDiskSummary sum = StorageDiskCodec.ParseSummary(encoded, 0, cfg);
+            AssertTrue(sum.IsValid && sum.Tier == 2 && sum.TotalItems == 35 && sum.MaxItems == 4096 && sum.UsedTypes == 3 && sum.MaxTypes == 32, "fast summary matches");
+            StorageDiskSummary emptySum = StorageDiskCodec.ParseSummary("", StorageDiskCodec.Tier16K, cfg);
+            AssertTrue(emptySum.IsValid && emptySum.Tier == 3 && emptySum.TotalItems == 0 && emptySum.MaxItems == 16384 && emptySum.UsedTypes == 0 && emptySum.MaxTypes == 64, "empty summary valid");
+
+            // Corrupt / malformed payloads never throw
+            StorageDiskData bad;
+            AssertFalse(StorageDiskCodec.TryDeserialize("GARBAGE", out bad), "garbage header rejected");
+            AssertFalse(StorageDiskCodec.TryDeserialize("IRME2|1|101:5", out bad), "wrong prefix rejected");
+            AssertFalse(StorageDiskCodec.TryDeserialize("IRME1|9|101:5", out bad), "invalid tier rejected");
+            AssertFalse(StorageDiskCodec.TryDeserialize("IRME1|1|badentry", out bad), "all-corrupt body rejected");
+            AssertFalse(StorageDiskCodec.TryDeserialize("IRME1|1|101:5:!!!notbase64!!!", out bad), "bad base64 rejected");
+            AssertFalse(StorageDiskCodec.TryDeserialize("IRME1|1|29061:1", out bad), "disk-in-disk entry rejected");
+            AssertFalse(StorageDiskCodec.ParseSummary("GARBAGE", 0).IsValid, "corrupt summary invalid");
+            AssertFalse(StorageDiskCodec.ParseSummary("IRME1|1|29062:1", 0).IsValid, "disk-in-disk summary invalid");
+
+            // Partial recovery skips bad entry while preserving valid siblings
+            int rejected;
+            AssertTrue(StorageDiskCodec.TryDeserialize("IRME1|1|101:4,corrupt,-1:5,29061:1,102:6", 0, cfg, out decoded, out rejected), "partial recovery succeeds");
+            AssertTrue(rejected == 3 && decoded.UsedTypes == 2 && decoded.TotalItems == 10, "3 bad entries skipped, 2 valid kept");
+            AssertTrue(decoded.GetCount(101, "") == 4 && decoded.GetCount(102, "") == 6, "valid siblings preserved");
+        }
+
+        private static void TestDigitalStorageDiskCapsAndAntiNesting()
+        {
+            StorageDiskData disk = new StorageDiskData(StorageDiskCodec.Tier1K, 10, 2);
+            AssertFalse(disk.CanAccept(0, ""), "rejects itemIndex 0");
+            AssertFalse(disk.CanAccept(-5, ""), "rejects negative itemIndex");
+            AssertFalse(disk.CanAccept(StorageDiskCodec.ItemIndexDisk1K, ""), "rejects 1K disk nesting");
+            AssertFalse(disk.CanAccept(StorageDiskCodec.ItemIndexDisk4K, ""), "rejects 4K disk nesting");
+            AssertFalse(disk.CanAccept(StorageDiskCodec.ItemIndexDisk16K, ""), "rejects 16K disk nesting");
+            AssertTrue(disk.TryInsert(StorageDiskCodec.ItemIndexDisk1K, 1, "") == 0, "TryInsert rejects disk-in-disk");
+
+            // Type cap enforcement
+            AssertTrue(disk.GetAcceptableCount(101, "") == 10, "empty disk accepts 10");
+            AssertTrue(disk.TryInsert(101, 4, "") == 4, "insert type 1");
+            AssertTrue(disk.TryInsert(102, 2, "IRG2|a") == 2, "insert type 2");
+            AssertTrue(disk.UsedTypes == 2 && disk.RemainingTypes == 0 && disk.RemainingItems == 4, "caps tracked");
+            AssertFalse(disk.CanAccept(103, ""), "new type rejected at type cap");
+            AssertFalse(disk.CanAccept(102, "IRG2|b"), "same itemIndex with different meta is a new type and rejected");
+            AssertTrue(disk.TryInsert(103, 1, "") == 0, "TryInsert rejects new type at cap");
+
+            // Existing type still accepted up to item cap
+            AssertTrue(disk.CanAccept(101, ""), "existing type still accepted");
+            AssertTrue(disk.GetAcceptableCount(101, "") == 4, "acceptable count clamped to RemainingItems");
+            AssertTrue(disk.TryInsert(101, 99, "") == 4, "insert clamped to remaining 4 items");
+            AssertTrue(disk.TotalItems == 10 && disk.RemainingItems == 0, "disk full");
+            AssertNear(disk.FillRatio, 1.0f, 0.001f, "fill ratio 1.0 when full");
+            AssertFalse(disk.CanAccept(101, ""), "full disk rejects even existing type");
+
+            // Peek match wildcard & filtered
+            StorageItemKey peekKey;
+            int peekCnt;
+            AssertTrue(disk.TryPeekMatch(0, out peekKey, out peekCnt) && peekKey.ItemIndex == 101 && peekCnt == 8, "wildcard peek finds first entry");
+            AssertTrue(disk.TryPeekMatch(102, out peekKey, out peekCnt) && peekKey.ExclusiveString == "IRG2|a" && peekCnt == 2, "filtered peek finds meta entry");
+            AssertFalse(disk.TryPeekMatch(999, out peekKey, out peekCnt), "filtered peek returns false on miss");
+
+            // Clone independence
+            StorageDiskData clone = disk.Clone();
+            AssertTrue(clone.TryExtract(101, 5, "") == 5 && clone.GetCount(101, "") == 3, "extract from clone");
+            AssertTrue(disk.GetCount(101, "") == 8, "original untouched after clone mutation");
+
+            // Extract frees type slot when stack reaches zero
+            AssertTrue(disk.TryExtract(102, 10, "IRG2|a") == 2, "extract clamps to existing count");
+            AssertTrue(disk.UsedTypes == 1 && disk.RemainingTypes == 1 && disk.RemainingItems == 2, "type slot freed on empty stack");
+            AssertTrue(disk.CanAccept(103, ""), "new type allowed after slot freed");
+
+            // SnapshotEntries
+            List<StorageItemEntry> entries = new List<StorageItemEntry>();
+            disk.SnapshotEntries(entries);
+            AssertTrue(entries.Count == 1 && entries[0].Key.ItemIndex == 101 && entries[0].Count == 8, "snapshot matches remaining entry");
+        }
+
+        private static void TestDigitalStorageDriveLogic()
+        {
+            DigitalStorageDriveLogic drive = new DigitalStorageDriveLogic();
+            AssertTrue(drive.IsEnabled, "drive enabled by default");
+            AssertTrue(drive.OccupiedBayCount == 0 && drive.FindFirstEmptyBay() == 0, "empty drive starts at bay 0");
+            AssertNear(drive.ComputePowerDemandW(40f, 10f), 40f, 0.01f, "empty drive consumes base power");
+
+            StorageDiskData d0 = StorageDiskCodec.CreateEmptyDisk(StorageDiskCodec.Tier1K);
+            StorageDiskData d2 = StorageDiskCodec.CreateEmptyDisk(StorageDiskCodec.Tier4K);
+            d0.TryInsert(101, 15, "");
+            d2.TryInsert(202, 5, "IRG2|gene=1");
+
+            AssertFalse(drive.TryInsertDisk(-1, d0), "negative bay rejected");
+            AssertFalse(drive.TryInsertDisk(DigitalStorageDriveLogic.BayCount, d0), "bay >= 6 rejected");
+            AssertFalse(drive.TryInsertDisk(0, null), "null disk rejected");
+            AssertTrue(drive.TryInsertDisk(0, d0), "insert bay 0");
+            AssertFalse(drive.TryInsertDisk(0, d2), "occupied bay rejected");
+            AssertTrue(drive.FindFirstEmptyBay() == 1, "first empty bay is 1");
+            AssertTrue(drive.TryInsertDisk(2, d2), "insert bay 2");
+            AssertTrue(drive.OccupiedBayCount == 2 && drive.HasDisk(0) && !drive.HasDisk(1) && drive.HasDisk(2), "bay occupancy tracked");
+            AssertTrue(drive.TotalItems == 20 && drive.TotalCapacity == 1024 + 4096 && drive.UsedTypes == 2 && drive.TotalTypeCapacity == 16 + 32, "drive aggregates match");
+            AssertNear(drive.ComputePowerDemandW(40f, 10f), 60f, 0.01f, "2 occupied bays = 40 + 20W");
+
+            drive.IsEnabled = false;
+            AssertNear(drive.ComputePowerDemandW(40f, 10f), 0f, 0.01f, "disabled drive draws 0W");
+            drive.IsEnabled = true;
+
+            // State dict round-trip
+            Dictionary<string, string> state = new Dictionary<string, string>(StringComparer.Ordinal);
+            drive.WriteStateDict(state);
+            AssertTrue(state.ContainsKey("en") && state.ContainsKey("b0") && !state.ContainsKey("b1") && state.ContainsKey("b2"), "state dict keys");
+
+            DigitalStorageDriveLogic restored = new DigitalStorageDriveLogic();
+            restored.TryInsertDisk(1, StorageDiskCodec.CreateEmptyDisk(StorageDiskCodec.Tier1K)); // should be cleared by ReadStateDict
+            restored.ReadStateDict(state);
+            AssertTrue(restored.IsEnabled && restored.OccupiedBayCount == 2 && !restored.HasDisk(1), "restored clears missing bay");
+            AssertTrue(restored.GetBayDisk(0).GetCount(101, "") == 15, "bay 0 restored");
+            AssertTrue(restored.GetBayDisk(2).GetCount(202, "IRG2|gene=1") == 5, "bay 2 meta restored");
+
+            // Disabled flag round-trip
+            drive.IsEnabled = false;
+            state.Clear();
+            drive.WriteStateDict(state);
+            restored.ReadStateDict(state);
+            AssertFalse(restored.IsEnabled, "disabled state restored");
+
+            // Eject
+            StorageDiskData ejected;
+            AssertFalse(drive.TryEjectDisk(1, out ejected), "eject empty bay fails");
+            AssertTrue(drive.TryEjectDisk(0, out ejected) && ejected == d0 && !drive.HasDisk(0), "eject bay 0 succeeds");
+            AssertTrue(drive.FindFirstEmptyBay() == 0, "bay 0 available again");
+        }
+
+        private static void TestDigitalStorageNetworkLogic()
+        {
+            DigitalStorageDriveLogic driveA = new DigitalStorageDriveLogic();
+            DigitalStorageDriveLogic driveB = new DigitalStorageDriveLogic();
+            DigitalStorageDriveLogic driveOff = new DigitalStorageDriveLogic();
+            driveOff.IsEnabled = false;
+
+            StorageDiskData disk1K = new StorageDiskData(StorageDiskCodec.Tier1K, 10, 4);
+            StorageDiskData disk4K = new StorageDiskData(StorageDiskCodec.Tier4K, 100, 8);
+            StorageDiskData disk1KSecond = new StorageDiskData(StorageDiskCodec.Tier1K, 10, 4);
+            StorageDiskData diskOff = new StorageDiskData(StorageDiskCodec.Tier16K, 500, 16);
+
+            disk1K.TryInsert(101, 4, "");     // existing small stack on 1K
+            diskOff.TryInsert(999, 50, "");   // on disabled drive, must be ignored
+
+            driveA.TryInsertDisk(0, disk1K);
+            driveA.TryInsertDisk(1, disk4K);
+            driveB.TryInsertDisk(0, disk1KSecond);
+            driveOff.TryInsertDisk(0, diskOff);
+
+            List<DigitalStorageDriveLogic> net = new List<DigitalStorageDriveLogic>();
+            net.Add(driveA);
+            net.Add(driveB);
+            net.Add(driveOff);
+
+            bool mutated;
+            // Disk-in-disk rejected at network level
+            AssertFalse(DigitalStorageNetworkLogic.CanAccept(net, StorageDiskCodec.ItemIndexDisk1K, ""), "network rejects disk-in-disk");
+            AssertTrue(DigitalStorageNetworkLogic.TryInsert(net, StorageDiskCodec.ItemIndexDisk1K, 1, "", out mutated) == 0 && !mutated, "network TryInsert rejects disk-in-disk");
+
+            // Insert existing key 101 -> consolidates onto disk1K first (fills 6), then spills remaining 9 onto highest-tier disk4K
+            int inserted101 = DigitalStorageNetworkLogic.TryInsert(net, 101, 15, "", out mutated);
+            AssertTrue(inserted101 == 15 && mutated, "split insert total 15");
+            AssertTrue(disk1K.GetCount(101, "") == 10, "disk1K consolidated to full (4+6=10)");
+            AssertTrue(disk4K.GetCount(101, "") == 9, "overflow spilled onto highest-tier disk4K");
+            AssertTrue(disk1KSecond.GetCount(101, "") == 0, "lower-tier disk1KSecond untouched");
+
+            // Insert brand-new key 202 -> prefers highest-tier disk4K
+            int inserted202 = DigitalStorageNetworkLogic.TryInsert(net, 202, 5, "IRG2|x", out mutated);
+            AssertTrue(inserted202 == 5 && mutated && disk4K.GetCount(202, "IRG2|x") == 5, "new key routed to highest-tier disk4K");
+
+            // Summary: totalDisks ignores disabled driveOff; usedTypeSlots=3, distinctTypes=2 (101 appears on 2 disks)
+            int totalItems, totalCap, usedSlots, totalSlots, distinctTypes, totalDisks;
+            DigitalStorageNetworkLogic.ComputeSummary(net, out totalItems, out totalCap, out usedSlots, out totalSlots, out distinctTypes, out totalDisks);
+            AssertTrue(totalDisks == 3, "3 online disks");
+            AssertTrue(totalItems == 24 && totalCap == 120, "pooled items/capacity");
+            AssertTrue(usedSlots == 3 && totalSlots == 16 && distinctTypes == 2, "usedTypeSlots=3 vs distinctTypes=2");
+
+            int sumItems5, sumCap5, sumUsed5, sumSlots5, sumDisks5;
+            DigitalStorageNetworkLogic.ComputeSummary(net, out sumItems5, out sumCap5, out sumUsed5, out sumSlots5, out sumDisks5);
+            AssertTrue(sumItems5 == 24 && sumCap5 == 120 && sumUsed5 == 3 && sumSlots5 == 16 && sumDisks5 == 3, "6-arg ComputeSummary matches");
+
+            // ContainsItemIndex respects disabled drive
+            AssertTrue(DigitalStorageNetworkLogic.ContainsItemIndex(net, 101), "contains 101");
+            AssertTrue(DigitalStorageNetworkLogic.ContainsItemIndex(net, 202), "contains 202");
+            AssertFalse(DigitalStorageNetworkLogic.ContainsItemIndex(net, 999), "ignores disabled drive item 999");
+
+            // BuildMergedSnapshot merges identical keys across disks & sorts deterministically
+            List<StorageItemEntry> snap = new List<StorageItemEntry>();
+            DigitalStorageNetworkLogic.BuildMergedSnapshot(net, snap);
+            AssertTrue(snap.Count == 2, "merged snapshot has 2 distinct entries");
+            AssertTrue(snap[0].Key.ItemIndex == 101 && snap[0].Count == 19, "101 merged (10+9=19)");
+            AssertTrue(snap[1].Key.ItemIndex == 202 && snap[1].Key.ExclusiveString == "IRG2|x" && snap[1].Count == 5, "202 preserved with meta");
+
+            // Extract drains SMALLEST stack first (disk4K has 9 < disk1K has 10) -> frees type slot on disk4K first!
+            int extracted = DigitalStorageNetworkLogic.TryExtract(net, 101, 11, "", out mutated);
+            AssertTrue(extracted == 11 && mutated, "cross-disk extract pulled 11");
+            AssertTrue(disk4K.GetCount(101, "") == 0, "smallest stack (9 on disk4K) drained completely first");
+            AssertTrue(disk1K.GetCount(101, "") == 8, "remainder (2) drawn from disk1K");
+
+            // Hopper peek & pull with filter and wildcard
+            StorageItemKey peekKey;
+            AssertTrue(DigitalStorageNetworkLogic.TryPeekForHopper(net, 202, out peekKey) && peekKey.ItemIndex == 202 && peekKey.ExclusiveString == "IRG2|x", "hopper filtered peek");
+            AssertFalse(DigitalStorageNetworkLogic.TryPeekForHopper(net, 999, out peekKey), "hopper peek ignores disabled drive");
+
+            StorageItemKey pulledKey;
+            int pulledCnt;
+            AssertTrue(DigitalStorageNetworkLogic.TryPullForHopper(net, 0, 3, out pulledKey, out pulledCnt, out mutated), "hopper wildcard pull");
+            AssertTrue(mutated && pulledKey.ItemIndex == 101 && pulledCnt == 3 && disk1K.GetCount(101, "") == 5, "hopper pulled 3x101");
+
+            AssertTrue(DigitalStorageNetworkLogic.TryPullForHopper(net, 202, 10, out pulledKey, out pulledCnt, out mutated), "hopper filtered pull clamps");
+            AssertTrue(mutated && pulledKey.ItemIndex == 202 && pulledKey.ExclusiveString == "IRG2|x" && pulledCnt == 5, "hopper pulled all 5 meta items");
+            AssertFalse(DigitalStorageNetworkLogic.ContainsItemIndex(net, 202), "202 fully drained");
+        }
+
+        private static void TestDigitalStorageMultiShipWirelessAnchorIsolation()
+        {
+            List<DigitalStorageAnchorCandidate> candidates = new List<DigitalStorageAnchorCandidate>();
+            // Index 0: Ship 1 online Bus only 5m away (best ratio overall if ship isolation were missing!)
+            candidates.Add(new DigitalStorageAnchorCandidate
+            {
+                ShipId = 1,
+                IsBus = true,
+                IsOnline = true,
+                HasPower = true,
+                IsTripped = false,
+                DistanceM = 5f,
+                MaxRangeM = 120f
+            });
+            // Index 1: Ship 0 online Drive 30m away (ratio 30/45 = 0.67)
+            candidates.Add(new DigitalStorageAnchorCandidate
+            {
+                ShipId = 0,
+                IsBus = false,
+                IsOnline = true,
+                HasPower = true,
+                IsTripped = false,
+                DistanceM = 30f,
+                MaxRangeM = 45f
+            });
+            // Index 2: Ship 0 online Bus 60m away (ratio 60/120 = 0.50 -> better than Drive on Ship 0)
+            candidates.Add(new DigitalStorageAnchorCandidate
+            {
+                ShipId = 0,
+                IsBus = true,
+                IsOnline = true,
+                HasPower = true,
+                IsTripped = false,
+                DistanceM = 60f,
+                MaxRangeM = 120f
+            });
+            // Index 3: Ship 2 unpowered Drive 2m away
+            candidates.Add(new DigitalStorageAnchorCandidate
+            {
+                ShipId = 2,
+                IsBus = false,
+                IsOnline = false,
+                HasPower = false,
+                IsTripped = false,
+                DistanceM = 2f,
+                MaxRangeM = 45f
+            });
+            // Index 4: Ship 3 online Drive out of range (80m > 45m)
+            candidates.Add(new DigitalStorageAnchorCandidate
+            {
+                ShipId = 3,
+                IsBus = false,
+                IsOnline = true,
+                HasPower = true,
+                IsTripped = false,
+                DistanceM = 80f,
+                MaxRangeM = 45f
+            });
+
+            int selected;
+            string failKey;
+
+            // Player on Ship 0 must pick Ship 0's Bus (index 2), NEVER Ship 1's closer Bus (index 0)
+            AssertTrue(DigitalStorageNetworkLogic.SelectBestWirelessAnchor(candidates, 0, out selected, out failKey), "Ship 0 finds own anchor");
+            AssertTrue(selected == 2, "Ship 0 picks own best-ratio Bus (index 2), not Ship 1 (index 0)");
+
+            // Player on Ship 1 picks Ship 1's Bus (index 0)
+            AssertTrue(DigitalStorageNetworkLogic.SelectBestWirelessAnchor(candidates, 1, out selected, out failKey), "Ship 1 finds own anchor");
+            AssertTrue(selected == 0, "Ship 1 picks index 0");
+
+            // Player on Ship 2 (only unpowered node) gets me.toast.no_power, never falls back to Ship 0/1
+            AssertFalse(DigitalStorageNetworkLogic.SelectBestWirelessAnchor(candidates, 2, out selected, out failKey), "Ship 2 cannot hijack Ship 0/1");
+            AssertTrue(failKey == "me.toast.no_power", "Ship 2 reports no_power");
+
+            // Player on Ship 3 (own drive out of range) gets me.toast.out_of_range, never falls back to Ship 0/1
+            AssertFalse(DigitalStorageNetworkLogic.SelectBestWirelessAnchor(candidates, 3, out selected, out failKey), "Ship 3 out-of-range does not leak");
+            AssertTrue(failKey == "me.toast.out_of_range", "Ship 3 reports out_of_range");
+
+            // Player on Ship 4 (no nodes on Ship 4) gets me.toast.offline
+            AssertFalse(DigitalStorageNetworkLogic.SelectBestWirelessAnchor(candidates, 4, out selected, out failKey), "Ship 4 empty returns false");
+            AssertTrue(failKey == "me.toast.offline", "Ship 4 reports offline");
+        }
+
+        private static void TestDigitalStorageShipSnapshotRemapper()
+        {
+            StorageDiskData disk = StorageDiskCodec.CreateEmptyDisk(StorageDiskCodec.Tier4K);
+            disk.TryInsert(101, 250, "");
+            disk.TryInsert(202, 7, "IRG2|Y=3");
+            string payload = StorageDiskCodec.Serialize(disk);
+            string escapedPayload = payload.Replace("%", "%25").Replace("|", "%7C").Replace(";", "%3B").Replace("=", "%3D");
+
+            string src =
+                "VERSION=2\n" +
+                "MACHINE|MEDRV|5001|1.5|0|3.0|en=1;b0=" + escapedPayload + "\n" +
+                "MACHINE|MEBUS|5002|4.5|0|3.0|en=1\n" +
+                "LINK|30|5001|0|1.5|0|3.0|31|5002|0|4.5|0|3.0\n";
+
+            Dictionary<uint, uint> map = new Dictionary<uint, uint>();
+            map[5001u] = 9001u;
+            map[5002u] = 9002u;
+
+            string remapped = ShipSnapshotRemapper.RemapSnapshot(src, map, "s2");
+            AssertTrue(remapped.IndexOf("MACHINE|MEDRV|9001|1.5|0|3.0|en=1;b0=" + escapedPayload, StringComparison.Ordinal) >= 0,
+                "MEDRV index remapped and disk payload preserved intact");
+            AssertTrue(remapped.IndexOf("MACHINE|MEBUS|9002|4.5|0|3.0|en=1", StringComparison.Ordinal) >= 0,
+                "MEBUS index remapped");
+            AssertTrue(remapped.IndexOf("LINK|30|9001|0|1.5|0|3.0|31|9002|0|4.5|0|3.0", StringComparison.Ordinal) >= 0,
+                "MEDRV-MEBUS power link remapped");
+        }
+
+        private static void TestDigitalDataGraphIsolationAndAdjacency()
+        {
+            // Two separate ME data networks on the SAME electrical grid (ElectricalGridId = 0)
+            // must stay 100% data-isolated (different NetworkId).
+            MeGraphNodeInput[] nodes = new MeGraphNodeInput[]
+            {
+                // Net A: Drive (0,0,0) sitting over Floor Cable (0,0,0) -> adjacent Floor Cable (1.5,0,0) -> Terminal (3.0,0,0)
+                new MeGraphNodeInput { Index = 0, ObjectIndex = 1, Kind = MeNodeKind.Drive, ShipId = 0, IsEnabled = true, LocalX = 0f, LocalY = 0f, LocalZ = 0f, SelfPowerDemandW = 50f, CanActAsPowerFeed = true, ElectricalGridId = 0 },
+                new MeGraphNodeInput { Index = 1, ObjectIndex = 2, Kind = MeNodeKind.DataCable, ShipId = 0, IsEnabled = true, IsWallCable = false, LocalX = 0f, LocalY = 0f, LocalZ = 0f, SelfPowerDemandW = 0f, CanActAsPowerFeed = false, ElectricalGridId = -1 },
+                new MeGraphNodeInput { Index = 2, ObjectIndex = 3, Kind = MeNodeKind.DataCable, ShipId = 0, IsEnabled = true, IsWallCable = false, LocalX = 1.5f, LocalY = 0f, LocalZ = 0f, SelfPowerDemandW = 0f, CanActAsPowerFeed = false, ElectricalGridId = -1 },
+                new MeGraphNodeInput { Index = 3, ObjectIndex = 4, Kind = MeNodeKind.Terminal, ShipId = 0, IsEnabled = true, LocalX = 3.0f, LocalY = 0f, LocalZ = 0f, SelfPowerDemandW = 15f, CanActAsPowerFeed = true, ElectricalGridId = -1 },
+
+                // Net B: Drive (10,0,0) orthogonally touching Bus (11.5,0,0), diagonal Terminal (11.5,0,1.5) NOT touching Drive directly
+                // Wait: Bus (11.5,0,0) DOES orthogonally touch Terminal (11.5,0,1.5). Let's put Net C diagonally at (13.0,0,1.5) to test no diagonal leak.
+                new MeGraphNodeInput { Index = 4, ObjectIndex = 5, Kind = MeNodeKind.Drive, ShipId = 0, IsEnabled = true, LocalX = 10f, LocalY = 0f, LocalZ = 0f, SelfPowerDemandW = 40f, CanActAsPowerFeed = true, ElectricalGridId = 0 },
+                new MeGraphNodeInput { Index = 5, ObjectIndex = 6, Kind = MeNodeKind.Bus, ShipId = 0, IsEnabled = true, LocalX = 11.5f, LocalY = 0f, LocalZ = 0f, SelfPowerDemandW = 25f, CanActAsPowerFeed = false, ElectricalGridId = -1 },
+
+                // Isolated diagonal node (13.0,0,1.5) from Bus (11.5,0,0) -> MUST NOT connect
+                new MeGraphNodeInput { Index = 6, ObjectIndex = 7, Kind = MeNodeKind.Terminal, ShipId = 0, IsEnabled = true, LocalX = 13.0f, LocalY = 0f, LocalZ = 1.5f, SelfPowerDemandW = 15f, CanActAsPowerFeed = false, ElectricalGridId = -1 },
+
+                // Ship 1 overlapping at exact same coords as Net A -> MUST stay isolated by ShipId
+                new MeGraphNodeInput { Index = 7, ObjectIndex = 8, Kind = MeNodeKind.Drive, ShipId = 1, IsEnabled = true, LocalX = 0f, LocalY = 0f, LocalZ = 0f, SelfPowerDemandW = 40f, CanActAsPowerFeed = false, ElectricalGridId = -1 }
+            };
+
+            ElectricalGridSummary[] grids = new ElectricalGridSummary[]
+            {
+                new ElectricalGridSummary { HasActiveSupply = true, HasAnyPowerSource = true, IsAlreadyTripped = false }
+            };
+
+            int compCount;
+            MeNodeSolveResult[] res = DigitalDataNetworkGraphLogic.SolvePrePower(nodes, new MeFiberEdgeInput[0], grids, out compCount);
+            AssertTrue(compCount == 4, "Expected 4 isolated ME components (NetA, NetB, Diag, Ship1), got " + compCount);
+            AssertTrue(res[0].NetworkId == res[1].NetworkId && res[1].NetworkId == res[2].NetworkId && res[2].NetworkId == res[3].NetworkId, "Net A connected via floor cables");
+            AssertNear(res[0].AssignedGridDemandW, 65f, 0.01f, "Net A Drive bills full 50+15=65W once");
+            AssertTrue(res[4].NetworkId == res[5].NetworkId, "Net B Drive orthogonally touches Bus");
+            AssertTrue(res[0].NetworkId != res[4].NetworkId, "Net A and Net B isolated despite sharing ElectricalGridId=0");
+            AssertNear(res[4].AssignedGridDemandW, 65f, 0.01f, "Net B Drive bills full 40+25=65W once");
+            AssertTrue(res[6].NetworkId != res[5].NetworkId, "Diagonal machine does not connect");
+            AssertTrue(res[7].NetworkId != res[0].NetworkId, "Different ShipId does not connect even at identical local coords");
+
+            // Add explicit fiber link bridging Net A (idx 3) to Diagonal node (idx 6), plus an illegal cross-ship fiber link (idx 0 -> idx 7)
+            MeFiberEdgeInput[] fibers = new MeFiberEdgeInput[]
+            {
+                new MeFiberEdgeInput(3, 6),
+                new MeFiberEdgeInput(0, 7)
+            };
+            res = DigitalDataNetworkGraphLogic.SolvePrePower(nodes, fibers, grids, out compCount);
+            AssertTrue(compCount == 3, "Same-ship fiber merges Net A + Diag; cross-ship fiber ignored");
+            AssertTrue(res[3].NetworkId == res[6].NetworkId, "Fiber connects Terminal to Diag node");
+            AssertTrue(res[0].NetworkId != res[7].NetworkId, "Cross-ship fiber link rejected");
+            AssertNear(res[0].AssignedGridDemandW, 80f, 0.01f, "Merged Net A + Diag bills 50+15+15=80W");
+        }
+
+        private static void TestDigitalDataGraphPooledPowerAndTrip()
+        {
+            // Single ME network with 3 feeds:
+            // - Feed 0 on Grid 0 (energized)
+            // - Feed 1 on Grid 1 (energized)
+            // - Feed 2 on Grid 2 (dead stub, no power source)
+            // Dead stub MUST NOT steal load; energized grids split exact total demand 50/50.
+            MeGraphNodeInput[] nodes = new MeGraphNodeInput[]
+            {
+                new MeGraphNodeInput { Index = 0, Kind = MeNodeKind.Drive, ShipId = 0, IsEnabled = true, LocalX = 0f, LocalY = 0f, LocalZ = 0f, SelfPowerDemandW = 60f, CanActAsPowerFeed = true, ElectricalGridId = 0 },
+                new MeGraphNodeInput { Index = 1, Kind = MeNodeKind.Terminal, ShipId = 0, IsEnabled = true, LocalX = 1.5f, LocalY = 0f, LocalZ = 0f, SelfPowerDemandW = 20f, CanActAsPowerFeed = true, ElectricalGridId = 1 },
+                new MeGraphNodeInput { Index = 2, Kind = MeNodeKind.WirelessAp, ShipId = 0, IsEnabled = true, LocalX = 3.0f, LocalY = 0f, LocalZ = 0f, SelfPowerDemandW = 20f, CanActAsPowerFeed = true, ElectricalGridId = 2 }
+            };
+            ElectricalGridSummary[] grids = new ElectricalGridSummary[]
+            {
+                new ElectricalGridSummary { HasActiveSupply = true, HasAnyPowerSource = true, IsAlreadyTripped = false },
+                new ElectricalGridSummary { HasActiveSupply = true, HasAnyPowerSource = true, IsAlreadyTripped = false },
+                new ElectricalGridSummary { HasActiveSupply = false, HasAnyPowerSource = false, IsAlreadyTripped = false }
+            };
+
+            int compCount;
+            MeNodeSolveResult[] pre = DigitalDataNetworkGraphLogic.SolvePrePower(nodes, null, grids, out compCount);
+            AssertTrue(compCount == 1, "Single ME component");
+            AssertNear(pre[0].AssignedGridDemandW, 50f, 0.01f, "Grid 0 gets half of 100W = 50W");
+            AssertNear(pre[1].AssignedGridDemandW, 50f, 0.01f, "Grid 1 gets half of 100W = 50W");
+            AssertNear(pre[2].AssignedGridDemandW, 0f, 0.01f, "Dead stub Grid 2 gets 0W");
+
+            // Post-power: if Grid 0 is energized and Grid 1 tripped, whole ME network stays online (HasMePower=true, IsMeTripped=false)
+            MeComponentPowerResult[] post = DigitalDataNetworkGraphLogic.SolvePostPower(
+                nodes, pre, compCount, new bool[] { true, false, false }, new bool[] { false, true, false });
+            AssertTrue(post[0].HasMePower && !post[0].IsMeTripped, "One healthy energized feed keeps whole ME net online");
+
+            // Tier-2 tripped retention test: only tripped grid (no energized grids) keeps full 100W demand latched (zero 1-frame reset flicker)
+            ElectricalGridSummary[] trippedOnlyGrids = new ElectricalGridSummary[]
+            {
+                new ElectricalGridSummary { HasActiveSupply = false, HasAnyPowerSource = true, IsAlreadyTripped = true },
+                new ElectricalGridSummary { HasActiveSupply = false, HasAnyPowerSource = false, IsAlreadyTripped = false },
+                new ElectricalGridSummary { HasActiveSupply = false, HasAnyPowerSource = false, IsAlreadyTripped = false }
+            };
+            MeNodeSolveResult[] preTrip = DigitalDataNetworkGraphLogic.SolvePrePower(nodes, null, trippedOnlyGrids, out compCount);
+            AssertNear(preTrip[0].AssignedGridDemandW, 100f, 0.01f, "Tripped Tier-2 grid retains full 100W load");
+            AssertNear(preTrip[1].AssignedGridDemandW, 0f, 0.01f, "Unpowered Tier-4 grid gets 0W");
+            MeComponentPowerResult[] postTrip = DigitalDataNetworkGraphLogic.SolvePostPower(
+                nodes, preTrip, compCount, new bool[] { false, false, false }, new bool[] { true, false, false });
+            AssertTrue(!postTrip[0].HasMePower && postTrip[0].IsMeTripped, "ME net reports tripped when no healthy feed remains");
+        }
+
+        private static void TestDigitalStorageMeLinkRemapper()
+        {
+            string src =
+                "VERSION=2\n" +
+                "MACHINE|METRM|6001|0|0|0|en=1\n" +
+                "MACHINE|MEWAP|6002|10|2|0|en=1\n" +
+                "MELINK|3|6001|0|0|0|4|6002|10|2|0\n" +
+                "MELINK|5|6003|1.5|0|0|1|9999|3|0|0\n";
+
+            Dictionary<uint, uint> map = new Dictionary<uint, uint>();
+            map[6001u] = 8101u;
+            map[6002u] = 8102u;
+            map[6003u] = 8103u;
+
+            string remapped = ShipSnapshotRemapper.RemapSnapshot(src, map, "s9");
+            AssertTrue(remapped.IndexOf("MACHINE|METRM|8101|0|0|0|en=1", StringComparison.Ordinal) >= 0, "METRM remapped");
+            AssertTrue(remapped.IndexOf("MACHINE|MEWAP|8102|10|2|0|en=1", StringComparison.Ordinal) >= 0, "MEWAP remapped");
+            AssertTrue(remapped.IndexOf("MELINK|3|8101|0|0|0|4|8102|10|2|0", StringComparison.Ordinal) >= 0, "MELINK both endpoints remapped");
+            AssertTrue(remapped.IndexOf("MELINK|5|8103|1.5|0|0|1|0|3|0|0", StringComparison.Ordinal) >= 0, "MELINK unmapped endpoint zeroed cleanly");
         }
     }
 }

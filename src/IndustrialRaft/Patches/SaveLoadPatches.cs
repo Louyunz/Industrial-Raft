@@ -23,6 +23,7 @@ namespace IndustrialRaft.Patches
             PowerGridPersistence.ClearPendingRestore();
             IndustrialNetworkSync.ResetSession();
             MachineStateRegistry.Clear();
+            IndustrialRaft.Systems.DigitalStorage.DigitalStorageNetworkManager.ResetSession();
             PowerGridManager.ClearAll();
         }
 

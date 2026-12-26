@@ -140,6 +140,21 @@ namespace IndustrialRaft.Client.Decorators
                 case PluginInfo.ItemIndexSlopedRoofDoorTall:
                     DecorateSlopedRoofDoor(prefabRoot, allItems, true);
                     break;
+                case PluginInfo.ItemIndexDigitalStorageDrive:
+                    DecorateDigitalStorageDrive(prefabRoot);
+                    break;
+                case PluginInfo.ItemIndexDigitalStorageBus:
+                    DecorateDigitalStorageBus(prefabRoot);
+                    break;
+                case PluginInfo.ItemIndexDigitalStorageTerminal:
+                    DecorateDigitalStorageTerminal(prefabRoot);
+                    break;
+                case PluginInfo.ItemIndexDigitalStorageWirelessAp:
+                    DecorateDigitalStorageWirelessAp(prefabRoot);
+                    break;
+                case PluginInfo.ItemIndexDigitalDataCable:
+                    DecorateDigitalDataCable(prefabRoot);
+                    break;
             }
         }
 
@@ -383,7 +398,118 @@ namespace IndustrialRaft.Client.Decorators
                 ModLog.Info("[IndustrialRaft] Registered Multimeter hand connection on UseItemController (template=" + (metalDetectorConn != null ? "MetalDetector" : "Hammer") + ", visuals=" + meterVisuals.Count + ").");
             }
 
-            // 5. 注册电动工具套装（电动刀、电动弓、电动斧、电动铲）
+            // 5. 注册无线存储终端手持连接（复用 MetalDetector 手部挂点）
+            Item_Base wirelessTerminal = CustomItemRegistry.WirelessStorageTerminalItem;
+            if (wirelessTerminal != null && !dict.ContainsKey(wirelessTerminal.UniqueName))
+            {
+                List<GameObject> termVisuals = new List<GameObject>();
+                List<Renderer> termScreenRends = new List<Renderer>();
+                List<Renderer> termLedRends = new List<Renderer>();
+
+                ItemConnection termTemplateConn = metalDetectorConn != null ? metalDetectorConn : hammerConn;
+                if (termTemplateConn != null && termTemplateConn.objs != null && termTemplateConn.objs.Count > 0)
+                {
+                    for (int i = 0; i < termTemplateConn.objs.Count; i++)
+                    {
+                        GameObject refVisual = termTemplateConn.objs[i];
+                        if (refVisual != null && refVisual.transform.parent != null)
+                        {
+                            Renderer scrRend;
+                            Renderer ledRend;
+                            GameObject termVisual = CreateWirelessTerminalVisualModel(
+                                refVisual.transform.parent,
+                                refVisual.transform.localPosition,
+                                refVisual.transform.localRotation,
+                                refVisual.layer,
+                                out scrRend,
+                                out ledRend);
+                            termVisuals.Add(termVisual);
+                            if (scrRend != null) termScreenRends.Add(scrRend);
+                            if (ledRend != null) termLedRends.Add(ledRend);
+                        }
+                    }
+                }
+
+                if (termVisuals.Count == 0 && termTemplateConn != null && termTemplateConn.obj != null && termTemplateConn.obj.transform.parent != null)
+                {
+                    Renderer scrRend;
+                    Renderer ledRend;
+                    GameObject termVisual = CreateWirelessTerminalVisualModel(
+                        termTemplateConn.obj.transform.parent,
+                        termTemplateConn.obj.transform.localPosition,
+                        termTemplateConn.obj.transform.localRotation,
+                        termTemplateConn.obj.layer,
+                        out scrRend,
+                        out ledRend);
+                    termVisuals.Add(termVisual);
+                    if (scrRend != null) termScreenRends.Add(scrRend);
+                    if (ledRend != null) termLedRends.Add(ledRend);
+                }
+
+                bool needFallbackTermVisual = termVisuals.Count == 0;
+                GameObject termHandObj = CreateWirelessTerminalHandObject(
+                    logicParent,
+                    fallbackLayer,
+                    needFallbackTermVisual,
+                    termScreenRends,
+                    termLedRends);
+                ItemConnection termConn = new ItemConnection();
+                termConn.name = wirelessTerminal.UniqueName;
+                termConn.inventoryItem = wirelessTerminal;
+                termConn.obj = termHandObj;
+                termConn.objs = termVisuals;
+
+                controller.allConnections.Add(termConn);
+                dict[wirelessTerminal.UniqueName] = termConn;
+
+                ModLog.Info("[IndustrialRaft] Registered WirelessStorageTerminal hand connection on UseItemController (template=" + (metalDetectorConn != null ? "MetalDetector" : "Hammer") + ", visuals=" + termVisuals.Count + ").");
+            }
+
+            // 5.5. 注册 ME 光纤连线器（必须紧跟无线终端之后、ElectricToolSystem 之前，与 NullServices 顺序严格一致）
+            Item_Base fiberTool = CustomItemRegistry.DigitalFiberConnectorItem;
+            if (fiberTool != null && !dict.ContainsKey(fiberTool.UniqueName))
+            {
+                List<GameObject> fiberVisuals = new List<GameObject>();
+                ItemConnection fiberTemplate = metalDetectorConn != null ? metalDetectorConn : hammerConn;
+                if (fiberTemplate != null && fiberTemplate.objs != null && fiberTemplate.objs.Count > 0)
+                {
+                    for (int i = 0; i < fiberTemplate.objs.Count; i++)
+                    {
+                        GameObject src = fiberTemplate.objs[i];
+                        if (src != null && src.transform.parent != null)
+                        {
+                            GameObject fv = CreateDigitalFiberToolVisualModel(
+                                src.transform.parent,
+                                src.transform.localPosition,
+                                src.transform.localRotation,
+                                src.layer);
+                            fiberVisuals.Add(fv);
+                        }
+                    }
+                }
+                if (fiberVisuals.Count == 0 && fiberTemplate != null && fiberTemplate.obj != null && fiberTemplate.obj.transform.parent != null)
+                {
+                    GameObject fv = CreateDigitalFiberToolVisualModel(
+                        fiberTemplate.obj.transform.parent,
+                        fiberTemplate.obj.transform.localPosition,
+                        fiberTemplate.obj.transform.localRotation,
+                        fiberTemplate.obj.layer);
+                    fiberVisuals.Add(fv);
+                }
+
+                GameObject fiberHandObj = CreateDigitalFiberToolHandObject(logicParent, fallbackLayer, fiberVisuals.Count == 0);
+                ItemConnection fiberConn = new ItemConnection();
+                fiberConn.name = fiberTool.UniqueName;
+                fiberConn.inventoryItem = fiberTool;
+                fiberConn.obj = fiberHandObj;
+                fiberConn.objs = fiberVisuals;
+
+                controller.allConnections.Add(fiberConn);
+                dict[fiberTool.UniqueName] = fiberConn;
+                ModLog.Info("[IndustrialRaft] Registered DigitalFiberConnector hand connection on UseItemController (visuals=" + fiberVisuals.Count + ").");
+            }
+
+            // 6. 注册电动工具套装（电动刀、电动弓、电动斧、电动铲）
             ElectricToolSystem.RegisterElectricToolsOnController(controller, dict);
         }
 

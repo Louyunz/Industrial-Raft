@@ -295,6 +295,28 @@
         "IR_Placeable_DeepMiningPlatform",
         "IR_Item_MiningDrillBit"
       ]
+    },
+    {
+      "id": "tech_digital_storage",
+      "locKey": "tech.digital_storage",
+      "tier": 3,
+      "chipItem": "IR_Item_AdvancedChip",
+      "circuitBoardsRequired": 8,
+      "hashBlocksRequired": 700,
+      "waterRequired": 70,
+      "prerequisites": ["tech_logistics", "tech_advanced_chip"],
+      "unlockedItems": [
+        "IR_Placeable_DigitalStorageDrive",
+        "IR_Placeable_DigitalStorageBus",
+        "IR_Placeable_DigitalStorageTerminal",
+        "IR_Placeable_DigitalStorageWirelessAp",
+        "IR_Placeable_DigitalDataCable",
+        "IR_Tool_DigitalFiberConnector",
+        "IR_Item_StorageDisk1K",
+        "IR_Item_StorageDisk4K",
+        "IR_Item_StorageDisk16K",
+        "IR_Tool_WirelessStorageTerminal"
+      ]
     }
   ]
 }

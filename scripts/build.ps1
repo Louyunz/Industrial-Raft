@@ -1,4 +1,4 @@
-param(
+﻿param(
     [string]$RaftDir = 'D:\Program Files (x86)\Steam\steamapps\common\Raft',
     [switch]$NoDeploy,
     [switch]$EmbedAssets,
@@ -364,10 +364,21 @@ if ($EmbedAssets) {
 
 $argsList += $sourceFiles
 
+$rspPath = Join-Path $repoRoot 'build\csc.rsp'
+$rspArgs = $argsList | Where-Object { $_ -ne '/noconfig' }
+$rspLines = foreach ($a in $rspArgs) {
+    if ($a -match '\s' -and -not ($a.StartsWith('"') -and $a.EndsWith('"'))) {
+        "`"$a`""
+    } else {
+        $a
+    }
+}
+[System.IO.File]::WriteAllLines($rspPath, $rspLines, (New-Object System.Text.UTF8Encoding($false)))
+
 $sw = [System.Diagnostics.Stopwatch]::StartNew()
 $modeLabel = if ($EmbedAssets) { 'embedded-assets' } else { 'external-assets' }
 Write-Host "Compiling $($sourceFiles.Count) source files ($modeLabel)..."
-& $csc @argsList
+& $csc /noconfig "@$rspPath"
 if ($LASTEXITCODE -ne 0) {
     throw "csc.exe failed with exit code $LASTEXITCODE"
 }

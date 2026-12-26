@@ -27,6 +27,8 @@ namespace IndustrialRaft.Core
         private ColliderDebugOverlay _colliderDebugOverlay;
         private DebugPanelUI _debugPanelUI;
         private WireConnectionController _wireConnectionController;
+        private DigitalFiberConnectionController _digitalFiberConnectionController;
+        private DigitalStorageTerminalUI _digitalStorageTerminalUI;
 
         public string ModuleName
         {
@@ -69,6 +71,8 @@ namespace IndustrialRaft.Core
                 }
 
                 _wireConnectionController = plugin.gameObject.AddComponent<WireConnectionController>();
+                _digitalFiberConnectionController = plugin.gameObject.AddComponent<DigitalFiberConnectionController>();
+                _digitalStorageTerminalUI = plugin.gameObject.AddComponent<DigitalStorageTerminalUI>();
             }
 
             if (harmony != null)
@@ -159,6 +163,10 @@ namespace IndustrialRaft.Core
             {
                 _debugPanelUI.Close();
             }
+            if (_digitalStorageTerminalUI != null)
+            {
+                _digitalStorageTerminalUI.Close();
+            }
             if (_colliderDebugOverlay != null)
             {
                 _colliderDebugOverlay.SetEnabled(false);
@@ -166,6 +174,10 @@ namespace IndustrialRaft.Core
             if (_wireConnectionController != null)
             {
                 _wireConnectionController.ResetSession();
+            }
+            if (_digitalFiberConnectionController != null)
+            {
+                _digitalFiberConnectionController.ResetSession();
             }
             RuntimeServices.Vfx.ClearImpactFramePreview();
             WaterPipeVisualSyncer.ClearStaticCache();

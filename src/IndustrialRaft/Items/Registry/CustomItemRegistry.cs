@@ -74,6 +74,16 @@ namespace IndustrialRaft.Items
         private static Item_Base _biofuelFactoryItem;
         private static Item_Base _slopedRoofDoorItem;
         private static Item_Base _slopedRoofDoorTallItem;
+        private static Item_Base _digitalStorageDriveItem;
+        private static Item_Base _digitalStorageBusItem;
+        private static Item_Base _storageDisk1KItem;
+        private static Item_Base _storageDisk4KItem;
+        private static Item_Base _storageDisk16KItem;
+        private static Item_Base _wirelessStorageTerminalItem;
+        private static Item_Base _digitalStorageTerminalItem;
+        private static Item_Base _digitalStorageWirelessApItem;
+        private static Item_Base _digitalDataCableItem;
+        private static Item_Base _digitalFiberConnectorItem;
         private static bool _initialized;
 
         private static void RegisterPlacementTemplate(int uniqueIndex, Item_Base templateItem)
@@ -356,6 +366,56 @@ namespace IndustrialRaft.Items
             get { return _slopedRoofDoorTallItem; }
         }
 
+        public static Item_Base DigitalStorageDriveItem
+        {
+            get { return _digitalStorageDriveItem; }
+        }
+
+        public static Item_Base DigitalStorageBusItem
+        {
+            get { return _digitalStorageBusItem; }
+        }
+
+        public static Item_Base StorageDisk1KItem
+        {
+            get { return _storageDisk1KItem; }
+        }
+
+        public static Item_Base StorageDisk4KItem
+        {
+            get { return _storageDisk4KItem; }
+        }
+
+        public static Item_Base StorageDisk16KItem
+        {
+            get { return _storageDisk16KItem; }
+        }
+
+        public static Item_Base WirelessStorageTerminalItem
+        {
+            get { return _wirelessStorageTerminalItem; }
+        }
+
+        public static Item_Base DigitalStorageTerminalItem
+        {
+            get { return _digitalStorageTerminalItem; }
+        }
+
+        public static Item_Base DigitalStorageWirelessApItem
+        {
+            get { return _digitalStorageWirelessApItem; }
+        }
+
+        public static Item_Base DigitalDataCableItem
+        {
+            get { return _digitalDataCableItem; }
+        }
+
+        public static Item_Base DigitalFiberConnectorItem
+        {
+            get { return _digitalFiberConnectorItem; }
+        }
+
         public static void EnsureRegistered()
         {
             GameConfigRuntime.EnsureInitialized();
@@ -441,7 +501,17 @@ namespace IndustrialRaft.Items
                 _miningDrillBitItem,
                 _biofuelFactoryItem,
                 _slopedRoofDoorItem,
-                _slopedRoofDoorTallItem
+                _slopedRoofDoorTallItem,
+                _digitalStorageDriveItem,
+                _digitalStorageBusItem,
+                _storageDisk1KItem,
+                _storageDisk4KItem,
+                _storageDisk16KItem,
+                _wirelessStorageTerminalItem,
+                _digitalStorageTerminalItem,
+                _digitalStorageWirelessApItem,
+                _digitalDataCableItem,
+                _digitalFiberConnectorItem
             };
         }
 
@@ -624,6 +694,31 @@ namespace IndustrialRaft.Items
             _biofuelFactoryItem = BuildBiofuelFactoryItem(allItems);
             _slopedRoofDoorItem = BuildSlopedRoofDoorItem(allItems);
             _slopedRoofDoorTallItem = BuildSlopedRoofDoorTallItem(allItems);
+            _digitalStorageDriveItem = BuildDigitalStorageDriveItem(allItems);
+            _digitalStorageBusItem = BuildDigitalStorageBusItem(allItems);
+            _storageDisk1KItem = BuildStorageDiskItem(
+                allItems,
+                PluginInfo.ItemIndexStorageDisk1K,
+                PluginInfo.ItemNameStorageDisk1K,
+                "IR/Item/StorageDisk1K",
+                "storage_disk_1k");
+            _storageDisk4KItem = BuildStorageDiskItem(
+                allItems,
+                PluginInfo.ItemIndexStorageDisk4K,
+                PluginInfo.ItemNameStorageDisk4K,
+                "IR/Item/StorageDisk4K",
+                "storage_disk_4k");
+            _storageDisk16KItem = BuildStorageDiskItem(
+                allItems,
+                PluginInfo.ItemIndexStorageDisk16K,
+                PluginInfo.ItemNameStorageDisk16K,
+                "IR/Item/StorageDisk16K",
+                "storage_disk_16k");
+            _wirelessStorageTerminalItem = BuildWirelessStorageTerminalItem(allItems);
+            _digitalStorageTerminalItem = BuildDigitalStorageTerminalItem(allItems);
+            _digitalStorageWirelessApItem = BuildDigitalStorageWirelessApItem(allItems);
+            _digitalDataCableItem = BuildDigitalDataCableItem(allItems);
+            _digitalFiberConnectorItem = BuildDigitalFiberConnectorItem(allItems);
             Systems.Logistics.StorageHopperMountHelper.GetOrCreateHopperQuadType();
             totalSw.Stop();
 

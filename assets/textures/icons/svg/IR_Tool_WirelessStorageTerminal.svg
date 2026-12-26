@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <filter id="ds" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#050b12" flood-opacity="0.62"/>
+    </filter>
+    <filter id="glowCyan" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="2.5" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <linearGradient id="casing" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#607080"/>
+      <stop offset="45%" stop-color="#35404c"/>
+      <stop offset="100%" stop-color="#1a2128"/>
+    </linearGradient>
+    <linearGradient id="screenBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0d3d52"/>
+      <stop offset="100%" stop-color="#061c29"/>
+    </linearGradient>
+    <linearGradient id="orangeGuard" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ff9947"/>
+      <stop offset="100%" stop-color="#cc4912"/>
+    </linearGradient>
+  </defs>
+
+  <g filter="url(#ds)" transform="translate(132,148) scale(0.86) rotate(-14)">
+    <!-- Stub wireless antenna -->
+    <rect x="-48" y="-114" width="12" height="44" rx="4" fill="#3a4654" stroke="#131920" stroke-width="3.5"/>
+    <circle cx="-42" cy="-116" r="7.5" fill="#2eeaff" stroke="#0d2330" stroke-width="2.5" filter="url(#glowCyan)"/>
+    <!-- Signal waves above antenna -->
+    <g fill="none" stroke="#2eeaff" stroke-linecap="round" filter="url(#glowCyan)">
+      <path d="M -60,-126 A 22,22 0 0,1 -24,-126" stroke-width="3.5" stroke-opacity="0.9"/>
+      <path d="M -72,-136 A 36,36 0 0,1 -12,-136" stroke-width="3" stroke-opacity="0.5"/>
+    </g>
+
+    <!-- Rugged tablet body -->
+    <rect x="-66" y="-82" width="132" height="174" rx="14" fill="url(#casing)" stroke="#121820" stroke-width="5"/>
+
+    <!-- Industrial orange rubber corner bumpers -->
+    <path d="M -66,-64 L -66,-68 Q -66,-82 -52,-82 L -36,-82 L -36,-72 L -56,-72 L -56,-56 L -66,-56 Z" fill="url(#orangeGuard)" stroke="#241108" stroke-width="2"/>
+    <path d="M 66,-64 L 66,-68 Q 66,-82 52,-82 L 36,-82 L 36,-72 L 56,-72 L 56,-56 L 66,-56 Z" fill="url(#orangeGuard)" stroke="#241108" stroke-width="2"/>
+    <path d="M -66,74 L -66,78 Q -66,92 -52,92 L -36,92 L -36,82 L -56,82 L -56,66 L -66,66 Z" fill="url(#orangeGuard)" stroke="#241108" stroke-width="2"/>
+    <path d="M 66,74 L 66,78 Q 66,92 52,92 L 36,92 L 36,82 L 56,82 L 56,66 L 66,66 Z" fill="url(#orangeGuard)" stroke="#241108" stroke-width="2"/>
+
+    <!-- Inner dark screen bezel -->
+    <rect x="-52" y="-66" width="104" height="114" rx="6" fill="#11171f" stroke="#0c1117" stroke-width="2.5"/>
+    <!-- Glowing cyan grid screen -->
+    <rect x="-46" y="-60" width="92" height="102" rx="4" fill="url(#screenBg)"/>
+
+    <!-- Screen search bar -->
+    <rect x="-39" y="-53" width="78" height="12" rx="3" fill="#0d4a61" stroke="#28e6ff" stroke-width="1.8"/>
+    <circle cx="-31" cy="-47" r="3" fill="none" stroke="#80f6ff" stroke-width="1.6"/>
+    <line x1="-22" y1="-47" x2="26" y2="-47" stroke="#5aeaff" stroke-width="2" stroke-linecap="round"/>
+
+    <!-- Screen 3x3 digital item inventory grid -->
+    <g filter="url(#glowCyan)">
+      <!-- Row 1 -->
+      <rect x="-39" y="-34" width="22" height="20" rx="3" fill="#136078" stroke="#30e8ff" stroke-width="1.5"/>
+      <rect x="-11" y="-34" width="22" height="20" rx="3" fill="#136078" stroke="#30e8ff" stroke-width="1.5"/>
+      <rect x="17" y="-34" width="22" height="20" rx="3" fill="#136078" stroke="#30e8ff" stroke-width="1.5"/>
+      <!-- Row 2 -->
+      <rect x="-39" y="-9" width="22" height="20" rx="3" fill="#136078" stroke="#30e8ff" stroke-width="1.5"/>
+      <rect x="-11" y="-9" width="22" height="20" rx="3" fill="#1d8da8" stroke="#78f6ff" stroke-width="2"/>
+      <rect x="17" y="-9" width="22" height="20" rx="3" fill="#136078" stroke="#30e8ff" stroke-width="1.5"/>
+      <!-- Row 3 -->
+      <rect x="-39" y="16" width="22" height="20" rx="3" fill="#136078" stroke="#30e8ff" stroke-width="1.5"/>
+      <rect x="-11" y="16" width="22" height="20" rx="3" fill="#0e4557" stroke="#1e9ab5" stroke-width="1.5"/>
+      <rect x="17" y="16" width="22" height="20" rx="3" fill="#0e4557" stroke="#1e9ab5" stroke-width="1.5"/>
+    </g>
+    <!-- Item dots inside grid cells -->
+    <g fill="#baf9ff">
+      <rect x="-33" y="-28" width="10" height="8" rx="1.5"/>
+      <circle cx="0" cy="-24" r="4.5" fill="#4aff9f"/>
+      <polygon points="28,-29 33,-20 23,-20" fill="#ffd24a"/>
+      <circle cx="-28" cy="1" r="4.5" fill="#ff9e4a"/>
+      <rect x="-5" y="-3" width="10" height="8" rx="1.5" fill="#ffffff"/>
+      <circle cx="28" cy="1" r="4.5" fill="#c78aff"/>
+      <rect x="-33" y="22" width="10" height="8" rx="1.5" fill="#5ce8ff"/>
+    </g>
+
+    <!-- Diagonal glass reflection -->
+    <polygon points="-44,-58 10,-58 -24,40 -44,40" fill="#ffffff" fill-opacity="0.09"/>
+
+    <!-- Physical tactile keypad below screen -->
+    <circle cx="-30" cy="68" r="7.5" fill="#1f2730" stroke="#10151b" stroke-width="2.5"/>
+    <circle cx="-30" cy="68" r="3" fill="#2bff99"/>
+    <rect x="-13" y="61" width="26" height="14" rx="4" fill="#22e0ff" stroke="#0d2a38" stroke-width="2"/>
+    <rect x="22" y="61" width="16" height="6" rx="2" fill="#4b5a69"/>
+    <rect x="22" y="70" width="16" height="6" rx="2" fill="#4b5a69"/>
+  </g>
+</svg>

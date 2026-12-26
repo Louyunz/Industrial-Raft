@@ -66,6 +66,16 @@ namespace IndustrialRaft.Core
         public const int ItemIndexBiofuelFactory = 29056;
         public const int ItemIndexSlopedRoofDoor = 29057;
         public const int ItemIndexSlopedRoofDoorTall = 29058;
+        public const int ItemIndexDigitalStorageDrive = 29059;
+        public const int ItemIndexDigitalStorageBus = 29060;
+        public const int ItemIndexStorageDisk1K = 29061;
+        public const int ItemIndexStorageDisk4K = 29062;
+        public const int ItemIndexStorageDisk16K = 29063;
+        public const int ItemIndexWirelessStorageTerminal = 29064;
+        public const int ItemIndexDigitalStorageTerminal = 29065;
+        public const int ItemIndexDigitalStorageWirelessAp = 29066;
+        public const int ItemIndexDigitalDataCable = 29067;
+        public const int ItemIndexDigitalFiberConnector = 29068;
 
         public const string ItemNameWrench = "IR_IndustrialWrench";
         public const string ItemNamePrototypeGenerator = "IR_Placeable_PrototypeGenerator";
@@ -124,5 +134,15 @@ namespace IndustrialRaft.Core
         public const string ItemNameBiofuelFactory = "IR_Placeable_BiofuelFactory";
         public const string ItemNameSlopedRoofDoor = "IR_Block_SlopedRoofDoor";
         public const string ItemNameSlopedRoofDoorTall = "IR_Block_SlopedRoofDoorTall";
+        public const string ItemNameDigitalStorageDrive = "IR_Placeable_DigitalStorageDrive";
+        public const string ItemNameDigitalStorageBus = "IR_Placeable_DigitalStorageBus";
+        public const string ItemNameStorageDisk1K = "IR_Item_StorageDisk1K";
+        public const string ItemNameStorageDisk4K = "IR_Item_StorageDisk4K";
+        public const string ItemNameStorageDisk16K = "IR_Item_StorageDisk16K";
+        public const string ItemNameWirelessStorageTerminal = "IR_Tool_WirelessStorageTerminal";
+        public const string ItemNameDigitalStorageTerminal = "IR_Placeable_DigitalStorageTerminal";
+        public const string ItemNameDigitalStorageWirelessAp = "IR_Placeable_DigitalStorageWirelessAp";
+        public const string ItemNameDigitalDataCable = "IR_Placeable_DigitalDataCable";
+        public const string ItemNameDigitalFiberConnector = "IR_Tool_DigitalFiberConnector";
     }
 }

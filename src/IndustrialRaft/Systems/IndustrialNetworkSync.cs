@@ -187,7 +187,7 @@ namespace IndustrialRaft.Systems
             }
 
             message = string.Empty;
-            if (!a.IsValid || !b.IsValid || a.Equals(b))
+            if (!a.IsValid || !b.IsValid || a.Equals(b) || !PowerGridManager.AreEndpointsOnSameShip(a, b))
             {
                 return false;
             }
@@ -548,6 +548,191 @@ namespace IndustrialRaft.Systems
             }
         }
 
+        // =========================================================================
+        // 数字存储网络（AE 简化版）原子物品/磁盘联机事务协议
+        // =========================================================================
+
+        public static void SendMePut(int reqId, uint driveObjIdx, int itemIndex, int count, string exclusiveString)
+        {
+            if (IsHostAuthority)
+            {
+                return;
+            }
+            string metaB64 = EncodeBase64Utf8(exclusiveString);
+            SendToHost(string.Format(
+                CultureInfo.InvariantCulture,
+                "ME_PUT|{0}|{1}|{2}|{3}|{4}",
+                reqId,
+                driveObjIdx,
+                itemIndex,
+                count,
+                metaB64));
+        }
+
+        public static void SendMePutRefund(ulong targetSteamId, int reqId, int itemIndex, int refundCount, string exclusiveString)
+        {
+            if (!IsHostAuthority || targetSteamId == 0UL || refundCount <= 0)
+            {
+                return;
+            }
+            string metaB64 = EncodeBase64Utf8(exclusiveString);
+            SendToPlayer(new Network_UserId(targetSteamId), string.Format(
+                CultureInfo.InvariantCulture,
+                "ME_PUT_REFUND|{0}|{1}|{2}|{3}",
+                reqId,
+                itemIndex,
+                refundCount,
+                metaB64));
+        }
+
+        public static void SendMeTake(int reqId, uint driveObjIdx, int itemIndex, int count, string exclusiveString)
+        {
+            if (IsHostAuthority)
+            {
+                return;
+            }
+            string metaB64 = EncodeBase64Utf8(exclusiveString);
+            SendToHost(string.Format(
+                CultureInfo.InvariantCulture,
+                "ME_TAKE|{0}|{1}|{2}|{3}|{4}",
+                reqId,
+                driveObjIdx,
+                itemIndex,
+                count,
+                metaB64));
+        }
+
+        public static void SendMeTakeOk(ulong targetSteamId, int reqId, int itemIndex, int actualCount, string exclusiveString)
+        {
+            if (!IsHostAuthority || targetSteamId == 0UL)
+            {
+                return;
+            }
+            string metaB64 = EncodeBase64Utf8(exclusiveString);
+            SendToPlayer(new Network_UserId(targetSteamId), string.Format(
+                CultureInfo.InvariantCulture,
+                "ME_TAKE_OK|{0}|{1}|{2}|{3}",
+                reqId,
+                itemIndex,
+                actualCount,
+                metaB64));
+        }
+
+        public static void SendMeDiskPut(uint driveObjIdx, int bayIndex, int tier, string payload)
+        {
+            if (IsHostAuthority)
+            {
+                return;
+            }
+            string payloadB64 = EncodeBase64Utf8(payload);
+            SendToHost(string.Format(
+                CultureInfo.InvariantCulture,
+                "ME_DISK_PUT|{0}|{1}|{2}|{3}",
+                driveObjIdx,
+                bayIndex,
+                tier,
+                payloadB64));
+        }
+
+        public static void SendMeDiskEject(uint driveObjIdx, int bayIndex)
+        {
+            if (IsHostAuthority)
+            {
+                return;
+            }
+            SendToHost(string.Format(
+                CultureInfo.InvariantCulture,
+                "ME_DISK_EJECT|{0}|{1}",
+                driveObjIdx,
+                bayIndex));
+        }
+
+        public static void RequestConnectMeFiberLink(
+            IndustrialRaft.Systems.DigitalStorage.IMeNetworkNode a,
+            IndustrialRaft.Systems.DigitalStorage.IMeNetworkNode b,
+            out string message)
+        {
+            message = string.Empty;
+            if (!IndustrialRaft.Systems.DigitalStorage.DigitalStorageNetworkManager.IsNodeAlive(a)
+                || !IndustrialRaft.Systems.DigitalStorage.DigitalStorageNetworkManager.IsNodeAlive(b))
+            {
+                message = LocalizationStore.T("me.toast.fiber_invalid");
+                return;
+            }
+            if (IsHostAuthority)
+            {
+                string failKey;
+                if (IndustrialRaft.Systems.DigitalStorage.DigitalStorageNetworkManager.ConnectFiber(a, b, out failKey))
+                {
+                    message = LocalizationStore.T("me.toast.fiber_connected");
+                    BroadcastFullSnapshot();
+                }
+                else
+                {
+                    message = failKey == "me.toast.fiber_too_far"
+                        ? LocalizationStore.T(failKey, IndustrialRaft.Systems.DigitalStorage.DigitalStorageNetworkManager.MaxFiberLength)
+                        : LocalizationStore.T(failKey);
+                }
+                return;
+            }
+
+            if (!IndustrialRaft.Systems.DigitalStorage.DigitalStorageNetworkManager.AreNodesOnSameShip(a, b))
+            {
+                message = LocalizationStore.T("me.toast.fiber_cross_ship");
+                return;
+            }
+            float dist = UnityEngine.Vector3.Distance(a.GetMeCableBaseWorldPosition(), b.GetMeCableBaseWorldPosition());
+            if (dist > IndustrialRaft.Systems.DigitalStorage.DigitalStorageNetworkManager.MaxFiberLength)
+            {
+                message = LocalizationStore.T("me.toast.fiber_too_far", IndustrialRaft.Systems.DigitalStorage.DigitalStorageNetworkManager.MaxFiberLength);
+                return;
+            }
+            string tokA = PowerGridPersistence.EncodeMeNodeToken(a);
+            string tokB = PowerGridPersistence.EncodeMeNodeToken(b);
+            if (string.IsNullOrEmpty(tokA) || string.IsNullOrEmpty(tokB))
+            {
+                message = LocalizationStore.T("me.toast.fiber_invalid");
+                return;
+            }
+            SendToHost("ME_LINK_ADD|" + tokA + "|" + tokB);
+            message = LocalizationStore.T("me.toast.fiber_connected");
+        }
+
+        public static void RequestDisconnectMeFiberLinks(IndustrialRaft.Systems.DigitalStorage.IMeNetworkNode node)
+        {
+            if (!IndustrialRaft.Systems.DigitalStorage.DigitalStorageNetworkManager.IsNodeAlive(node))
+            {
+                return;
+            }
+            if (IsHostAuthority)
+            {
+                if (IndustrialRaft.Systems.DigitalStorage.DigitalStorageNetworkManager.DisconnectAllFiberFrom(node) > 0)
+                {
+                    BroadcastFullSnapshot();
+                }
+                return;
+            }
+            string tok = PowerGridPersistence.EncodeMeNodeToken(node);
+            if (!string.IsNullOrEmpty(tok))
+            {
+                SendToHost("ME_LINK_REM|" + tok);
+            }
+        }
+
+        public static void SendMeDiskRefund(ulong targetSteamId, int tier, string payload)
+        {
+            if (!IsHostAuthority || targetSteamId == 0UL)
+            {
+                return;
+            }
+            string payloadB64 = EncodeBase64Utf8(payload);
+            SendToPlayer(new Network_UserId(targetSteamId), string.Format(
+                CultureInfo.InvariantCulture,
+                "ME_DISK_REFUND|{0}|{1}",
+                tier,
+                payloadB64));
+        }
+
         public static void SendFullSnapshotTo(Network_UserId targetId)
         {
             if (!IsHostAuthority)
@@ -870,6 +1055,136 @@ namespace IndustrialRaft.Systems
                     }
                     return true;
                 }
+
+                if (op == "ME_PUT" && parts.Length >= 6)
+                {
+                    if (IsHostAuthority)
+                    {
+                        int reqId = ParseInt(parts[1], 0);
+                        uint driveObjIdx = ParseUInt(parts[2], 0u);
+                        int itemIndex = ParseInt(parts[3], 0);
+                        int count = ParseInt(parts[4], 0);
+                        string exclusiveString = DecodeBase64Utf8(parts[5]);
+                        IndustrialRaft.Systems.DigitalStorage.DigitalStorageNetworkManager.HandleHostMePut(
+                            remoteId.Id, reqId, driveObjIdx, itemIndex, count, exclusiveString);
+                    }
+                    return true;
+                }
+
+                if (op == "ME_PUT_REFUND" && parts.Length >= 5)
+                {
+                    if (!IsHostAuthority)
+                    {
+                        int reqId = ParseInt(parts[1], 0);
+                        int itemIndex = ParseInt(parts[2], 0);
+                        int refundCount = ParseInt(parts[3], 0);
+                        string exclusiveString = DecodeBase64Utf8(parts[4]);
+                        IndustrialRaft.Systems.DigitalStorage.DigitalStorageNetworkManager.HandleClientMePutRefund(
+                            reqId, itemIndex, refundCount, exclusiveString);
+                    }
+                    return true;
+                }
+
+                if (op == "ME_TAKE" && parts.Length >= 6)
+                {
+                    if (IsHostAuthority)
+                    {
+                        int reqId = ParseInt(parts[1], 0);
+                        uint driveObjIdx = ParseUInt(parts[2], 0u);
+                        int itemIndex = ParseInt(parts[3], 0);
+                        int count = ParseInt(parts[4], 0);
+                        string exclusiveString = DecodeBase64Utf8(parts[5]);
+                        IndustrialRaft.Systems.DigitalStorage.DigitalStorageNetworkManager.HandleHostMeTake(
+                            remoteId.Id, reqId, driveObjIdx, itemIndex, count, exclusiveString);
+                    }
+                    return true;
+                }
+
+                if (op == "ME_TAKE_OK" && parts.Length >= 5)
+                {
+                    if (!IsHostAuthority)
+                    {
+                        int reqId = ParseInt(parts[1], 0);
+                        int itemIndex = ParseInt(parts[2], 0);
+                        int actualCount = ParseInt(parts[3], 0);
+                        string exclusiveString = DecodeBase64Utf8(parts[4]);
+                        IndustrialRaft.Systems.DigitalStorage.DigitalStorageNetworkManager.HandleClientMeTakeOk(
+                            reqId, itemIndex, actualCount, exclusiveString);
+                    }
+                    return true;
+                }
+
+                if (op == "ME_DISK_PUT" && parts.Length >= 5)
+                {
+                    if (IsHostAuthority)
+                    {
+                        uint driveObjIdx = ParseUInt(parts[1], 0u);
+                        int bayIndex = ParseInt(parts[2], -1);
+                        int tier = ParseInt(parts[3], 0);
+                        string payload = DecodeBase64Utf8(parts[4]);
+                        IndustrialRaft.Systems.DigitalStorage.DigitalStorageNetworkManager.HandleHostMeDiskPut(
+                            remoteId.Id, driveObjIdx, bayIndex, tier, payload);
+                    }
+                    return true;
+                }
+
+                if (op == "ME_DISK_EJECT" && parts.Length >= 3)
+                {
+                    if (IsHostAuthority)
+                    {
+                        uint driveObjIdx = ParseUInt(parts[1], 0u);
+                        int bayIndex = ParseInt(parts[2], -1);
+                        IndustrialRaft.Systems.DigitalStorage.DigitalStorageNetworkManager.HandleHostMeDiskEject(
+                            remoteId.Id, driveObjIdx, bayIndex);
+                    }
+                    return true;
+                }
+
+                if (op == "ME_DISK_REFUND" && parts.Length >= 3)
+                {
+                    if (!IsHostAuthority)
+                    {
+                        int tier = ParseInt(parts[1], 0);
+                        string payload = DecodeBase64Utf8(parts[2]);
+                        IndustrialRaft.Systems.DigitalStorage.DigitalStorageNetworkManager.HandleClientMeDiskRefund(
+                            tier, payload);
+                    }
+                    return true;
+                }
+
+                if (op == "ME_LINK_ADD" && parts.Length >= 3)
+                {
+                    if (IsHostAuthority)
+                    {
+                        IndustrialRaft.Systems.DigitalStorage.IMeNetworkNode nA, nB;
+                        if (PowerGridPersistence.TryDecodeAndResolveMeNode(parts[1], out nA)
+                            && PowerGridPersistence.TryDecodeAndResolveMeNode(parts[2], out nB))
+                        {
+                            string failKey;
+                            if (IndustrialRaft.Systems.DigitalStorage.DigitalStorageNetworkManager.ConnectFiber(nA, nB, out failKey))
+                            {
+                                BroadcastFullSnapshot();
+                            }
+                        }
+                    }
+                    return true;
+                }
+
+                if (op == "ME_LINK_REM" && parts.Length >= 2)
+                {
+                    if (IsHostAuthority)
+                    {
+                        IndustrialRaft.Systems.DigitalStorage.IMeNetworkNode node;
+                        if (PowerGridPersistence.TryDecodeAndResolveMeNode(parts[1], out node))
+                        {
+                            if (IndustrialRaft.Systems.DigitalStorage.DigitalStorageNetworkManager.DisconnectAllFiberFrom(node) > 0)
+                            {
+                                BroadcastFullSnapshot();
+                            }
+                        }
+                    }
+                    return true;
+                }
             }
             catch (Exception ex)
             {
@@ -922,6 +1237,38 @@ namespace IndustrialRaft.Systems
         {
             float v;
             return float.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out v) ? v : fallback;
+        }
+
+        private static int ParseInt(string s, int fallback)
+        {
+            int v;
+            return int.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out v) ? v : fallback;
+        }
+
+        private static string EncodeBase64Utf8(string value)
+        {
+            if (string.IsNullOrEmpty(value))
+            {
+                return string.Empty;
+            }
+            return Convert.ToBase64String(Encoding.UTF8.GetBytes(value));
+        }
+
+        private static string DecodeBase64Utf8(string base64)
+        {
+            if (string.IsNullOrEmpty(base64))
+            {
+                return string.Empty;
+            }
+            try
+            {
+                byte[] bytes = Convert.FromBase64String(base64);
+                return Encoding.UTF8.GetString(bytes);
+            }
+            catch
+            {
+                return string.Empty;
+            }
         }
 
         private static uint ParseUInt(string s, uint fallback)

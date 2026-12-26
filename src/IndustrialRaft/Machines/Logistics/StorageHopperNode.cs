@@ -61,7 +61,8 @@ namespace IndustrialRaft.Machines
 
         private AutomationPortNode _ioPort;
         private Storage_Small _attachedStorage;
-        private VanillaStoragePortAdapter _storageAdapter;
+        private IHopperStorageHost _attachedHost;
+        private IItemPortHandler _storageAdapter;
 
         private ConveyorBeltSpan _outgoingSpan;
         private ConveyorBeltSpan _incomingSpan;
@@ -84,6 +85,19 @@ namespace IndustrialRaft.Machines
         public int SpeedTier { get { return _logic.SpeedTier; } }
         public AutomationPortNode IoPort { get { return _ioPort; } }
         public Storage_Small AttachedStorage { get { return _attachedStorage; } }
+        public IHopperStorageHost AttachedHost { get { return _attachedHost; } }
+        private bool HasAttachedTarget
+        {
+            get
+            {
+                if (_attachedStorage != null)
+                {
+                    return true;
+                }
+                UnityEngine.Object hostObj = _attachedHost as UnityEngine.Object;
+                return _attachedHost != null && hostObj != null && _attachedHost.IsHopperHostActive;
+            }
+        }
         public bool HasActiveConnection
         {
             get
@@ -266,11 +280,27 @@ namespace IndustrialRaft.Machines
         {
             if (!_isPlaced) return;
 
-            Storage_Small found = StorageHopperMountHelper.FindAttachedStorage(transform, cachedStorages);
-            if (found != _attachedStorage || (_attachedStorage != null && _storageAdapter == null))
+            Storage_Small foundStorage;
+            IHopperStorageHost foundHost;
+            StorageHopperMountHelper.FindAttachedHost(transform, cachedStorages, out foundStorage, out foundHost);
+
+            bool changed = foundStorage != _attachedStorage || !ReferenceEquals(foundHost, _attachedHost);
+            if (changed || (foundStorage != null && _storageAdapter == null) || (foundHost != null && _storageAdapter == null))
             {
-                _attachedStorage = found;
-                _storageAdapter = found != null ? VanillaStoragePortAdapter.FromStorage(found) : null;
+                _attachedStorage = foundStorage;
+                _attachedHost = foundHost;
+                if (foundStorage != null)
+                {
+                    _storageAdapter = VanillaStoragePortAdapter.FromStorage(foundStorage);
+                }
+                else if (foundHost != null && foundHost.IsHopperHostActive)
+                {
+                    _storageAdapter = foundHost.GetHopperStorageAdapter();
+                }
+                else
+                {
+                    _storageAdapter = null;
+                }
                 RefreshLedVisuals();
             }
         }
@@ -384,7 +414,7 @@ if (filterPreviewSlot != null && filterPreviewSlot.gameObject.activeSelf)
                 filterPreviewSlot.transform.Rotate(Vector3.up, 44f * dt, Space.Self);
             }
 
-            if (_logic.IsPaused || _attachedStorage == null || _logic.Mode == HopperTransferMode.Idle)
+            if (_logic.IsPaused || !HasAttachedTarget || _logic.Mode == HopperTransferMode.Idle)
             {
                 _targetFlapAngle = 0f;
             }
@@ -406,6 +436,20 @@ if (filterPreviewSlot != null && filterPreviewSlot.gameObject.activeSelf)
             if (_attachedStorage != null && _storageAdapter == null)
             {
                 _storageAdapter = VanillaStoragePortAdapter.FromStorage(_attachedStorage);
+            }
+            else if (_attachedHost != null && _storageAdapter == null && _attachedHost.IsHopperHostActive)
+            {
+                _storageAdapter = _attachedHost.GetHopperStorageAdapter();
+            }
+            else if (_attachedStorage == null && _attachedHost != null)
+            {
+                UnityEngine.Object hostObj = _attachedHost as UnityEngine.Object;
+                if (hostObj == null || !_attachedHost.IsHopperHostActive)
+                {
+                    _attachedHost = null;
+                    _storageAdapter = null;
+                    RefreshLedVisuals();
+                }
             }
 
             bool chestModified;
@@ -468,7 +512,7 @@ if (filterPreviewSlot != null && filterPreviewSlot.gameObject.activeSelf)
         {
             Color modeCol;
             float modeEm;
-            if (_attachedStorage == null)
+            if (!HasAttachedTarget)
             {
                 modeCol = new Color(0.92f, 0.20f, 0.16f, 1f);
                 modeEm = 1.1f;

@@ -72,6 +72,80 @@ namespace IndustrialRaft.Systems
             return null;
         }
 
+        public static ushort GetEndpointShipId(PowerEndpoint ep)
+        {
+            if (!ep.IsValid)
+            {
+                return 0;
+            }
+            Transform t = ep.Kind == PowerEndpointKind.Battery
+                ? (ep.Battery != null ? ep.Battery.transform : null)
+                : (ep.Node != null ? ep.Node.PowerNodeTransform : null);
+            return t != null ? IndustrialRaft.Compat.ShipContextCompat.GetShipId(t) : (ushort)0;
+        }
+
+        public static bool AreEndpointsOnSameShip(PowerEndpoint a, PowerEndpoint b)
+        {
+            if (!a.IsValid || !b.IsValid)
+            {
+                return false;
+            }
+            return GetEndpointShipId(a) == GetEndpointShipId(b);
+        }
+
+        private static bool IsNetworkStateEnergized(PowerGridNetworkState state)
+        {
+            if (state == null || state.IsTripped)
+            {
+                return false;
+            }
+            return state.IsPowered;
+        }
+
+        public static bool IsEndpointPoweredAndOnline(PowerEndpoint ep, out bool isTripped)
+        {
+            isTripped = false;
+            if (!ep.IsValid)
+            {
+                return false;
+            }
+            PowerGridNetworkState state;
+            if (!EndpointNetworkStates.TryGetValue(ep, out state) || state == null)
+            {
+                isTripped = TrippedEndpoints.Contains(ep);
+                return false;
+            }
+            isTripped = state.IsTripped;
+            return IsNetworkStateEnergized(state);
+        }
+
+        public static bool AreEndpointsOnSamePoweredNetwork(PowerEndpoint a, PowerEndpoint b)
+        {
+            if (!a.IsValid || !b.IsValid)
+            {
+                return false;
+            }
+            if (!AreEndpointsOnSameShip(a, b))
+            {
+                return false;
+            }
+            PowerGridNetworkState stateA;
+            PowerGridNetworkState stateB;
+            if (!EndpointNetworkStates.TryGetValue(a, out stateA) || stateA == null)
+            {
+                return false;
+            }
+            if (!EndpointNetworkStates.TryGetValue(b, out stateB) || stateB == null)
+            {
+                return false;
+            }
+            if (!ReferenceEquals(stateA, stateB))
+            {
+                return false;
+            }
+            return IsNetworkStateEnergized(stateA);
+        }
+
         internal static List<IPowerGridNode> GetNodesSnapshot()
         {
             return new List<IPowerGridNode>(RegisteredNodes);
@@ -103,7 +177,7 @@ namespace IndustrialRaft.Systems
 
         internal static bool RestoreLink(PowerEndpoint a, PowerEndpoint b)
         {
-            if (!a.IsValid || !b.IsValid || a.Equals(b))
+            if (!a.IsValid || !b.IsValid || a.Equals(b) || !AreEndpointsOnSameShip(a, b))
             {
                 return false;
             }
@@ -323,6 +397,10 @@ namespace IndustrialRaft.Systems
         {
             message = string.Empty;
             if (!a.IsValid || !b.IsValid || a.Equals(b))
+            {
+                return false;
+            }
+            if (!AreEndpointsOnSameShip(a, b))
             {
                 return false;
             }

@@ -7,7 +7,18 @@ using UnityEngine;
 namespace IndustrialRaft.Systems.Logistics
 {
     /// <summary>
-    /// 为所有原版储物箱（Storage_Small：小/中/大储物箱）自动挂载四个侧面的专用 BlockQuad 吸附面：
+    /// 可供工业漏斗（StorageHopper）侧挂吸附并读写的统一容器宿主接口（如数字存储主机、数字存储总线）。
+    /// 放置于此文件（而非 AutomationPortTypes.cs）以保持 AutomationPortTypes 零 Unity 依赖，兼容 scripts/test.ps1。
+    /// </summary>
+    public interface IHopperStorageHost
+    {
+        IItemPortHandler GetHopperStorageAdapter();
+        Transform HostTransform { get; }
+        bool IsHopperHostActive { get; }
+    }
+
+    /// <summary>
+    /// 为所有原版储物箱（Storage_Small：小/中/大储物箱）及实现 IHopperStorageHost 的工业设备自动挂载专用 BlockQuad 吸附面：
     /// 1. 使用独立 SO_BlockQuadType，仅允许【工业漏斗 (StorageHopper)】吸附，绝不干扰任何原版或其它模组建筑的放置；
     /// 2. 动态读取每个箱子真实的 Block 碰撞体尺寸，确保小箱、中箱、大箱（含贴墙小箱）的四个侧面均严丝合缝贴齐；
     /// 3. 配合漏斗预制体的 forceRotationToQuadDirection=true 与 snapsToQuads=true，实现原生手感一键吸附到箱子侧面。
@@ -130,20 +141,86 @@ namespace IndustrialRaft.Systems.Logistics
             float faceWA = Mathf.Clamp(extentB * 2f * 0.84f, 0.26f, 0.90f);
             float faceWB = Mathf.Clamp(extentA * 2f * 0.84f, 0.26f, 0.90f);
 
-            CreateSideQuad(container.transform, "Side_PosA", storage, quadType, buildQuadLayer, quadIsTrigger,
+            CreateSideQuad(container.transform, "Side_PosA", quadType, buildQuadLayer, quadIsTrigger,
                 axisA * (centerA + extentA) + axisB * centerB + localUp * mountUp, axisA, localUp, faceWA, faceH);
-            CreateSideQuad(container.transform, "Side_NegA", storage, quadType, buildQuadLayer, quadIsTrigger,
+            CreateSideQuad(container.transform, "Side_NegA", quadType, buildQuadLayer, quadIsTrigger,
                 axisA * (centerA - extentA) + axisB * centerB + localUp * mountUp, -axisA, localUp, faceWA, faceH);
-            CreateSideQuad(container.transform, "Side_PosB", storage, quadType, buildQuadLayer, quadIsTrigger,
+            CreateSideQuad(container.transform, "Side_PosB", quadType, buildQuadLayer, quadIsTrigger,
                 axisA * centerA + axisB * (centerB + extentB) + localUp * mountUp, axisB, localUp, faceWB, faceH);
-            CreateSideQuad(container.transform, "Side_NegB", storage, quadType, buildQuadLayer, quadIsTrigger,
+            CreateSideQuad(container.transform, "Side_NegB", quadType, buildQuadLayer, quadIsTrigger,
                 axisA * centerA + axisB * (centerB - extentB) + localUp * mountUp, -axisB, localUp, faceWB, faceH);
+        }
+
+        /// <summary>
+        /// 为自定义工业容器宿主（如数字存储主机 / 数字存储总线）挂载工业漏斗吸附面（标准传送带高度 Y=0.65m）。
+        /// includeFrontFace == false 时仅挂载左/右/后（-X/+X/-Z），避免遮挡正面面板与磁盘仓。
+        /// </summary>
+        public static void EnsureMountQuadsForHost(Transform hostRoot, Bounds localBounds, bool includeFrontFace)
+        {
+            if (hostRoot == null || !hostRoot.gameObject.activeInHierarchy)
+            {
+                return;
+            }
+
+            SO_BlockQuadType quadType = GetOrCreateHopperQuadType();
+            if (quadType == null)
+            {
+                return;
+            }
+
+            Transform existing = hostRoot.Find(MountContainerName);
+            if (existing != null)
+            {
+                return;
+            }
+
+            int buildQuadLayer;
+            bool quadIsTrigger;
+            ResolveBuildQuadLayerAndTrigger(out buildQuadLayer, out quadIsTrigger);
+
+            Vector3 localUp = Vector3.up;
+            Vector3 axisA = Vector3.right;
+            Vector3 axisB = Vector3.forward;
+
+            float extentUp = Mathf.Abs(localBounds.extents.y);
+            float centerUp = localBounds.center.y;
+            float minUp = centerUp - extentUp;
+            float maxUp = centerUp + extentUp;
+            float minSafe = minUp + 0.16f;
+            float maxSafe = Mathf.Max(minSafe, maxUp - 0.16f);
+            float mountUp = Mathf.Clamp(IndustrialRaft.Utils.IndustrialItemVisuals.StandardConveyorSurfaceY, minSafe, maxSafe);
+
+            float extentX = Mathf.Abs(localBounds.extents.x);
+            float extentZ = Mathf.Abs(localBounds.extents.z);
+            float centerX = localBounds.center.x;
+            float centerZ = localBounds.center.z;
+
+            float faceH = Mathf.Clamp(extentUp * 2f * 0.72f, 0.36f, 0.82f);
+            float faceWX = Mathf.Clamp(extentZ * 2f * 0.82f, 0.36f, 0.90f);
+            float faceWZ = Mathf.Clamp(extentX * 2f * 0.82f, 0.36f, 0.90f);
+
+            GameObject container = new GameObject(MountContainerName);
+            container.transform.SetParent(hostRoot, false);
+            container.transform.localPosition = Vector3.zero;
+            container.transform.localRotation = Quaternion.identity;
+            container.transform.localScale = Vector3.one;
+
+            CreateSideQuad(container.transform, "Side_PosX", quadType, buildQuadLayer, quadIsTrigger,
+                axisA * (centerX + extentX) + axisB * centerZ + localUp * mountUp, axisA, localUp, faceWX, faceH);
+            CreateSideQuad(container.transform, "Side_NegX", quadType, buildQuadLayer, quadIsTrigger,
+                axisA * (centerX - extentX) + axisB * centerZ + localUp * mountUp, -axisA, localUp, faceWX, faceH);
+            CreateSideQuad(container.transform, "Side_NegZ", quadType, buildQuadLayer, quadIsTrigger,
+                axisA * centerX + axisB * (centerZ - extentZ) + localUp * mountUp, -axisB, localUp, faceWZ, faceH);
+            if (includeFrontFace)
+            {
+                CreateSideQuad(container.transform, "Side_PosZ", quadType, buildQuadLayer, quadIsTrigger,
+                    axisA * centerX + axisB * (centerZ + extentZ) + localUp * mountUp, axisB, localUp, faceWZ, faceH);
+            }
         }
 
         private static void CreateSideQuad(
             Transform parent,
             string name,
-            Storage_Small storage,
             SO_BlockQuadType quadType,
             int buildQuadLayer,
             bool isTrigger,
@@ -420,13 +497,19 @@ namespace IndustrialRaft.Systems.Logistics
         }
 
         /// <summary>
-        /// 解析漏斗背后紧贴挂载的原版储物箱（优先按法线背后物理碰撞体精准命中，其次按最近箱体兜底）。
+        /// 解析漏斗背后紧贴挂载的原版储物箱或 IHopperStorageHost 工业容器宿主（优先按物理碰撞体精准命中，其次按缓存储物箱兜底）。
         /// </summary>
-        public static Storage_Small FindAttachedStorage(Transform hopperTransform, List<Storage_Small> cachedStorages)
+        public static bool FindAttachedHost(
+            Transform hopperTransform,
+            List<Storage_Small> cachedStorages,
+            out Storage_Small outStorage,
+            out IHopperStorageHost outHost)
         {
+            outStorage = null;
+            outHost = null;
             if (hopperTransform == null)
             {
-                return null;
+                return false;
             }
 
             Vector3 probePoint = hopperTransform.position - hopperTransform.forward * 0.14f;
@@ -434,51 +517,104 @@ namespace IndustrialRaft.Systems.Logistics
             Collider[] hits = Physics.OverlapSphere(probePoint, 0.22f, blockMask, QueryTriggerInteraction.Collide);
             if (hits != null)
             {
-                Storage_Small bestHit = null;
-                float bestDistSq = float.MaxValue;
+                Storage_Small bestStorage = null;
+                float bestStorageDistSq = float.MaxValue;
+                IHopperStorageHost bestHost = null;
+                float bestHostDistSq = float.MaxValue;
+
                 for (int i = 0; i < hits.Length; i++)
                 {
                     Collider col = hits[i];
                     if (col == null) continue;
+
                     Storage_Small st = col.GetComponentInParent<Storage_Small>();
-                    if (st == null || !st.gameObject.activeInHierarchy) continue;
-                    float dsq = (col.bounds.ClosestPoint(probePoint) - probePoint).sqrMagnitude;
-                    if (dsq < bestDistSq)
+                    if (st != null && st.gameObject.activeInHierarchy)
                     {
-                        bestDistSq = dsq;
-                        bestHit = st;
+                        float dsq = (col.bounds.ClosestPoint(probePoint) - probePoint).sqrMagnitude;
+                        if (dsq < bestStorageDistSq)
+                        {
+                            bestStorageDistSq = dsq;
+                            bestStorage = st;
+                        }
+                        continue;
+                    }
+
+                    MonoBehaviour[] parents = col.GetComponentsInParent<MonoBehaviour>(false);
+                    if (parents != null)
+                    {
+                        for (int p = 0; p < parents.Length; p++)
+                        {
+                            IHopperStorageHost cand = parents[p] as IHopperStorageHost;
+                            if (cand == null || !cand.IsHopperHostActive) continue;
+                            Transform ht = cand.HostTransform;
+                            if (ht == null || !ht.gameObject.activeInHierarchy) continue;
+                            float dsq = (col.bounds.ClosestPoint(probePoint) - probePoint).sqrMagnitude;
+                            if (dsq < bestHostDistSq)
+                            {
+                                bestHostDistSq = dsq;
+                                bestHost = cand;
+                            }
+                            break;
+                        }
                     }
                 }
-                if (bestHit != null)
+
+                if (bestStorage != null && (bestHost == null || bestStorageDistSq <= bestHostDistSq))
                 {
-                    return bestHit;
+                    outStorage = bestStorage;
+                    return true;
+                }
+                if (bestHost != null)
+                {
+                    outHost = bestHost;
+                    return true;
                 }
             }
 
-            // 兜底：从缓存的原版储物箱列表中按位置与朝向匹配
-            if (cachedStorages != null)
+            Storage_Small fallback = FindAttachedStorageFallback(hopperTransform, cachedStorages);
+            if (fallback != null)
             {
-                Storage_Small best = null;
-                float bestScore = 1.15f * 1.15f;
-                Vector3 backDir = -hopperTransform.forward;
-                for (int i = 0; i < cachedStorages.Count; i++)
-                {
-                    Storage_Small st = cachedStorages[i];
-                    if (st == null || !st.gameObject.activeInHierarchy) continue;
-                    Vector3 delta = st.transform.position - hopperTransform.position;
-                    float alongBack = Vector3.Dot(delta, backDir);
-                    if (alongBack < -0.15f) continue;
-                    float dsq = delta.sqrMagnitude;
-                    if (dsq < bestScore)
-                    {
-                        bestScore = dsq;
-                        best = st;
-                    }
-                }
-                return best;
+                outStorage = fallback;
+                return true;
             }
+            return false;
+        }
 
-            return null;
+        /// <summary>
+        /// 解析漏斗背后紧贴挂载的原版储物箱（优先按法线背后物理碰撞体精准命中，其次按最近箱体兜底）。
+        /// </summary>
+        public static Storage_Small FindAttachedStorage(Transform hopperTransform, List<Storage_Small> cachedStorages)
+        {
+            Storage_Small storage;
+            IHopperStorageHost host;
+            FindAttachedHost(hopperTransform, cachedStorages, out storage, out host);
+            return storage;
+        }
+
+        private static Storage_Small FindAttachedStorageFallback(Transform hopperTransform, List<Storage_Small> cachedStorages)
+        {
+            if (hopperTransform == null || cachedStorages == null)
+            {
+                return null;
+            }
+            Storage_Small best = null;
+            float bestScore = 1.15f * 1.15f;
+            Vector3 backDir = -hopperTransform.forward;
+            for (int i = 0; i < cachedStorages.Count; i++)
+            {
+                Storage_Small st = cachedStorages[i];
+                if (st == null || !st.gameObject.activeInHierarchy) continue;
+                Vector3 delta = st.transform.position - hopperTransform.position;
+                float alongBack = Vector3.Dot(delta, backDir);
+                if (alongBack < -0.15f) continue;
+                float dsq = delta.sqrMagnitude;
+                if (dsq < bestScore)
+                {
+                    bestScore = dsq;
+                    best = st;
+                }
+            }
+            return best;
         }
     }
 }
